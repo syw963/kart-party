@@ -1,0 +1,14 @@
+{
+  "name": "kart-party",
+  "version": "0.1.0",
+  "description": "같은 와이파이에서 폰으로 QR 찍고 들어오는 카트 레이싱 파티 게임",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.23.0"
+  }
+}

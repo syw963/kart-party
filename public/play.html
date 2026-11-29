@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14151c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kart Party">
+<title>Kart Party</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #14151c; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; overscroll-behavior: none; }
+  .scr { display: none; min-height: 100%; padding: calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom)); flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .scr.on { display: flex; }
+  h1 { margin: 0; font-size: 40px; font-style: italic; font-weight: 900; letter-spacing: .01em; }
+  h1 span { color: #ff3d8b; }
+  h2 { margin: 0; font-size: 24px; font-weight: 900; }
+  p { margin: 0; color: #a9adbd; font-size: 14px; line-height: 1.55; }
+  input { width: min(320px, 100%); padding: 15px 16px; border-radius: 14px; border: 2px solid #2c2f3c; background: #1d1f29; color: #fff; font-size: 18px; font-weight: 700; text-align: center; outline: none; }
+  input:focus { border-color: #ff3d8b; }
+  button { width: min(320px, 100%); padding: 15px 16px; border-radius: 14px; border: 0; background: #ff3d8b; color: #fff; font-size: 18px; font-weight: 900; }
+  button:disabled { opacity: .4; }
+  button.ghost { background: transparent; border: 2px solid #2c2f3c; color: #a9adbd; font-size: 14px; padding: 10px; width: auto; min-width: 120px; }
+  #msg { color: #ff8a8a; min-height: 20px; font-weight: 700; }
+  .card { width: min(360px, 100%); background: #1d1f29; border-radius: 16px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: #a9adbd; font-weight: 700; }
+  #info { font-weight: 800; font-size: 16px; }
+  #list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; background: #262936; font-weight: 800; font-size: 14px; }
+  .chip i { width: 12px; height: 12px; border-radius: 50%; }
+  .chip.me { outline: 2px solid #fff; }
+  .chip.off { opacity: .45; }
+  .keys { text-align: left; font-size: 13px; line-height: 1.7; color: #c9ccd8; }
+  .keys b { color: #fff; }
+</style>
+</head>
+<body>
+  <div class="scr on" id="scr-join">
+    <h1>KART <span>PARTY</span></h1>
+    <p>닉네임을 정하고 참가하세요</p>
+    <input id="name" maxlength="10" placeholder="닉네임 (최대 10자)" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="go">참가</button>
+    <p id="msg"></p>
+    <div id="acctslot-join"></div>
+  </div>
+  <!-- 계정: 참가 화면과 대기 화면 양쪽에서 같은 상자를 씀 -->
+  <div class="card" id="acctbox">
+    <div id="acct-out">
+      <h3>로그인 (안 해도 게임은 할 수 있어요)</h3>
+      <p style="font-size:12px;color:#8b90a3;margin:4px 0 8px">로그인하면 티어와 전적이 기록돼요. 닉네임과는 별개예요</p>
+      <input id="aid" maxlength="16" placeholder="아이디 (2~16자)" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:15px;padding:10px;margin-bottom:6px">
+      <input id="apw" type="password" maxlength="64" placeholder="비밀번호" autocomplete="off" style="font-size:15px;padding:10px;margin-bottom:8px">
+      <div><button class="ghost" id="alogin">로그인</button> <button class="ghost" id="asignup">회원가입</button></div>
+      <p id="amsg" style="font-size:13px;color:#ff8fb0;min-height:18px;margin-top:6px"></p>
+    </div>
+    <div id="acct-in" hidden>
+      <h3>내 계정</h3>
+      <p style="margin:6px 0"><b id="aname"></b> · <b id="atier" style="color:#ffd23a"></b></p>
+      <p id="astat" style="font-size:12px;color:#8b90a3;margin-bottom:8px"></p>
+      <button class="ghost" id="alogout">로그아웃</button>
+    </div>
+  </div>
+
+  <div class="scr" id="scr-wait">
+    <h2 id="waittitle">곧 시작해요</h2>
+    <p>메인 화면에서 시작을 누르면 경기가 시작돼요</p>
+    <div class="card"><h3>이번 경기</h3><div id="info"></div><div id="recinfo" style="margin-top:6px;font-size:13px;opacity:.8"></div></div>
+    <div class="card"><h3>참가자</h3><div id="list"></div>
+      <div id="rename" style="margin-top:10px"><button class="ghost" id="renbtn">닉네임 바꾸기</button>
+        <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:15px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
+    <div class="card"><h3>내 카트</h3><div id="skins" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px"></div></div>
+    <div class="card keys">
+      <b>◀ ▶</b> 방향 · <b>드리프트</b>는 방향을 꺾은 채 누르고, <b>길게 누를수록 깊게</b> 돌아요<br>
+      미끄러지는 동안 게이지가 차고, 가득 차면 <b>부스터</b>가 1개 생겨요<br>
+      출발 신호 <b>GO</b>에 맞춰 부스터를 누르면 <b>출발 부스터</b><br>
+      벽에 끼면 <b>복귀</b> · 폰은 가로로 드는 게 편해요
+    </div>
+    <div id="acctslot-wait"></div>
+    <button class="ghost" id="btnedit">버튼 크기 · 위치 바꾸기</button>
+    <button class="ghost" id="snd">소리 켜짐</button>
+    <button class="ghost" id="full">전체화면으로 하기</button>
+    <p id="fullhint" hidden>아이폰은 사파리의 공유 버튼 → ‘홈 화면에 추가’로 연 다음 들어오면 전체화면이 돼요</p>
+    <button class="ghost" id="leave">나가기</button>
+  </div>
+
+  <div class="scr" id="scr-stop">
+    <h2>연결이 끝났어요</h2>
+    <p id="stopmsg"></p>
+    <button id="retry">다시 들어가기</button>
+  </div>
+
+<script src="/track.js"></script>
+<script src="/kart.js"></script>
+<script src="/sfx.js"></script>
+<script>
+// 전체화면: 안드로이드 · PC는 브라우저 기능으로, 아이폰은 '홈 화면에 추가'로 연 경우에만 가능
+window.__fs = (function () {
+  var el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen, ex = document.exitFullscreen || document.webkitExitFullscreen;
+  function now() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function lock() { try { var p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 지원 안 함 */ } }
+  function enter() { if (!req || now()) return; try { var p = req.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lock, function () {}); else lock(); } catch (e) { /* 거절됨 */ } }
+  function exit() { if (!ex || !now()) return; try { var p = ex.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 무시 */ } }
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+  return { supported: !!req, standalone: standalone, now: now, enter: enter, exit: exit, toggle: function () { if (now()) exit(); else enter(); } };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  // 같은 기기에서 여러 명으로 시험해 볼 때: 주소 뒤에 ?p=2 처럼 붙이면 다른 사람으로 취급
+  var slot = (new URLSearchParams(location.search).get('p') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+  var KEY_NAME = 'kp_key' + slot, NAME_NAME = 'kp_name' + slot, TOKEN_NAME = 'kp_token' + slot, SKIN_NAME = 'kp_skin' + slot;
+  var SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리'];
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장을 막아 둔 브라우저 */ } }
+  };
+  // 이 기기의 이름: 폰 종류(브라우저가 알려 주는 이름)와 화면 크기로 만듦. 버튼 배치를 '계정 + 기기'로 기억하는 데 씀
+  // (주소가 바뀌면 폰에 저장한 것은 사라지지만, 이 이름은 같은 폰이면 언제나 같음)
+  var DEV = (function () {
+    var src = navigator.userAgent + '|' + Math.max(screen.width, screen.height) + 'x' + Math.min(screen.width, screen.height) + '@' + (window.devicePixelRatio || 1) + '|' + slot;
+    var h1 = 2166136261, h2 = 5381;
+    for (var i = 0; i < src.length; i++) { var c = src.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (Math.imul(h2, 33) + c) | 0; }
+    return 'd' + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+  })();
+  var LAYOUT_NAME = 'kp_layout';
+  var key = store.get(KEY_NAME);
+  if (!key || key.length < 8) {
+    key = '';
+    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    for (var i = 0; i < 20; i++) key += chars[Math.floor(Math.random() * chars.length)];
+    store.set(KEY_NAME, key);
+  }
+  $('name').value = store.get(NAME_NAME) || '';
+
+  var ws = null, me = null, snap = null, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '';
+
+  function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+  var api = {
+    send: send,
+    me: function () { return me; },
+    snap: function () { return snap; },
+    grid: function () { return lastGrid; },
+    backlog: function () { return ws && ws.readyState === 1 ? ws.bufferedAmount : 0; }
+  };
+
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = function () { retry = 300; send({ t: 'hello', key: key }); var tk = store.get(TOKEN_NAME); if (tk) send({ t: 'auth', token: tk, dev: DEV }); };
+    ws.onmessage = onMessage;
+    ws.onclose = function () { if (stopped) return; setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
+  }
+
+  function onMessage(ev) {
+    var m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.t === 'w' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb') { if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'grid') { lastGrid = m; if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'acct') { // 로그인 · 회원가입 · 로그아웃 결과
+      if (m.ok && !m.out) {
+        acct = m; if (m.token) store.set(TOKEN_NAME, m.token); acctMsg = '';
+        if (m.layout) { store.set(LAYOUT_NAME, JSON.stringify(m.layout)); if (game) game.setLayout(m.layout); } // 이 계정이 이 기기에서 쓰던 버튼 배치
+        else { var mine = null; try { mine = JSON.parse(store.get(LAYOUT_NAME) || 'null'); } catch (e) { mine = null; } if (mine && typeof mine === 'object' && Object.keys(mine).length) send({ t: 'layout', dev: DEV, v: mine }); } // 계정에 아직 없으면 지금 배치를 올려 둠
+      }
+      else if (m.ok) { acct = null; store.set(TOKEN_NAME, ''); acctMsg = ''; }
+      else { if (m.code === 'expired') store.set(TOKEN_NAME, ''); if (!m.quiet) acctMsg = { bad_id: '아이디는 2~16자 (한글 · 영문 · 숫자 · _)', bad_pw: '비밀번호를 입력해 주세요', taken: '이미 있는 아이디예요', wrong: '아이디나 비밀번호가 달라요', in_use: '다른 폰에서 쓰고 있는 계정이에요', full: '계정을 더 만들 수 없어요' }[m.code] || '다시 시도해 주세요'; }
+      render(); return;
+    }
+    if (m.t === 'you') {
+      me = m.id ? m : null;
+      if (me) send({ t: 'skin', v: Number(store.get(SKIN_NAME)) || 0 }); // 이 폰에서 골라 둔 카트
+      if (!me && m.reason === 'kicked') joinMsg = '메인 화면에서 내보냈어요';
+      render(); return;
+    }
+    if (m.t === 'state') { snap = m; render(); if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'error') {
+      if (m.code === 'replaced') { stopped = true; $('stopmsg').textContent = '다른 창에서 같은 사람으로 들어왔어요.'; render(); return; }
+      joinMsg = { bad_name: '닉네임을 입력해 주세요', full: '자리가 꽉 찼어요', in_game: '경기 중이에요. 끝나면 참가할 수 있어요', bad_key: '다시 시도해 주세요' }[m.code] || '참가할 수 없어요';
+      render();
+    }
+  }
+
+  function loadGame() {
+    if (game || loading) return;
+    loading = true;
+    import('/game.js').then(function (mod) { game = mod; window.__game = mod; loading = false; syncGame(); })
+      .catch(function (e) { loading = false; joinMsg = '게임을 불러오지 못했어요: ' + (e && e.message); render(); });
+  }
+  // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔
+  function syncGame() {
+    var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
+    if (racing && !gameOn) {
+      if (!game) { loadGame(); return; }
+      gameOn = true; game.start(api);
+    } else if (!racing && gameOn) { gameOn = false; game.stop(); }
+  }
+
+  function show(id) { ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }
+  (function () { // 소리: 화면을 한 번 눌러야 브라우저가 소리를 허락함 → 아무 데나 누를 때마다 풀어 줌
+    var S = window.Sfx, btn = $('snd');
+    if (!S || !S.supported) { btn.hidden = true; return; }
+    document.addEventListener('pointerup', S.unlock); document.addEventListener('keydown', S.unlock);
+    var upd = function () { btn.textContent = S.muted() ? '소리 꺼짐' : '소리 켜짐'; };
+    btn.onclick = function () { S.setMuted(!S.muted()); upd(); S.unlock(); S.play('click'); };
+    upd();
+  })();
+  (function () { // 전체화면 버튼
+    var fs = window.__fs, btn = $('full');
+    if (fs.standalone) btn.hidden = true;
+    else if (!fs.supported) { btn.hidden = true; $('fullhint').hidden = false; }
+    btn.onclick = function () { fs.toggle(); };
+    var upd = function () { btn.textContent = fs.now() ? '전체화면 끄기' : '전체화면으로 하기'; };
+    document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd);
+  })();
+  function renderSkins() { // 카트 고르기 (모양만 다르고 성능은 같음)
+    var box = $('skins'), cur = Number(store.get(SKIN_NAME)) || 0;
+    if (!box.firstChild) SKINS.forEach(function (nm, k) {
+      var b = document.createElement('button'); b.className = 'ghost'; b.textContent = nm; b.style.minWidth = '76px';
+      b.onclick = function () { store.set(SKIN_NAME, String(k)); send({ t: 'skin', v: k }); renderSkins(); };
+      box.appendChild(b);
+    });
+    for (var i = 0; i < box.children.length; i++) { var on = i === cur; box.children[i].style.borderColor = on ? '#ff3d8b' : ''; box.children[i].style.color = on ? '#fff' : ''; }
+  }
+  function renderAcct() {
+    var slot = $(me ? 'acctslot-wait' : 'acctslot-join'), box = $('acctbox');
+    if (box.parentNode !== slot) slot.appendChild(box);
+    $('acct-out').hidden = !!acct; $('acct-in').hidden = !acct; $('amsg').textContent = acctMsg;
+    if (acct) {
+      // 경기가 끝나 점수가 바뀌었으면 참가자 목록에 실린 최신 점수를 씀
+      var mine = me && snap ? snap.players.filter(function (p) { return p.id === me.id; })[0] : null;
+      var rp = mine && mine.rp != null ? mine.rp : acct.rp, tier = mine && mine.tier ? mine.tier : acct.tier;
+      var row = (snap && snap.rank ? snap.rank : []).filter(function (r) { return r.id === acct.id; })[0];
+      $('aname').textContent = acct.id; $('atier').textContent = tier + ' ' + rp + '점';
+      $('astat').textContent = row ? row.races + '전 ' + row.wins + '승' + (row.next ? ' · 다음 티어까지 ' + (row.next - rp) + '점' : '') : (acct.races ? acct.races + '전 ' + acct.wins + '승' : '아직 전적이 없어요');
+    }
+  }
+  function render() {
+    syncGame();
+    renderAcct(); renderSkins();
+    if (stopped) return show('scr-stop');
+    if (!me) {
+      var busy = snap && snap.phase !== 'lobby';
+      $('msg').textContent = joinMsg || (busy ? '경기 중이에요. 끝나면 참가할 수 있어요' : '');
+      $('go').disabled = !!busy;
+      return show('scr-join');
+    }
+    joinMsg = '';
+    loadGame(); // 시작할 때 기다리지 않도록 미리 불러 둠
+    show('scr-wait');
+    if (!snap) return;
+    $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
+    $('info').textContent = snap.trackName + ' · ' + (snap.p2p ? '편도 (약 2분)' : snap.laps + '바퀴') + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '');
+    // 이 코스의 기록: 1등 기록과 내 최고 기록 (한 바퀴 시간, 편도 코스는 완주 시간)
+    var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0];
+    $('recinfo').textContent = (snap.p2p ? '완주 기록' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
+    var list = $('list'); list.textContent = '';
+    snap.players.forEach(function (p) {
+      var c = document.createElement('span'); c.className = 'chip' + (p.id === me.id ? ' me' : '') + (p.connected ? '' : ' off');
+      var d = document.createElement('i'); d.style.background = p.color;
+      c.appendChild(d); c.appendChild(document.createTextNode(p.name));
+      list.appendChild(c);
+    });
+  }
+
+  function join() {
+    var name = $('name').value.trim();
+    if (!name) { joinMsg = '닉네임을 입력해 주세요'; return render(); }
+    store.set(NAME_NAME, name);
+    joinMsg = '';
+    send({ t: 'join', key: key, name: name });
+  }
+  $('go').addEventListener('click', join);
+  $('name').addEventListener('keydown', function (e) { if (e.key === 'Enter') join(); });
+  $('leave').addEventListener('click', function () { send({ t: 'leave' }); });
+  // 버튼 배치: 게임 화면의 버튼을 띄워 놓고 옮기거나 크기를 바꿈 (이 폰에만 저장)
+  $('btnedit').addEventListener('click', function () { if (game) game.editLayout(); else loadGame(); });
+  // 닉네임 바꾸기: 대기실에 있을 때만 (경기 중에는 서버가 바꾸지 않음)
+  $('renbtn').addEventListener('click', function () { $('renbtn').hidden = true; $('renform').hidden = false; $('newname').value = me ? me.name : ''; $('newname').focus(); $('newname').select(); });
+  function rename() {
+    var name = $('newname').value.trim();
+    $('renform').hidden = true; $('renbtn').hidden = false;
+    if (!name || (me && name === me.name)) return;
+    store.set(NAME_NAME, name);
+    send({ t: 'join', key: key, name: name });
+  }
+  $('renok').addEventListener('click', rename);
+  $('newname').addEventListener('keydown', function (e) { if (e.key === 'Enter') rename(); });
+  $('retry').addEventListener('click', function () { location.reload(); });
+  function fmtRec(ms) { var cs = Math.floor(Math.max(0, ms) / 10), m = Math.floor(cs / 6000); return m + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0'); }
+  function account(kind) { acctMsg = ''; send({ t: kind, id: $('aid').value.trim(), pw: $('apw').value, dev: DEV }); $('apw').value = ''; }
+  window.addEventListener('kp-layout', function (e) { if (acct) send({ t: 'layout', dev: DEV, v: e.detail || {} }); }); // 버튼을 옮기면 계정에도 저장
+  $('alogin').addEventListener('click', function () { account('login'); });
+  $('asignup').addEventListener('click', function () { account('signup'); });
+  $('apw').addEventListener('keydown', function (e) { if (e.key === 'Enter') account('login'); });
+  $('alogout').addEventListener('click', function () { send({ t: 'logout' }); });
+
+  connect();
+})();
+</script>
+</body>
+</html>

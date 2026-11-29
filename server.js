@@ -1,0 +1,660 @@
+// Kart Party — 서버
+// 실행: node server.js  (또는 start.command 더블클릭)
+//
+// 하는 일
+//  - 폰(play.html)과 메인 화면(host.html)에 파일을 보내 줌
+//  - 대기실: 참가 · 코스/바퀴 수 설정 · 시작
+//  - 경기: 각 폰이 보낸 자기 차 위치를 모아서 모두에게 다시 보냄 (초당 30번)
+//  - 판정: 바퀴 수 · 순위 · 결승 시각은 서버가 정함 (폰이 보낸 위치를 코스 위에서 따라가며 셈)
+//  - 충돌 전달: 한쪽 폰만 감지한 충돌을 상대 폰에 알려 줌 (거리 · 세기 · 횟수 검사)
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { exec } = require('child_process');
+const { performance } = require('perf_hooks');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const qrcode = require('qrcode-generator');
+const Track = require('./public/track.js');
+const Kart = require('./public/kart.js'); // 봇은 서버가 폰과 같은 계산으로 직접 몰아요
+
+// ---------- 설정 (환경 변수로 바꿀 수 있음) ----------
+let port = Number(process.env.PORT) || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const MAX_PLAYERS = 8;
+const NAME_MAX = 10;
+const TICK_MS = 33;                                              // 위치를 모아 보내는 간격 (초당 30번)
+const COUNT_MS = Number(process.env.COUNT_MS) || 4500;           // 시작을 누른 뒤 출발까지 (3 · 2 · 1 · 출발)
+const FINISH_GRACE_MS = (Number(process.env.GRACE_SEC) || 30) * 1000; // 1등이 들어온 뒤 나머지를 기다리는 시간
+const RACE_MAX_MS = 10 * 60 * 1000;                              // 경기가 이보다 길어지면 끝냄
+const RESULT_HOLD_MS = 1500;                                     // 모두 들어온 뒤 결과 화면으로 넘어가기까지
+const DROP_AFTER_MS = 20000;                                     // 대기실에서 연결이 끊긴 사람을 지우기까지
+const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀
+const STATE_GAP_MS = 100;
+const SPEED_LIMIT = 70;                                          // 마지막으로 인정한 위치에서 이 속도(m/s)로 갈 수 있는 거리보다 멀면 진행으로 치지 않음 (부스터 + 발판 최고 54)
+const SECTOR_MIN_MS = 2000;                                      // 한 구간을 이보다 빨리 지날 수는 없음
+const BUMP_MAX = 55;                                             // 전달하는 충격의 최대 세기 (m/s)
+const BUMP_DIST = 8;                                             // 두 차가 이보다 멀면 충돌 전달을 거절 (m)
+const BAN_BACK_MS = Number(process.env.BAN_BACK_MS) || 6000;      // 밟힌 바나나가 다시 생기기까지
+const BUMP_GAP_MS = 120;                                         // 같은 두 차 사이 전달 최소 간격
+const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
+const F_GHOST = 16, F_DONE = 32;
+
+// ---------- 주소 ----------
+const isV4 = (a) => a.family === 'IPv4' || a.family === 4;
+function lanAddresses() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) if (isV4(a) && !a.internal && !a.address.startsWith('169.254.')) out.push({ name, address: a.address });
+  }
+  const rank = (n) => (n === 'en0' ? 0 : /^en\d+$/.test(n) ? 1 : /^(eth|wl)/.test(n) ? 2 : 3);
+  return out.sort((a, b) => rank(a.name) - rank(b.name));
+}
+function joinUrl() {
+  const lan = lanAddresses();
+  return `http://${process.env.HOST_IP || (lan[0] && lan[0].address) || 'localhost'}:${port}/`;
+}
+// 이 컴퓨터에서 온 연결인지 (메인 화면은 이 컴퓨터에서만 열 수 있음)
+function isLocal(addr) {
+  if (!addr) return false;
+  const a = addr.replace(/^::ffff:/, '');
+  if (a === '127.0.0.1' || a === '::1') return true;
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.address === a) return true;
+  return false;
+}
+
+// ---------- 상태 ----------
+const players = new Map(); // key → player
+const hosts = new Set();
+let nextId = 1;
+let phase = 'lobby';       // lobby → race → result
+let trackId = Track.list()[0].id;
+let laps = Track.build(trackId).laps;
+const settings = { bump: true, inf: false, bots: 0, botLevel: 1 }; // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
+let T = Track.build(trackId);
+let goAt = 0;              // 출발 시각 (서버 시계, ms)
+let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
+let results = [];
+let lastOrder = [];        // 지난 경기 순위 (다음 출발 순서를 뒤집는 데 씀)
+const now = () => performance.now();
+const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }, loc2 = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
+
+function cleanName(raw) {
+  const s = String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202f]/g, '').replace(/\s+/g, ' ').trim();
+  return Array.from(s).slice(0, NAME_MAX).join('').trim();
+}
+function uniqueName(name, selfKey) {
+  const taken = new Set();
+  for (const p of players.values()) if (p.key !== selfKey) taken.add(p.name);
+  if (!taken.has(name)) return name;
+  for (let n = 2; n < 100; n++) {
+    const base = Array.from(name).slice(0, NAME_MAX - String(n).length).join('');
+    if (!taken.has(base + n)) return base + n;
+  }
+  return name;
+}
+function freeColor() {
+  const used = new Set([...players.values()].map((p) => p.color));
+  return COLORS.find((c) => !used.has(c)) || COLORS[players.size % COLORS.length];
+}
+const findPlayer = (id) => { for (const p of players.values()) if (p.id === id) return p; return null; };
+const racers = () => [...players.values()].filter((p) => p.racing);
+
+function publicPlayer(p) {
+  const a = p.bot ? null : getAcc(p.acct);
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: a ? tierOf(a.rp).name : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+}
+function snapshot() {
+  return {
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, tracks: Track.list(), laps, settings, max: MAX_PLAYERS,
+    goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
+    players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
+  };
+}
+function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }
+function sendAll(msg) {
+  const data = JSON.stringify(msg);
+  for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
+  for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(data);
+}
+// 전체 상태 보내기: 같은 순간에 여러 번 불려도 한 번만. 경기 중에는 0.1초에 최대 한 번.
+let statePending = false, stateSentAt = 0;
+function broadcast() {
+  if (statePending) return;
+  statePending = true;
+  const wait = phase === 'race' ? Math.max(0, stateSentAt + STATE_GAP_MS - Date.now()) : 0;
+  const flush = () => { statePending = false; stateSentAt = Date.now(); sendAll(snapshot()); };
+  if (wait > 0) setTimeout(flush, wait); else setImmediate(flush);
+}
+
+function removePlayer(p, reason) {
+  clearTimeout(p.dropTimer);
+  players.delete(p.key);
+  if (p.ws) { send(p.ws, { t: 'you', id: null, reason: reason || null }); p.ws.player = null; }
+  syncBots();
+}
+
+// ---------- 계정 · 티어 ----------
+// 아이디/비밀번호로 가입하면 전적과 랭크 점수(RP)가 이 컴퓨터의 data/accounts.json에 남아요. 닉네임과는 별개.
+// 집에서 하는 게임이라 간단하게만: 비밀번호는 소금을 쳐서 해시로 저장하지만, 와이파이로는 그대로 오가요.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data'), ACC_FILE = path.join(DATA_DIR, 'accounts.json');
+let accounts = {};
+try { const v = JSON.parse(fs.readFileSync(ACC_FILE, 'utf8')); if (v && typeof v === 'object') accounts = v; } catch { /* 처음 실행 */ }
+let saveTimer = null;
+function saveAccounts() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(ACC_FILE + '.tmp', JSON.stringify(accounts)); fs.renameSync(ACC_FILE + '.tmp', ACC_FILE); }
+    catch (e) { console.log('계정 저장 실패: ' + e.message); }
+  }, 200);
+}
+const TIERS = [[0, '브론즈'], [100, '실버'], [250, '골드'], [450, '플래티넘'], [700, '다이아'], [1000, '마스터']];
+function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 24).toString('hex');
+function getAcc(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(accounts, id) ? accounts[id] : null; }
+function accInfo(id) { const a = getAcc(id); if (!a) return null; const t = tierOf(a.rp); return { id, rp: a.rp, tier: t.name, tierK: t.k, next: t.next, races: a.races, wins: a.wins }; }
+function ranking() { return Object.keys(accounts).filter((id) => accounts[id].races > 0).sort((a, b) => accounts[b].rp - accounts[a].rp || accounts[b].wins - accounts[a].wins).slice(0, 8).map(accInfo); }
+// ---------- 코스별 최고 기록 ----------
+// 로그인한 사람의 코스별 최고 기록(한 바퀴 시간, 편도 코스는 완주 시간)을 계정에 남김. 무한 부스터 모드에서는 안 남김.
+function trackTop(id, n) { // 그 코스의 기록 순위
+  const out = [];
+  for (const k of Object.keys(accounts)) { const b = accounts[k].best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id] }); }
+  return out.sort((x, y) => x.ms - y.ms).slice(0, n);
+}
+function onRecord(p, ms) {
+  const a = p.bot ? null : getAcc(p.acct);
+  ms = Math.round(ms);
+  if (!a || settings.inf || !(ms > 3000)) return;
+  if (!a.best || typeof a.best !== 'object') a.best = {};
+  const prev = a.best[trackId] > 0 ? a.best[trackId] : null, top = trackTop(trackId, 1)[0];
+  if (prev != null && ms >= prev) return;
+  a.best[trackId] = ms; saveAccounts();
+  const rec = !top || ms < top.ms; // 코스 신기록 (모든 계정 중 1등)
+  p.newPb = true; if (rec) p.newRec = true;
+  console.log(`  ${rec ? '코스 신기록' : '개인 최고'}: ${p.acct} ${T.name} ${(ms / 1000).toFixed(2)}초`);
+  send(p.ws, { t: 'pb', track: trackId, ms, prev, rec });
+  if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms });
+}
+
+// 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠
+const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], LAYOUT_DEVICES = 8;
+const devOk = (d) => typeof d === 'string' && /^[a-z0-9]{4,24}$/.test(d);
+function cleanLayout(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {}, r = (n) => Math.round(n * 10000) / 10000;
+  for (const k of LAYOUT_KEYS) {
+    const c = v[k]; if (!c || typeof c !== 'object') continue;
+    const x = c.x, y = c.y, sc = c.s;
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out[k] = { x: r(Math.max(0, Math.min(1, x))), y: r(Math.max(0, Math.min(1, y))), s: typeof sc === 'number' && Number.isFinite(sc) ? r(Math.max(0.5, Math.min(2.2, sc))) : 1 };
+  }
+  return out;
+}
+function layoutOf(id, dev) {
+  const a = getAcc(id);
+  return a && devOk(dev) && a.layouts && Object.prototype.hasOwnProperty.call(a.layouts, dev) ? a.layouts[dev].v : null;
+}
+function onLayout(ws, m) { // 로그인한 폰이 버튼을 옮기면 저장. 빈 값(처음으로)이면 지움
+  const a = getAcc(ws.acct), v = cleanLayout(m.v);
+  if (!a || !devOk(m.dev) || !v) return;
+  if (!a.layouts || typeof a.layouts !== 'object') a.layouts = {};
+  if (!Object.keys(v).length) delete a.layouts[m.dev];
+  else {
+    a.layouts[m.dev] = { v, at: Date.now() };
+    const ks = Object.keys(a.layouts);
+    if (ks.length > LAYOUT_DEVICES) delete a.layouts[ks.sort((p, q) => a.layouts[p].at - a.layouts[q].at)[0]]; // 기기가 너무 많으면 가장 오래된 것부터 지움
+  }
+  saveAccounts();
+}
+function onAccountMessage(ws, m) {
+  const reply = (o) => send(ws, Object.assign({ t: 'acct' }, o, o.ok && !o.out ? { layout: layoutOf(o.id, m.dev) } : null));
+  const bind = (id) => { ws.acct = id; if (ws.player) ws.player.acct = id; };
+  if (m.t === 'logout') { bind(null); reply({ ok: true, out: true }); return broadcast(); }
+  if (m.t === 'auth') { // 저장해 둔 표(token)로 자동 로그인
+    const id = typeof m.token === 'string' && m.token.length > 10 ? Object.keys(accounts).find((k) => accounts[k].token === m.token) : null;
+    if (!id) return reply({ ok: false, code: 'expired', quiet: true });
+    bind(id); reply(Object.assign({ ok: true, token: accounts[id].token }, accInfo(id))); return broadcast();
+  }
+  const id = typeof m.id === 'string' ? m.id.trim() : '', pw = typeof m.pw === 'string' ? m.pw : '';
+  if (!/^[A-Za-z0-9_가-힣]{2,16}$/.test(id) || id === '__proto__' || id === 'constructor') return reply({ ok: false, code: 'bad_id' });
+  if (pw.length < 1 || pw.length > 64) return reply({ ok: false, code: 'bad_pw' });
+  let a = getAcc(id);
+  if (m.t === 'signup') {
+    if (a) return reply({ ok: false, code: 'taken' });
+    if (Object.keys(accounts).length >= 500) return reply({ ok: false, code: 'full' });
+    const salt = crypto.randomBytes(8).toString('hex');
+    a = accounts[id] = { salt, pw: hashPw(pw, salt), token: crypto.randomBytes(16).toString('hex'), rp: 0, races: 0, wins: 0, made: Date.now() };
+    saveAccounts();
+  } else if (!a || a.pw !== hashPw(pw, a.salt)) return reply({ ok: false, code: 'wrong' });
+  for (const q of players.values()) if (q.acct === id && q.ws && q.ws !== ws && q.connected) return reply({ ok: false, code: 'in_use' }); // 같은 계정으로 두 폰이 동시에 못 들어옴
+  bind(id); reply(Object.assign({ ok: true, token: a.token }, accInfo(id))); broadcast();
+}
+// 경기가 끝나면 로그인한 사람의 점수를 바꿈: 1등 +25 … 꼴찌 -15 (완주 못 하면 적어도 -10).
+// 상대가 봇뿐이면 봇 실력에 따라 덜 오르고(쉬움 30% · 보통 60% · 어려움 100% · 최강 130%), 내려갈 때는 절반만 내려감.
+const BOT_RP = [0.3, 0.6, 1, 1.3, 1.6, 2];
+function rateRace(order) {
+  const n = order.length, people = order.filter((p) => !p.bot).length, out = new Map();
+  if (n < 2) return out;
+  order.forEach((p, k) => {
+    const a = p.bot ? null : getAcc(p.acct); if (!a) return;
+    let d = 25 - 40 * k / (n - 1);
+    if (p.finishT == null) d = Math.min(d, -10);
+    if (people < 2) d *= d > 0 ? (BOT_RP[settings.botLevel] || 1) : 0.5;
+    d = Math.round(d);
+    const before = tierOf(a.rp).k;
+    a.rp = Math.max(0, a.rp + d); a.races++; if (k === 0) a.wins++;
+    const t = tierOf(a.rp);
+    out.set(p.id, { rp: a.rp, d, tier: t.name, up: t.k > before, down: t.k < before });
+  });
+  if (out.size) saveAccounts();
+  return out;
+}
+
+// ---------- 봇 ----------
+// 봇은 참가자 목록에 사람과 똑같이 들어가요 (연결만 없음). 사람이 들어와 자리가 모자라면 봇이 빠져요.
+function humans() { let n = 0; for (const p of players.values()) if (!p.bot) n++; return n; }
+function syncBots() {
+  if (phase !== 'lobby') return;
+  const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot);
+  const want = Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans()));
+  while (bots.length > want) players.delete(bots.pop().key);
+  for (let k = 0; bots.length < want && k < MAX_PLAYERS; k++) {
+    const key = 'bot:' + k;
+    if (players.has(key)) continue;
+    const b = { id: nextId++, key, name: uniqueName('봇' + (k + 1), key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null, bot: true, slot: k, skin: (k * 5 + 1) % 6 };
+    players.set(key, b); bots.push(b);
+  }
+}
+// 실력: 최고 속도 비율(1보다 크면 사람보다 빠름), 게이지가 차는 배율, 지름길 · 출발 부스터를 쓰는지.
+// 봇마다 달리는 줄과 속도를 조금씩 다르게. 실력이 높을수록 가운데 줄(가장 빠른 줄)에 가깝게 달림
+const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
+const BOT_LEVELS = [
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0 },       // 쉬움: 바나나를 잘 못 피함
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1 },   // 보통: 사람과 같은 차, 절반은 지름길
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1 },    // 어려움: 조금 더 빠른 차, 모두 지름길
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1 },    // 최강
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1 },    // 지옥
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1 },      // 신
+];
+function botConfig(slot, level) {
+  const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
+  // fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, dodge: base.dodge } };
+}
+const wakeAll = [];
+function runBots(t) {
+  const P = Kart.P;
+  wakeAll.length = 0; // 슬립스트림: 달리는 차들의 지금 위치 · 속도 (사람은 마지막으로 받은 것)
+  for (const q of players.values()) if (q.racing && q.finishT == null) wakeAll.push(q.bot ? q.car : q.st);
+  for (const p of players.values()) {
+    if (!p.bot || !p.racing) continue;
+    const c = p.car, cfg = p.cfg, go = t >= goAt && p.finishT == null;
+    const dtb = Math.min(0.1, (t - p.botT) / 1000);
+    if (go) Kart.wake(c, wakeAll, dtb);
+    p.acc += dtb; p.botT = t;
+    while (p.acc >= P.H) {
+      p.acc -= P.H;
+      p.inp.go = go; c.inf = settings.inf ? 1 : 0;
+      if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
+      Kart.autoDrive(c, p.inp, T, cfg.drive);
+      Kart.step(c, p.inp, T);
+      if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
+      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
+      const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+      if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
+      else if (cfg.speed > 1 && go && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게
+      if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
+      c.ev = 0;
+    }
+    if (go) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
+      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
+      else if (t - p.stuckAt > 4000) {
+        const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw);
+        n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t;
+      }
+    }
+    const k = p.car;
+    onCarState(p, { p: [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], f: Kart.flagsOf(k), ts: t });
+  }
+}
+
+// ---------- 바나나 ----------
+// 누가 밟으면 모두의 화면에서 사라졌다가 BAN_BACK_MS 뒤에 다시 생김
+let banBack = [];
+function banHit(i, t) {
+  if (!Number.isInteger(i) || i < 0 || i >= T.bananas.length || T.banGone[i]) return false;
+  T.banGone[i] = 1; banBack[i] = t + BAN_BACK_MS;
+  sendAll({ t: 'ban', i, on: 0 });
+  return true;
+}
+function banTick(t) {
+  for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) { T.banGone[i] = 0; sendAll({ t: 'ban', i, on: 1 }); }
+}
+function onBanana(p, m) {
+  if (phase !== 'race' || !p.racing || p.finishT != null || !Number.isInteger(m.i)) return;
+  const b = T.bananas[m.i];
+  if (!b || Math.hypot(p.st.x - b.x, p.st.z - b.z) > 15) return; // 근처에 있는 사람만 밟을 수 있음
+  banHit(m.i, now());
+}
+
+// ---------- 경기 ----------
+function startRace() {
+  // 한참 전에 끊긴 사람은 데려가지 않음
+  for (const p of [...players.values()]) if (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS) removePlayer(p);
+  T = Track.build(trackId);
+  // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
+  const list = [...players.values()].filter((p) => p.connected);
+  list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
+  for (const p of players.values()) p.racing = false;
+  goAt = now() + COUNT_MS; endAt = 0; results = [];
+  T.banGone.fill(0); banBack = [];
+  sendAll({ t: 'banreset' });
+  list.forEach((p, k) => {
+    const g = Track.grid(T, k);
+    p.racing = true; p.grid = k;
+    p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() };
+    p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
+    p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false;
+    Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0 });
+  });
+  phase = 'race';
+  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명`);
+  broadcast();
+}
+
+function endRace() {
+  if (phase !== 'race') return;
+  const rs = racers();
+  const done = rs.filter((p) => p.finishT != null).sort((a, b) => a.finishT - b.finishT);
+  const rest = rs.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
+  const order = done.concat(rest);
+  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec }));
+  const rated = rateRace(order); // 로그인한 사람의 랭크 점수
+  for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierUp: x.up, tierDown: x.down }); }
+  lastOrder = order.map((p) => p.id);
+  phase = 'result';
+  console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (완주 못함)'}`).join(', '));
+  broadcast();
+}
+
+// 폰이 보낸 차 상태를 받아서 코스 위 진행(구간 · 바퀴 · 결승)을 따라감
+function onCarState(p, m) {
+  if (phase !== 'race' || !p.racing) return;
+  const a = m.p;
+  if (!Array.isArray(a) || a.length < 6 || !a.every(Number.isFinite)) return;
+  const t = now();
+  // 그 위치가 만들어진 시각: 폰이 서버 시계로 어림해서 알려 줌. 너무 과거나 미래는 믿지 않음.
+  const ts = Number.isFinite(m.ts) ? Math.max(t - 400, Math.min(t + 60, m.ts)) : t;
+  const st = p.st;
+  st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
+  st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
+  st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
+  st.f = (Number(m.f) | 0) & 479; st.T = ts;
+  if (t < goAt || p.finishT != null) return;
+
+  Track.locate(T, st.x, st.z, p.hi, 30, loc);
+  if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
+  p.hi = loc.i;
+  const s = loc.s, prev = p.prev;
+  p.prev = { s, t: ts, x: st.x, z: st.z };
+  p.s = s;
+  if (Math.abs(loc.d) > T.half + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
+  // 순간이동 막기: 마지막으로 인정한 위치에서 그동안 갈 수 있는 거리 안에 있어야 진행으로 침.
+  // 넘으면 인정한 위치를 그대로 둠 → 결국 평균 속도가 한계를 못 넘음 (통신이 잠깐 밀린 정상적인 경우는 곧 다시 인정됨)
+  const ok = p.ok, okDt = Math.max(0, ts - ok.t) / 1000;
+  if (Math.hypot(st.x - ok.x, st.z - ok.z) > SPEED_LIMIT * okDt + 3) return;
+  ok.x = st.x; ok.z = st.z; ok.t = ts;
+  const sector = Track.sectorOf(T, s);
+  if (sector !== p.ps.next) return;
+  if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return; // 구간을 너무 빨리 지남 → 무시
+  p.secAt = ts;
+  const line = Track.advance(T, p.ps, s);
+  if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 선을 넘은 순간은 지난 두 위치 사이에서 계산
+    if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(); return; }
+    let at = ts;
+    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s));
+    finish(p, at, t);
+    return;
+  }
+  if (!line) return;
+
+  // 출발선을 지남: 지난 두 위치 사이에서 선을 넘은 순간을 계산 (위치 소식 간격보다 정밀하게)
+  let cross = ts;
+  if (prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); }
+  const lap = p.ps.lap; // 0 = 첫 통과(1바퀴째 시작)
+  if (lap >= 1) {
+    const lapMs = cross - p.lapStart;
+    p.lapTimes.push(lapMs); p.best = p.best == null ? lapMs : Math.min(p.best, lapMs);
+    p.lapStart = cross; // 첫 바퀴 시간은 출발 신호부터, 그다음부터는 선을 넘은 순간부터 잼
+    send(p.ws, { t: 'lap', lap, ms: Math.round(lapMs), best: Math.round(p.best) });
+    onRecord(p, lapMs);
+  }
+  if (lap >= laps) return finish(p, cross, t);
+  broadcast();
+}
+function finish(p, cross, t) {
+  p.finishT = cross - goAt;
+  if (T.p2p) onRecord(p, p.finishT); // 편도 코스의 기록은 완주 시간
+  p.place = racers().filter((q) => q.finishT != null).length;
+  console.log(`  ${p.place}등 ${p.name} ${(p.finishT / 1000).toFixed(2)}초`);
+  sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
+  if (!endAt) endAt = t + FINISH_GRACE_MS * (T.p2p ? 2 : 1); // 긴 편도 코스는 뒤에 오는 사람을 더 오래 기다림
+  broadcast();
+}
+
+function onBump(p, m) {
+  if (phase !== 'race' || !settings.bump || !p.racing || p.finishT != null || now() < goAt) return;
+  const to = findPlayer(m.to), j = m.j;
+  if (!to || to === p || !to.racing || !to.connected || to.finishT != null) return;
+  if (!Array.isArray(j) || j.length !== 2 || !j.every(Number.isFinite)) return;
+  if (Math.hypot(j[0], j[1]) > BUMP_MAX) return;
+  if (Math.hypot(p.st.x - to.st.x, p.st.z - to.st.z) > BUMP_DIST) return;
+  const t = now(), last = p.bumpAt.get(to.id) || 0;
+  if (t - last < BUMP_GAP_MS) return;
+  p.bumpAt.set(to.id, t);
+  if (to.bot) { to.car.vx += j[0]; to.car.vz += j[1]; return; } // 봇은 서버가 직접 밀림을 적용
+  send(to.ws, { t: 'bump', from: p.id, j: [Math.round(j[0] * 100) / 100, Math.round(j[1] * 100) / 100] });
+}
+
+// ---------- 메시지 ----------
+function attach(ws, p) {
+  const old = p.ws;
+  p.ws = ws; ws.player = p; p.connected = true;
+  if (ws.acct !== undefined) p.acct = ws.acct; // 이 연결에서 로그인/로그아웃을 했으면 그 상태를 따름
+  clearTimeout(p.dropTimer);
+  if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
+  send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
+  // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
+  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, lap: p.ps.lap, next: p.ps.next, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
+}
+
+function onPlayerMessage(ws, m) {
+  const p = ws.player;
+  if (m.t === 's') return onCarState(p || {}, m);
+  if (m.t === 'ping') return send(ws, { t: 'pong', c: Number(m.c) || 0 });
+  if (m.t === 'bump') { if (p) onBump(p, m); return; }
+  if (m.t === 'ban') { if (p) onBanana(p, m); return; }
+  if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
+  if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
+  if (m.t === 'layout') return onLayout(ws, m);
+  if (m.t === 'hello') {
+    const q = typeof m.key === 'string' ? players.get(m.key) : null;
+    if (q) { attach(ws, q); broadcast(); } else { send(ws, { t: 'you', id: null }); send(ws, snapshot()); }
+    return;
+  }
+  if (m.t === 'join') {
+    if (typeof m.key !== 'string' || m.key.length < 8 || m.key.length > 64 || m.key.startsWith('bot:')) return send(ws, { t: 'error', code: 'bad_key' });
+    const name = cleanName(m.name);
+    if (!name) return send(ws, { t: 'error', code: 'bad_name' });
+    let q = players.get(m.key);
+    if (!q) {
+      if (phase !== 'lobby') return send(ws, { t: 'error', code: 'in_game' });
+      if (humans() >= MAX_PLAYERS) return send(ws, { t: 'error', code: 'full' });
+      q = { id: nextId++, key: m.key, name: uniqueName(name, m.key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null };
+      players.set(m.key, q);
+      syncBots(); // 자리가 모자라면 봇이 빠짐
+      console.log(`+ ${q.name} 참가 (${players.size}/${MAX_PLAYERS})`);
+    } else if (phase === 'lobby') q.name = uniqueName(name, m.key);
+    attach(ws, q);
+    return broadcast();
+  }
+  if (m.t === 'leave') { if (p) { removePlayer(p); console.log(`- ${p.name} 나감`); broadcast(); } return; }
+}
+
+function onHostMessage(m) {
+  if (m.t === 'start') {
+    if (phase !== 'race' && [...players.values()].some((p) => p.connected)) startRace();
+  } else if (m.t === 'lobby') {
+    phase = 'lobby'; goAt = 0; endAt = 0;
+    for (const p of [...players.values()]) { p.racing = false; if (!p.connected) removePlayer(p); }
+    syncBots();
+    broadcast();
+  } else if (m.t === 'track') {
+    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; broadcast(); }
+  } else if (m.t === 'laps') {
+    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번
+  } else if (m.t === 'set') {
+    if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') { settings[m.k] = m.v; broadcast(); }
+  } else if (m.t === 'bots') {
+    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); }
+  } else if (m.t === 'botlevel') {
+    if (phase === 'lobby' && Number.isInteger(m.v) && m.v >= 0 && m.v < BOT_LEVELS.length) { settings.botLevel = m.v; broadcast(); }
+  } else if (m.t === 'kick') {
+    const p = findPlayer(m.id);
+    if (p && p.bot) { if (phase === 'lobby') { settings.bots = Math.max(0, settings.bots - 1); players.delete(p.key); syncBots(); broadcast(); } }
+    else if (p) { removePlayer(p, 'kicked'); broadcast(); }
+  }
+}
+
+// ---------- 위치 모아 보내기 ----------
+function tick() {
+  if (phase !== 'race') return;
+  const t = now(), tm = Math.round(t), list = [];
+  runBots(t);
+  if (T.bananas.length) banTick(t);
+  const r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+  let allDone = true, any = false, people = 0;
+  for (const p of players.values()) if (p.racing && !p.bot && p.connected) people++;
+  for (const p of players.values()) {
+    if (!p.racing) continue;
+    any = true;
+    const st = p.st, done = p.finishT != null;
+    if (!done && p.connected && (!p.bot || people === 0)) allDone = false; // 사람이 모두 들어오면 봇은 기다리지 않음 (봇만 달리는 경기는 봇을 기다림)
+    // [번호, x, z, 방향, 속도x, 속도z, 회전 속도, 깃발, 묵은 시간(ms), 바퀴, 구간 진행 next, 코스 위 거리, 높이, 위아래 속도]
+    list.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w),
+      st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
+  }
+  const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
+  for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
+  for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) p.ws.send(data);
+
+  if (t < goAt) return;
+  if (!any || (endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
+  if (allDone) { if (!endAt || endAt > t + RESULT_HOLD_MS) endAt = t + RESULT_HOLD_MS; } // 모두 들어옴(또는 남은 사람이 모두 끊김) → 곧 결과
+}
+setInterval(tick, TICK_MS);
+
+// ---------- HTTP ----------
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
+};
+function sendFile(res, file) {
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(buf);
+  });
+}
+const server = http.createServer((req, res) => {
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+  catch { res.writeHead(400); return res.end(); }
+  if (pathname.includes('\0')) { res.writeHead(400); return res.end(); }
+  if (pathname === '/') return sendFile(res, path.join(PUBLIC_DIR, 'play.html'));
+  if (pathname === '/host') {
+    if (!isLocal(req.socket.remoteAddress)) { res.writeHead(302, { Location: '/' }); return res.end(); }
+    return sendFile(res, path.join(PUBLIC_DIR, 'host.html'));
+  }
+  if (pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
+  if (pathname === '/api/info') {
+    res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ url: joinUrl(), addresses: lanAddresses() }));
+  }
+  if (pathname === '/qr.svg') {
+    const qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make();
+    res.writeHead(200, { 'Content-Type': TYPES['.svg'], 'Cache-Control': 'no-store' });
+    return res.end(qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true }));
+  }
+  const file = path.normalize(path.join(PUBLIC_DIR, pathname));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
+  sendFile(res, file);
+});
+
+// ---------- WebSocket ----------
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
+wss.on('error', () => {}); // 포트 충돌 등은 아래 server.on('error')에서 처리
+
+wss.on('connection', (ws, req) => {
+  ws.isAlive = true; ws.player = null; ws.isHost = false;
+  ws.local = isLocal(req.socket.remoteAddress);
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', (raw) => {
+    let m;
+    try { m = JSON.parse(raw.toString()); } catch { return; }
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
+    try {
+      if (m.t === 'host') {
+        if (!ws.local) return send(ws, { t: 'error', code: 'host_local_only' });
+        ws.isHost = true; hosts.add(ws);
+        return send(ws, snapshot());
+      }
+      if (ws.isHost) onHostMessage(m); else onPlayerMessage(ws, m);
+    } catch (e) { console.error('메시지 처리 오류:', e && e.message); } // 메시지 하나가 잘못돼도 서버는 계속
+  });
+  ws.on('close', () => {
+    hosts.delete(ws);
+    const p = ws.player;
+    if (p && p.ws === ws) {
+      p.ws = null; p.connected = false; p.lostAt = Date.now();
+      if (phase === 'lobby') p.dropTimer = setTimeout(() => { if (!p.connected && phase === 'lobby' && players.get(p.key) === p) { removePlayer(p); broadcast(); } }, DROP_AFTER_MS);
+      broadcast();
+    }
+  });
+  ws.on('error', () => {});
+});
+
+// 응답 없는 연결 정리
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch {}
+  }
+}, 5000).unref();
+
+// ---------- 시작 ----------
+let tries = 0;
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE' && tries < 10) { tries++; port++; server.listen(port, '0.0.0.0'); }
+  else { console.error('서버를 켤 수 없어요:', err.message); process.exit(1); }
+});
+server.on('listening', () => {
+  const hostUrl = `http://localhost:${port}/host`;
+  console.log('');
+  console.log('  KART PARTY 서버가 켜졌어요');
+  console.log('');
+  console.log(`  메인 화면 (이 컴퓨터) : ${hostUrl}`);
+  console.log(`  폰 접속 주소          : ${joinUrl()}`);
+  if (!lanAddresses().length) console.log('  ! 와이파이 주소를 찾지 못했어요. 와이파이에 연결돼 있는지 확인해 주세요.');
+  console.log('');
+  console.log('  끄려면 Ctrl + C');
+  console.log('');
+  if (process.platform === 'darwin' && !process.env.NO_OPEN) exec(`open "${hostUrl}"`);
+});
+server.listen(port, '0.0.0.0');
