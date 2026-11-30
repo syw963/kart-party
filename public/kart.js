@@ -65,6 +65,7 @@
     SLIP_KEEP: 0.9,      // 바람길에서 벗어난 뒤에도 이만큼 이어짐
     SLIP_V: 5,           // 걸려 있는 동안 최고 속도가 이만큼 올라감 (부스터와도 겹침)
     SLIP_ACC: 1.7,       // 걸려 있는 동안 가속 배수 (부스터 중이 아닐 때)
+    BLEND: 14,           // 다른 차: 새 소식과 내 화면의 위치가 어긋났을 때 따라잡는 빠르기 (1/초). 크면 빨리 맞지만 툭툭 튐
     R: 0.8,              // 차 충돌 원 반지름 (앞뒤로 원 2개)
     L: 0.55,             // 원 중심이 차 중심에서 앞뒤로 떨어진 거리
     WALL_E: 0.15,        // 벽 튕김
@@ -350,7 +351,7 @@
     if (p.t < 0) return;
     if (now - p.seen > 600) { p.vx *= 0.9; p.vz *= 0.9; p.w *= 0.9; p.wv *= 0.9; }
     coast(p, h);
-    const k = Math.exp(-9 * h);
+    const k = Math.exp(-P.BLEND * h);
     p.ex *= k; p.ez *= k; p.eyaw *= k;
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {

@@ -14,7 +14,7 @@ import * as THREE from './vendor/three.module.min.js';
 
 const Track = window.Track, Kart = window.Kart, P = Kart.P, F = Kart.F, Sfx = window.Sfx || null;
 const sfx = (name) => { if (Sfx) Sfx.play(name); };
-const SEND_MS = 33;          // 내 차 상태를 서버에 알리는 간격
+const SEND_MS = 16;          // 내 차 상태를 서버에 알리는 간격 (초당 60번까지)
 const MAX_PIXELS = 1.4e6;    // 그리는 픽셀 수 상한
 const SLOW_FRAME_MS = 22, FAST_FRAME_MS = 17.5;
 const KMH = 6.4;             // 화면에 보여 주는 속도 = m/s × 이 값 (실제보다 빠르게 느껴지도록)
@@ -30,7 +30,7 @@ let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw =
 let gw = 0, gh = 0, rotated = false, quality = 1, frameAvg = 16, qualityAt = 0;
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
-let bananas = [], taps = [];
+let bananas = [], taps = [], simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
 let lapToastUntil = 0, raceStart = 0, lastHud = 0, lastMap = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
@@ -822,7 +822,12 @@ function doReset() {
 }
 
 // ---------- 시계 ----------
-const srvNow = () => performance.now() - clockOff; // 지금의 서버 시각(추정). 출발 신호와 다른 차 위치 계산에 씀
+// 지금의 서버 시각(추정). 출발 신호와 다른 차 위치 계산에 씀. lagMs = 서버에서 나까지 오는 데 걸리는 시간(핑의 절반):
+// clockOff는 '가장 빨리 도착한 소식' 기준이라 그만큼 늦게 잡히므로 더해 줌 (폰마다 통신 지연이 달라도 같은 시계를 보게)
+const srvNow = () => performance.now() - clockOff + lagMs;
+// 지금 내 화면의 계산(물리)이 가리키는 시각. 계산은 1/120초 단위로 나아가서 실제 시각보다 조금 뒤에 있음.
+// 다른 차의 위치를 이 시각에 맞추고, 내 위치를 알릴 때도 이 시각을 붙여야 서로의 화면에서 차 사이 거리가 같게 보임
+const simNow = () => (Number.isFinite(simT) ? simT : srvNow());
 
 // ---------- 매 화면 ----------
 function frame() {
@@ -895,12 +900,13 @@ function frame() {
     }
     me.ev = 0;
   }
+  simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
   if (Sfx) { const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); }
 
   if (t - lastSend >= SEND_MS - 2 && synced && phase === 'race' && !(api.backlog && api.backlog() > 2048)) {
     lastSend = t;
     const r = (v) => Math.round(v * 1000) / 1000;
-    api.send({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(now) });
+    api.send({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
   }
 
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
@@ -909,7 +915,8 @@ function frame() {
   for (let i = 0; i < bananas.length; i++) bananas[i].visible = !T.banGone[i];
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
-    showKart(o.kart, o.p.dx, o.p.y, o.p.dz, o.p.dyaw, o.p.flags, 0, t, o.p.y - o.p.gy, dt);
+    const back = (1 - al) * P.H; // 내 차는 지난 스텝과 이번 스텝 사이로 그리므로, 다른 차도 같은 만큼 뒤로 당겨 그림 (차 사이 거리가 계산과 똑같이 보이게)
+    showKart(o.kart, o.p.dx - o.p.vx * back, o.p.y, o.p.dz - o.p.vz * back, o.p.dyaw, o.p.flags, 0, t, o.p.y - o.p.gy, dt);
   }
 
   // --- 카메라: 차 바로 뒤에서 낮게, 멀리 앞을 봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
@@ -1028,7 +1035,7 @@ export function onMessage(m) {
     const tw = performance.now(), off = tw - m.tm;
     // 가장 빨리 도착한 소식을 기준으로 서버 시계와 내 시계의 차이를 잡음
     if (off < clockOff) { clockOff = off; lateRun = 0; } else if (off - clockOff > 1500) { if (++lateRun > 20) { clockOff = off; lateRun = 0; } } else lateRun = 0;
-    const now = srvNow();
+    const now = simNow(); // 다른 차를 내 계산 시각에 맞춤 (실제 시각에 맞추면 내 차보다 조금 앞서 보임)
     endLeft = m.left;
     for (const a of m.c) {
       if (my && a[0] === my.id) continue;
@@ -1058,6 +1065,10 @@ export function onMessage(m) {
   } else if (m.t === 'pong') {
     pingBuf.push(Math.max(0, performance.now() - m.c)); if (pingBuf.length > 5) pingBuf.shift();
     pingMs = Math.round(Math.min.apply(null, pingBuf));
+    // 시계 보정에는 '지금까지 가장 빨랐던 왕복 시간'을 씀: 화면 그리느라 늦게 받은 것(실제 통신보다 길게 재짐)을 걸러내려고.
+    // 통신 상태가 바뀌면 따라가도록 아주 조금씩 올려 둠
+    rttMin = Math.min(rttMin + 0.02, pingBuf[pingBuf.length - 1]);
+    lagMs += (Math.min(150, rttMin / 2) - lagMs) * 0.25;
   }
 }
 function applyState(snap) {
@@ -1084,7 +1095,7 @@ export function start(a) {
   if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin)) { disposeKart(myKart); myKart = null; }
   if (!myKart) { myKart = makeKart(api.me().color, '', mySkin); scene.add(myKart.group); }
   myKart.color = api.me().color; myKart.skin = mySkin;
-  running = true; clockOff = Infinity; lateRun = 0; pingBuf = []; gapMax = 0; releaseAll();
+  running = true; clockOff = Infinity; lateRun = 0; pingBuf = []; gapMax = 0; simT = NaN; lagMs = 0; rttMin = Infinity; releaseAll();
   applyState(snap);
   const g = api.grid();
   if (g) applyGrid(g); else { const p = Track.grid(T, 0); applyGrid({ x: p.x, z: p.z, yaw: p.yaw, lap: -1, next: 0 }); }
@@ -1100,4 +1111,4 @@ export function stop() {
   if (root) root.hidden = true;
 }
 // 테스트용
-export function debug() { return { rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api }; }
+export function debug() { return { rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs }; }

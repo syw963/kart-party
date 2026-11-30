@@ -26,7 +26,7 @@ let port = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_PLAYERS = 8;
 const NAME_MAX = 10;
-const TICK_MS = 33;                                              // 위치를 모아 보내는 간격 (초당 30번)
+const TICK_MS = Number(process.env.TICK_MS) || 16;                   // 위치를 모아 보내는 간격 (초당 60번)
 const COUNT_MS = Number(process.env.COUNT_MS) || 4500;           // 시작을 누른 뒤 출발까지 (3 · 2 · 1 · 출발)
 const FINISH_GRACE_MS = (Number(process.env.GRACE_SEC) || 30) * 1000; // 1등이 들어온 뒤 나머지를 기다리는 시간
 const RACE_MAX_MS = 10 * 60 * 1000;                              // 경기가 이보다 길어지면 끝냄
@@ -317,7 +317,7 @@ function runBots(t) {
       }
     }
     const k = p.car;
-    onCarState(p, { p: [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], f: Kart.flagsOf(k), ts: t });
+    onCarState(p, { p: [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], f: Kart.flagsOf(k), ts: t - p.acc * 1000 }); // ts: 이 상태가 계산된 시각 (남은 acc만큼 뒤)
   }
 }
 
