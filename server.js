@@ -73,7 +73,7 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → race → result
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, bots: 0, botLevel: 1 }; // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
+const settings = { bump: true, inf: false, random: false, bots: 0, botLevel: 1 }; // random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
 let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
@@ -340,10 +340,27 @@ function onBanana(p, m) {
   banHit(m.i, now());
 }
 
+// ---------- 코스 랜덤 ----------
+// 주머니에 모든 코스를 섞어 넣고 하나씩 꺼냄. 다 꺼내면 다시 채움 (방금 한 코스가 바로 또 나오지 않게)
+let trackBag = [];
+function nextRandomTrack() {
+  if (!trackBag.length) {
+    trackBag = Track.list().map((x) => x.id);
+    for (let i = trackBag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = trackBag[i]; trackBag[i] = trackBag[j]; trackBag[j] = t; }
+    if (trackBag.length > 1 && trackBag[trackBag.length - 1] === trackId) { const t = trackBag[0]; trackBag[0] = trackBag[trackBag.length - 1]; trackBag[trackBag.length - 1] = t; }
+  }
+  return trackBag.pop();
+}
+
 // ---------- 경기 ----------
 function startRace() {
   // 한참 전에 끊긴 사람은 데려가지 않음
   for (const p of [...players.values()]) if (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS) removePlayer(p);
+  if (settings.random) { // 코스 랜덤: 모든 코스가 한 번씩 나올 때까지 겹치지 않게 뽑음. 바퀴 수는 그 코스의 기본값
+    trackId = nextRandomTrack(); T = Track.build(trackId); laps = T.laps;
+    console.log(`코스 랜덤 → ${T.name}`);
+    sendAll(snapshot()); // 출발 자리를 알리기 전에 어느 코스인지 먼저 알림 (broadcast()는 모아서 나중에 보내므로 바로 보냄)
+  }
   T = Track.build(trackId);
   // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
   const list = [...players.values()].filter((p) => p.connected);
@@ -515,9 +532,9 @@ function onHostMessage(m) {
     syncBots();
     broadcast();
   } else if (m.t === 'track') {
-    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; broadcast(); }
+    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; settings.random = false; broadcast(); } // 코스를 직접 고르면 랜덤은 꺼짐
   } else if (m.t === 'laps') {
-    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번
+    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p && !settings.random) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번, 랜덤일 때는 코스 기본값
   } else if (m.t === 'set') {
     if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') { settings[m.k] = m.v; broadcast(); }
   } else if (m.t === 'bots') {

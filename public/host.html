@@ -162,11 +162,13 @@
       slots.appendChild(d);
     }
     var tr = $('tracks'); tr.textContent = '';
+    var rnd = !!snap.settings.random, rb = document.createElement('button'); // 코스 랜덤: 시작할 때 서버가 고름
+    rb.className = 'opt' + (rnd ? ' sel' : ''); rb.textContent = '🎲 랜덤'; rb.id = 'trandom'; rb.onclick = function () { send({ t: 'set', k: 'random', v: !rnd }); }; tr.appendChild(rb);
     snap.tracks.forEach(function (t) {
-      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track ? ' sel' : ''); b.textContent = t.name;
+      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name;
       b.onclick = function () { send({ t: 'track', id: t.id }); }; tr.appendChild(b);
     });
-    $('laps').textContent = snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p; // 편도 코스는 바퀴 수가 없음
+    $('laps').textContent = rnd ? '코스 기본' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = ['쉬움', '보통', '어려움', '최강', '지옥', '신'][snap.settings.botLevel] || '보통';
@@ -197,7 +199,8 @@
     }
     // 지금 고른 코스의 기록 1~3등 (한 바퀴 시간, 편도 코스는 완주 시간): 코스 고르는 칸 아래에 한 줄로
     var recs = snap.records || [];
-    $('recs').textContent = (snap.p2p ? '완주 기록' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
+    if (rnd) $('recs').textContent = '랜덤: 시작하면 코스가 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요.';
+    else $('recs').textContent = (snap.p2p ? '완주 기록' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
     var rr = $('rrec'); if (rr) rr.textContent = recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };

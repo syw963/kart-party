@@ -23,7 +23,51 @@
     }
     return ctx;
   }
-  function unlock() { var c = ensure(); if (c && c.state === 'suspended') { try { c.resume(); } catch (e) { /* 무시 */ } } }
+  // ---- 소리 풀기 (특히 아이폰 · 아이패드) ----
+  // 애플 기기에서 소리가 안 나는 경우 셋을 막음:
+  //  1) 옆의 무음 스위치(무음 모드)가 켜져 있으면 웹 소리가 통째로 꺼짐 → 소리 종류를 'playback'으로 바꿔서 무음 모드에서도 나게 함
+  //     (iOS 17부터는 navigator.audioSession, 그 전 버전은 소리 없는 <audio>를 틀어 두는 방법)
+  //  2) 화면을 잠갔다 풀거나 다른 앱 · 전화에 다녀오면 소리가 'interrupted'라는 (애플에만 있는) 상태로 멈춤 → 다음에 화면을 누를 때 다시 켬
+  //  3) 돌아왔을 때 겉으로는 켜져 있는데 소리만 안 나는 일이 있음 → 돌아오면 한 번 껐다 켬
+  var navigator = root.navigator || {};
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+  var hush = null, primed = false, kick = false, busyUntil = 0;
+  function session() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* 지원 안 함 */ }
+    if (!IOS || navigator.audioSession || muted) return;
+    try { // 예전 iOS: 소리 없는 <audio>가 재생 중이면 무음 스위치를 따르지 않음
+      if (!hush) {
+        var n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = function (o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+        for (var i = 44; i < b.length; i++) b[i] = 128; // 8비트 무음
+        hush = document.createElement('audio'); hush.loop = true; hush.preload = 'auto'; hush.setAttribute('playsinline', ''); hush.setAttribute('x-webkit-airplay', 'deny');
+        hush.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+      }
+      if (hush.paused) { var pr = hush.play(); if (pr && pr.catch) pr.catch(function () { /* 다음에 누를 때 다시 */ }); }
+    } catch (e) { /* 무시 */ }
+  }
+  // 화면을 누를 때마다 부름 (누르는 순간에만 브라우저가 소리를 허락함)
+  function unlock() {
+    var c = ensure(); if (!c) return;
+    session();
+    if (Date.now() < busyUntil) return; // 껐다 켜는 중 (한 번 누르면 touchend · pointerup · click이 잇달아 옴)
+    var go = function () { try { var pr = c.resume(); if (pr && pr.catch) pr.catch(function () { /* 다음에 누를 때 다시 */ }); } catch (e) { /* 무시 */ } };
+    if (kick && c.state === 'running') { kick = false; busyUntil = Date.now() + 500; try { c.suspend().then(go, go); } catch (e) { go(); } } // 돌아온 뒤 첫 터치: 껐다 켬
+    else if (c.state !== 'running' && c.state !== 'closed') { kick = false; go(); } // 'suspended'뿐 아니라 'interrupted'도
+    if (!primed || c.state !== 'running') { // 아주 짧은 무음을 한 번 틀어야 풀리는 기기가 있음
+      try { var src = c.createBufferSource(); src.buffer = c.createBuffer(1, 1, c.sampleRate); src.connect(c.destination); src.start(0); primed = true; } catch (e) { /* 무시 */ }
+    }
+  }
+  if (AC && typeof document !== 'undefined' && document.addEventListener) {
+    ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, unlock, true); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { if (hush && !hush.paused) { try { hush.pause(); } catch (e) { /* 무시 */ } } return; }
+      if (!ctx) return;
+      if (IOS) kick = true; // 다음 터치에서 껐다 켬
+      if (ctx.state !== 'running' && ctx.state !== 'closed') { try { var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function () { /* 터치가 있어야 함 */ }); } catch (e) { /* 무시 */ } }
+    });
+  }
   function ready() { return !!ctx && ctx.state === 'running' && !muted; }
 
   function noise(c) { // 1초짜리 잡음 (바람 · 타이어 · 충돌 소리의 재료)
@@ -178,7 +222,7 @@
     mus = null;
   }
 
-  function setMuted(m) { muted = !!m; try { localStorage.setItem('kp_mute', muted ? '1' : '0'); } catch (e) { /* 무시 */ } if (master) master.gain.value = muted ? 0 : 0.9; }
+  function setMuted(m) { muted = !!m; try { localStorage.setItem('kp_mute', muted ? '1' : '0'); } catch (e) { /* 무시 */ } if (master) master.gain.value = muted ? 0 : 0.9; if (muted && hush && !hush.paused) { try { hush.pause(); } catch (e) { /* 무시 */ } } }
   function setMusic(on) { musicWanted = !!on; try { localStorage.setItem('kp_music', on ? '1' : '0'); } catch (e) { /* 무시 */ } if (!on) musicStop(); }
 
   root.Sfx = {

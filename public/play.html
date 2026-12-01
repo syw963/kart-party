@@ -252,9 +252,11 @@ window.__fs = (function () {
     show('scr-wait');
     if (!snap) return;
     $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
-    $('info').textContent = snap.trackName + ' · ' + (snap.p2p ? '편도 (약 2분)' : snap.laps + '바퀴') + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '');
+    var rndOn = snap.settings.random && snap.phase === 'lobby'; // 코스 랜덤: 시작하면 정해짐
+    $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도 (약 2분)' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '');
     // 이 코스의 기록: 1등 기록과 내 최고 기록 (한 바퀴 시간, 편도 코스는 완주 시간)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0];
+    $('recinfo').style.display = rndOn ? 'none' : '';
     $('recinfo').textContent = (snap.p2p ? '완주 기록' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
     var list = $('list'); list.textContent = '';
     snap.players.forEach(function (p) {
