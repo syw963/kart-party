@@ -81,7 +81,7 @@
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림
   function create(x, z, yaw) {
     return { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
-      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ghostT: 0, ev: 0 };
+      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ghostT: 0, ev: 0 };
   }
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false }; }
 
@@ -184,21 +184,23 @@
     // --- 벽: 차 앞뒤 원이 길 밖으로 나가면 밀어 넣고, 벽으로 향하던 속도를 없앰.
     // '길 안'은 본 코스 또는 지름길 중 어느 하나의 안이면 됨 → 지름길 입구는 저절로 뚫려 있음
     c.hit *= 0.9;
-    const lim = T.half - P.R, nL = T.links.length;
+    // 위아래로 겹친 곳(고가도로)이 있는 코스: 내 층(높이)에 있는 길만 '길 안'으로 침 → 다리 밑에서는 다리 위 길의 폭으로 빠져나갈 수 없음
+    const lim = T.half - P.R, nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
     for (let q = 0; q < 2; q++) {
       const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, px = c.x + rx, pz = c.z + rz;
       Track.locate(T, px, pz, c.hi, 12, loc);
       let over = Math.abs(loc.d) - lim;
+      if (lay && !Track.sameLevel(T, loc.s, ly)) over = 1e9; // 본 코스가 내 층에 없음
       if (over <= 0) continue;
       let sg = loc.d > 0 ? 1 : -1, nx = loc.nx * sg, nz = loc.nz * sg; // 벽 바깥쪽 방향
       for (let m = 0; m < nL; m++) {
         const L = T.links[m];
         Track.locate(L, px, pz, null, 0, lk);
-        if (lk.end) continue;
+        if (lk.end || (lay && !Track.sameLevel(L, lk.s, ly))) continue;
         const o2 = Math.abs(lk.d) - (L.half - P.R);
         if (o2 < over) { over = o2; sg = lk.d > 0 ? 1 : -1; nx = lk.nx * sg; nz = lk.nz * sg; }
       }
-      if (over <= 0) continue;
+      if (over <= 0 || over > 1e8) continue; // (내 층에 길이 하나도 없으면 건드리지 않음)
       c.x -= nx * over; c.z -= nz * over;
       const vn = c.vx * nx + c.vz * nz;
       if (vn > 0) {
@@ -214,8 +216,8 @@
     }
 
     // --- 높이: 땅을 따라가다가, 땅이 발밑에서 꺼지면(점프대 끝) 떠올라서 포물선으로 날아감
-    const gy = Track.groundAt(T, c.x, c.z, c.hi, loc);
-    c.hi = loc.i; c.s = loc.s; c.d = loc.d;
+    const gy = Track.groundAt(T, c.x, c.z, c.hi, loc, c.snap ? null : c.ly); // c.ly: 내가 달리던 길의 높이 (위아래로 겹친 곳에서 층을 고르는 기준)
+    c.hi = loc.i; c.s = loc.s; c.d = loc.d; c.ly = gy;
     if (c.snap) { c.snap = 0; c.y = gy; c.vy = 0; c.air = 0; }
     if (c.air) {
       c.vy -= P.G * h; c.y += c.vy * h; c.airT += h;
@@ -355,7 +357,7 @@
     p.ex *= k; p.ez *= k; p.eyaw *= k;
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {
-      const gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc); p.hi = loc.i;
+      const gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
       if (p.flags & F.AIR) { p.vy -= P.G * h; p.y += p.vy * h; if (p.y < gy) p.y = gy; } else p.y = gy;
       p.gy = gy;
     }
@@ -396,9 +398,10 @@
   // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
   function autoDrive(c, inp, T, opt) {
     const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || AUTO;
-    if (o.cut && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
+    if ((o.cut || o.easy) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let k = 0; k < T.links.length; k++) {
         const L = T.links[k];
+        if (L.long ? !o.easy : !o.cut) continue; // 멀리 돌아가는 쉬운 길은 쉬운 길로 가는 봇(o.easy)만
         if (L.split && !o.fork) continue; // 길이가 같은 갈림길은 봇의 절반만 감
         Track.locate(L, c.x, c.z, null, 0, lk);
         if (lk.end && lk.i === 0) { // 입구에 닿기 조금 전부터 그 길 쪽으로 줄을 맞춤 (빠르게 달려오면 갈라지는 곳에서 꺾기엔 늦음)

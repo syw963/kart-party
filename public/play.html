@@ -113,7 +113,7 @@ window.__fs = (function () {
   // 같은 기기에서 여러 명으로 시험해 볼 때: 주소 뒤에 ?p=2 처럼 붙이면 다른 사람으로 취급
   var slot = (new URLSearchParams(location.search).get('p') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
   var KEY_NAME = 'kp_key' + slot, NAME_NAME = 'kp_name' + slot, TOKEN_NAME = 'kp_token' + slot, SKIN_NAME = 'kp_skin' + slot;
-  var SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리'];
+  var SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'];
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장을 막아 둔 브라우저 */ } }
@@ -253,7 +253,7 @@ window.__fs = (function () {
     if (!snap) return;
     $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
     var rndOn = snap.settings.random && snap.phase === 'lobby'; // 코스 랜덤: 시작하면 정해짐
-    $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도 (약 2분)' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '');
+    $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도 (약 2분)' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : '');
     // 이 코스의 기록: 1등 기록과 내 최고 기록 (한 바퀴 시간, 편도 코스는 완주 시간)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0];
     $('recinfo').style.display = rndOn ? 'none' : '';

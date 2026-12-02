@@ -89,7 +89,8 @@
       <div class="card"><h3>코스</h3><div id="tracks" style="display:flex;gap:.8vw;flex-wrap:wrap"></div><div id="recs" style="flex-basis:100%;margin-top:1vh;font-size:1.05vw;font-weight:700;color:#c9cde0"></div></div>
       <div class="card"><h3>바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
         <h3 style="margin-left:2vw">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
-        <h3 style="margin-left:2vw">무한 부스터</h3><button class="opt" id="inf">끔</button></div>
+        <h3 style="margin-left:2vw">무한 부스터</h3><button class="opt" id="inf">끔</button>
+        <span id="banwrap" style="display:contents"><i style="flex-basis:100%;height:0"></i><h3 style="flex-basis:7vw">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3>봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
         <h3 style="margin-left:2vw">봇 실력</h3><button class="opt" id="botlv">보통</button><span class="note" style="margin-left:1vw;color:#8b90a3;font-size:1.05vw">봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요</span></div>
       <button id="start" disabled>참가자를 기다리는 중…</button>
@@ -130,7 +131,7 @@
       if (m.t === 'state') { snap = m; render(); }
       else if (m.t === 'w') onWorld(m);
       else if (m.t === 'ban') { if (T && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1; }
-      else if (m.t === 'banreset') { if (T) T.banGone.fill(0); }
+      else if (m.t === 'banreset') { if (T) T.banGone.fill(m.off ? 1 : 0); }
       else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
     };
     ws.onclose = function () { setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
@@ -171,6 +172,8 @@
     $('laps').textContent = rnd ? '코스 기본' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
+    $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
+    $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = ['쉬움', '보통', '어려움', '최강', '지옥', '신'][snap.settings.botLevel] || '보통';
     var ready = snap.players.filter(function (q) { return q.connected; }).length;
     $('start').disabled = ready < 1;
@@ -210,6 +213,7 @@
   $('lapm').onclick = function () { if (snap && snap.laps > 1) send({ t: 'laps', n: snap.laps - 1 }); };
   $('lapp').onclick = function () { if (snap && snap.laps < 9) send({ t: 'laps', n: snap.laps + 1 }); };
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
+  $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
   $('botm').onclick = function () { if (snap) send({ t: 'bots', n: Math.max(0, snap.settings.bots - 1) }); };
   $('botp').onclick = function () { if (snap) send({ t: 'bots', n: Math.min(snap.max - 1, snap.settings.bots + 1) }); };
@@ -297,12 +301,18 @@
         ctx.beginPath(); ctx.moveTo(X(L.xs[a]), Y(L.zs[a])); ctx.lineTo(X(L.xs[b]), Y(L.zs[b])); ctx.strokeStyle = '#ff9d2e'; ctx.lineWidth = L.width * sc * 0.9; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round';
       });
     });
+    T.bridges.forEach(function (b) { // 다리: 위로 지나가는 길을 맨 위에 다시 그림
+      if (b[2] < 0) return;
+      var seg = function () { ctx.beginPath(); for (var i = b[0] - 9; i <= b[1] + 9; i++) { var k = ((i % T.N) + T.N) % T.N; if (i === b[0] - 9) ctx.moveTo(X(T.xs[k]), Y(T.zs[k])); else ctx.lineTo(X(T.xs[k]), Y(T.zs[k])); } };
+      ctx.lineCap = 'butt'; seg(); ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = T.width * sc + 8; ctx.stroke();
+      ctx.lineCap = 'round'; seg(); ctx.strokeStyle = '#565b68'; ctx.lineWidth = T.width * sc; ctx.stroke();
+    });
     T.pads.forEach(function (q) { // 부스터 발판
       var c = q.link ? q : Track.posAt(T, q.s, q.d);
       ctx.fillStyle = '#35d6ff'; ctx.beginPath(); ctx.arc(X(c.x), Y(c.z), Math.max(3, sc * 3.2), 0, 6.283); ctx.fill();
     });
     T.bananas.forEach(function (b, i) { // 바나나 껍질 (밟혀서 사라진 것은 안 그림)
-      if (T.banGone[i]) return;
+      if (T.banGone[i] || (snap && !snap.settings.ban)) return;
       ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = '#6b4a1f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(b.x), Y(b.z), Math.max(3, sc * 1.6), 0, 6.283); ctx.fill(); ctx.stroke();
     });
     T.jumps.forEach(function (j) { // 점프대

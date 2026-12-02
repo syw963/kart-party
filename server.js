@@ -44,25 +44,46 @@ const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a'
 const F_GHOST = 16, F_DONE = 32;
 
 // ---------- 주소 ----------
+// 안드로이드 폰(Termux)에서는 os.networkInterfaces()가 권한 문제로 실패할 수 있어서, 그럴 때는 다른 방법으로 내 주소를 알아냄:
+//  1) 바깥으로 나가는 길을 물어봄 (UDP 소켓을 '연결'만 해 보고 내 쪽 주소를 읽음. 실제로 보내는 것은 없음)
+//  2) 누가 접속해 오면 그 연결의 '내 쪽 주소'를 기억
+const HOST_ANYWHERE = process.env.HOST_ANYWHERE === '1'; // 1이면 메인 화면(/host)을 다른 기기에서도 열 수 있음 (폰을 서버로 쓰고 패드 · TV에 메인 화면을 띄울 때)
 const isV4 = (a) => a.family === 'IPv4' || a.family === 4;
+const seenLocal = new Set(); // 다른 방법으로 알아낸 내 주소
+function netIfs() { try { return os.networkInterfaces() || {}; } catch { return {}; } }
+function probeAddress() {
+  for (const target of ['8.8.8.8', '192.168.0.1', '10.0.0.1']) {
+    try {
+      const sock = require('dgram').createSocket('udp4');
+      sock.on('error', () => { try { sock.close(); } catch { /* 무시 */ } });
+      sock.connect(9, target, () => { try { const a = sock.address().address; if (a && a !== '0.0.0.0' && !a.startsWith('127.')) seenLocal.add(a); } catch { /* 무시 */ } try { sock.close(); } catch { /* 무시 */ } });
+    } catch { /* 무시 */ }
+  }
+}
+function noteLocal(sock) { // 접속해 온 연결에서 '내 쪽 주소'를 배움
+  const a = (sock.localAddress || '').replace(/^::ffff:/, '');
+  if (a && /^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith('127.') && !a.startsWith('169.254.')) seenLocal.add(a);
+}
 function lanAddresses() {
   const out = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+  for (const [name, list] of Object.entries(netIfs())) {
     for (const a of list || []) if (isV4(a) && !a.internal && !a.address.startsWith('169.254.')) out.push({ name, address: a.address });
   }
   const rank = (n) => (n === 'en0' ? 0 : /^en\d+$/.test(n) ? 1 : /^(eth|wl)/.test(n) ? 2 : 3);
-  return out.sort((a, b) => rank(a.name) - rank(b.name));
+  out.sort((a, b) => rank(a.name) - rank(b.name));
+  for (const a of seenLocal) if (!out.some((o) => o.address === a)) out.push({ name: '?', address: a });
+  return out;
 }
 function joinUrl() {
   const lan = lanAddresses();
   return `http://${process.env.HOST_IP || (lan[0] && lan[0].address) || 'localhost'}:${port}/`;
 }
-// 이 컴퓨터에서 온 연결인지 (메인 화면은 이 컴퓨터에서만 열 수 있음)
-function isLocal(addr) {
-  if (!addr) return false;
-  const a = addr.replace(/^::ffff:/, '');
-  if (a === '127.0.0.1' || a === '::1') return true;
-  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.address === a) return true;
+// 이 컴퓨터에서 온 연결인지 (메인 화면은 이 컴퓨터에서만 열 수 있음). 상대 주소와 내 쪽 주소가 같으면 내가 나에게 접속한 것
+function isLocal(sock) {
+  const a = (sock.remoteAddress || '').replace(/^::ffff:/, ''), mine = (sock.localAddress || '').replace(/^::ffff:/, '');
+  if (!a) return false;
+  if (a === '127.0.0.1' || a === '::1' || a === mine) return true;
+  for (const list of Object.values(netIfs())) for (const i of list || []) if (i.address === a) return true;
   return false;
 }
 
@@ -73,7 +94,8 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → race → result
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, random: false, bots: 0, botLevel: 1 }; // random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
+const settings = { bump: true, inf: false, ban: true, random: false, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+// random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
 let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
@@ -109,7 +131,7 @@ function publicPlayer(p) {
 }
 function snapshot() {
   return {
-    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, tracks: Track.list(), laps, settings, max: MAX_PLAYERS,
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), laps, settings, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
   };
@@ -167,7 +189,7 @@ function trackTop(id, n) { // 그 코스의 기록 순위
 function onRecord(p, ms) {
   const a = p.bot ? null : getAcc(p.acct);
   ms = Math.round(ms);
-  if (!a || settings.inf || !(ms > 3000)) return;
+  if (!a || settings.inf || (!settings.ban && T.bananas.length) || !(ms > 3000)) return; // (바나나를 끈 바나나 코스는 더 쉬워서 기록으로 안 침)
   if (!a.best || typeof a.best !== 'object') a.best = {};
   const prev = a.best[trackId] > 0 ? a.best[trackId] : null, top = trackTop(trackId, 1)[0];
   if (prev != null && ms >= prev) return;
@@ -264,7 +286,7 @@ function syncBots() {
   for (let k = 0; bots.length < want && k < MAX_PLAYERS; k++) {
     const key = 'bot:' + k;
     if (players.has(key)) continue;
-    const b = { id: nextId++, key, name: uniqueName('봇' + (k + 1), key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null, bot: true, slot: k, skin: (k * 5 + 1) % 6 };
+    const b = { id: nextId++, key, name: uniqueName('봇' + (k + 1), key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null, bot: true, slot: k, skin: (k * 5 + 1) % 7 };
     players.set(key, b); bots.push(b);
   }
 }
@@ -282,7 +304,7 @@ const BOT_LEVELS = [
 function botConfig(slot, level) {
   const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
   // fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, dodge: base.dodge } };
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
 }
 const wakeAll = [];
 function runBots(t) {
@@ -331,6 +353,7 @@ function banHit(i, t) {
   return true;
 }
 function banTick(t) {
+  if (!settings.ban) return; // 바나나 끔: 모두 사라진 채로 둠
   for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) { T.banGone[i] = 0; sendAll({ t: 'ban', i, on: 1 }); }
 }
 function onBanana(p, m) {
@@ -367,8 +390,8 @@ function startRace() {
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) p.racing = false;
   goAt = now() + COUNT_MS; endAt = 0; results = [];
-  T.banGone.fill(0); banBack = [];
-  sendAll({ t: 'banreset' });
+  T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
+  sendAll({ t: 'banreset', off: settings.ban ? 0 : 1 });
   list.forEach((p, k) => {
     const g = Track.grid(T, k);
     p.racing = true; p.grid = k;
@@ -377,7 +400,7 @@ function startRace() {
     p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false;
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
     if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0 });
+    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1 });
   });
   phase = 'race';
   console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명`);
@@ -417,7 +440,7 @@ function onCarState(p, m) {
   Track.locate(T, st.x, st.z, p.hi, 30, loc);
   if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
   p.hi = loc.i;
-  const s = loc.s, prev = p.prev;
+  const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev; // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
   p.prev = { s, t: ts, x: st.x, z: st.z };
   p.s = s;
   if (Math.abs(loc.d) > T.half + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
@@ -589,13 +612,14 @@ function sendFile(res, file) {
   });
 }
 const server = http.createServer((req, res) => {
+  noteLocal(req.socket);
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
   catch { res.writeHead(400); return res.end(); }
   if (pathname.includes('\0')) { res.writeHead(400); return res.end(); }
   if (pathname === '/') return sendFile(res, path.join(PUBLIC_DIR, 'play.html'));
   if (pathname === '/host') {
-    if (!isLocal(req.socket.remoteAddress)) { res.writeHead(302, { Location: '/' }); return res.end(); }
+    if (!HOST_ANYWHERE && !isLocal(req.socket)) { res.writeHead(302, { Location: '/' }); return res.end(); }
     return sendFile(res, path.join(PUBLIC_DIR, 'host.html'));
   }
   if (pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
@@ -619,7 +643,8 @@ wss.on('error', () => {}); // 포트 충돌 등은 아래 server.on('error')에�
 
 wss.on('connection', (ws, req) => {
   ws.isAlive = true; ws.player = null; ws.isHost = false;
-  ws.local = isLocal(req.socket.remoteAddress);
+  ws.local = HOST_ANYWHERE || isLocal(req.socket);
+  noteLocal(req.socket);
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', (raw) => {
     let m;
@@ -668,7 +693,10 @@ server.on('listening', () => {
   console.log('');
   console.log(`  메인 화면 (이 컴퓨터) : ${hostUrl}`);
   console.log(`  폰 접속 주소          : ${joinUrl()}`);
-  if (!lanAddresses().length) console.log('  ! 와이파이 주소를 찾지 못했어요. 와이파이에 연결돼 있는지 확인해 주세요.');
+  if (!lanAddresses().length) {
+    probeAddress(); // 주소 목록을 못 읽는 기기(안드로이드 폰 등): 다른 방법으로 찾아 봄
+    setTimeout(() => console.log(lanAddresses().length ? `  폰 접속 주소 (찾음)   : ${joinUrl()}` : '  ! 와이파이 주소를 찾지 못했어요. 와이파이(또는 핫스팟)에 연결돼 있는지 확인하고, 주소를 알면 HOST_IP=주소 로 알려 주세요.'), 400);
+  }
   console.log('');
   console.log('  끄려면 Ctrl + C');
   console.log('');

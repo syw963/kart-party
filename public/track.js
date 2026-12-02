@@ -19,7 +19,7 @@
   //  corners: [x, z, 반지름] — 순서대로 달려요. 첫 점은 출발선(직선 위의 점이라 반지름 0)
   //  hills:   [s, 높이] — 그 사이는 완만하게 이어 줌 (처음과 끝은 높이 0)
   //  jumps:   [시작 s, 끝 s, 높이] — 점프대: 끝에서 뚝 떨어져서 차가 날아감
-  //  links:   지름길. pts는 본 코스 위에서 시작해 본 코스 위에서 끝나야 함
+  //  links:   지름길. pts는 본 코스 위에서 시작해 본 코스 위에서 끝나야 함 (끝은 다른 지름길 위여도 됨: 손그림 서킷의 둥근 길)
   const DEFS = {
     blue: {
       name: '블루 서킷', width: 24, laps: 3,
@@ -250,6 +250,35 @@
           bananas: [[108, 1.5], [155, -1.2], [240, -1.5], [258, 1.5]] },
       ],
     },
+    // 손그림 서킷: 직접 그린 그림대로 만든 코스. 길이 위아래로 겹치는 곳(고가도로)이 둘 있음.
+    //  출발 → 큰 C자 굽이 → 다리(아래로 '돌아가는 길'이 지나감) → 갈림길
+    //   ├ 본 코스 = 바나나 지름길: 아래로 꺾어 좁고 꼬불꼬불한 오르막 → 다리(아래로 '돌아가는 길') → 맨 아래 U턴
+    //   └ 돌아가는 길(links[0]): 섬을 한 바퀴 돌아 첫 다리 밑 → 왼쪽 아래 U턴 → 둘째 다리 밑 → 다시 만남
+    //  → 불룩한 오른쪽 길 → 위쪽 지그재그 → 출발선
+    sketch: {
+      name: '손그림 서킷', width: 16, laps: 3, sectors: 3,
+      theme: { sky: '#101418', ground: ['#1c2422', '#202927'], road: ['#30333b', '#373a43'], kerb: ['#f4f4f4', '#ffd23a'], wall: ['#f4f4f4', '#3a3f4c'], wallTop: ['#cfd3da', '#2b2e38'], bank: ['#5b6472', '#68717f'], dirt: ['#4a4438', '#544d40'],
+        tree: { leaf: '#3f6f5a', trunk: '#5a4a3c', r: 2.4, h: 5, seg: 6 } },
+      corners: [
+        [0, 0, 0],
+        [128, 0, 70], [128, -166, 60],                     // 큰 C자 굽이 (끝에서 첫 다리로 올라감)
+        [-31, -166, 14],                                   // 갈림길: 본 코스는 아래로 꺾음 (바나나 길)
+        [-31, -215, 14], [8, -231, 13], [8, -257, 13], [-58, -257, 13], [-58, -283, 13], [-31, -283, 13], // 꼬불꼬불: U턴 둘 (둘째 다리로 올라감)
+        [-31, -395, 30], [-99, -395, 30],                  // 맨 아래 U턴
+        [-99, -237, 22], [-143, -178, 22], [-105, -124, 18], [-105, -81, 20], // 오른쪽 길 (바깥으로 불룩)
+        [-5, -81, 18.5], [-5, -43, 18.5],                  // 위쪽 지그재그
+        [-137, -43, 21], [-137, 0, 21],
+      ],
+      hills: [[212, 0], [282, 6], [336, 6], [386, 0], [428, 0], [616, 6], [668, 6], [748, 0]], // 다리 둘 (높이 6m)
+      jumps: [],
+      pads: [[840, 0], [1265, 0]],
+      bananas: [[418, -1], [459, 1.5], [641, 0.5]],          // 그림에 그려진 자리: 바나나 길 · 꼬불꼬불 · 둘째 다리 위
+      links: [
+        // 돌아가는 길: 넓고 쉽지만 멂. 본 코스의 다리 밑을 두 번 지남
+        { pts: [[-17, -166, 0], [-62, -166, 22], [-62, -110, 20], [58, -110, 20], [58, -285, 29], [125, -318, 15], [122, -350, 15], [22, -325, 32], [-99, -325, 20], [-99, -275, 0]],
+          width: 22, road: true, long: true, label: '돌아가는 길', mainLabel: '바나나 지름길', pads: [[115, 0], [160, 0], [225, 0], [290, 0], [340, 0], [395, 0], [470, 0], [515, 0], [585, 0], [655, 0]] }, // 멀지만 발판이 줄지어 있는 '부스터 길' (그림에는 없던 것: 두 길의 시간을 맞추려고 넣음)
+      ],
+    },
   };
 
   const STEP = 1;     // 중심선을 이 간격(m)의 점들로 바꿔서 씀
@@ -346,6 +375,7 @@
         const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds)));
         T.pads.push({ link: L, s: q[0], d: q[1], len: 9, w: 7, x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], tx: L.tx[k], tz: L.tz[k] });
       }
+      L.long = !!ld.long; // long: 지름길이 아니라 멀리 돌아가는 쉬운 길 (잘하는 봇은 안 감)
       L.road = !!ld.road; L.split = !!ld.split; L.label = ld.label || '지름길'; L.mainLabel = ld.mainLabel || ''; // road: 흙길이 아니라 본 코스와 같은 포장길(갈림길). split: 두 길이 비슷해서 봇이 반씩 나뉘어 감
       return L;
     });
@@ -359,6 +389,21 @@
     for (const q of def.bananas || []) putBan(T, q);
     (def.links || []).forEach((ld, k) => { for (const q of ld.bananas || []) putBan(T.links[k], q); });
     T.banGone = new Uint8Array(T.bananas.length);
+    // 위아래로 겹친 곳(고가도로): 본 코스와 지름길이 같은 자리에서 높이가 LAYER보다 많이 다르면, 둘은 만나는 게 아니라 위아래로 지나감.
+    // T.layered: 그런 곳이 있는 코스. T.bridges: 본 코스에서 그런 구간 [시작 번호, 끝 번호, 본 코스가 위면 1 아래면 -1]
+    T.bridges = [];
+    { const o = {}; let run = null;
+      for (let i = 0; i <= T.N; i++) {
+        let side = 0;
+        if (i < T.N) for (const d of [0, T.half, -T.half]) {
+          const x = T.xs[i] + T.nx[i] * d, z = T.zs[i] + T.nz[i] * d, k = linkAt(T, x, z, o);
+          if (k >= 0 && Math.abs(yAt(T.links[k], o.s) - T.ys[i]) > LAYER) { side = T.ys[i] > yAt(T.links[k], o.s) ? 1 : -1; break; }
+        }
+        if (side && !run) run = [i, i, side]; else if (side) run[1] = i; else if (run) { T.bridges.push(run); run = null; }
+      }
+    }
+    T.layered = T.bridges.length > 0;
+    { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
     cache[id] = T;
     return T;
   }
@@ -420,13 +465,40 @@
   // 본 코스 안에서는 본 코스 높이, 지름길 안에서는 지름길 높이. 둘이 만나는 경계에서 높이가 뚝 끊기지 않도록
   // 본 코스 가장자리에서 3m에 걸쳐 서서히 지름길 높이로 넘어감 (끊기면 그 턱에서 차가 튀어 오름)
   const tmpL = {};
-  function groundAt(T, x, z, hint, out) {
+  const LAYER = 3, tmpP = {}; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
+  // yRef: 위아래로 겹친 곳에서 어느 쪽 길인지 고르는 기준 높이 (차의 지금 높이). 없으면 본 코스를 우선
+  function groundAt(T, x, z, hint, out, yRef) {
     where(T, x, z, hint, out);
     let y = yAt(T, out.s);
     const over = Math.abs(out.d) - T.half;
+    if (T.layered) {
+      const k = linkAt(T, x, z, tmpL);
+      if (k >= 0) {
+        const yL = yAt(T.links[k], tmpL.s);
+        if (Math.abs(yL - y) > LAYER) { // 위아래로 겹친 곳: 섞지 않고, 내 높이에 가까운 쪽 길
+          if (over > 0 || (yRef != null && Math.abs(yRef - yL) < Math.abs(yRef - y))) y = yL;
+          out.y = y; return y;
+        }
+        if (over > 0) y += (yL - y) * Math.min(1, over / 3);
+      }
+      out.y = y; return y;
+    }
     if (T.links.length && over > 0) { const k = linkAt(T, x, z, tmpL); if (k >= 0) y += (yAt(T.links[k], tmpL.s) - y) * Math.min(1, over / 3); }
     out.y = y;
     return y;
+  }
+  // (x, z)가 길 C 안이고 그 길의 높이가 y와 같은 층인지 (C는 본 코스 T 또는 지름길). 벽 · 그리기에서 '다른 길과 이어져 있나'를 볼 때 씀
+  function sameLevel(C, s, y) { return Math.abs(yAt(C, s) - y) <= LAYER; }
+  // 위아래로 겹친 코스에서의 진행 거리. (x, z, 높이 y)가 본 코스 위면 s 그대로, 갈림길 위면 '본 코스로 쳤을 때 어디쯤인지'
+  // (갈림길이 떠난 곳 ~ 다시 만나는 곳 사이를 비례로). 갈림길에서는 가장 가까운 본 코스 자리가 엉뚱한 곳(다리 위 · 옆 구간)이라
+  // 그대로 쓰면 순위 · 바퀴 수 · 복귀 자리가 틀어짐. out이 있으면 갈림길 번호 k와 그 위의 자리 ls를 담음 (본 코스 위면 k = -1)
+  function progress(T, x, z, y, s, d, out) {
+    if (out) out.k = -1;
+    if (!T.layered || (Math.abs(d) <= T.half + 1 && sameLevel(T, s, y))) return s;
+    const k = linkAt(T, x, z, tmpP); if (k < 0) return s;
+    const L = T.links[k]; if (!sameLevel(L, tmpP.s, y)) return s;
+    if (out) { out.k = k; out.ls = tmpP.s; }
+    return (L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * tmpP.s / L.len) % T.len;
   }
 
   // (s, d) → 실제 위치와 진행 방향
@@ -471,5 +543,5 @@
 
   function list() { return Object.keys(DEFS).map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt })); }
 
-  return { DEFS, SECTORS, build, locate, where, yAt, linkAt, groundAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
 });
