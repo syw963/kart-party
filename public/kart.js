@@ -70,9 +70,12 @@
     L: 0.55,             // 원 중심이 차 중심에서 앞뒤로 떨어진 거리
     WALL_E: 0.15,        // 벽 튕김
     CAR_E: 0.3,          // 차끼리 튕김
+    OBS_E: 0.25,         // 지형지물 튕김
+    RAIL_V: 40,          // 자동 이동 구간(레일)에서의 속도
+    RAIL_ACC: 30,        // 레일에 올라타서 그 속도가 될 때까지의 가속
   };
   // 깃발 (다른 폰에 알려 주는 상태)
-  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256 };
+  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512 };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -81,12 +84,61 @@
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림
   function create(x, z, yaw) {
     return { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
-      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ghostT: 0, ev: 0 };
+      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0 };
   }
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false }; }
 
   // 한 스텝(1/120초) 진행. inp.boost는 '눌렀음' 신호라서 여기서 꺼 줌.
+  // 자동 이동 구간(레일): 차를 그 길(C: 본 코스 또는 레일 지름길)의 중심선에 붙여서 정해진 속도로 실어 나름. 조작 · 벽 · 충돌 없음.
+  // c.rail: 0 = 아님, 1 = 본 코스의 레일, 2 + k = k번 지름길(레일). c.rs: 그 길 위의 거리, c.rd: 가운데에서 벗어난 거리(곧 0이 됨)
+  function railStep(c, inp, T, C) {
+    const h = P.H, N = C.N, main = C === T;
+    c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.slip = 0; c.spinT = 0; c.grip = P.GRIP; c.pad = 0; c.air = 0; c.vy = 0; c.hit *= 0.9; inp.boost = false;
+    if (c.banT > 0) c.banT -= h; if (c.tapT > 0) c.tapT -= h; if (c.slipT > 0) c.slipT -= h;
+    if (c.boostT > 0) c.boostT -= h; if (c.padT > 0) c.padT -= h; if (c.miniT > 0) c.miniT -= h; if (c.ghostT > 0) c.ghostT -= h;
+    let v = Math.hypot(c.vx, c.vz);
+    v += clamp((inp.go ? P.RAIL_V : 0) - v, -P.RAIL_ACC * h, P.RAIL_ACC * h);
+    let s = c.rs + v * h;
+    if (main) { if (s >= T.len) s -= T.len; } else if (s >= C.len - 0.01) { s = C.len - 0.01; c.rail = 0; } // 레일 지름길의 끝: 내려서 다시 직접 운전
+    const u = s / C.ds, i = Math.min(Math.floor(u), main ? N - 1 : N - 2), j = main ? (i + 1) % N : i + 1, t = u - i;
+    c.rd *= Math.exp(-5 * h); // 가운데로 끌려감
+    let tx = C.tx[i] + (C.tx[j] - C.tx[i]) * t, tz = C.tz[i] + (C.tz[j] - C.tz[i]) * t; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    c.x = C.xs[i] + (C.xs[j] - C.xs[i]) * t + (C.nx[i] + (C.nx[j] - C.nx[i]) * t) * c.rd;
+    c.z = C.zs[i] + (C.zs[j] - C.zs[i]) * t + (C.nz[i] + (C.nz[j] - C.nz[i]) * t) * c.rd;
+    const turn = wrap(Math.atan2(tx, tz) - c.yaw) * (1 - Math.exp(-14 * h));
+    c.yaw += turn; c.w = turn / h;
+    c.vx = tx * v; c.vz = tz * v;
+    c.y = C.ys[i] + (C.ys[j] - C.ys[i]) * t; c.ly = c.y; c.rs = s;
+    if (main) { c.hi = i; c.s = s; c.d = c.rd; }
+    else { Track.where(T, c.x, c.z, c.hi, loc, c.y); c.hi = loc.i; c.s = loc.s; c.d = loc.d; }
+  }
+
+  // 웜홀: 들어서면 나오는 곳으로 바로 옮겨짐 (빠르기 · 길에서의 좌우 자리는 그대로, 방향은 나오는 길에 맞춰 돌림)
+  function warpGo(c, T) {
+    const w = T.warp, s = w.s1 + 4, i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N, lim = Math.max(0, T.hw[i] - 1.4);
+    const p = Track.posAt(T, s, clamp(c.d, -lim, lim)), dy = wrap(p.yaw - Math.atan2(T.tx[c.hi], T.tz[c.hi]));
+    const sp = Math.hypot(c.vx, c.vz), h = Math.atan2(c.vx, c.vz) + dy;
+    c.x = p.x; c.z = p.z; c.yaw += dy; c.vx = Math.sin(h) * sp; c.vz = Math.cos(h) * sp;
+    c.y = p.y; c.ly = p.y; c.vy = 0; c.air = 0; c.hi = i; c.s = s; c.d = clamp(c.d, -lim, lim); c.ev |= 256;
+  }
   function step(c, inp, T) {
+    if (T.warp && !c.snap && !c.rail && c.hi >= 0 && c.s >= T.warp.s0 && c.s < T.warp.s1 - 2 && Math.abs(c.d) <= T.hw[c.hi] + 2) warpGo(c, T);
+    if (T.hasRail && !c.snap) {
+      if (c.rail > 1) { railStep(c, inp, T, T.links[c.rail - 2]); return; }
+      if (T.rail && c.hi >= 0 && T.rail[c.hi] && !c.air && Math.abs(c.d) <= T.half + 1 && Track.sameLevel(T, c.s, c.ly)) { // 본 코스의 레일 구간에 들어섬
+        if (c.rail !== 1) { c.rail = 1; c.rs = c.s; c.rd = c.d; c.ev |= 32; }
+        railStep(c, inp, T, T); return;
+      }
+      c.rail = 0;
+      if (!c.air) for (let k = 0; k < T.links.length; k++) { // 레일 지름길: 입구(첫 5m)에 그 방향으로 들어서면 올라탐
+        const L = T.links[k]; if (!L.rail) continue;
+        Track.locate(L, c.x, c.z, null, 0, lk);
+        if (lk.end || lk.s > 5 || Math.abs(lk.d) > L.half + 0.6 || Math.abs(L.ys[lk.i] - c.ly) > 2) continue;
+        const sp = Math.hypot(c.vx, c.vz); if (sp < 3 || (c.vx * L.tx[lk.i] + c.vz * L.tz[lk.i]) / sp < 0.72) continue;
+        c.rail = 2 + k; c.rs = lk.s; c.rd = lk.d; c.ev |= 32;
+        railStep(c, inp, T, L); return;
+      }
+    } else c.rail = 0;
     const h = P.H, go = !!inp.go && !(c.spinT > 0), air = !!c.air; // 바나나를 밟고 도는 동안은 출발 전처럼 아무것도 못 하고 느려짐
     if (c.spinT > 0) c.spinT -= h;
     if (c.banT > 0) c.banT -= h;
@@ -185,20 +237,30 @@
     // '길 안'은 본 코스 또는 지름길 중 어느 하나의 안이면 됨 → 지름길 입구는 저절로 뚫려 있음
     c.hit *= 0.9;
     // 위아래로 겹친 곳(고가도로)이 있는 코스: 내 층(높이)에 있는 길만 '길 안'으로 침 → 다리 밑에서는 다리 위 길의 폭으로 빠져나갈 수 없음
-    const lim = T.half - P.R, nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
+    const hw = T.hw, nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
     for (let q = 0; q < 2; q++) {
       const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, px = c.x + rx, pz = c.z + rz;
       Track.locate(T, px, pz, c.hi, 12, loc);
-      let over = Math.abs(loc.d) - lim;
+      let over = Math.abs(loc.d) - (hw[loc.i] - P.R); // (좁아지는 구간은 그 자리의 폭으로)
       if (lay && !Track.sameLevel(T, loc.s, ly)) over = 1e9; // 본 코스가 내 층에 없음
       if (over <= 0) continue;
       let sg = loc.d > 0 ? 1 : -1, nx = loc.nx * sg, nz = loc.nz * sg; // 벽 바깥쪽 방향
       for (let m = 0; m < nL; m++) {
         const L = T.links[m];
+        if (L.rail) continue; // (레일 지름길은 달릴 수 있는 길이 아님)
         Track.locate(L, px, pz, null, 0, lk);
-        if (lk.end || (lay && !Track.sameLevel(L, lk.s, ly))) continue;
-        const o2 = Math.abs(lk.d) - (L.half - P.R);
-        if (o2 < over) { over = o2; sg = lk.d > 0 ? 1 : -1; nx = lk.nx * sg; nz = lk.nz * sg; }
+        if ((lk.end && !(L.dead && lk.i > 0)) || (lay && !Track.sameLevel(L, lk.s, ly))) continue;
+        let o2 = Math.abs(lk.d) - (L.half - P.R), wx, wz;
+        if (L.dead) { // 막다른 길: 끝에도 벽이 있음
+          const e = L.N - 1, pe = (px - L.xs[e]) * L.tx[e] + (pz - L.zs[e]) * L.tz[e] + P.R;
+          if (pe > o2) { o2 = pe; wx = L.tx[e]; wz = L.tz[e]; }
+        }
+        if (o2 < over) { over = o2; if (wx !== undefined) { nx = wx; nz = wz; } else { sg = lk.d > 0 ? 1 : -1; nx = lk.nx * sg; nz = lk.nz * sg; } }
+      }
+      for (let m = 0; m < T.plazas.length; m++) { // 둥근 광장: 그 안이면 길 안
+        const pl = T.plazas[m]; if (lay && Math.abs(pl.y - ly) > Track.LAYER) continue;
+        const ax = px - pl.x, az = pz - pl.z, dd = Math.hypot(ax, az), o2 = dd - (pl.r - P.R);
+        if (o2 < over) { over = o2; if (dd > 1e-6) { nx = ax / dd; nz = az / dd; } }
       }
       if (over <= 0 || over > 1e8) continue; // (내 층에 길이 하나도 없으면 건드리지 않음)
       c.x -= nx * over; c.z -= nz * over;
@@ -213,6 +275,32 @@
       const tq = rz * -nx - rx * -nz;
       c.yaw += clamp(0.5 * tq * over, -0.05, 0.05) + (q === 0 ? (tq > 0 ? 1 : -1) * 1.5 * h : 0); // 앞이 닿아 있으면 느려도 계속 돌려 줌
       c.w *= 0.9;
+    }
+
+    // --- 지형지물: 둥근 장애물. 부딪히면 밀려나고, 부딪힌 쪽 속도를 잃음
+    if (T.obs.length) {
+      const O = T.obs;
+      if (T.movers) Track.moveObs(T, T.now);
+      for (let m = 0; m < O.length; m++) {
+        const ob = O[m], fx = c.x - ob.x, fz = c.z - ob.z, far = ob.r + P.R + P.L;
+        if (fx * fx + fz * fz > far * far || Math.abs(ob.y - c.y) > 2) continue;
+        for (let q = 0; q < 2; q++) {
+          const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, dx = c.x + rx - ob.x, dz = c.z + rz - ob.z, d2 = dx * dx + dz * dz, D = ob.r + P.R;
+          if (d2 >= D * D || d2 < 1e-8) continue;
+          const dd = Math.sqrt(d2), nx = dx / dd, nz = dz / dd, pen = D - dd;
+          c.x += nx * pen; c.z += nz * pen;
+          const vn = -((c.vx - ob.vx) * nx + (c.vz - ob.vz) * nz); // (움직이는 지형지물은 그 속도만큼 더 세게 밀어냄)
+          if (vn > 0) {
+            c.vx += (1 + P.OBS_E) * vn * nx; c.vz += (1 + P.OBS_E) * vn * nz;
+            const loss = Math.min(0.6, vn * 0.035);
+            c.vx *= 1 - loss; c.vz *= 1 - loss;
+            if (vn > c.hit) c.hit = vn;
+            if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } // 세게 박으면 부스터가 꺼짐
+          }
+          const tq = rz * nx - rx * nz;
+          c.yaw += clamp(0.5 * tq * pen, -0.05, 0.05) + (q === 0 ? (tq > 0 ? 1 : -1) * 1.5 * h : 0); // 옆으로 비켜 나가게 차 머리를 돌려 줌
+        }
+      }
     }
 
     // --- 높이: 땅을 따라가다가, 땅이 발밑에서 꺼지면(점프대 끝) 떠올라서 포물선으로 날아감
@@ -301,7 +389,7 @@
   }
 
   function flagsOf(c, extra) {
-    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (extra || 0);
+    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (c.rail ? F.RAIL : 0) | (extra || 0);
   }
 
   // ---------- 다른 차 (Proxy) ----------
@@ -369,6 +457,7 @@
   // res = { hit, jx, jz }: 이번에 내 차가 받은 충격(속도 변화)
   function collide(a, b, res, now) {
     res.hit = false; res.jx = 0; res.jz = 0;
+    if (a.rail || (b.flags & F.RAIL)) return res; // 레일을 타는 차는 서로 지나감
     if (Math.abs(a.y - b.y) > 1.2) return res; // 한쪽이 점프 중이면 지나감
     const dx0 = a.x - b.dx, dz0 = a.z - b.dz, far = 2 * (P.R + P.L);
     if (dx0 * dx0 + dz0 * dz0 > far * far) return res;
@@ -401,6 +490,7 @@
     if ((o.cut || o.easy) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let k = 0; k < T.links.length; k++) {
         const L = T.links[k];
+        if (L.dead || L.rail || L.nobot) continue; // 막힌 길 · 레일 · 뛰어넘어야 하는 길은 따라가지 않음
         if (L.long ? !o.easy : !o.cut) continue; // 멀리 돌아가는 쉬운 길은 쉬운 길로 가는 봇(o.easy)만
         if (L.split && !o.fork) continue; // 길이가 같은 갈림길은 봇의 절반만 감
         Track.locate(L, c.x, c.z, null, 0, lk);
@@ -420,7 +510,24 @@
         return;
       }
     }
-    const tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, o.lane || 0);
+    let lane = o.lane || 0, hold = false;
+    if (T.obs.length) { // 앞에 놓인 지형지물: 지금 가려는 줄에 걸리면 옆줄로 (가까운 쪽, 길 안에서)
+      const look = 16 + sp * 1.2, lim = T.hw[c.hi >= 0 ? c.hi : 0] - 1.7;
+      for (let i = 0; i < T.obs.length; i++) {
+        const ob = T.obs[i]; if (ob.off) continue; // (곁길 위의 것은 가까이 가서 피함)
+        let ds = ob.s - c.s; if (ds < -T.len / 2) ds += T.len;
+        if (ds < -3 || ds > look || Math.abs(ob.y - c.y) > 2.5) continue;
+        const need = ob.r + 2.1 + (ob.mv ? ob.mv.R : 0); // 빙빙 도는 것은 도는 원 전체를 비켜 감 (한쪽에 늘 빈 줄이 있게 놓음)
+        if (ob.mv) hold = true; if (Math.abs(ob.d - lane) >= need) continue;
+        const l = ob.d + need, r = ob.d - need;
+        lane = l <= lim && r >= -lim ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r;
+      }
+    }
+    { // 좁아지는 구간: 가려는 줄이 길 밖이 되지 않게
+      const N = T.N, ti = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % N) + N) % N, hl = Math.max(0, (hold ? T.hw[c.hi >= 0 ? c.hi : ti] : Math.min(T.hw[ti], T.hw[c.hi >= 0 ? c.hi : ti])) - 1.9); // (도는 지형지물을 비키는 동안은 지금 자리의 폭만 봄)
+      lane = clamp(lane, -hl, hl);
+    }
+    const tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
     const err = wrap(Math.atan2(tgt.x - c.x, tgt.z - c.z) - c.yaw); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
     inp.steer = clamp(-err * K.gain, -1, 1);
     const bend = Math.abs(wrap(Track.posAt(T, c.s + 14 + sp * 1.0, 0).yaw - c.yaw)); // 조금 더 앞의 길이 지금 방향에서 얼마나 꺾이는지
@@ -431,36 +538,44 @@
     if (inp.drift && Math.abs(err) > K.off) inp.steer = err > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지 (누른 만큼만 돌기 때문)
     if (o.drift === false) inp.brake = sp > 16 && bend > 0.9;
     else if (!c.drift && sp > K.vBrake && bend > K.bBrake) inp.brake = true; // U턴 앞에서는 살짝 줄이고 들어감
+    // 아주 급한 굽이(반지름 12.5m 미만) 앞에서는 미리 속도를 줄임
+    for (let i = 0; i < T.corners.length; i++) {
+      const k = T.corners[i]; if (k.r >= 12.5 || Math.abs(k.turn) < 1.2) continue;
+      let ds = k.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
+      if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
+    }
     if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && c.grip > 0.8 * P.GRIP * (T.grip || 1)) inp.boost = true;
-    dodge(c, inp, T, sp, o.dodge, c.d, T.half);
+    dodge(c, inp, T, sp, o.dodge, c.d, T.hw[c.hi >= 0 ? c.hi : 0]);
   }
   // 앞에 있는 바나나를 피함: 지금 가는 줄에서 옆으로 얼마나 비키면(0, ±1.6, ±3.2 ...) 앞의 바나나가 모두 w(m) 밖에 놓이는지 보고,
   // 가장 조금 비키는 쪽으로 꺾음. w가 클수록 넉넉하게 피함 (0이면 안 피함). d, half: 지금 달리는 길에서 내 옆 위치와 길의 반폭
   const SHIFT = [0, 1.6, -1.6, 3.2, -3.2, 4.8, -4.8, 6.4, -6.4];
   function dodge(c, inp, T, sp, w, d, half) {
-    if (!T.bananas.length || w === 0 || c.air) return;
+    const nB = w === 0 ? 0 : T.bananas.length, O = T.obs, nO = O.length; // 지형지물은 바나나를 안 피하는 봇도 피함
+    if ((!nB && !nO) || c.air) return;
     const W = w || 2.2, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), look = 9 + sp * 0.75, B = T.bananas, gone = T.banGone;
     let n = 0, first = look; // 가장 가까운 줄(앞뒤 6m 안에 나란히 놓인 것들)만 봄 — 엇갈려 놓인 바나나는 하나씩 차례로 피함
-    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < B.length && n < 8; i++) {
-      if (gone[i] || (B[i].fly && sp > 20)) continue;
-      const dx = B[i].x - c.x, dz = B[i].z - c.z, f = dx * sy + dz * cy;
-      if (f < 0.5 || f > look || Math.abs(B[i].y - c.y) > 2) continue;
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < nB + nO && n < 8; i++) {
+      const b = i < nB ? B[i] : O[i - nB];
+      if (i < nB && (gone[i] || (b.fly && sp > 20))) continue;
+      const dx = b.x - c.x, dz = b.z - c.z, f = dx * sy + dz * cy;
+      if (f < 0.5 || f > look || Math.abs(b.y - c.y) > 2) continue;
       const side = dz * sy - dx * cy; // + 면 바나나가 화면 오른쪽
-      if (Math.abs(side) > 9) continue;
-      if (!pass) { if (f < first) first = f; } else if (f < first + 6) near[n++] = side;
+      if (Math.abs(side) > 11) continue;
+      if (!pass) { if (f < first) first = f; } else if (f < first + 6) { nearW[n] = i < nB ? W : b.r + 1.7; near[n++] = side; }
     }
     if (!n) return;
     for (let k = 0; k < SHIFT.length; k++) {
       const sh = SHIFT[k]; // + 면 오른쪽으로 비킴 (d는 왼쪽이 +)
       if (k && Math.abs(d - sh) > half - 1.4) continue;
       let ok = true;
-      for (let i = 0; i < n; i++) if (Math.abs(near[i] - sh) < W) { ok = false; break; }
+      for (let i = 0; i < n; i++) if (Math.abs(near[i] - sh) < nearW[i]) { ok = false; break; }
       if (!ok) continue;
       if (k) { inp.steer = clamp(inp.steer + sh * 0.9, -1, 1); if (!c.drift) inp.drift = false; }
       return;
     }
   }
-  const near = new Float64Array(8);
+  const near = new Float64Array(8), nearW = new Float64Array(8);
   const AUTO = { look0: 10, look1: 0.5, gain: 2.4, on: 0.35, off: 0.22, hold: 0.2, vBrake: 99, bBrake: 2.2 };
 
   return { P, F, AUTO, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };

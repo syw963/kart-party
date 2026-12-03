@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14151c">
+<title>Kart Party 혼자 연습</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #14151c; color: #f4f5fa; font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; }
+  body { user-select: none; -webkit-user-select: none; }
+  #lobby { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); }
+  h1 { margin: 0 0 2px; font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: .5px; }
+  h1 b { color: #ff3d8b; }
+  .sub { color: #a9adbd; font-size: 14px; margin: 0 0 14px; }
+  .card { background: #1d1f29; border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 10px; font-size: 14px; color: #a9adbd; font-weight: 700; }
+  .tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .trk { background: #282b38; border-radius: 12px; padding: 10px 10px 9px; text-align: left; line-height: 1.25; }
+  .trk b { display: block; font-size: 15px; }
+  .trk span { font-size: 12px; color: #a9adbd; }
+  .trk.sel { background: #ff3d8b; }
+  .trk.sel span { color: #ffe3ef; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; }
+  .row label { width: 76px; font-size: 14px; color: #a9adbd; flex: none; }
+  .step { display: flex; align-items: center; gap: 10px; }
+  .step button, .opt { background: #282b38; border-radius: 999px; min-width: 40px; height: 40px; padding: 0 14px; font-weight: 800; font-size: 15px; }
+  .step span { min-width: 34px; text-align: center; font-weight: 800; font-size: 18px; }
+  .opt.sel { background: #ff3d8b; }
+  #rec { font-size: 13px; color: #c9cde0; margin-top: 10px; min-height: 18px; }
+  #gobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(728px, calc(100% - 32px)); display: flex; gap: 10px; }
+  #go { flex: 2; height: 64px; border-radius: 18px; background: #ff3d8b; font-size: 24px; font-weight: 900; font-style: italic; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+  #watch { flex: 1; height: 64px; border-radius: 18px; background: #2b2e3b; font-size: 16px; font-weight: 800; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+  .help { font-size: 13px; color: #a9adbd; line-height: 1.5; margin: 0; }
+  #bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+  #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+  #bar button.alt { background: #2b2e3b; }
+  #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h1>KART <b>PARTY</b></h1>
+  <p class="sub">혼자 연습 — 서버 없이 이 페이지에서 봇과 달려요</p>
+  <div class="card"><h2>코스</h2><div class="tracks" id="tracks"></div>
+    <canvas id="map" style="width:100%;height:230px;display:block;margin-top:12px;background:#14151c;border-radius:12px"></canvas>
+    <div id="mapinfo" style="font-size:13px;color:#c9cde0;margin-top:8px"></div><div id="rec"></div></div>
+  <div class="card">
+    <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
+    <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
+      <button class="opt" id="lv">보통</button></div>
+    <div class="row"><label>카트</label><button class="opt" id="skin">기본</button>
+      <label style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt" id="bump">켬</button>
+      <span id="banwrap" class="row" style="margin:0"><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
+  </div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 내 차도 봇이 운전해서, 그 코스를 어떻게 달리는지 운전석에서 볼 수 있어요. 폰은 가로로 돌려서 하세요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
+</div>
+<button id="quit" hidden>나가기</button>
+<div id="bar" hidden><button id="again">다시 달리기</button><button id="back" class="alt">코스 고르기</button></div>
+
+<script>
+// 전체화면 (game.js가 씀)
+window.__fs = (function () {
+  var el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen, ex = document.exitFullscreen || document.webkitExitFullscreen;
+  function now() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function lock() { try { var p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 지원 안 함 */ } }
+  function enter() { if (!req || now()) return; try { var p = req.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lock, function () {}); else lock(); } catch (e) { /* 거절됨 */ } }
+  function exit() { if (!ex || !now()) return; try { var p = ex.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 무시 */ } }
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+  return { supported: !!req, standalone: standalone, now: now, enter: enter, exit: exit, toggle: function () { if (now()) exit(); else enter(); } };
+})();
+</script>
+<script src="track.js"></script>
+<script src="kart.js"></script>
+<script src="sfx.js"></script>
+<script src="mapview.js"></script>
+<script type="module">
+// 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
+// 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
+import * as game from './game.js';
+const Track = window.Track, Kart = window.Kart, P = Kart.P, Sfx = window.Sfx || null;
+const $ = (id) => document.getElementById(id);
+const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
+const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = ['쉬움', '보통', '어려움', '최강', '지옥', '신'];
+const COUNT_MS = 4500, GRACE_MS = 30000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000;
+// (server.js와 같은 값)
+const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
+const BOT_LEVELS = [
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0 },
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1 },
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1 },
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1 },
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1 },
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1 },
+];
+function botConfig(slot, level) {
+  const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge } };
+}
+
+// ---------- 설정 (이 기기에 기억) ----------
+const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kp-practice-' + k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 진행 */ } } };
+const list = Track.list();
+const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, bump: true, ban: true }, store.get('set', {}));
+if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
+const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (편도 코스는 완주 시간), ms
+const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
+
+function renderLobby() {
+  const box = $('tracks'); box.textContent = '';
+  for (const t of list) {
+    const TT = Track.build(t.id), b = document.createElement('button'); b.className = 'trk' + (t.id === S.track ? ' sel' : '');
+    const n = document.createElement('b'); n.textContent = t.name; const d = document.createElement('span');
+    d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (best[t.id] ? ' · ' + fmt(best[t.id]) : '');
+    b.append(n, d); b.onclick = () => { S.track = t.id; if (!TT.p2p) S.laps = TT.laps; save(); }; box.appendChild(b);
+  }
+  const T0 = Track.build(S.track);
+  $('laps').textContent = T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p;
+  $('bots').textContent = S.bots; $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
+  $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
+  $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban); $('banwrap').hidden = !T0.bananas.length;
+  window.MapView.draw($('map'), T0); $('mapinfo').textContent = window.MapView.info(T0) + ' (흰 막대 = 출발선, 분홍 화살표 = 달리는 방향)';
+  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주' : '한 바퀴') + '): ' + fmt(best[S.track]) : '이 코스의 기록이 아직 없어요';
+}
+function save() { store.set('set', S); renderLobby(); }
+$('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp').onclick = () => { S.laps = Math.min(9, S.laps + 1); save(); };
+$('botm').onclick = () => { S.bots = Math.max(0, S.bots - 1); save(); }; $('botp').onclick = () => { S.bots = Math.min(7, S.bots + 1); save(); };
+$('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
+$('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
+$('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };
+
+// ---------- 경기 (서버 대신) ----------
+const now = () => performance.now(), loc = {}, loc2 = {};
+let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
+let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false;
+const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results });
+const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, backlog: () => 0 };
+const tell = (m) => { if (on) game.onMessage(m); };
+
+function startRace() {
+  T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
+  players = [];
+  for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, bot: true, slot: k });
+  players.push({ id: 1, name: '나', color: COLORS[0], skin: S.skin, bot: false }); // 나는 맨 뒤에서 출발
+  me = players[players.length - 1];
+  goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
+  T.banGone.fill(S.ban ? 0 : 1);
+  players.forEach((p, k) => {
+    const g = Track.grid(T, k);
+    p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: g.y || 0, vy: 0, f: 0, T: now() };
+    p.ps = Track.newProgress(); p.prev = null; p.secAt = 0; p.lapStart = goAt; p.best = null; p.finishT = null; p.place = null;
+    Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1 };
+  });
+  phase = 'race';
+  $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').textContent = watch ? '구경 끝내기' : '나가기';
+  if (on) game.stop();
+  on = true; game.start(api);
+  clearInterval(watchTimer);
+  if (watch) { // 구경: 내 차를 봇과 같은 자동 운전으로 몰아서, 봇이 이 코스를 어떻게 달리는지 운전석에서 봄 (조작은 먹지 않음)
+    const cfg = botConfig(0, S.level);
+    watchTimer = setInterval(() => { const g = game.debug(); if (!g.running || !g.me || phase !== 'race') return; if (g.inp.go) { Kart.autoDrive(g.me, g.inp, T, cfg.drive); if (cfg.tap && g.me.banT <= 0) Kart.tapBoost(g.me); } }, 8);
+  }
+  clearInterval(timer); timer = setInterval(tick, 16);
+}
+function toLobby() {
+  clearInterval(timer); clearInterval(watchTimer); phase = 'lobby';
+  if (on) { game.stop(); on = false; }
+  $('bar').hidden = true; $('quit').hidden = true; $('lobby').hidden = false; renderLobby();
+}
+function endRace() {
+  if (phase !== 'race') return;
+  const done = players.filter((p) => p.finishT != null).sort((a, b) => a.finishT - b.finishT);
+  const rest = players.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
+  results = done.concat(rest).map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: true }));
+  phase = 'result'; clearInterval(timer); clearInterval(watchTimer);
+  tell(snapshot());
+  $('quit').hidden = true; $('bar').hidden = false;
+}
+const wakeAll = [];
+function runBots(t) {
+  wakeAll.length = 0;
+  for (const q of players) if (q.finishT == null) wakeAll.push(q.bot ? q.car : q.st);
+  for (const p of players) {
+    if (!p.bot) continue;
+    const c = p.car, cfg = p.cfg, go = t >= goAt && p.finishT == null;
+    const dtb = Math.min(0.1, (t - p.botT) / 1000);
+    if (go) Kart.wake(c, wakeAll, dtb);
+    p.acc += dtb; p.botT = t;
+    while (p.acc >= P.H) {
+      p.acc -= P.H;
+      p.inp.go = go;
+      if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
+      Kart.autoDrive(c, p.inp, T, cfg.drive);
+      T.now = t;
+      Kart.step(c, p.inp, T);
+      if (c.ev & 64) banHit(c.ban, t);
+      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
+      const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+      if (c.rail) { /* 레일 위에서는 그대로 */ }
+      else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
+      else if (cfg.speed > 1 && go && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
+      if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
+      c.ev = 0;
+    }
+    if (go) { // 4초 동안 못 나아가면 길 가운데로 복귀
+      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
+      else if (t - p.stuckAt > 4000) { const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
+    }
+    const k = p.car;
+    onCar(p, [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], Kart.flagsOf(k), t - p.acc * 1000);
+  }
+}
+function banHit(i, t) {
+  if (!Number.isInteger(i) || i < 0 || i >= T.bananas.length) return;
+  if (T.banGone[i] && banBack[i] > t) return; // 이미 처리한 것
+  T.banGone[i] = 1; banBack[i] = t + BAN_BACK_MS; // (T는 주행 화면과 같은 것이라 따로 알릴 필요가 없음: 내가 밟은 것은 주행 화면이 이미 지워 둠)
+}
+// 차 상태 → 구간 · 바퀴 · 결승 (server.js의 onCarState와 같은 판정)
+function onCar(p, a, f, ts) {
+  if (phase !== 'race') return;
+  const t = now(), st = p.st;
+  st.x = a[0]; st.z = a[1]; st.yaw = a[2]; st.vx = a[3]; st.vz = a[4]; st.w = a[5]; st.y = a[6] || 0; st.vy = a[7] || 0; st.f = f | 0; st.T = ts;
+  if (t < goAt || p.finishT != null) return;
+  Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);
+  if (Math.abs(loc.d) > T.half + 1) Track.locate(T, st.x, st.z, null, 0, loc, st.y);
+  p.hi = loc.i;
+  const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev;
+  p.prev = { s, t: ts }; p.s = s;
+  if (Math.abs(loc.d) > T.hw[loc.i] + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return;
+  if (Track.sectorOf(T, s) !== p.ps.next) return;
+  if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return;
+  p.secAt = ts;
+  const line = Track.advance(T, p.ps, s);
+  if (T.p2p) {
+    if (!Track.finished(T, p.ps, laps)) return;
+    let at = ts;
+    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s));
+    return finish(p, at, t);
+  }
+  if (!line) return;
+  let cross = ts;
+  if (prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); }
+  const lap = p.ps.lap;
+  if (lap >= 1) {
+    const lapMs = cross - p.lapStart;
+    p.best = p.best == null ? lapMs : Math.min(p.best, lapMs); p.lapStart = cross;
+    if (!p.bot) { tell({ t: 'lap', lap, ms: Math.round(lapMs), best: Math.round(p.best) }); record(lapMs); }
+  }
+  if (lap >= laps) finish(p, cross, t);
+}
+function finish(p, cross, t) {
+  p.finishT = cross - goAt;
+  if (T.p2p && !p.bot) record(p.finishT);
+  p.place = players.filter((q) => q.finishT != null).length;
+  tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
+  if (!endAt) endAt = t + GRACE_MS * (T.p2p ? 2 : 1);
+}
+function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 · 구경은 안 침)
+  ms = Math.round(ms);
+  if (watch || !(ms > 3000) || (!S.ban && T.bananas.length)) return;
+  const prev = best[S.track] || 0;
+  if (prev && ms >= prev) return;
+  best[S.track] = ms; store.set('best', best);
+  tell({ t: 'pb', ms, prev, rec: false });
+}
+function tick() {
+  if (phase !== 'race') return;
+  const t = now(), r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, c = [];
+  runBots(t);
+  if (S.ban) for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) T.banGone[i] = 0;
+  for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
+  tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
+  if (t < goAt) return;
+  if ((endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
+  if (me.finishT != null) { if (!endAt || endAt > t + HOLD_MS) endAt = t + HOLD_MS; } // 내가 들어오면 봇은 기다리지 않음
+}
+// 주행 화면이 '서버로' 보내는 소식
+function onClient(m) {
+  if (!m || phase === 'lobby') return;
+  if (m.t === 's') { if (Array.isArray(m.p) && m.p.every(Number.isFinite)) onCar(me, m.p, m.f, Number.isFinite(m.ts) ? m.ts : now()); }
+  else if (m.t === 'ban') banHit(m.i, now());
+  else if (m.t === 'ping') setTimeout(() => tell({ t: 'pong', c: m.c }), 0);
+  else if (m.t === 'bump') { const to = players.find((p) => p.id === m.to); if (S.bump && to && to.bot && to.finishT == null && Array.isArray(m.j) && m.j.every(Number.isFinite)) { to.car.vx += m.j[0]; to.car.vz += m.j[1]; } }
+}
+
+$('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; startRace(); };
+$('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); };
+$('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;
+if (Sfx && Sfx.supported) { document.addEventListener('pointerup', Sfx.unlock); document.addEventListener('keydown', Sfx.unlock); }
+document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && phase !== 'lobby') toLobby(); else if (e.code === 'Enter' && phase === 'lobby') startRace(); else if (e.code === 'Enter' && phase === 'result') startRace(); });
+window.__game = game; window.__practice = { S, watch: (v) => { watch = !!v; }, start: startRace, lobby: toLobby, state: () => ({ phase, players, results, laps, T }) }; // 테스트용
+window.addEventListener('resize', () => { if (phase === 'lobby') renderLobby(); });
+renderLobby();
+</script>
+</body>
+</html>

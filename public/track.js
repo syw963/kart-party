@@ -279,6 +279,96 @@
           width: 22, road: true, long: true, label: '돌아가는 길', mainLabel: '바나나 지름길', pads: [[115, 0], [160, 0], [225, 0], [290, 0], [340, 0], [395, 0], [470, 0], [515, 0], [585, 0], [655, 0]] }, // 멀지만 발판이 줄지어 있는 '부스터 길' (그림에는 없던 것: 두 길의 시간을 맞추려고 넣음)
       ],
     },
+    // 쌍고리 마을: 받은 미니맵(좌우 대칭, 위쪽에 고리 둘)을 그대로 옮긴 코스. 1픽셀 = 1m.
+    //  출발(아래 가운데) → 꺾어 올라감 → 왼쪽 아래 U턴 → 왼쪽 길 → 위쪽 길 → 고가 밑을 지나 → 고리(좁은 길, 한 바퀴 돌며 올라감)
+    //  → 고가(방금 지난 길 위를 건넘) → 내려와서 헤어핀 둘 → 가운데 좁은 다리 → (여기부터 좌우 반대로) 헤어핀 둘 → 고가로 올라감
+    //  → 고리(좁은 길, 돌며 내려감) → 고가 밑 → 오른쪽 길 → 오른쪽 아래 U턴 → 출발선
+    twin: {
+      name: '쌍고리 마을', width: 14, laps: 2, sectors: 4,
+      theme: { sky: '#8fd0f2', ground: ['#6fbf5e', '#7ac868'], road: ['#6a6660', '#726e68'], kerb: ['#e8a33a', '#f4f4f4'], wall: ['#c9503e', '#f6efe2'], wallTop: ['#a53f31', '#ddd3c2'], bank: ['#b7a98f', '#c3b59b'],
+        dirt: ['#b08d5c', '#bb9866'], tree: { leaf: '#58b04a', trunk: '#7a5a3c', r: 2.6, h: 5, seg: 7 } },
+      corners: [
+        [2, 0, 0], [-80.6, 0, 14], [-114.4, 36.8, 14], [-226.5, 36.8, 10], [-226.5, -23.3, 10.4],
+        [-247.5, -23.3, 10.4], [-247.5, 165.8, 13], [-55.5, 165.8, 35.4], [-55.5, 236.8, 35.4], [-126.4, 236.8, 35.4],
+        [-126.4, 84.7, 12], [-11.8, 84.7, 12.2], [-11.8, 60.2, 12.2], [-78.5, 60.2, 9.2], [-78.5, 41.7, 9.2],
+        [78.5, 41.7, 9.2], [78.5, 60.2, 9.2], [11.8, 60.2, 12.2], [11.8, 84.7, 12.2], [126.4, 84.7, 12],
+        [126.4, 236.8, 35.4], [55.5, 236.8, 35.4], [55.5, 165.8, 35.4], [247.5, 165.8, 13], [247.5, -23.3, 10.4],
+        [226.5, -23.3, 10.4], [226.5, 36.8, 10], [114.4, 36.8, 14], [80.6, 0, 14],
+      ],
+      // 높이: 고가 둘(6m, 고리를 돌며 오르내림) + 가운데 다리(2.4m, 점프대로 뛰어올라 탐)
+      hills: [[651, 0], [818, 6], [868, 6], [945, 0], [1172, 0], [1190, 2.4], [1238, 2.4], [1258, 0], [1484, 0], [1562, 6], [1610, 6], [1777, 0]],
+      jumps: [[1180, 1190, 0.9]], pads: [[410, 0], [540, 2.5], [1895, 2.5], [1990, 0]],
+      narrow: [[598, 608, 8], [668, 806, 7], [1193, 1236, 9], [1622, 1760, 7], [1823, 1832, 8]], // 고리 두 개(폭 7m), 가운데 다리(폭 9m), 고가 밑으로 들어가는 목(폭 8m)은 좁은 길 (미니맵에서 가늘게 그려진 곳)
+      // 지형지물: 상자 · 드럼통 · 고깔 + 빙빙 도는 빨간 차 넷 (고가 진입 · 탈출 구간, U자 지름길 구간)
+      obstacles: [[185, 3.6, 1.2, 'box'], [212, -3.6, 1.2, 'barrel'], [385, -3.4, 1.1, 'barrel'], [442, 3.2, 1.2, 'box'], [566, -4.4, 0.8, 'cone'], [572, -2.4, 0.8, 'cone'], [886, -3.6, 1.2, 'box'], [1002, -3.6, 1.1, 'barrel'], [1462, 3.6, 1.1, 'barrel'], [1543, -3.6, 1.2, 'box'], [1857, -2.4, 0.8, 'cone'], [1863, -4.4, 0.8, 'cone'], [2044, -3.4, 1.1, 'barrel'], [2078, 3.2, 1.2, 'box'], [2268, 0, 1.2, 'barrel'], [634, 3.8, 1.4, 'sweeper', 1.7, 3.2, 0], [1018, -2.2, 1.5, 'sweeper', 2.6, 3.6, 1.5], [1411, 2.2, 1.5, 'sweeper', 2.6, 3.6, 3.1], [1796, -3.8, 1.4, 'sweeper', 1.7, 3.2, 4.6]],
+      links: [
+        { pts: [[-67, 84.7, 0], [-51, 84.7, 12.2], [-51, 60.2, 12.2], [-67, 60.2, 0]], width: 7 },
+        { pts: [[67, 60.2, 0], [51, 60.2, 12.2], [51, 84.7, 12.2], [67, 84.7, 0]], width: 7 },
+      ],
+    },
+    // 지하 터널: 받은 미니맵(터널 사진 위의 흰 코스)을 옮긴 코스. 1픽셀 = 1.2m. 실제 맵(빌리지의 터널 코스)의 구성을 찾아보고 맞춤:
+    //  출발(지상, 분수) → 터널로 내려감(길 가운데 기둥 둘, 그 뒤 상자가 좌우로 번갈아 막음) → 왼쪽 끝 → 좁아지는 길 → 넓은 U턴
+    //  → 좁은 길 → 지그재그 → 헤어핀 → 아치(가운데에 기둥 줄이 있는 넓은 길: 바깥 길 / 안쪽 좁은 길) → 아랫길
+    //  → 오른쪽 끝의 아주 가는 줄 = 오르막 다리(자동 이동 레일, 지하에서 지상으로) → 직각 코너 구간(네모로 돌아가는 길, 상자를 뛰어넘는 지름길 셋) → 출발선
+    tunnel: {
+      name: '지하 터널', width: 16, laps: 1, sectors: 4,
+      theme: { sky: '#15161c', ground: ['#23252d', '#282a33'], road: ['#3a3c45', '#41434d'], kerb: ['#ffd23a', '#20222b'], wall: ['#b5372f', '#d8cdb8'], wallTop: ['#8f2a24', '#b9ae99'], bank: ['#4a4d58', '#555864'],
+        dirt: ['#4d4a44', '#58554e'], tree: { leaf: '#3b3e49', r: 1.6, h: 9, seg: 4, shape: 'box' } },
+      corners: [
+        [0, 0, 0], [115.2, 0, 14.4], [160.8, -49.2, 14.4], [284.4, -49.2, 9.6], [284.4, -115.2, 9.6], [268.8, -129.6, 9.6],
+        [229.2, -129.6, 7.2], [217.2, -125.4, 7.2], [154.2, -125.4, 14.4], [154.2, -237.6, 21.6], [103.2, -237.6, 21.6], [103.2, -165.6, 12],
+        [124.8, -132, 12], [124.8, -36, 10.8], [94.8, -36, 7.2], [61.2, -78, 7.2], [36, -48, 7.2], [15.6, -81.6, 7.2],
+        [54, -94.8, 7.2], [54, -110.4, 7.2], [-49.8, -110.4, 9.6], [-49.8, -157.2, 15.6], [15, -157.2, 14.9], [15, -187.2, 14.9],
+        [-96, -187.2, 9.6], [-96, -111.6, 9.6], [-192, -111.6, 14.4], [-192, -232.8, 12], [-303.6, -232.8, 26.4], [-303.6, 36, 9.6],
+        [-240.6, 36, 8.4], [-240.6, 5.4, 8.4], [-213.6, 5.4, 8.4], [-213.6, 36, 8.4], [-145.2, 36, 9.6], [-145.2, 0, 9.6],
+      ],
+      // 높이: 출발은 지상(8m) → 터널로 내려가 지하(0m) → 좁은 오르막 다리(가운데 탑 문)로 다시 지상(9m → 8m), 다리 꼭대기에서 붕 뜸
+      hills: [[0, 8], [45, 8], [135, 0], [1793, 0], [1943, 9], [2000, 8.5], [2389, 8]],
+      jumps: [[1931, 1943, 1.5]], pads: [[1300, -3], [1690, 3], [2335, 0]],
+      narrow: [[448, 580, 9], [745, 1128, 9], [1790, 1936, 8], [2052, 2170, 12]], // 미니맵에서 가늘게 그려진 길(폭 9m), 오른쪽 끝의 가는 줄 = 좁은 오르막 다리(폭 8m, 꼭대기에서 붕 뜸), 직각 코너 구간(폭 12m)
+      // 지형지물: 출발 직후 분수대와 고깔, 터널 입구 길 가운데 기둥 둘(미니맵의 점 둘), 그 뒤 좌우로 번갈아 막는 상자, 서 있는 차 · 고깔 · 드럼통
+      obstacles: [[34, 0, 3, 'fountain'], [29.4, 1.2, 0.8, 'cone'], [29.4, -1.2, 0.8, 'cone'], [38.6, 1.2, 0.8, 'cone'], [38.6, -1.2, 0.8, 'cone'], [92, 0, 1, 'pillar'], [105, 0, 1, 'pillar'], [150, 4.2, 1.3, 'box'], [215, -4.2, 1.3, 'box'], [245, 4.2, 1.3, 'box'], [275, -4.2, 1.3, 'box'], [680, 4, 1.1, 'barrel'], [1862, 3.4, 0.7, 'pillar'], [1862, -3.4, 0.7, 'pillar'], [1325, 3.6, 1.7, 'car'], [1480, -3.6, 1.7, 'car'], [1602, -3.6, 1.7, 'car'], [1700, -4.6, 0.8, 'cone'], [1706, -2.6, 0.8, 'cone'], [2305, 3.5, 0.8, 'cone']],
+      props: [[-124.8, -123.6, 1, 'pillar'], [-142.8, -123.6, 1, 'pillar'], [-160.8, -123.6, 1, 'pillar']], // 아치의 바깥 길과 안쪽 길 사이에 서 있는 기둥 줄
+      links: [
+        { pts: [[-75.6, -187.2, 0], [-117.6, -187.2, 9.6], [-117.6, -132, 9.6], [-171.6, -132, 10.8], [-171.6, -175.2, 9.6], [-192, -205.2, 9.6], [-192, -223.2, 0]], width: 9, road: true, label: '안쪽 길' }, // 0: 아치 안쪽의 좁은 길
+        { pts: [[-258, 36, 0], [-196.8, 36, 0]], width: 14, road: true, nobot: true, label: '점프 지름길', hills: [[0, 8], [60, 8]], jumps: [[9, 19, 2.4]], obstacles: [[24, -3.2, 1.3, 'box'], [24, 0, 1.3, 'box'], [24, 3.2, 1.3, 'box']] }, // 1: 직각 구간을 곧장 가로지름. 상자 셋이 막고 있어서 점프대로 뛰어넘어야 함 (부스터가 있어야 넘음)
+        { pts: [[133.2, -237.6, 0], [126, -237.6, 4.8], [126, -141.6, 6], [124.8, -120, 0]], width: 9, road: true, label: '좁은 길' }, // 2: U턴 뒤 넓은 길과 나란히 가는 좁은 길
+        { pts: [[-142.8, -131.4, 0], [-154.8, -159.6, 12], [-174, -182.4, 0]], width: 3.4, rail: true }, // 3: 아치 안쪽 길에서 비스듬히 가로지르는 가는 줄: 자동 이동 레일
+        { pts: [[284.4, -55.2, 0], [284.4, -26.4, 0]], width: 16, road: true, dead: true }, // 4~7: 막다른 길들 (미니맵에서 길 끝이 튀어나온 곳)
+        { pts: [[-49.8, -116.4, 0], [-49.8, -90, 0]], width: 16, road: true, dead: true },
+        { pts: [[-117.6, -180, 0], [-117.6, -218.4, 0]], width: 14, road: true, dead: true },
+        { pts: [[147.6, -238.8, 0], [182.4, -238.8, 0]], width: 22, road: true, dead: true },
+        { pts: [[-303.6, 2.4, 0], [-303.6, 13.2, 7.2], [-282, 36, 7.2], [-270, 36, 0]], width: 8, label: '지름길', hills: [[0, 8], [40, 8]], jumps: [[10, 17, 1.6]] }, // 8: 오르막 다리를 내려서 첫 직각 코너를 비스듬히 넘는 지름길 (나무 발판)
+        { pts: [[-171.6, 36, 0], [-160.8, 36, 7.2], [-127.2, 0, 7.2], [-116.4, 0, 0]], width: 8, label: '지름길', hills: [[0, 8], [50, 8]], jumps: [[12, 19, 1.6]] }, // 9: 마지막 계단 모양 코너를 비스듬히 넘는 지름길
+      ],
+    },
+    // 신들의 탑: 받은 미니맵(신전 그림 오른쪽 아래의 작은 지도)을 8배로 키워 보고 그대로 옮긴 코스. 1픽셀 = 6m (한 바퀴 약 3km, 1분 30~40초).
+    //  실제 맵처럼 '워프형'에 출발선 = 결승선인 1바퀴: 맨 끝의 가는 길이 허공에서 끝나는 곳이 웜홀이고, 출발 구역 뒤의 가는 길로 나와서 출발선을 다시 지나면 끝.
+    //  출발 칸(넓음) → 좁은 길로 내려가 헤어핀(돌아오는 길의 끊긴 곳 = 점프) → 둥근 방 → 고리 방(한가운데 큰 탑을 돌아 나감) → 오른쪽으로 긴 길 → 둥근 방 → 큰 둥근 방(기둥)
+    //  → 왼쪽으로 긴 길: 넓어지는 기둥 지대(위로 삐져나온 작은 갈래 = 막다른 길) → 왼쪽 아래의 꺾인 넓은 모퉁이 → 왼쪽 가의 좁은 오르막(부스터 발판) → 꺾인 홈
+    //  → 굵은 오르막 → 네모 고리(가로지르는 길 = 좁은 내리막 지름길) → 두 번째 직각 코너에서 8m 아래로 떨어지며 꺾음 → 아주 가는 길 → 웜홀
+    //  미니맵의 선 굵기대로 폭을 줌: 넓은 칸 28m · 보통 14m · 가는 선 9.5~12m · 맨 끝의 가장 가는 선 7m. 채워진 원 = 둥근 방(그 안은 어디든 달릴 수 있음), 빈 원 = 한가운데 탑이 선 고리 방
+    temple: {
+      name: '신들의 탑', width: 14, laps: 1, sectors: 4, warp: [2776, 3619],
+      theme: { sky: '#5b3fa6', ground: ['#3b2f6b', '#44377a'], road: ['#d9d3e6', '#e3ddef'], kerb: ['#e9c45a', '#f6f1ff'], wall: ['#f1ecfb', '#8a6fd6'], wallTop: ['#d6cdee', '#6c53b8'], bank: ['#cfc6ea', '#dbd3f2'],
+        pillar: '#f1ecfb', pillarTop: '#e9c45a', tree: { leaf: '#8f7be0', trunk: '#e9c45a', r: 1.6, h: 7, seg: 5 } },
+      corners: [[0, 0, 0], [0, -68.4, 13.2], [-136.5, -68.4, 24], [-136.5, -116.4, 24], [132, -116.4, 18], [132, -261, 18], [90, -305.4, 18], [-302.4, -305.4, 18], [-302.4, -471, 24], [414, -471, 9], [438, -501, 9], [490.2, -501, 12], [490.2, -243, 9.6], [411, -261, 9.6], [411, -131.4, 9], [352.2, -131.4, 9], [352.2, -462, 6], [0, 252, 12]],
+      plazas: [[132, -116.4, 36, 24], [132, -305.4, 39, 18], [-302.4, -305.4, 33, 14], [-302.4, -471, 56, 10]], // 둥근 방 넷 [x, z, 반지름, 높이]
+      // 높이: 출발 30m → 헤어핀을 돌며 24m → 방을 지날 때마다 내려감(24 · 18 · 14 · 10m) → 아래 긴 길 8m → 모퉁이 5m → 왼쪽 좁은 오르막으로 20m → 굵은 오르막으로 29m
+      //  → 네모 고리의 두 번째 코너가 낭떠러지(29m → 21m) → 가는 길 16m → 웜홀 → 출발 구역 30m
+      hills: [[0, 30], [80, 30], [440, 24], [545, 24], [615, 18], [712, 18], [1040, 14], [1112, 14], [1178, 10], [1300, 10], [1552, 8], [1729, 8], [1939, 5], [2046, 5], [2270, 19], [2300, 19.5], [2353, 20], [2372, 20], [2470, 29], [2530, 29], [2541, 21], [2560, 21], [2776, 16], [2860, 16], [3590, 30], [3811, 30]],
+      jumps: [[376, 388, 1.2], [2520, 2531, 1.0]], // 헤어핀 돌아오는 길의 끊긴 곳 · 낭떠러지 끝의 턱
+      pads: [[1400, -3], [1440, 3], [2090, 0], [2160, 0], [2230, 0]],
+      wide: [[3707, 3815, 28], [1552, 1729, 28], [1994, 2022, 22]], // 출발 칸 · 아래쪽 넓어지는 구간 · 왼쪽 아래 굵은 모퉁이
+      narrow: [[3600, 3693, 11], [18, 450, 9.5], [2050, 2345, 10], [2470, 2680, 12], [2705, 2800, 7]], // 미니맵의 가는 선들
+      obstacles: [[800, 3, 1, 'pillar'], [870, -3, 1, 'pillar'], [940, 3, 1, 'pillar'], [1380, -3.2, 1, 'pillar'], [1470, 3.2, 1, 'pillar'],
+        [1590, 7, 1.4, 'pillar'], [1590, -7, 1.4, 'pillar'], [1640, 0, 1.4, 'pillar'], [1700, 7, 1.4, 'pillar'], [1700, -7, 1.4, 'pillar'], [1820, 3, 1, 'pillar'], [1880, -3, 1, 'pillar']],
+      props: [[132, -305.4, 17, 'tower', 18], [-323.6, -492.2, 1.8, 'pillar', 10], [-336.4, -471, 1.8, 'pillar', 10], [-302.4, -505, 1.8, 'pillar', 10], [-281.2, -492.2, 1.8, 'pillar', 10], [-323.6, -449.8, 1.8, 'pillar', 10]], // 고리 방 한가운데의 큰 탑 · 큰 둥근 방의 기둥들
+      links: [
+        { pts: [[411, -192, 0], [352.2, -192, 0]], width: 8, road: true, nobot: true, label: '지름길', hills: [[0, 25.1], [8, 25.1], [50, 20.1], [59, 20.1]] }, // 0: 네모 고리를 가로지르는 좁은 내리막 (낭떠러지를 건너뜀)
+        { pts: [[129, -471, 0], [129, -435, 6], [114, -414, 0]], width: 7, road: true, dead: true, hills: [[0, 8], [60, 8]] }, // 1: 넓은 구간에서 위로 삐져나온 작은 갈래 (막다른 길)
+      ],
+    },
   };
 
   const STEP = 1;     // 중심선을 이 간격(m)의 점들로 바꿔서 씀
@@ -351,6 +441,7 @@
   }
 
   const cache = {};
+  const LAYER = 3; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
   function build(id) {
     if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(DEFS, id)) return null; // '__proto__' 같은 이름 거절
     if (Object.prototype.hasOwnProperty.call(cache, id)) return cache[id];
@@ -364,7 +455,16 @@
       T.fin = Math.round(o.s); T.sectors = (def.sectors || SECTORS) + 1;
       T.hide = [T.fin + 130, T.len - 130]; // 이 사이(돌아오는 길)는 그리지 않음
     }
+    // 웜홀: s = warp[0]에 닿으면 s = warp[1]로 순간이동 (그 사이의 길은 이어 주기만 하는 가짜 길: 안 그리고, 자리 찾기에서도 뺌)
+    T.warp = null; T.skipA = 0; T.skipB = 0;
+    if (def.warp) {
+      const s0 = def.warp[0], s1 = def.warp[1], ia = Math.round(s0 / T.ds) % T.N, ib = Math.round(s1 / T.ds) % T.N;
+      T.warp = { s0, s1, x0: T.xs[ia], z0: T.zs[ia], x1: T.xs[ib], z1: T.zs[ib] };
+      T.hide = [s0 + 2, s1 - 2]; T.skipA = Math.ceil((s0 + 10) / T.ds); T.skipB = Math.floor((s1 - 10) / T.ds);
+    }
     T.theme = def.theme || {};
+    // 둥근 광장: 길이 지나가는 둥글고 넓은 마당 [x, z, 반지름, 높이]. 그 안은 어디든 달릴 수 있음
+    T.plazas = (def.plazas || []).map((q) => ({ x: q[0], z: q[1], r: q[2], y: q[3] || 0 }));
     T.pads = (def.pads || []).map((q) => ({ s: q[0], d: q[1], len: 9, w: 7 })); // 부스터 발판: 밟으면 잠깐 부스터 (갈림길 위의 발판은 아래에서 덧붙임)
     T.ys = heights(T, def);
     T.jumps = (def.jumps || []).map((j) => j.slice());
@@ -375,6 +475,8 @@
         const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds)));
         T.pads.push({ link: L, s: q[0], d: q[1], len: 9, w: 7, x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], tx: L.tx[k], tz: L.tz[k] });
       }
+      L.nobot = !!ld.nobot; // nobot: 봇은 안 가는 길 (부스터로 뛰어넘어야 하는 지름길)
+      L.rail = !!ld.rail; L.dead = !!ld.dead; // rail: 자동 이동 레일(들어서면 끝까지 실려 감). dead: 막다른 길(본 코스로 다시 안 이어짐)
       L.long = !!ld.long; // long: 지름길이 아니라 멀리 돌아가는 쉬운 길 (잘하는 봇은 안 감)
       L.road = !!ld.road; L.split = !!ld.split; L.label = ld.label || '지름길'; L.mainLabel = ld.mainLabel || ''; // road: 흙길이 아니라 본 코스와 같은 포장길(갈림길). split: 두 길이 비슷해서 봇이 반씩 나뉘어 감
       return L;
@@ -403,6 +505,65 @@
       }
     }
     T.layered = T.bridges.length > 0;
+    // 본 코스가 자기 위를 지나가는 곳 (고가 교차 · 나선 오르막): 같은 자리에 본 코스의 다른 구간이 LAYER보다 높거나 낮게 지나감.
+    // T.lv[i]: 1 = 내 밑에 다른 구간이 있음, 2 = 내 위에 있음, 4 = 같은 높이로 닿음(설계 잘못). T.selfX: 그런 곳이 있는 코스
+    T.lv = null; T.selfX = false;
+    { const cell = 16, g = new Map(), lv = new Uint8Array(T.N), far = Math.max(40, 3 * T.width) / T.ds, R2 = (T.half + 1) * (T.half + 1);
+      const fake = (i) => T.skipB && i > T.skipA - 12 && i < T.skipB + 12;
+      for (let i = 0; i < T.N; i++) { if (fake(i)) continue; const k = Math.floor(T.xs[i] / cell) + ',' + Math.floor(T.zs[i] / cell); let a = g.get(k); if (!a) g.set(k, a = []); a.push(i); }
+      let any = false;
+      for (let i = 0; i < T.N; i++) {
+        if (fake(i)) continue;
+        const cx = Math.floor(T.xs[i] / cell), cz = Math.floor(T.zs[i] / cell);
+        for (let ax = cx - 1; ax <= cx + 1; ax++) for (let az = cz - 1; az <= cz + 1; az++) {
+          const a = g.get(ax + ',' + az); if (!a) continue;
+          for (const j of a) {
+            let di = Math.abs(i - j); di = Math.min(di, T.N - di); if (di < far) continue;
+            const dx = T.xs[j] - T.xs[i], dz = T.zs[j] - T.zs[i]; if (dx * dx + dz * dz > R2) continue;
+            const dy = T.ys[j] - T.ys[i]; lv[i] |= dy < -LAYER ? 1 : dy > LAYER ? 2 : 4;
+          }
+        }
+        if (lv[i] & 3) any = true;
+      }
+      if (any) {
+        T.selfX = true; T.lv = lv; T.layered = true;
+        let run = null;
+        for (let i = 0; i <= T.N; i++) { const on = i < T.N && (lv[i] & 1); if (on && !run) run = [i, i, 1]; else if (on) run[1] = i; else if (run) { T.bridges.push(run); run = null; } }
+      }
+    }
+    // 좁아지는 구간: [s0, s1, 폭]. 양 끝 12m에 걸쳐 서서히 좁아짐. T.hw[i] = 그 자리의 반폭 (다른 곳은 T.half)
+    T.hw = new Float64Array(T.N).fill(T.half); T.narrow = (def.narrow || []).map((q) => q.slice());
+    for (const [a, b, w] of T.narrow) for (let s = Math.floor(a - 12); s <= Math.ceil(b + 12); s++) {
+      const k = s < a ? (a - s) / 12 : s > b ? (s - b) / 12 : 0, e = k * k * (3 - 2 * k), i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N;
+      T.hw[i] = Math.min(T.hw[i], w / 2 + (T.half - w / 2) * e);
+    }
+    // 넓어지는 구간: [s0, s1, 폭]. 양 끝 12m에 걸쳐 서서히 넓어짐 (좁아지는 구간과 겹치면 좁은 쪽)
+    T.wide = (def.wide || []).map((q) => q.slice());
+    if (T.wide.length) {
+      const base = T.hw.slice(); // (좁아지는 구간만 적용된 폭)
+      for (const [a, b, w] of T.wide) for (let s = Math.floor(a - 12); s <= Math.ceil(b + 12); s++) {
+        const k = s < a ? (a - s) / 12 : s > b ? (s - b) / 12 : 0, e = 1 - k * k * (3 - 2 * k), i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N;
+        if (base[i] >= T.half - 1e-9) T.hw[i] = Math.max(T.hw[i], T.half + (w / 2 - T.half) * e);
+      }
+    }
+    // 자동 이동 구간(레일): 아주 좁은 길. 들어서면 차가 레일을 타고 저절로 끝까지 감 (조작 · 충돌 없음). T.rail[i] = 1인 구간
+    T.rails = (def.rails || []).map((r) => r.slice()); T.rail = null;
+    T.hasRail = T.rails.length > 0 || T.links.some((L) => L.rail);
+    if (T.rails.length) { T.rail = new Uint8Array(T.N); for (const r of T.rails) for (let i = Math.ceil(r[0] / T.ds); i * T.ds <= r[1]; i++) T.rail[((i % T.N) + T.N) % T.N] = 1; }
+    // 지형지물: 길 위에 놓인 것 [s, d, 반지름, 종류]. 부딪히면 튕기고 느려짐
+    // 5~7번째 값(도는 반지름, 한 바퀴 시간(초), 시작 각도)이 있으면 그 자리를 중심으로 빙빙 도는 지형지물 (모든 화면이 서버 시각으로 같은 자리에 그림)
+    T.obs = (def.obstacles || []).map((q) => {
+      const k = ((Math.round(q[0] / T.ds) % T.N) + T.N) % T.N, x = T.xs[k] + T.nx[k] * q[1], z = T.zs[k] + T.nz[k] * q[1];
+      return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0,
+        mv: q.length > 5 ? { cx: x, cz: z, R: q[4], w: 2 * Math.PI / q[5], ph: q[6] || 0, nx: T.nx[k], nz: T.nz[k] } : null };
+    });
+    (def.links || []).forEach((ld, li) => { // 곁길 위의 지형지물: 그 길 기준 [s, d, 반지름, 종류]
+      const L = T.links[li];
+      for (const q of ld.obstacles || []) { const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds))); T.obs.push({ x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], y: L.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(L.tx[k], L.tz[k]), s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); }
+    });
+    for (const q of def.props || []) T.obs.push({ x: q[0], z: q[1], y: q[4] || 0, r: q[2] || 1.2, kind: q[3] || 'pillar', yaw: 0, s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); // 좌표로 놓는 지형지물 [x, z, 반지름, 종류, 높이]
+    T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T.now = 0;
+
     { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
     cache[id] = T;
     return T;
@@ -410,13 +571,18 @@
 
   // (x, z)에서 가장 가까운 중심선 위치. hint(이전에 찾은 점 번호) 근처만 찾아서 빠름. hint가 없으면 전체를 찾음.
   // out: { i, s, d, nx, nz, end } — nx,nz는 그 자리의 옆 방향(d가 커지는 쪽). end는 열린 길의 양 끝을 벗어났다는 뜻
-  function locate(T, x, z, hint, win, out) {
+  // yRef: 본 코스가 자기 위를 지나가는 코스(T.selfX)에서 전체를 찾을 때, 이 높이와 같은 층에 있는 구간만 봄 (없으면 무시)
+  function locate(T, x, z, hint, win, out, yRef) {
     const N = T.N, xs = T.xs, zs = T.zs, open = !!T.open, M = open ? N - 1 : N;
-    let from = 0, count = M;
+    let from = 0, count = M, ys = null, skipA = 0, skipB = 0;
     if (!open && hint != null && hint >= 0) { const w = win || 10; from = hint - w; count = 2 * w + 1; }
+    else if (T.skipB) { skipA = T.skipA; skipB = T.skipB; }
+    if (!(hint != null && hint >= 0) && !open && T.selfX && yRef != null) ys = T.ys;
     let best = Infinity, bi = 0, bt = 0, braw = 0;
     for (let k = 0; k < count; k++) {
       const i = open ? k : ((from + k) % N + N) % N, j = i + 1 === N ? 0 : i + 1;
+      if (skipB && i > skipA && i < skipB) continue; // (웜홀 사이의 가짜 길)
+      if (ys && Math.abs(ys[i] - yRef) > LAYER) { if (k === count - 1 && best === Infinity) { ys = null; k = -1; } continue; } // 그 층에 아무것도 없으면 층을 안 가리고 다시
       const ax = xs[i], az = zs[i], bx = xs[j] - ax, bz = zs[j] - az;
       const l2 = bx * bx + bz * bz, raw = l2 > 0 ? ((x - ax) * bx + (z - az) * bz) / l2 : 0;
       const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
@@ -434,11 +600,11 @@
   }
 
   // locate와 같지만, 근처에서 찾은 자리가 코스 밖이면 전체에서 다시 찾음 (지름길로 건너가면 s가 훌쩍 바뀌기 때문)
-  function where(T, x, z, hint, out) {
-    locate(T, x, z, hint, 12, out);
+  function where(T, x, z, hint, out, yRef) {
+    locate(T, x, z, hint, 12, out, yRef);
     if (hint == null || hint < 0 || Math.abs(out.d) <= T.half + 1) return out;
     const i = out.i, s = out.s, d = out.d, nx = out.nx, nz = out.nz;
-    locate(T, x, z, null, 0, out);
+    locate(T, x, z, null, 0, out, yRef);
     if (Math.abs(out.d) > Math.abs(d) - 0.01) { out.i = i; out.s = s; out.d = d; out.nx = nx; out.nz = nz; }
     return out;
   }
@@ -455,7 +621,7 @@
   // (x, z)가 들어 있는 지름길 번호 (없으면 -1). out에는 그 지름길에서의 s, d
   function linkAt(T, x, z, out) {
     for (let k = 0; k < T.links.length; k++) {
-      const L = T.links[k]; locate(L, x, z, null, 0, out);
+      const L = T.links[k]; if (L.rail) continue; locate(L, x, z, null, 0, out); // (레일은 땅이 아님)
       if (!out.end && Math.abs(out.d) <= L.half) return k;
     }
     return -1;
@@ -464,13 +630,25 @@
   // (x, z) 자리의 땅 높이. out에는 본 코스 기준 { i, s, d }와 y.
   // 본 코스 안에서는 본 코스 높이, 지름길 안에서는 지름길 높이. 둘이 만나는 경계에서 높이가 뚝 끊기지 않도록
   // 본 코스 가장자리에서 3m에 걸쳐 서서히 지름길 높이로 넘어감 (끊기면 그 턱에서 차가 튀어 오름)
-  const tmpL = {};
-  const LAYER = 3, tmpP = {}; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
+  const tmpL = {}, tmpP = {}; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
   // yRef: 위아래로 겹친 곳에서 어느 쪽 길인지 고르는 기준 높이 (차의 지금 높이). 없으면 본 코스를 우선
+  // 움직이는 지형지물의 지금 자리 (now: 서버 시각 ms)
+  function moveObs(T, now) {
+    if (!Number.isFinite(now)) now = 0; // (시계를 아직 못 맞춘 때)
+    if (!T.movers || T._mt === now) return;
+    T._mt = now; const t = now / 1000;
+    for (const o of T.obs) if (o.mv) { const m = o.mv, a = m.ph + m.w * t; o.x = m.cx + Math.cos(a) * m.R; o.z = m.cz + Math.sin(a) * m.R; o.vx = -Math.sin(a) * m.R * m.w; o.vz = Math.cos(a) * m.R * m.w; }
+  }
+  // (x, z)가 들어 있는 둥근 광장 번호 (없으면 -1)
+  function plazaAt(T, x, z) {
+    for (let k = 0; k < T.plazas.length; k++) { const p = T.plazas[k], dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz <= p.r * p.r) return k; }
+    return -1;
+  }
   function groundAt(T, x, z, hint, out, yRef) {
-    where(T, x, z, hint, out);
+    where(T, x, z, hint, out, yRef);
     let y = yAt(T, out.s);
     const over = Math.abs(out.d) - T.half;
+    if (over > 0 && T.plazas.length) { const k = plazaAt(T, x, z); if (k >= 0) { y += (T.plazas[k].y - y) * Math.min(1, over / 3); out.y = y; return y; } } // 광장 안: 광장 바닥 높이
     if (T.layered) {
       const k = linkAt(T, x, z, tmpL);
       if (k >= 0) {
@@ -543,5 +721,5 @@
 
   function list() { return Object.keys(DEFS).map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt })); }
 
-  return { DEFS, SECTORS, LAYER, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
 });

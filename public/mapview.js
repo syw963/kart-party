@@ -1,0 +1,62 @@
+// 코스 모양 미리 보기: 위에서 본 지도를 캔버스에 그림 (대기 화면 · 메인 화면 · 혼자 연습에서 씀)
+// MapView.draw(canvas, T): T는 Track.build(코스)
+(function (root) {
+  function draw(cv, T) {
+    var dpr = Math.min(2, root.devicePixelRatio || 1), w = cv.clientWidth || cv.width, h = cv.clientHeight || cv.height;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    var N = T.N, i, k, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    var vis = function (i) { return !(T.hide && i * T.ds > T.hide[0] && i * T.ds < T.hide[1]); };
+    var ext = function (x, z, r) { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); };
+    for (i = 0; i < N; i++) if (vis(i)) ext(T.xs[i], T.zs[i], T.half);
+    T.links.forEach(function (L) { for (var j = 0; j < L.N; j++) ext(L.xs[j], L.zs[j], L.half); });
+    T.plazas.forEach(function (p) { ext(p.x, p.z, p.r); });
+    var pad = 10, sc = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0));
+    var X = function (x) { return w / 2 - (x - (x0 + x1) / 2) * sc; }, Y = function (z) { return h / 2 - (z - (z0 + z1) / 2) * sc; }; // 주행 화면의 미니맵과 같은 방향
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    // 본 코스를 '같은 종류가 이어진 구간'으로 나눠 그림: 0 = 보통 길, 1 = 좁은 길, 2 = 레일
+    var kind = function (i) { return T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 + Math.round(T.hw[i]) : 0; };
+    var runs = [], cur = null;
+    for (i = 0; i < N; i++) { if (!vis(i)) { cur = null; continue; } k = kind(i); if (!cur || cur.k !== k) { cur = { k: k, a: i, b: i, w: T.hw[i] }; runs.push(cur); } else { cur.b = i; cur.w = Math.min(cur.w, T.hw[i]); } }
+    var seg = function (r) { c.beginPath(); for (var j = r.a; j <= r.b + 1; j++) { var q = j % N; if (!vis(q) && j > r.a) break; if (j === r.a) c.moveTo(X(T.xs[q]), Y(T.zs[q])); else c.lineTo(X(T.xs[q]), Y(T.zs[q])); } };
+    var linkPath = function (L) { c.beginPath(); for (var j = 0; j < L.N; j++) { if (j) c.lineTo(X(L.xs[j]), Y(L.zs[j])); else c.moveTo(X(L.xs[j]), Y(L.zs[j])); } };
+    var EDGE = '#f4f5fa', ROAD = '#565b68';
+    // 1) 흰 테두리
+    c.strokeStyle = EDGE;
+    T.links.forEach(function (L) { if (L.rail) return; linkPath(L); c.lineWidth = Math.max(3, L.width * sc + 3); c.stroke(); });
+    runs.forEach(function (r) { if (r.k === 2) return; seg(r); c.lineWidth = Math.max(4, 2 * r.w * sc + 3); c.stroke(); });
+    c.fillStyle = EDGE; T.plazas.forEach(function (p) { c.beginPath(); c.arc(X(p.x), Y(p.z), p.r * sc + 1.5, 0, 6.2832); c.fill(); });
+    // 2) 길
+    T.links.forEach(function (L) { linkPath(L); c.strokeStyle = L.rail ? '#ffd23a' : L.road ? ROAD : '#b08d5c'; c.lineWidth = L.rail ? 2 : Math.max(1.5, L.width * sc); c.stroke(); });
+    runs.forEach(function (r) { seg(r); if (r.k === 2) { c.strokeStyle = '#ffd23a'; c.lineWidth = 2.4; } else { c.strokeStyle = ROAD; c.lineWidth = Math.max(2.2, 2 * r.w * sc); } c.stroke(); });
+    c.fillStyle = ROAD; T.plazas.forEach(function (p) { c.beginPath(); c.arc(X(p.x), Y(p.z), Math.max(2, p.r * sc), 0, 6.2832); c.fill(); });
+    // 3) 위로 지나가는 길(고가)을 맨 위에 다시
+    T.bridges.forEach(function (b) {
+      if (b[2] < 0 || kind(b[0]) === 2) return;
+      var s2 = function () { c.beginPath(); for (var j = b[0] - 6; j <= b[1] + 6; j++) { var q = ((j % N) + N) % N; if (j === b[0] - 6) c.moveTo(X(T.xs[q]), Y(T.zs[q])); else c.lineTo(X(T.xs[q]), Y(T.zs[q])); } };
+      var hw = T.hw[b[0]]; c.lineCap = 'butt'; s2(); c.strokeStyle = EDGE; c.lineWidth = Math.max(4, 2 * hw * sc + 3); c.stroke(); c.lineCap = 'round'; s2(); c.strokeStyle = ROAD; c.lineWidth = Math.max(2.2, 2 * hw * sc); c.stroke();
+    });
+    if (T.warp) [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]].forEach(function (q) { c.strokeStyle = '#c59bff'; c.lineWidth = 2.5; c.beginPath(); c.arc(X(q[0]), Y(q[1]), 5, 0, 6.2832); c.stroke(); }); // 웜홀
+    // 4) 발판 · 지형지물 · 바나나
+    T.pads.forEach(function (q) { var px = q.link ? q.x : T.xs[Math.round(q.s / T.ds) % N] + T.nx[Math.round(q.s / T.ds) % N] * q.d, pz = q.link ? q.z : T.zs[Math.round(q.s / T.ds) % N] + T.nz[Math.round(q.s / T.ds) % N] * q.d; c.fillStyle = '#35d6ff'; c.beginPath(); c.arc(X(px), Y(pz), Math.max(1.6, sc * 2.6), 0, 6.2832); c.fill(); });
+    T.obs.forEach(function (o) { var mx = o.mv ? o.mv.cx : o.x, mz = o.mv ? o.mv.cz : o.z; c.fillStyle = o.mv ? '#ff4d5e' : o.kind === 'tower' || o.kind === 'fountain' ? '#f4f5fa' : '#20222b'; c.beginPath(); c.arc(X(mx), Y(mz), Math.max(1.4, sc * (o.mv ? o.mv.R + o.r : o.r)), 0, 6.2832); if (o.mv) { c.strokeStyle = '#ff4d5e'; c.lineWidth = 1.5; c.stroke(); } else c.fill(); });
+    T.bananas.forEach(function (b) { c.fillStyle = '#ffe14a'; c.beginPath(); c.arc(X(b.x), Y(b.z), Math.max(1.3, sc * 1.3), 0, 6.2832); c.fill(); });
+    // 5) 출발선(흰 막대) · 진행 방향 화살표 · 편도 코스의 결승점(노란 점)
+    var bar = function (i, col) { var hx = T.nx[i] * (T.half + 2), hz = T.nz[i] * (T.half + 2); c.strokeStyle = col; c.lineWidth = 3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(X(T.xs[i] + hx), Y(T.zs[i] + hz)); c.lineTo(X(T.xs[i] - hx), Y(T.zs[i] - hz)); c.stroke(); c.lineCap = 'round'; };
+    bar(0, '#ffffff');
+    var ai = Math.min(N - 1, Math.round(22 / T.ds)), ax = X(T.xs[ai]), ay = Y(T.zs[ai]), ang = Math.atan2(-T.tz[ai], -T.tx[ai]); // 화면에서의 진행 방향
+    c.fillStyle = '#ff3d8b'; c.beginPath(); c.moveTo(ax + Math.cos(ang) * 9, ay + Math.sin(ang) * 9); c.lineTo(ax + Math.cos(ang + 2.5) * 7, ay + Math.sin(ang + 2.5) * 7); c.lineTo(ax + Math.cos(ang - 2.5) * 7, ay + Math.sin(ang - 2.5) * 7); c.closePath(); c.fill();
+    if (T.p2p) { var f = Math.round(T.fin / T.ds) % N; c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(X(T.xs[f]), Y(T.zs[f]), 5, 0, 6.2832); c.fill(); c.strokeStyle = '#20222b'; c.lineWidth = 1.5; c.stroke(); }
+  }
+  // 코스 한 줄 설명: 길이 · 높낮이 · 특징
+  function info(T) {
+    var lo = 1e9, hi = -1e9, i; for (i = 0; i < T.N; i++) { if (T.hide && i * T.ds > T.hide[0] && i * T.ds < T.hide[1]) continue; lo = Math.min(lo, T.ys[i]); hi = Math.max(hi, T.ys[i]); }
+    var a = [(T.p2p ? Math.round(T.fin) + 'm 편도' : Math.round(T.len) + 'm')];
+    if (hi - lo > 1.5) a.push('높낮이 ' + Math.round(hi - lo) + 'm');
+    var cut = T.links.filter(function (L) { return !L.dead && !L.rail && !L.long; }).length; if (cut) a.push('지름길 ' + cut);
+    if (T.hasRail) a.push('자동 이동 레일'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장');
+    if (T.jumps.length || T.links.some(function (L) { return L.jumps.length; })) a.push('점프'); if (T.bananas.length) a.push('바나나'); if (T.obs.length) a.push(T.movers ? '지형지물(움직이는 것 포함)' : '지형지물');
+    return a.join(' · ');
+  }
+  root.MapView = { draw: draw, info: info };
+})(typeof window !== 'undefined' ? window : globalThis);

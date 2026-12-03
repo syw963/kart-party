@@ -322,11 +322,13 @@ function runBots(t) {
       p.inp.go = go; c.inf = settings.inf ? 1 : 0;
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
       Kart.autoDrive(c, p.inp, T, cfg.drive);
+      T.now = t; // 빙빙 도는 지형지물의 자리
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
       if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
       const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
-      if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
+      if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
+      else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
       else if (cfg.speed > 1 && go && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게
       if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
       c.ev = 0;
@@ -335,7 +337,7 @@ function runBots(t) {
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw);
-        n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t;
+        n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
     const k = p.car;
@@ -434,20 +436,21 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 479; st.T = ts;
+  st.f = (Number(m.f) | 0) & 991; st.T = ts;
   if (t < goAt || p.finishT != null) return;
 
-  Track.locate(T, st.x, st.z, p.hi, 30, loc);
-  if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
+  Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);
+  if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc, st.y); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
   p.hi = loc.i;
   const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev; // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
   p.prev = { s, t: ts, x: st.x, z: st.z };
   p.s = s;
-  if (Math.abs(loc.d) > T.half + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
+  if (Math.abs(loc.d) > T.hw[loc.i] + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
   // 순간이동 막기: 마지막으로 인정한 위치에서 그동안 갈 수 있는 거리 안에 있어야 진행으로 침.
   // 넘으면 인정한 위치를 그대로 둠 → 결국 평균 속도가 한계를 못 넘음 (통신이 잠깐 밀린 정상적인 경우는 곧 다시 인정됨)
   const ok = p.ok, okDt = Math.max(0, ts - ok.t) / 1000;
-  if (Math.hypot(st.x - ok.x, st.z - ok.z) > SPEED_LIMIT * okDt + 3) return;
+  const warped = T.warp && Math.hypot(ok.x - T.warp.x0, ok.z - T.warp.z0) < 70 && Math.hypot(st.x - T.warp.x1, st.z - T.warp.z1) < 70; // 웜홀을 지나 옮겨진 것은 순간이동으로 안 봄
+  if (!warped && Math.hypot(st.x - ok.x, st.z - ok.z) > SPEED_LIMIT * okDt + 3) return;
   ok.x = st.x; ok.z = st.z; ok.t = ts;
   const sector = Track.sectorOf(T, s);
   if (sector !== p.ps.next) return;
@@ -510,7 +513,7 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, lap: p.ps.lap, next: p.ps.next, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
+  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
 }
 
 function onPlayerMessage(ws, m) {
