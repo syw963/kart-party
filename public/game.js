@@ -367,6 +367,7 @@ function buildWorld(id) {
   const pos = [], cols = [];
   const P3 = (C, i, d, up) => { const k = C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N; return [C.xs[k] + C.nx[k] * d, C.ys[k] + up, C.zs[k] + C.nz[k] * d]; };
   const quad = (a, b, c, d, color, P = pos, K = cols) => { for (const q of [a, b, c, b, d, c]) { P.push(q[0], q[1], q[2]); K.push(color.r, color.g, color.b); } };
+  const inPl = (x, z, m) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m); // 둥근 마당 안인지
   const strip = (C, i, d0, d1, up, color) => quad(P3(C, i, d0, up), P3(C, i, d1, up), P3(C, i + 1, d0, up), P3(C, i + 1, d1, up), color);
   const road = pair(th.road, '#565b68', '#5f6472'), kerb = pair(th.kerb, '#e23d3d', '#f4f4f4'), white = col('#e4e6ec'), dash = col('#d9dbe2');
   const railC = [col('#ffd23a'), col('#2a2c35')];
@@ -386,9 +387,17 @@ function buildWorld(id) {
     const E = (j, sg, e, up) => P3(T, j, sg * (T.hw[((j % N) + N) % N] - e), up), band = (sg, e0, e1, up, color) => quad(E(i, sg, e0, up), E(i, sg, e1, up), E(i + 1, sg, e0, up), E(i + 1, sg, e1, up), color);
     quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampC[Math.floor(s / 2) % 2] : road[Math.floor(s / 6) % 2]);
     const kc = kerb[Math.floor(s / 3) % 2];
-    band(1, -0.3, 1.2, 0.02, kc); band(-1, -0.3, 1.2, 0.02, kc);
-    band(1, 1.8, 2.05, 0.03, white); band(-1, 1.8, 2.05, 0.03, white);
+    for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5)) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안에서는 길 테두리를 안 그림)
     if (Math.floor(s / 5) % 2 === 0) strip(T, i, 0.18, -0.18, 0.03, dash);
+  }
+  for (const [r0, r1] of T.roof) { // 천장이 덮인 구간(터널): 양옆 벽을 천장까지 올리고, 천장에 조명 줄
+    const RH = 7.5, dark = col('#2b2d36'), dark2 = col('#353842'), lamp = col('#ffe9a3');
+    for (let i = Math.ceil(r0 / T.ds); i * T.ds < r1; i++) {
+      const s = i * T.ds, e = (j, sg, up) => P3(T, j, sg * (T.hw[((j % N) + N) % N] + 0.6), up);
+      for (const sg of [1, -1]) { const a = e(i, sg, 1.1), b = e(i + 1, sg, 1.1), c2 = e(i, sg, RH), d2 = e(i + 1, sg, RH), k = Math.floor(s / 8) % 2 ? dark : dark2; quad(a, b, c2, d2, k); quad(b, a, d2, c2, k); }
+      quad(e(i + 1, 1, RH), e(i, 1, RH), e(i + 1, -1, RH), e(i, -1, RH), dark); // 천장 (아래에서 보이는 면)
+      if (Math.floor(s / 14) % 2 === 0) { quad(P3(T, i + 1, 1.6, RH - 0.06), P3(T, i, 1.6, RH - 0.06), P3(T, i + 1, -1.6, RH - 0.06), P3(T, i, -1.6, RH - 0.06), lamp); }
+    }
   }
   for (const base of T.p2p ? [0, Math.round(T.fin / T.ds)] : [0]) for (let r = 0; r < 2; r++) for (let c = 0; c < 22; c++) { // 출발선(편도 코스는 결승선도) 바둑판
     const Hs = T.hw[base % N], d0 = -Hs + 1.2 + c * ((2 * Hs - 2.4) / 22), d1 = d0 + (2 * Hs - 2.4) / 22; // (그 자리의 폭만큼)
@@ -470,6 +479,7 @@ function buildWorld(id) {
       const hA = C === T ? T.hw[i] : Hc, hB = C === T ? T.hw[(i + 1) % N] : Hc;
       const a = P3(C, i, sg * (hA + 0.05), 0), b = P3(C, i + 1, sg * (hB + 0.05), 0);
       if (inOther(C, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2)) continue;
+      if (inPl((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.4)) continue; // 둥근 마당 안에는 길 벽이 없음
       const a2 = P3(C, i, sg * (hA + 0.6), 0), b2 = P3(C, i + 1, sg * (hB + 0.6), 0), k = Math.floor(i * C.ds / 4) % 2;
       const up = (q, h) => [q[0], q[1] + h, q[2]], low = (q) => [q[0], -0.1, q[2]];
       quad(a, b, up(a, WH), up(b, WH), wall[k], wp, wc);
@@ -512,7 +522,7 @@ function buildWorld(id) {
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
     for (let s = c.s0 + 2; s < c.s1 + 5; s += 6.5) {
       const p = Track.posAt(T, s, sg * (T.hw[((Math.round(s / T.ds) % N) + N) % N] + 1.4)), q = Track.posAt(T, s - 16, 0);
-      if (inOther(T, p.x, p.z, p.y)) continue;
+      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2)) continue;
       boards[sg > 0 ? 0 : 1].push([p.x, p.y + 1.95, p.z, Math.atan2(q.x - p.x, q.z - p.z)]);
     }
   }
@@ -573,6 +583,14 @@ function buildWorld(id) {
     const r = ob.r, ry = ob.yaw;
     if (ob.kind === 'sweeper') { // 빙빙 도는 빨간 차
       out.push({ geo: B(r * 1.5, 0.9, r * 2.1), color: '#e0263a', m: mat4(x, y + 0.75, z, ry) }, { geo: B(r * 1.7, 0.35, r * 2.4), color: '#20222b', m: mat4(x, y + 0.2, z, ry) }, { geo: new THREE.SphereGeometry(r * 0.55, 10, 8), color: '#ffe14a', m: mat4(x, y + 1.5, z) }, { geo: new THREE.CylinderGeometry(0.12, 0.12, 2.6, 6), color: '#f4f4f4', m: mat4(x, y + 2.4, z) }, { geo: B(1.3, 0.8, 0.08), color: '#ff3b30', m: mat4(x, y + 3.3, z, ry) });
+      return;
+    }
+    if (ob.kind === 'robot') { // 정해진 원을 빙빙 도는 로봇 카트 (앞을 보고 돎)
+      const wx = r * 0.95, wz = r * 0.85;
+      out.push({ geo: B(r * 1.7, 0.55, r * 2.5), color: '#3a4150', m: mat4(x, y + 0.5, z) }, { geo: B(r * 1.35, 0.6, r * 1.5), color: '#f2b632', m: mat4(x, y + 1.0, z - r * 0.2) },
+        { geo: new THREE.SphereGeometry(r * 0.62, 12, 10), color: '#e9edf5', m: mat4(x, y + 1.85, z - r * 0.2) }, { geo: B(r * 0.8, 0.22, 0.2), color: '#e0263a', m: mat4(x, y + 1.9, z + r * 0.36) },
+        { geo: B(0.1, 0.9, 0.1), color: '#20222b', m: mat4(x, y + 2.7, z - r * 0.2) }, { geo: new THREE.SphereGeometry(0.22, 8, 6), color: '#e0263a', m: mat4(x, y + 3.2, z - r * 0.2) });
+      for (const sx of [1, -1]) for (const sz of [1, -1]) out.push({ geo: B(0.55, 0.95, 0.95), color: '#15161c', m: mat4(x + sx * wx, y + 0.48, z + sz * wz) });
       return;
     }
     if (ob.kind === 'fountain') { // 분수대
@@ -643,6 +661,18 @@ function buildWorld(id) {
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 1.6, 5), new THREE.MeshLambertMaterial({ color: col(tr.trunk || '#000') }), spots.length);
   trunk.visible = !!tr.trunk;
   spots.forEach(([x, z, sc], i) => { leaf.setMatrixAt(i, m.compose(new THREE.Vector3(x, (lift + tr.h / 2) * sc, z), qt.identity(), new THREE.Vector3(sc, sc, sc))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x, 0.8 * sc, z), qt, new THREE.Vector3(sc, sc, sc))); });
+  if (th.river) { // 강: 코스를 가로지르는 물길 (길은 그 위를 다리처럼 건넘)
+    const rp = [], rc = [], blue = col(th.river.color || '#3aa7e8'), x = th.river.x, hw2 = th.river.w / 2;
+    quad([x + hw2, 0.004, z0 - 200], [x - hw2, 0.004, z0 - 200], [x + hw2, 0.004, z1 + 200], [x - hw2, 0.004, z1 + 200], blue, rp, rc);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); g.computeVertexNormals(); world.add(new THREE.Mesh(g, vcMat));
+  }
+  if (th.houses) { // 길가의 집들 (나무 몇 그루 자리에)
+    const hp = [], wallsC = ['#f3e2c0', '#f6d6c8', '#dfe9f2', '#f1efe6'], roofs = ['#d9534a', '#3f7fd6', '#e8963a', '#6aa84f'];
+    spots.forEach(([x, z, sc], i) => { if (i % 3 || i >= 240) return; const k = i / 3 | 0, y = 0; if (th.river && Math.abs(x - th.river.x) < th.river.w / 2 + 4) return;
+      hp.push({ geo: B(5, 4.2, 5), color: wallsC[k % 4], m: mat4(x, y + 2.1, z, k * 0.7) }, { geo: B(5.8, 0.9, 5.8), color: roofs[(k * 3) % 4], m: mat4(x, y + 4.65, z, k * 0.7) }, { geo: B(3.6, 0.9, 3.6), color: roofs[(k * 3) % 4], m: mat4(x, y + 5.5, z, k * 0.7) }, { geo: B(1.0, 1.9, 0.2), color: '#7a5326', m: mat4(x + Math.sin(k * 0.7) * 2.5, y + 0.95, z + Math.cos(k * 0.7) * 2.5, k * 0.7) });
+      leaf.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); });
+    if (hp.length) { world.add(new THREE.Mesh(merge(hp), vcMat)); for (const q of hp) q.geo.dispose(); }
+  }
   world.add(leaf, trunk);
   vcMat.userData.keep = true;
   scene.add(world);
