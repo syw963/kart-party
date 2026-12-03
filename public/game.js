@@ -25,6 +25,7 @@ let T = null, world = null, worldTrack = '';
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
 const others = new Map();    // 번호 → { p: Proxy, kart, lap, next, s }
+const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vector3(), wB = new THREE.Vector3(), wC = new THREE.Vector3(); let warpedNow = false; // 말린 길 그리기용
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
 let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0;
@@ -365,7 +366,8 @@ function buildWorld(id) {
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
   const pos = [], cols = [];
-  const P3 = (C, i, d, up) => { const k = C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N; return [C.xs[k] + C.nx[k] * d, C.ys[k] + up + (C === T && T.bk ? d * T.bk[k] : 0), C.zs[k] + C.nz[k] * d]; }; // (기울어진 굽이: 옆으로 간 만큼 높이가 달라짐)
+  const P3 = (C, i, d, up) => { const k = C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N; if (C === T && T.hasRoll && T.wp[k]) { Track.surfI(T, k, d, up, wS0); return [wS0.x, wS0.y, wS0.z]; } // 말린 길
+    return [C.xs[k] + C.nx[k] * d, C.ys[k] + up + (C === T && T.bk ? d * T.bk[k] : 0), C.zs[k] + C.nz[k] * d]; }; // (기울어진 굽이: 옆으로 간 만큼 높이가 달라짐)
   const quad = (a, b, c, d, color, P = pos, K = cols) => { for (const q of [a, b, c, b, d, c]) { P.push(q[0], q[1], q[2]); K.push(color.r, color.g, color.b); } };
   const inPl = (x, z, m) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m); // 둥근 마당 안인지
   const strip = (C, i, d0, d1, up, color) => quad(P3(C, i, d0, up), P3(C, i, d1, up), P3(C, i + 1, d0, up), P3(C, i + 1, d1, up), color);
@@ -385,7 +387,10 @@ function buildWorld(id) {
     }
     // 길 가장자리에서 e만큼 안쪽 점 (좁아지는 구간은 그 자리의 폭을 따름)
     const E = (j, sg, e, up) => P3(T, j, sg * (T.hw[((j % N) + N) % N] - e), up), band = (sg, e0, e1, up, color) => quad(E(i, sg, e0, up), E(i, sg, e1, up), E(i + 1, sg, e0, up), E(i + 1, sg, e1, up), color);
-    quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampC[Math.floor(s / 2) % 2] : road[Math.floor(s / 6) % 2]);
+    if (T.hasRoll && (T.cu[i] || T.cu[(i + 1) % N])) { // 통처럼 말린 구간: 단면이 둥글게 보이도록 길 바닥을 옆으로 여덟 조각으로 나눠 그림
+      const hI = T.hw[i] - 1.2, hJ = T.hw[(i + 1) % N] - 1.2, rc = road[Math.floor(s / 6) % 2];
+      for (let q = 0; q < 8; q++) { const a0 = 1 - q / 4, a1 = 1 - (q + 1) / 4; quad(P3(T, i, hI * a0, 0.01), P3(T, i, hI * a1, 0.01), P3(T, i + 1, hJ * a0, 0.01), P3(T, i + 1, hJ * a1, 0.01), rc); }
+    } else quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampC[Math.floor(s / 2) % 2] : road[Math.floor(s / 6) % 2]);
     const kc = kerb[Math.floor(s / 3) % 2];
     for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5)) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안에서는 길 테두리를 안 그림)
     if (Math.floor(s / 5) % 2 === 0) strip(T, i, 0.18, -0.18, 0.03, dash);
@@ -482,6 +487,11 @@ function buildWorld(id) {
       if (inPl((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.4)) continue; // 둥근 마당 안에는 길 벽이 없음
       const a2 = P3(C, i, sg * (hA + 0.6), 0), b2 = P3(C, i + 1, sg * (hB + 0.6), 0), k = Math.floor(i * C.ds / 4) % 2;
       const up = (q, h) => [q[0], q[1] + h, q[2]], low = (q) => [q[0], -0.1, q[2]];
+      if (C === T && T.hasRoll && (T.wp[i] || T.wp[(i + 1) % N])) { // 말린 길의 벽: 면에 수직으로 세움 (안팎 두 면)
+        const aT = P3(C, i, sg * (hA + 0.05), WH), bT = P3(C, i + 1, sg * (hB + 0.05), WH), a2T = P3(C, i, sg * (hA + 0.6), WH), b2T = P3(C, i + 1, sg * (hB + 0.6), WH);
+        quad(a, b, aT, bT, wall[k], wp, wc); quad(b, a, bT, aT, wall[k], wp, wc); quad(aT, bT, a2T, b2T, top[k], wp, wc); quad(bT, aT, b2T, a2T, top[k], wp, wc); quad(a2, b2, a2T, b2T, bank[k], wp, wc); quad(b2, a2, b2T, a2T, bank[k], wp, wc);
+        continue;
+      }
       quad(a, b, up(a, WH), up(b, WH), wall[k], wp, wc);
       quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), top[k], wp, wc);
       if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) quad(up(a2, -0.8), up(b2, -0.8), up(a2, WH), up(b2, WH), bank[k], wp, wc); // 다리 옆판
@@ -1095,12 +1105,14 @@ function frame() {
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
   showKart(myKart, x, y, z, yaw, Kart.flagsOf(me), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
+  warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS); const myWi = wLoc.i;
   for (let i = 0; i < bananas.length; i++) bananas[i].visible = !T.banGone[i];
   if (movers.length) { Track.moveObs(T, srvNow()); for (const q of movers) { q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
     const back = (1 - al) * P.H; // 내 차는 지난 스텝과 이번 스텝 사이로 그리므로, 다른 차도 같은 만큼 뒤로 당겨 그림 (차 사이 거리가 계산과 똑같이 보이게)
     showKart(o.kart, o.p.dx - o.p.vx * back, o.p.y, o.p.dz - o.p.vz * back, o.p.dyaw, o.p.flags, 0, t, o.p.y - o.p.gy, dt);
+    warpKart(o.kart.group, o.p.dx - o.p.vx * back, o.p.dz - o.p.vz * back, o.p.hi, o.p.dyaw, o.p.y - o.p.gy, wS0);
   }
 
   // --- 카메라: 차 바로 뒤에서 낮게, 멀리 앞을 봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
@@ -1112,14 +1124,22 @@ function frame() {
   camFov += (70 + vk * 8 + camBoost * 14 - camFov) * (1 - Math.exp(-dt * 8));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   camY += (y - camY) * (1 - Math.exp(-dt * (me.air ? 5 : 11))); // 점프하면 차가 화면 위로 떠오름
-  const bankA = T.bk && me.hi >= 0 ? Math.atan(T.bk[me.hi]) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
+  const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(T.bk[me.hi]) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
   camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 - camRoll) * (1 - Math.exp(-dt * 6));
-  myKart.group.rotation.z = bankA;
+  if (!warpedNow) myKart.group.rotation.z = bankA;
   shake *= Math.exp(-dt * 9);
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
   const dist = 5.3 + vk * 0.5 + camBoost * 1.5, cs = Math.sin(camYaw), cc = Math.cos(camYaw);
-  camera.position.set(x - cs * dist + sx, camY + 2.3 + sy, z - cc * dist);
-  camera.lookAt(x + cs * 9, camY * 0.5 + y * 0.5 + 1.25 + Math.sin(myKart.pitch) * 4, z + cc * 9);
+  if (warpedNow) { // 말린 길: 카메라도 그 면을 따라 돌아감 (면의 '위'가 화면의 위)
+    const a = camYaw - Math.atan2(T.tx[myWi], T.tz[myWi]), ca = Math.cos(a), sa = Math.sin(a), fx = wS.tx * ca + wS.lx * sa, fy = wS.ty * ca + wS.ly * sa, fz = wS.tz * ca + wS.lz * sa;
+    camera.up.set(wS.ux, wS.uy, wS.uz);
+    camera.position.set(wS.x - fx * dist + wS.ux * 2.3 + sx, wS.y - fy * dist + wS.uy * 2.3 + sy, wS.z - fz * dist + wS.uz * 2.3);
+    camera.lookAt(wS.x + fx * 9 + wS.ux * 1.25, wS.y + fy * 9 + wS.uy * 1.25, wS.z + fz * 9 + wS.uz * 1.25);
+  } else {
+    camera.up.set(0, 1, 0);
+    camera.position.set(x - cs * dist + sx, camY + 2.3 + sy, z - cc * dist);
+    camera.lookAt(x + cs * 9, camY * 0.5 + y * 0.5 + 1.25 + Math.sin(myKart.pitch) * 4, z + cc * 9);
+  }
   camera.rotateZ(camRoll);
   updateSpeedFx(sp, camBoost, dt);
   for (const o of others.values()) { // 이름표: 카메라 바로 앞(8m 안)이나 아주 먼 차는 숨김
@@ -1298,5 +1318,16 @@ export function stop() {
   if (root) root.hidden = true;
 }
 // 테스트용
+// 말린 길 위의 차: 펼친 길에서의 자리를 말린 면 위로 옮기고, 그 면에 맞춰 세움. 옮겼으면 true (out에 그 자리와 면의 축)
+function warpKart(group, x, z, hi, yaw, airH, out) {
+  if (!T || !T.hasRoll || hi == null || hi < 0 || !T.wp[hi]) return false;
+  Track.locate(T, x, z, hi, 8, wLoc); if (!T.wp[wLoc.i] || Math.abs(wLoc.d) > T.hw[wLoc.i] + 1.5) return false;
+  Track.surf(T, wLoc.s, wLoc.d, Math.max(0, airH || 0), out);
+  const a = yaw - Math.atan2(T.tx[wLoc.i], T.tz[wLoc.i]), ca = Math.cos(a), sa = Math.sin(a);
+  wC.set(out.tx * ca + out.lx * sa, out.ty * ca + out.ly * sa, out.tz * ca + out.lz * sa).normalize(); // 앞
+  wB.set(out.ux, out.uy, out.uz).normalize(); wA.crossVectors(wB, wC).normalize(); wB.crossVectors(wC, wA); // 왼쪽 = 위 × 앞
+  group.quaternion.setFromRotationMatrix(wM.makeBasis(wA, wB, wC)); group.position.set(out.x, out.y, out.z);
+  return true;
+}
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
 export function debug() { return { rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs }; }

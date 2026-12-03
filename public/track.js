@@ -354,6 +354,8 @@
     //  미니맵의 선 굵기대로 폭을 줌: 넓은 칸 28m · 보통 14m · 가는 선 9.5~12m · 맨 끝의 가장 가는 선 7m. 채워진 원 = 둥근 방(그 안은 어디든 달릴 수 있음), 빈 원 = 한가운데 탑이 선 고리 방
     temple: {
       name: '신들의 탑', width: 22, laps: 1, sectors: 4, warp: [3211, 4054], autoNarrow: true, bank: 0.3,
+      // 말린 길: 고리 길 넷 = 바깥쪽으로 75도쯤 세워진 통 안쪽 벽을 타고 돎(단면도 둥글게). 왼쪽 오르막 = 한 바퀴 돌아가는 꽈배기 길(중간에 완전히 뒤집힘)
+      rolls: [[466, 610, -75, 16], [748, 880, -75, 16], [1270, 1394, 75, 16], [1500, 1708, 78, 20], [2510, 2770, 360, 0, 'tw']],
       theme: { sky: '#b6a3e8', ground: ['#5fa85a', '#69b363'], road: ['#e6d9c0', '#dccdb0'], kerb: ['#e9b93a', '#fff3d0'], wall: ['#e8c98a', '#fff6e0'], wallTop: ['#c79a45', '#e9d7ad'], bank: ['#bfa778', '#cbb486'],
         pillar: '#f3ead6', pillarTop: '#e9b93a', tree: { leaf: '#4f9d4b', trunk: '#7a5a3c', r: 2.4, h: 5.5, seg: 7 } },
       corners: [[0, 0, 0], [0, -68.4, 13.2], [-136.5, -68.4, 24], [-136.5, -116.4, 24], [102, -116.4, 12], [102, -86.4, 18], [162, -86.4, 18], [162, -146.4, 18], [132, -146.4, 12], [132, -275.4, 12], [162, -275.4, 18], [162, -335.4, 18], [102, -335.4, 18], [102, -305.4, 12], [-274.4, -305.4, 12], [-274.4, -277.4, 16], [-330.4, -277.4, 16], [-330.4, -333.4, 16], [-302.4, -333.4, 12], [-302.4, -425, 12], [-348.4, -425, 34], [-348.4, -517, 34], [-256.4, -517, 34], [-256.4, -471, 12], [414, -471, 13.2], [438, -501, 13.2], [490.2, -501, 15.6], [490.2, -243, 9.6], [411, -261, 9.6], [411, -131.4, 9], [352.2, -131.4, 9], [352.2, -462, 6], [0, 252, 12]],
@@ -595,6 +597,17 @@
     T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T.now = 0;
 
     { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
+    // 말린 길(그림만): rolls = [[s0, s1, 각도(도), 통 반지름, 'tw'?]]. 그 구간의 길을 가운데 선을 축으로 돌리고(+ 면 왼쪽이 올라감), 반지름을 주면 단면을 통처럼 둥글게 맒.
+    //  'tw'면 구간 동안 그 각도만큼 계속 돌아감(360 = 한 바퀴 꽈배기). 달리는 계산은 펼친 길 위에서 그대로 하고, 화면에 그릴 때만 말아서 보여 줌 (Track.surf)
+    T.rl = null; T.cu = null; T.wp = null; T.hasRoll = false;
+    if (def.rolls) {
+      const rl = new Float32Array(T.N), cu = new Float32Array(T.N), wp = new Uint8Array(T.N), sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+      for (const [a, b, deg, R, mode] of def.rolls) for (let i = Math.ceil(a / T.ds); i * T.ds <= b; i++) {
+        const s = i * T.ds, u = (s - a) / (b - a), k = mode === 'tw' ? sm(u) : sm((s - a) / 30) * sm((b - s) / 30), q = ((i % T.N) + T.N) % T.N;
+        rl[q] = deg * Math.PI / 180 * k; cu[q] = R ? (mode === 'tw' ? Math.sin(Math.PI * u) : k) / R : 0; wp[q] = 1;
+      }
+      T.rl = rl; T.cu = cu; T.wp = wp; T.hasRoll = true;
+    }
     // 기울어진 굽이(뱅크): bank = 좌우 기울기(옆으로 1m 갈 때 오르는 높이). 굽이마다 바깥쪽이 높아지게 자동으로 넣음. T.bk[i] > 0 이면 왼쪽(d > 0)이 높음
     T.bk = null;
     if (def.bank) {
@@ -608,6 +621,7 @@
         const s = i * T.ds; if (s < 40 || s > T.len - 70) return true;
         if (T.warp && s > T.warp.s0 - 40 && s < T.warp.s1 + 40) return true;
         if (T.lv && T.lv[i]) return true;
+        if (T.wp && T.wp[i]) return true; // (말린 길은 그림에서 따로 기울임)
         for (const L of T.links) for (const q of [L.sA, L.sB]) { let d = Math.abs(q - s); d = Math.min(d, T.len - d); if (d < 34) return true; }
         for (const pl of T.plazas) if (Math.hypot(T.xs[i] - pl.x, T.zs[i] - pl.z) < pl.r + 14) return true;
         return false;
@@ -774,5 +788,30 @@
 
   function list() { return Object.keys(DEFS).map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt })); }
 
-  return { DEFS, SECTORS, LAYER, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  // 펼친 길 위의 자리(점 번호 k, 가운데에서 옆으로 d, 면에서 뜬 높이 h) → 화면에 그릴 3D 자리(o.x, o.y, o.z)와 그 면의 축(위 o.ux.., 왼쪽 o.lx.., 앞 o.tx..)
+  function surfI(T, k, d, h, o) {
+    const N = T.N, j = (k + 1) % N;
+    let tx = T.xs[j] - T.xs[k], ty = T.ys[j] - T.ys[k], tz = T.zs[j] - T.zs[k]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+    const lx = T.nx[k], lz = T.nz[k];
+    let ux = ty * lz, uy = tz * lx - tx * lz, uz = -ty * lx; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul; // 위 = 앞 × 왼쪽
+    const th = T.rl ? T.rl[k] : 0, c = Math.cos(th), s = Math.sin(th);
+    let wx = lx * c + ux * s, wy = uy * s, wz = lz * c + uz * s, vx = ux * c - lx * s, vy = uy * c, vz = uz * c - lz * s;
+    const cu = T.cu ? T.cu[k] : 0; let ox, oy, oz;
+    if (cu) {
+      const ph = d * cu, a = Math.sin(ph) / cu, b = (1 - Math.cos(ph)) / cu, c2 = Math.cos(ph), s2 = Math.sin(ph);
+      ox = wx * a + vx * b; oy = wy * a + vy * b; oz = wz * a + vz * b;
+      const w2x = wx * c2 + vx * s2, w2y = wy * c2 + vy * s2, w2z = wz * c2 + vz * s2; vx = vx * c2 - wx * s2; vy = vy * c2 - wy * s2; vz = vz * c2 - wz * s2; wx = w2x; wy = w2y; wz = w2z;
+    } else { ox = wx * d; oy = wy * d; oz = wz * d; }
+    o.x = T.xs[k] + ox + vx * h; o.y = T.ys[k] + oy + vy * h; o.z = T.zs[k] + oz + vz * h;
+    o.ux = vx; o.uy = vy; o.uz = vz; o.lx = wx; o.ly = wy; o.lz = wz; o.tx = tx; o.ty = ty; o.tz = tz;
+    return o;
+  }
+  const sA = {}, sB = {};
+  function surf(T, s, d, h, o) { // 거리 s로 (두 점 사이를 이어서)
+    const N = T.N, u = s / T.ds, i0 = Math.floor(u), t = u - i0, k = ((i0 % N) + N) % N;
+    surfI(T, k, d, h, sA); surfI(T, (k + 1) % N, d, h, sB);
+    for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
+    return o;
+  }
+  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
 });
