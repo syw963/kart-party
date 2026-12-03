@@ -1017,7 +1017,9 @@ function frame() {
     acc -= P.H; steps++;
     px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
     T.now = srvNow(); // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산)
+    if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     Kart.step(me, inp, T);
+    if (api.auto) api.auto.after(me, inp, T);
     for (const [id, o] of others) {
       Kart.proxyStep(o.p, P.H, now, T);
       if (!bumpOn || !inp.go || me.ghostT > 0 || o.p.t < 0 || (o.p.flags & (F.GHOST | F.DONE))) continue;
@@ -1264,4 +1266,5 @@ export function stop() {
   if (root) root.hidden = true;
 }
 // 테스트용
+export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
 export function debug() { return { rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs }; }

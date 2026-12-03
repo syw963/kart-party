@@ -57,7 +57,7 @@
       <label style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt" id="bump">켬</button>
       <span id="banwrap" class="row" style="margin:0"><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
   </div>
-  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 내 차도 봇이 운전해서, 그 코스를 어떻게 달리는지 운전석에서 볼 수 있어요. 폰은 가로로 돌려서 하세요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <button id="quit" hidden>나가기</button>
@@ -147,7 +147,7 @@ function startRace() {
   T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
   players = [];
   for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, bot: true, slot: k });
-  players.push({ id: 1, name: '나', color: COLORS[0], skin: S.skin, bot: false }); // 나는 맨 뒤에서 출발
+  players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, bot: false }); // 나는 맨 뒤에서 출발
   me = players[players.length - 1];
   goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
   T.banGone.fill(S.ban ? 0 : 1);
@@ -164,9 +164,28 @@ function startRace() {
   if (on) game.stop();
   on = true; game.start(api);
   clearInterval(watchTimer);
-  if (watch) { // 구경: 내 차를 봇과 같은 자동 운전으로 몰아서, 봇이 이 코스를 어떻게 달리는지 운전석에서 봄 (조작은 먹지 않음)
-    const cfg = botConfig(0, S.level);
-    watchTimer = setInterval(() => { const g = game.debug(); if (!g.running || !g.me || phase !== 'race') return; if (g.inp.go) { Kart.autoDrive(g.me, g.inp, T, cfg.drive); if (cfg.tap && g.me.banT <= 0) Kart.tapBoost(g.me); } }, 8);
+  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 연타 부스터 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
+  api.auto = null;
+  if (watch) {
+    const cfg = botConfig(S.bots, S.level); let started = false, sx = 0, sz = 0, sAt = 0;
+    api.auto = {
+      before(c, inp) {
+        if (!inp.go) return;
+        if (!started) { started = true; sx = c.x; sz = c.z; sAt = now(); if (cfg.start) Kart.startBoost(c, cfg.start); }
+        inp.boost = false; Kart.autoDrive(c, inp, T, cfg.drive);
+      },
+      after(c, inp) {
+        if (!inp.go) return;
+        const t = now();
+        if (cfg.tap && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
+        const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+        if (c.rail) { /* 레일 위에서는 그대로 */ }
+        else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
+        else if (cfg.speed > 1 && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
+        if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
+        if (Math.hypot(c.x - sx, c.z - sz) > 5) { sx = c.x; sz = c.z; sAt = t; } else if (t - sAt > 4000) { sAt = t; game.reset(); } // 4초 동안 못 나아가면 복귀
+      },
+    };
   }
   clearInterval(timer); timer = setInterval(tick, 16);
 }
