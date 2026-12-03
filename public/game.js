@@ -365,7 +365,7 @@ function buildWorld(id) {
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
   const pos = [], cols = [];
-  const P3 = (C, i, d, up) => { const k = C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N; return [C.xs[k] + C.nx[k] * d, C.ys[k] + up, C.zs[k] + C.nz[k] * d]; };
+  const P3 = (C, i, d, up) => { const k = C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N; return [C.xs[k] + C.nx[k] * d, C.ys[k] + up + (C === T && T.bk ? d * T.bk[k] : 0), C.zs[k] + C.nz[k] * d]; }; // (기울어진 굽이: 옆으로 간 만큼 높이가 달라짐)
   const quad = (a, b, c, d, color, P = pos, K = cols) => { for (const q of [a, b, c, b, d, c]) { P.push(q[0], q[1], q[2]); K.push(color.r, color.g, color.b); } };
   const inPl = (x, z, m) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m); // 둥근 마당 안인지
   const strip = (C, i, d0, d1, up, color) => quad(P3(C, i, d0, up), P3(C, i, d1, up), P3(C, i + 1, d0, up), P3(C, i + 1, d1, up), color);
@@ -1112,7 +1112,9 @@ function frame() {
   camFov += (70 + vk * 8 + camBoost * 14 - camFov) * (1 - Math.exp(-dt * 8));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   camY += (y - camY) * (1 - Math.exp(-dt * (me.air ? 5 : 11))); // 점프하면 차가 화면 위로 떠오름
-  camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - camRoll) * (1 - Math.exp(-dt * 6));
+  const bankA = T.bk && me.hi >= 0 ? Math.atan(T.bk[me.hi]) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
+  camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 - camRoll) * (1 - Math.exp(-dt * 6));
+  myKart.group.rotation.z = bankA;
   shake *= Math.exp(-dt * 9);
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
   const dist = 5.3 + vk * 0.5 + camBoost * 1.5, cs = Math.sin(camYaw), cc = Math.cos(camYaw);
