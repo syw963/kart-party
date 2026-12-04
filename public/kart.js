@@ -144,7 +144,7 @@
     if (c.banT > 0) c.banT -= h;
     if (c.tapT > 0) c.tapT -= h;
     if (c.slipT > 0) c.slipT -= h;
-    const ice = T.grip || 1, gripN = P.GRIP * ice; // 미끄러운 코스(눈길)는 접지력이 낮음
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1), gripN = P.GRIP * ice; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);

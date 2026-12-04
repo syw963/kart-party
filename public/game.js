@@ -395,13 +395,28 @@ function buildWorld(id) {
     for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5)) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안에서는 길 테두리를 안 그림)
     if (Math.floor(s / 5) % 2 === 0) strip(T, i, 0.18, -0.18, 0.03, dash);
   }
+  if (T.hasRoll) { // 통 구간: 길 양옆에서 위로 이어지는 둥근 통 껍데기 (파란 판과 금색 테를 번갈아 → 틈으로 바깥이 보임)
+    const blue = [col('#3f8fe0'), col('#2f78c8')], gold = col('#e9b93a'), M = 9;
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, cu = Math.min(T.cu[i], T.cu[j]); if (cu < 0.03) continue; // (통 반지름 33m보다 작게 말린 곳만)
+      const rib = i % 6 === 0;
+      for (const sg of [1, -1]) {
+        const e0 = T.hw[i] + 0.6, e1 = T.hw[j] + 0.6, t0 = Math.PI / T.cu[i], t1 = Math.PI / T.cu[j];
+        for (let q = 0; q < M; q++) {
+          if (!rib && q % 2 === 1) continue; // 한 칸씩 건너뛰어 틈을 냄 (테가 있는 줄은 빙 둘러 다 그림)
+          const a0 = q / M, a1 = (q + 1) / M, A = P3(T, i, sg * (e0 + (t0 - e0) * a0), 0), B = P3(T, j, sg * (e1 + (t1 - e1) * a0), 0), C2 = P3(T, i, sg * (e0 + (t0 - e0) * a1), 0), D = P3(T, j, sg * (e1 + (t1 - e1) * a1), 0), k = rib ? gold : blue[(q >> 1) % 2];
+          quad(A, B, C2, D, k); quad(B, A, D, C2, k);
+        }
+      }
+    }
+  }
   for (const [r0, r1] of T.roof) { // 천장이 덮인 구간(터널): 양옆 벽을 천장까지 올리고, 천장에 조명 줄
     const RH = 7.5, dark = col('#2b2d36'), dark2 = col('#353842'), lamp = col('#ffe9a3');
     for (let i = Math.ceil(r0 / T.ds); i * T.ds < r1; i++) {
       const s = i * T.ds, e = (j, sg, up) => P3(T, j, sg * (T.hw[((j % N) + N) % N] + 0.6), up);
       for (const sg of [1, -1]) { const a = e(i, sg, 1.1), b = e(i + 1, sg, 1.1), c2 = e(i, sg, RH), d2 = e(i + 1, sg, RH), k = Math.floor(s / 8) % 2 ? dark : dark2; quad(a, b, c2, d2, k); quad(b, a, d2, c2, k); }
       quad(e(i + 1, 1, RH), e(i, 1, RH), e(i + 1, -1, RH), e(i, -1, RH), dark); // 천장 (아래에서 보이는 면)
-      if (Math.floor(s / 14) % 2 === 0) { quad(P3(T, i + 1, 1.6, RH - 0.06), P3(T, i, 1.6, RH - 0.06), P3(T, i + 1, -1.6, RH - 0.06), P3(T, i, -1.6, RH - 0.06), lamp); }
+      if (s % 18 < 3) { quad(P3(T, i + 1, 0.7, RH - 0.06), P3(T, i, 0.7, RH - 0.06), P3(T, i + 1, -0.7, RH - 0.06), P3(T, i, -0.7, RH - 0.06), lamp); } // 18m마다 작은 조명
     }
   }
   for (const base of T.p2p ? [0, Math.round(T.fin / T.ds)] : [0]) for (let r = 0; r < 2; r++) for (let c = 0; c < 22; c++) { // 출발선(편도 코스는 결승선도) 바둑판
@@ -416,11 +431,11 @@ function buildWorld(id) {
   const mouths = []; // 지름길이 본 코스를 벗어나는 자리들 (입구 표지판을 세움)
   for (const L of T.links) {
     // (본 코스와 위아래로 겹친 곳 — 다리 밑 · 다리 위 — 은 '본 코스 밖'으로 침: 만나는 게 아니라 따로 지나가는 길)
-    const out = []; for (let i = 0; i < L.N; i++) { Track.locate(T, L.xs[i], L.zs[i], null, 0, o); out.push(Math.abs(o.d) > H - 1 || !Track.sameLevel(T, o.s, L.ys[i])); }
+    const out = []; for (let i = 0; i < L.N; i++) { Track.locate(T, L.xs[i], L.zs[i], null, 0, o); out.push(Math.abs(o.d) > T.hw[o.i] - 1 || !Track.sameLevel(T, o.s, L.ys[i])); } // (본 코스가 좁아진 곳에서는 그 좁은 폭 기준으로 이어 붙임)
     if (!L.rail && !L.dead) for (let i = 1; i < L.N; i++) if (out[i] && !out[i - 1]) mouths.push([L, i]); // (레일 · 막다른 길에는 이름표를 안 세움)
     L.shown = out.map((v, i) => { for (let k = 0; k <= 22; k++) if (out[Math.min(L.N - 1, i + k)]) return true; for (let k = 1; k <= 8; k++) if (out[Math.max(0, i - k)]) return true; return v; }); // 입구 22m 앞부터 흙길을 겹쳐 그려서 어디로 들어가는지 보이게
     if (L.road) L.shown = out.map((v, i) => { // 갈림길(포장길): 길 가장자리가 본 코스 밖으로 나온 곳만 그림
-      for (const sg of [1, -1]) { Track.locate(T, L.xs[i] + L.nx[i] * sg * L.half, L.zs[i] + L.nz[i] * sg * L.half, null, 0, o); if (Math.abs(o.d) > H - 1.2 || !Track.sameLevel(T, o.s, L.ys[i])) return true; }
+      for (const sg of [1, -1]) { Track.locate(T, L.xs[i] + L.nx[i] * sg * L.half, L.zs[i] + L.nz[i] * sg * L.half, null, 0, o); if (Math.abs(o.d) > T.hw[o.i] - 1.2 || !Track.sameLevel(T, o.s, L.ys[i])) return true; }
       return v;
     });
   }
@@ -443,7 +458,7 @@ function buildWorld(id) {
     for (const sg of [1, -1]) { // 갈림길의 연석: 본 코스 밖에 있는 쪽만
       const kx = L.xs[i] + L.nx[i] * sg * L.half, kz = L.zs[i] + L.nz[i] * sg * L.half;
       Track.locate(T, kx, kz, null, 0, o);
-      if (Math.abs(o.d) < H - 0.3 && Track.sameLevel(T, o.s, L.ys[i])) continue;
+      if (Math.abs(o.d) < T.hw[o.i] - 0.3 && Track.sameLevel(T, o.s, L.ys[i])) continue;
       let other = false; // 다른 갈림길 안에 들어가는 곳에도 연석을 안 그림 (길이 합쳐지는 곳)
       for (const M of T.links) if (M !== L) { Track.locate(M, kx, kz, null, 0, o); if (!o.end && Math.abs(o.d) < M.half - 0.3) { other = true; break; } }
       if (other) continue;
@@ -469,7 +484,7 @@ function buildWorld(id) {
   // (x, z)가 같은 층의 다른 길 안인지. y: 그 자리의 내 길 높이 (위아래로 겹친 길은 '다른 길 안'이 아님 → 다리 위 · 다리 밑 모두 벽이 그대로 있음)
   const inOther = (C, x, z, y) => {
     if (C === T) { for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half - 0.3 && Track.sameLevel(L, o.s, y)) return true; } return false; }
-    Track.locate(T, x, z, null, 0, o); return Math.abs(o.d) < H - 0.3 && Track.sameLevel(T, o.s, y);
+    Track.locate(T, x, z, null, 0, o); return Math.abs(o.d) < T.hw[o.i] - 0.3 && Track.sameLevel(T, o.s, y);
   };
   // (x, z) 아래로 다른 길이 지나가는지 (다리): 그런 곳은 옹벽 대신 얇은 다리 옆판만 그려서 밑이 뚫려 보이게 함
   const overRoad = (C, x, z, y) => {

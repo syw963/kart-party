@@ -47,6 +47,14 @@ const F_GHOST = 16, F_DONE = 32;
 // 안드로이드 폰(Termux)에서는 os.networkInterfaces()가 권한 문제로 실패할 수 있어서, 그럴 때는 다른 방법으로 내 주소를 알아냄:
 //  1) 바깥으로 나가는 길을 물어봄 (UDP 소켓을 '연결'만 해 보고 내 쪽 주소를 읽음. 실제로 보내는 것은 없음)
 //  2) 누가 접속해 오면 그 연결의 '내 쪽 주소'를 기억
+// 허브(party-hub)로 켜졌을 때: 허브가 HUB_URL을 넘겨줌. 로그인은 허브에서 하고, 여기는 폰이 가져온 표(token)를 허브에 물어 누구인지 앎
+const HUB_URL = process.env.HUB_URL || null, HUB_PORT = Number(process.env.HUB_PORT) || 0, HUB_DIR = process.env.HUB_DIR || null;
+function hubWho(token, cb) { // 허브에 '이 표는 누구 거예요?' → cb(아이디 | null)
+  if (!HUB_URL || typeof token !== 'string' || token.length < 10 || token.length > 100) return cb(null);
+  let done = false; const fin = (v) => { if (!done) { done = true; cb(v); } };
+  const req = http.get(HUB_URL + '/api/who?t=' + encodeURIComponent(token), (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => { try { const j = JSON.parse(b); fin(typeof j.id === 'string' ? j.id : null); } catch { fin(null); } }); });
+  req.on('error', () => fin(null)); req.setTimeout(3000, () => { req.destroy(); fin(null); });
+}
 const HOST_ANYWHERE = process.env.HOST_ANYWHERE === '1'; // 1이면 메인 화면(/host)을 다른 기기에서도 열 수 있음 (폰을 서버로 쓰고 패드 · TV에 메인 화면을 띄울 때)
 const isV4 = (a) => a.family === 'IPv4' || a.family === 4;
 const seenLocal = new Set(); // 다른 방법으로 알아낸 내 주소
@@ -76,7 +84,7 @@ function lanAddresses() {
 }
 function joinUrl() {
   const lan = lanAddresses();
-  return `http://${process.env.HOST_IP || (lan[0] && lan[0].address) || 'localhost'}:${port}/`;
+  return `http://${process.env.HOST_IP || (lan[0] && lan[0].address) || 'localhost'}:${HUB_PORT || port}/`; // (허브로 켰으면 QR은 허브 주소: 거기서 로그인하고 이 게임으로 넘어옴)
 }
 // 이 컴퓨터에서 온 연결인지 (메인 화면은 이 컴퓨터에서만 열 수 있음). 상대 주소와 내 쪽 주소가 같으면 내가 나에게 접속한 것
 function isLocal(sock) {
@@ -235,6 +243,16 @@ function onAccountMessage(ws, m) {
   const reply = (o) => send(ws, Object.assign({ t: 'acct' }, o, o.ok && !o.out ? { layout: layoutOf(o.id, m.dev) } : null));
   const bind = (id) => { ws.acct = id; if (ws.player) ws.player.acct = id; };
   if (m.t === 'logout') { bind(null); reply({ ok: true, out: true }); return broadcast(); }
+  if (m.t === 'auth' && HUB_URL && typeof m.hub === 'string') { // 허브 계정으로 로그인 (허브에서 받은 표)
+    return hubWho(m.hub, (id) => {
+      if (ws.readyState !== 1) return;
+      if (!id || !/^[A-Za-z0-9_가-힣]{2,16}$/.test(id) || id === '__proto__' || id === 'constructor') return reply({ ok: false, code: 'expired', quiet: true });
+      if (!getAcc(id)) { accounts[id] = { rp: 0, races: 0, wins: 0, made: Date.now(), hub: true }; saveAccounts(); } // 허브에서 새로 만든 계정: 카트 기록 칸을 새로 만듦
+      for (const q of players.values()) if (q.acct === id && q.ws && q.ws !== ws && q.connected) return reply({ ok: false, code: 'in_use' });
+      bind(id); reply(Object.assign({ ok: true, hub: true }, accInfo(id))); broadcast();
+    });
+  }
+  if (HUB_URL && (m.t === 'signup' || m.t === 'login')) return reply({ ok: false, code: 'hub' }); // 허브로 켰을 때는 로그인 · 가입을 허브에서만
   if (m.t === 'auth') { // 저장해 둔 표(token)로 자동 로그인
     const id = typeof m.token === 'string' && m.token.length > 10 ? Object.keys(accounts).find((k) => accounts[k].token === m.token) : null;
     if (!id) return reply({ ok: false, code: 'expired', quiet: true });
@@ -626,6 +644,12 @@ const server = http.createServer((req, res) => {
     return sendFile(res, path.join(PUBLIC_DIR, 'host.html'));
   }
   if (pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
+  if (pathname === '/hub.js') { // 허브 연결 스크립트 (허브 없이 켰으면 window.HUB = null)
+    res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
+    if (!HUB_URL) return res.end('window.HUB = null;');
+    let boot = ''; try { boot = fs.readFileSync(path.join(HUB_DIR || '', 'public', 'hubboot.js'), 'utf8'); } catch { /* 허브 파일을 못 찾음 */ }
+    return res.end('window.HUB_CFG = ' + JSON.stringify({ port: HUB_PORT, game: process.env.HUB_GAME || 'kart' }) + ';\n' + (boot || 'window.HUB = null;'));
+  }
   if (pathname === '/api/info') {
     res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ url: joinUrl(), addresses: lanAddresses() }));
