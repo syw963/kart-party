@@ -1,0 +1,61 @@
+// 벽 검사: '그려진 벽'과 '실제로 막히는 벽'이 같은 자리인지 진짜 게임 화면의 3D 모델에서 직접 확인.
+//  - 안 보이는 벽: 차는 막히는데 그 자리에 벽이 안 그려져 있음
+//  - 가짜 벽: 벽이 그려져 있는데 차가 그냥 지나감 (판의 어느 쪽에 차를 대도 안 밀림)
+// node tools/wall-check.js [코스id...]
+const B = require('./browser.js'), Track = require('../public/track.js');
+function inPage() {
+  const g = window.__game.debug(), T = g.T, Track = window.Track, Kart = window.Kart;
+  let mesh = null; g.scene.traverse((m) => { if (m.name === 'walls') mesh = m; });
+  if (!mesh) return { err: '벽 모델을 못 찾음' };
+  const pos = mesh.geometry.attributes.position.array, faces = []; // 세로로 선 판: [x0, z0, x1, z1, 바닥 높이]
+  for (let q = 0; q + 17 < pos.length; q += 18) {
+    const v = []; for (let k = 0; k < 6; k++) v.push([pos[q + k * 3], pos[q + k * 3 + 1], pos[q + k * 3 + 2]]);
+    // 길 쪽을 보는 벽 면만: 두 기둥(같은 자리의 아래 · 위 점)의 높이가 모두 1.1m. 윗면 · 바깥 옹벽 · 다리 옆판은 뺌
+    const cols = []; for (const p of v) { const c = cols.find((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 1e-3); if (c) { c.lo = Math.min(c.lo, p[1]); c.hi = Math.max(c.hi, p[1]); } else cols.push({ x: p[0], z: p[2], lo: p[1], hi: p[1] }); }
+    if (cols.length !== 2 || Math.abs(cols[0].hi - cols[0].lo - 1.1) > 0.02 || Math.abs(cols[1].hi - cols[1].lo - 1.1) > 0.02) continue;
+    const a = [cols[0].x, cols[0].lo, cols[0].z], b = [cols[1].x, cols[1].lo, cols[1].z], hi = Math.max(cols[0].hi, cols[1].hi);
+    if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.05) continue;
+    faces.push([a[0], a[2], b[0], b[2], Math.max(a[1], b[1]), hi]);
+  }
+  // 격자에 담아 두고 가까운 판 찾기
+  const CELL = 4, grid = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+  faces.forEach((f, i) => { for (const [x, z] of [[f[0], f[1]], [f[2], f[3]], [(f[0] + f[2]) / 2, (f[1] + f[3]) / 2]]) { const k = key(x, z); if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(i); } });
+  const nearFace = (x, z, y) => { let best = 1e9; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const s = grid.get(key(x + dx * CELL, z + dz * CELL)); if (!s) continue; for (const i of s) { const f = faces[i]; if (y < f[4] - 2.5 || y > f[5] + 1.5) continue; const ex = f[2] - f[0], ez = f[3] - f[1], l2 = ex * ex + ez * ez, t = Math.max(0, Math.min(1, ((x - f[0]) * ex + (z - f[1]) * ez) / l2)); best = Math.min(best, Math.hypot(x - f[0] - ex * t, z - f[1] - ez * t)); } } return best; };
+  const inp = Kart.newInput();
+  const pushed = (x, z, yaw, y) => { // 그 자리에 가만히 둔 차가 벽에 밀려나는지 (밀린 거리)
+    const c = Kart.create(x, z, yaw); c.y = c.ly = y; c.snap = 0; Track.locate(T, x, z, null, 0, c.loc || (c.loc = {}), y); c.hi = c.loc.i; inp.go = false; T.now = 0;
+    Kart.step(c, inp, T); return Math.hypot(c.x - x, c.z - z);
+  };
+  const out = { faces: faces.length, invisible: [], fake: [], checked: 0 };
+  // 1) 안 보이는 벽: 길 가장자리 선마다, 벽에서 0.5m 안쪽에 둔 차가 밀려나면 '진짜 벽' → 그 선 근처(0.9m 안)에 그려진 판이 있어야 함
+  const edge = (x, z, nx, nz, tx, tz, y, tag) => { // (x, z): 가장자리 선 위, (nx, nz): 길 안쪽을 향함
+    const p = pushed(x + nx * 0.5, z + nz * 0.5, Math.atan2(tx, tz), y); if (p < 0.15 || p > 0.45) return; // 0.3m 밀려야 그 벽이 막는 것 (다른 벽이 미는 경우는 뺌)
+    out.checked++; const d = nearFace(x, z, y); if (d > 0.9) out.invisible.push({ tag, x: +x.toFixed(1), z: +z.toFixed(1), y: +y.toFixed(1), gap: +d.toFixed(2) });
+  };
+  const o = {}, rolled = (x, z, y) => { if (!T.hasRoll) return false; Track.locate(T, x, z, null, 0, o, y); for (let k = -3; k <= 3; k++) if (T.wp[((o.i + k) % T.N + T.N) % T.N] && Math.abs(o.d) < T.hw[o.i] + 30) return true; return false; }; // 말린 길은 그림만 말아 놓은 것이라 자리가 다름 → 뺌
+  for (let i = 0; i < T.N; i++) { if (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.wp && T.wp[i])) continue; if (T.warp && i * T.ds > T.warp.s0 - 2 && i * T.ds < T.warp.s1 + 2) continue;
+    for (const sg of [1, -1]) edge(T.xs[i] + T.nx[i] * sg * T.hw[i], T.zs[i] + T.nz[i] * sg * T.hw[i], -T.nx[i] * sg, -T.nz[i] * sg, T.tx[i], T.tz[i], T.ys[i], '본 코스 s=' + Math.round(i * T.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽')); }
+  T.links.forEach((L, k) => { if (L.rail) return; for (let j = 0; j < L.N; j++) for (const sg of [1, -1]) { const h = L.hl ? (sg > 0 ? L.hl : L.hr)[j] : L.half; edge(L.xs[j] + L.nx[j] * sg * h, L.zs[j] + L.nz[j] * sg * h, -L.nx[j] * sg, -L.nz[j] * sg, L.tx[j], L.tz[j], L.ys[j], '갈림길' + k + ' s=' + Math.round(j * L.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽')); } });
+  T.plazas.forEach((pl, k) => { for (let a = 0; a < 6.283; a += 1 / pl.r) { const cx = Math.cos(a), cz = Math.sin(a); edge(pl.x + cx * pl.r, pl.z + cz * pl.r, -cx, -cz, -cz, cx, pl.y, '광장' + k); } });
+  // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면(차 반지름 0.8m) 반드시 밀려나야 함
+  for (const f of faces) { const mx = (f[0] + f[2]) / 2, mz = (f[1] + f[3]) / 2; if (rolled(mx, mz, f[4])) continue;
+    const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * 0.5, pz = ex / l * 0.5; // 판의 양쪽 0.5m 자리 (차 반지름 0.8m → 진짜 벽이면 길 쪽에 둔 차가 0.3m 밀림)
+    if (pushed(mx + px, mz + pz, yaw, f[4]) < 0.1 && pushed(mx - px, mz - pz, yaw, f[4]) < 0.1) out.fake.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +f[4].toFixed(1) }); }
+  return out;
+}
+(async () => {
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id); let bad = 0;
+  for (const id of ids) {
+    const page = await B.open({});
+    await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); window.__game.debug().renderer.render = () => {}; for (let k = 0; k < 5; k++) window.__adv(16.7); }, id);
+    const r = await page.evaluate(inPage); await page.context().close();
+    if (r.err) { console.log(id, r.err); bad++; continue; }
+    const grp = (list, f) => { const m = new Map(); for (const e of list) { const k = f(e); m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, n]) => k + '×' + n).slice(0, 14).join(', '); };
+    console.log(id + ': 그려진 벽 판 ' + r.faces + '개, 막히는 가장자리 ' + r.checked + '곳 확인 → 안 보이는 벽 ' + r.invisible.length + ', 가짜 벽 ' + r.fake.length);
+    if (r.invisible.length) console.log('   안 보이는 벽: ' + grp(r.invisible, (e) => e.tag.replace(/s=(\d+)/, (m, s) => 's≈' + Math.round(s / 10) * 10)));
+    if (r.fake.length) console.log('   가짜 벽: ' + grp(r.fake, (e) => '(' + Math.round(e.x / 5) * 5 + ',' + Math.round(e.z / 5) * 5 + ')'));
+    if (process.env.VERBOSE) console.log(JSON.stringify({ fake: r.fake, invisible: r.invisible }));
+    bad += r.invisible.length + r.fake.length;
+  }
+  console.log('합계 ' + bad); await B.close();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,36 @@
+// 진짜 서버(server.js)를 코스마다 하나씩 띄우고, 가짜 폰 1대 + 봇 7대로 한 판을 끝까지 돌려 봄.
+// 서버가 운전하는 봇이 (1) 모두 완주하는지 (2) 끼어서 '길 가운데로 복귀'(순간이동)를 몇 번 하는지 (3) 서버가 오류 없이 도는지를 확인.
+// node tools/server-check.js [봇 실력 0~5] [코스id...]
+const { spawn } = require('child_process'), path = require('path'), WebSocket = require('ws'), Track = require('../public/track.js');
+const level = process.argv[2] != null ? +process.argv[2] : 2, ids = process.argv.slice(3).length ? process.argv.slice(3) : Track.list().map((x) => x.id);
+function one(id, port) {
+  return new Promise((done) => {
+    const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), GRACE_SEC: '45', HUB_URL: '' }), stdio: ['ignore', 'pipe', 'pipe'] });
+    let log = ''; srv.stdout.on('data', (b) => { log += b; }); srv.stderr.on('data', (b) => { log += b; });
+    const res = { id, resets: 0, resetAt: [], ticks: 0, results: null, err: null, maxGap: 0 }, last = new Map(); let host = null, ply = null, lastTm = 0, timer = null;
+    const finish = (why) => { if (timer) clearTimeout(timer); res.why = why; res.log = log.split('\n').filter((l) => /오류|Error|error|TypeError|ReferenceError/.test(l)).slice(0, 5); try { host && host.close(); ply && ply.close(); } catch (e) { /* */ } srv.kill(); done(res); };
+    timer = setTimeout(() => finish('시간 초과'), 9 * 60 * 1000);
+    setTimeout(() => {
+      host = new WebSocket('ws://127.0.0.1:' + port + '/ws'); ply = new WebSocket('ws://127.0.0.1:' + port + '/ws');
+      host.on('error', (e) => { res.err = String(e); finish('연결 실패'); });
+      ply.on('open', () => ply.send(JSON.stringify({ t: 'join', key: 'verify-' + id + '-0001', name: '검증' })));
+      host.on('open', () => { host.send(JSON.stringify({ t: 'host' }));
+        setTimeout(() => { for (const m of [{ t: 'set', k: 'random', v: false }, { t: 'track', id }, { t: 'laps', n: 1 }, { t: 'bots', n: 7 }, { t: 'botlevel', v: level }, { t: 'start' }]) host.send(JSON.stringify(m)); }, 600); });
+      let started = false;
+      ply.on('message', (raw) => { let m; try { m = JSON.parse(raw.toString()); } catch (e) { return; }
+        if (m.t === 'w') { res.ticks++; if (lastTm) res.maxGap = Math.max(res.maxGap, m.tm - lastTm); lastTm = m.tm;
+          for (const a of m.c) { const p = last.get(a[0]); if (p && !(a[7] & 32)) { const dd = Math.hypot(a[1] - p[1], a[2] - p[2]), sp = Math.hypot(a[4], a[5]); if (dd > 4 && dd > sp * 0.1 && !(Track.build(id).warp)) { res.resets++; res.resetAt.push(Math.round(p[11])); } } last.set(a[0], a); } }
+        else if (m.t === 'state') { if (m.phase === 'race') started = true; if (started && m.phase === 'result') { res.results = m.results; res.track = m.track; finish('끝'); } } });
+    }, 900);
+  });
+}
+(async () => {
+  console.log('봇 실력 ' + level + ', 코스마다 서버 하나 · 봇 7대 · 1바퀴(편도는 완주)');
+  const out = await Promise.all(ids.map((id, k) => one(id, 3940 + k))); let bad = 0;
+  for (const r of out) {
+    const bots = (r.results || []).filter((p) => p.name !== '검증'), fin = bots.filter((p) => p.time != null), times = fin.map((p) => p.time / 1000);
+    const okAll = r.results && fin.length === bots.length && bots.length === 7 && !r.resets && !r.log.length; if (!okAll) bad++;
+    console.log((okAll ? '✓ ' : '✗ ') + r.id + (r.track && r.track !== r.id ? '(실제 ' + r.track + ')' : '') + ': ' + r.why + ', 봇 완주 ' + fin.length + '/' + bots.length + (times.length ? ' (' + Math.min(...times).toFixed(1) + '~' + Math.max(...times).toFixed(1) + '초)' : '') + ', 복귀(순간이동) ' + r.resets + '번' + (r.resetAt.length ? ' s=' + r.resetAt.slice(0, 8).join(',') : '') + ', 소식 ' + r.ticks + '번(가장 긴 간격 ' + r.maxGap + 'ms)' + (r.log.length ? ' 서버 오류: ' + r.log.join(' / ') : '') + (r.err ? ' ' + r.err : ''));
+  }
+  console.log(bad ? '문제 있는 코스 ' + bad + '개' : '모든 코스 통과'); process.exit(bad ? 1 : 0);
+})();
