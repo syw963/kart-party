@@ -84,7 +84,7 @@
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림
   function create(x, z, yaw) {
     return { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
-      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0 };
+      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0 };
   }
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false }; }
 
@@ -111,6 +111,23 @@
     c.y = C.ys[i] + (C.ys[j] - C.ys[i]) * t; c.ly = c.y; c.rs = s;
     if (main) { c.hi = i; c.s = s; c.d = c.rd; }
     else { Track.where(T, c.x, c.z, c.hi, loc, c.y); c.hi = loc.i; c.s = loc.s; c.d = loc.d; }
+  }
+
+  // 벽 후보: 원이 그 길 밖으로 나간 거리 o와 벽의 바깥쪽 방향 (x, z). 가장 가까운 것 둘만 남김
+  const W = { o1: 1e9, x1: 0, z1: 0, o2: 1e9, x2: 0, z2: 0 };
+  function addWall(o, x, z) {
+    if (o < W.o1) { W.o2 = W.o1; W.x2 = W.x1; W.z2 = W.z1; W.o1 = o; W.x1 = x; W.z1 = z; }
+    else if (o < W.o2) { W.o2 = o; W.x2 = x; W.z2 = z; }
+  }
+  // 길 C(본 코스 또는 지름길)의 옆 벽. o = Track.locate가 찾은 자리.
+  // 폭이 바뀌는 구간에서는 두 점 사이를 이어서 그 자리의 폭을 구하고, 벽이 비스듬한 만큼 벽의 방향도 기울임
+  // (점마다의 폭을 그대로 쓰면 벽이 1m마다 계단처럼 끊겨서, 벽을 따라 달리는 차를 옆으로 툭툭 옮김)
+  function edgeWall(C, o) {
+    const A = o.d > 0 ? C.hl : C.hr, i = o.i, j = i + 1 < C.N ? i + 1 : (C.open ? i : 0);
+    const t = clamp(o.s / C.ds - i, 0, 1), half = A[i] + (A[j] - A[i]) * t, sl = (A[j] - A[i]) / C.ds, sg = o.d > 0 ? 1 : -1;
+    let ov = Math.abs(o.d) - (half - P.R), nx = o.nx * sg, nz = o.nz * sg;
+    if (sl) { const kk = 1 / Math.hypot(1, sl); nx = (nx + sl * o.nz) * kk; nz = (nz - sl * o.nx) * kk; ov *= kk; } // (길의 진행 방향 = (-o.nz, o.nx))
+    addWall(ov, nx, nz);
   }
 
   // 웜홀: 들어서면 나오는 곳으로 바로 옮겨짐 (빠르기 · 길에서의 좌우 자리는 그대로, 방향은 나오는 길에 맞춰 돌림)
@@ -182,7 +199,9 @@
     const speed = Math.hypot(c.vx, c.vz);
     let wT;
     if (c.drift) wT = -c.drift * (P.DRIFT_W0 + P.DRIFT_W1 * deep) * (P.DRIFT_FREE + (1 - P.DRIFT_FREE) * Math.max(0, c.steer * c.drift)); // 방향키를 누르고 있는 만큼만 돎
+    else if (c.ct > 0 && !inp.brake) wT = -c.steer * P.TURN * Math.max(0.75, clamp(speed / P.TURN_LOW_V, 0, 1)); // 방금 벽 · 지형지물에 앞을 박음: 거의 멈춰 있어도(튕겨서 잠깐 뒤로 밀리는 중에도) 방향키를 누른 쪽으로 차가 돌아서 빠져나올 수 있음
     else wT = -c.steer * P.TURN * clamp(speed / P.TURN_LOW_V, 0, 1) * (vf < -0.5 ? -1 : 1);
+    if (c.ct > 0) c.ct -= h;
     if (air) wT *= P.AIR_TURN;
     c.w += (wT - c.w) * (1 - Math.exp(-14 * h));
     c.yaw += c.w * h;
@@ -237,32 +256,46 @@
     // '길 안'은 본 코스 또는 지름길 중 어느 하나의 안이면 됨 → 지름길 입구는 저절로 뚫려 있음
     c.hit *= 0.9;
     // 위아래로 겹친 곳(고가도로)이 있는 코스: 내 층(높이)에 있는 길만 '길 안'으로 침 → 다리 밑에서는 다리 위 길의 폭으로 빠져나갈 수 없음
-    const hw = T.hw, nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
+    const nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
     for (let q = 0; q < 2; q++) {
       const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, px = c.x + rx, pz = c.z + rz;
+      // 이 원이 들어 있을 수 있는 길(본 코스 · 지름길 · 광장)마다 '그 길 밖으로 나간 거리'와 그 벽의 방향을 구해서, 가까운 것 둘(W)을 남김.
+      // 어느 한 길 안이면(나간 거리 ≤ 0) 벽에 닿지 않은 것
       Track.locate(T, px, pz, c.hi, 12, loc);
-      let over = Math.abs(loc.d) - (hw[loc.i] - P.R); // (좁아지는 구간은 그 자리의 폭으로)
-      if (lay && !Track.sameLevel(T, loc.s, ly)) over = 1e9; // 본 코스가 내 층에 없음
-      if (over <= 0) continue;
-      let sg = loc.d > 0 ? 1 : -1, nx = loc.nx * sg, nz = loc.nz * sg; // 벽 바깥쪽 방향
+      W.o1 = 1e9; W.o2 = 1e9;
+      if (!(lay && !Track.sameLevel(T, loc.s, ly))) edgeWall(T, loc); // (본 코스가 내 층에 없으면 뺌)
+      if (W.o1 <= 0) continue;
       for (let m = 0; m < nL; m++) {
         const L = T.links[m];
         if (L.rail) continue; // (레일 지름길은 달릴 수 있는 길이 아님)
         Track.locate(L, px, pz, null, 0, lk);
         if ((lk.end && !(L.dead && lk.i > 0)) || (lay && !Track.sameLevel(L, lk.s, ly))) continue;
-        let o2 = Math.abs(lk.d) - (L.half - P.R), wx, wz;
-        if (L.dead) { // 막다른 길: 끝에도 벽이 있음
+        if (L.dead) { // 막다른 길: 끝에도 벽이 있음 (옆 벽과 끝 벽 중 더 많이 나간 쪽)
           const e = L.N - 1, pe = (px - L.xs[e]) * L.tx[e] + (pz - L.zs[e]) * L.tz[e] + P.R;
-          if (pe > o2) { o2 = pe; wx = L.tx[e]; wz = L.tz[e]; }
+          if (pe > Math.abs(lk.d) - (Track.halfAt(L, lk) - P.R)) { addWall(pe, L.tx[e], L.tz[e]); continue; }
         }
-        if (o2 < over) { over = o2; if (wx !== undefined) { nx = wx; nz = wz; } else { sg = lk.d > 0 ? 1 : -1; nx = lk.nx * sg; nz = lk.nz * sg; } }
+        edgeWall(L, lk);
       }
       for (let m = 0; m < T.plazas.length; m++) { // 둥근 광장: 그 안이면 길 안
         const pl = T.plazas[m]; if (lay && Math.abs(pl.y - ly) > Track.LAYER) continue;
-        const ax = px - pl.x, az = pz - pl.z, dd = Math.hypot(ax, az), o2 = dd - (pl.r - P.R);
-        if (o2 < over) { over = o2; if (dd > 1e-6) { nx = ax / dd; nz = az / dd; } }
+        const ax = px - pl.x, az = pz - pl.z, dd = Math.hypot(ax, az);
+        if (dd > 1e-6) addWall(dd - (pl.r - P.R), ax / dd, az / dd); else addWall(-pl.r, 1, 0);
       }
-      if (over <= 0 || over > 1e8) continue; // (내 층에 길이 하나도 없으면 건드리지 않음)
+      if (W.o1 <= 0 || W.o1 > 1e8) continue; // (내 층에 길이 하나도 없으면 건드리지 않음)
+      let over = W.o1, nx = W.x1, nz = W.z1; // 벽 바깥쪽 방향
+      // 두 길의 벽이 만나는 모서리(지름길이 본 코스에서 갈라지는 자리): 차는 둥글어서 뾰족한 모서리를 돌아 나가야 함.
+      // 가까운 벽 하나만 보면 모서리 끝의 좁은 틈에 차가 코를 박고 그대로 서 버림 → 모서리를 차 반지름만큼 둥글게 봄
+      if (W.o2 < P.R) {
+        const cc = W.x1 * W.x2 + W.z1 * W.z2, den = 1 - cc * cc;
+        if (den > 0.05) {
+          const a = W.o1 - P.R, b = W.o2 - P.R, u = (a - b * cc) / den, v = (b - a * cc) / den;
+          if (u <= 0 && v <= 0) { // 모서리 구역: 둥근 모서리의 중심에서 잰 거리로 판정
+            const ex = u * W.x1 + v * W.x2, ez = u * W.z1 + v * W.z2, len = Math.hypot(ex, ez);
+            if (len >= P.R) continue; // 둥글린 모서리 밖 → 안 닿음
+            if (len > 1e-6) { over = P.R - len; nx = -ex / len; nz = -ez / len; }
+          }
+        }
+      }
       c.x -= nx * over; c.z -= nz * over;
       const vn = c.vx * nx + c.vz * nz;
       if (vn > 0) {
@@ -275,6 +308,7 @@
       const tq = rz * -nx - rx * -nz;
       c.yaw += clamp(0.5 * tq * over, -0.05, 0.05) + (q === 0 ? (tq > 0 ? 1 : -1) * 1.5 * h : 0); // 앞이 닿아 있으면 느려도 계속 돌려 줌
       c.w *= 0.9;
+      if (q === 0) c.ct = 0.5;
     }
 
     // --- 지형지물: 둥근 장애물. 부딪히면 밀려나고, 부딪힌 쪽 속도를 잃음
@@ -297,8 +331,13 @@
             if (vn > c.hit) c.hit = vn;
             if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } // 세게 박으면 부스터가 꺼짐
           }
-          const tq = rz * nx - rx * nz;
-          c.yaw += clamp(0.5 * tq * pen, -0.05, 0.05) + (q === 0 ? (tq > 0 ? 1 : -1) * 1.5 * h : 0); // 옆으로 비켜 나가게 차 머리를 돌려 줌
+          let tq = rz * nx - rx * nz;
+          // 다른 지형지물이나 벽에 붙어 있어서 한쪽으로만 지나갈 수 있는 것: 차 머리를 '지나갈 수 있는 쪽'으로 돌려 줌.
+          // (닿은 자리만 보고 가까운 쪽으로 돌리면 상자 둘 사이의 홈이나 벽과의 틈으로 코가 들어가서 못 나옴)
+          if (q === 0 && (ob.open || ob.cn > 1)) { const side = ob.open || (c.d >= ob.cd ? 1 : -1), turn = side * (ob.lx * cy - ob.lz * sy); if (turn * tq < 0) tq = -tq; else if (tq === 0) tq = turn; }
+          const mine = go && !ob.open && ob.cn < 2 && Math.abs(c.steer) > 0.3 && tq * c.steer > 0; // 양쪽이 다 뚫린 지형지물: 방향키를 반대쪽으로 누르고 있으면 저절로 돌리지 않고 누른 쪽으로 돌게 둠 (c.ct)
+          c.yaw += clamp(0.5 * tq * pen, -0.05, 0.05) + (q === 0 && !mine ? (tq > 0 ? 1 : -1) * 1.5 * h : 0); // 옆으로 비켜 나가게 차 머리를 돌려 줌
+          if (q === 0) c.ct = (ob.open || ob.cn > 1) && tq * c.steer > 0 ? 0 : 0.5; // (한쪽으로만 지나갈 수 있는 것: 막힌 쪽으로 꺾고 있으면 방향키를 안 따름)
         }
       }
     }
@@ -424,7 +463,10 @@
       p.wv = p.sT >= 0 && gap > 5 && gap < 250 ? clamp(wrap(dir - p.sd) / (gap / 1000), -4.5, 4.5) : s.w;
       p.sd = dir; p.sT = s.t;
     } else { p.wv = s.w; p.sT = -1; }
-    const age = clamp((now - s.t) / 1000, 0, 0.25);
+    // 소식이 만들어진 때부터 지금(내 계산 시각)까지를 이어서 계산. 지연이 거의 없으면(같은 기기의 연습 · 좋은 와이파이) 소식이 내 계산 시각보다
+    // 조금 '미래'일 수 있어서 그만큼은 거꾸로 당김 (0에서 자르면 다른 차가 늘 30cm쯤 앞서 그려짐). 위쪽은 서버가 알려 주는 한도(0.4초)까지:
+    // 0.25초에서 자르면 통신이 잠깐 몰렸다 풀릴 때 차가 뒤로 당겨졌다가 다시 튀어나감
+    const age = clamp((now - s.t) / 1000, -0.05, 0.4);
     if (s.y != null) { p.y = s.y; p.vy = s.vy || 0; if (s.flags & F.AIR) { p.y += p.vy * age - 0.5 * P.G * age * age; p.vy -= P.G * age; } }
     // 방금 내 화면에서 부딪혔는데 이 소식이 그 전 것이면, 부딪혀서 바뀐 속도를 여기에도 반영
     if (p.bumpT >= 0) {

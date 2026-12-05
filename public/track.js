@@ -329,7 +329,7 @@
       narrow: [[448, 580, 9], [745, 1128, 9], [1790, 1936, 8], [2052, 2170, 12]], // 미니맵에서 가늘게 그려진 길(폭 9m), 오른쪽 끝의 가는 줄 = 좁은 오르막 다리(폭 8m, 꼭대기에서 붕 뜸), 직각 코너 구간(폭 12m)
       // 지형지물: 출발 직후 분수대와 고깔, 터널 입구 길 가운데 기둥 둘(미니맵의 점 둘), 그 뒤 좌우로 번갈아 막는 상자, 서 있는 차 · 고깔 · 드럼통
       plazas: [[34, 0, 17, 8]], roof: [[150, 1785]], // 출발 직후의 분수 로터리(둥근 마당) · 천장이 덮인 터널 구간
-      obstacles: [[34, 0, 3, 'fountain'], [31.7, 2.3, 0.8, 'cone'], [31.7, -2.3, 0.8, 'cone'], [36.3, 2.3, 0.8, 'cone'], [36.3, -2.3, 0.8, 'cone'], [92, 0, 1, 'pillar'], [105, 0, 1, 'pillar'],
+      obstacles: [[34, 0, 3, 'fountain'], [30.7, 3.3, 0.8, 'cone'], [30.7, -3.3, 0.8, 'cone'], [37.3, 3.3, 0.8, 'cone'], [37.3, -3.3, 0.8, 'cone'], /* 고깔은 분수에서 2.7m 떨어뜨려 둠: 붙어 있으면 그 사이 홈에 차가 끼어서 못 나옴 */ [92, 0, 1, 'pillar'], [105, 0, 1, 'pillar'],
         [150, 3.2, 1.3, 'crate'], [150, 5.9, 1.3, 'crate'], [215, -3.2, 1.3, 'crate'], [215, -5.9, 1.3, 'crate'], [245, 3.2, 1.3, 'crate'], [245, 5.9, 1.3, 'crate'], [275, -3.2, 1.3, 'crate'], [275, -5.9, 1.3, 'crate'],
         [1325, 6.2, 1.7, 'car'], [1480, -6.2, 1.7, 'car'], [1602, -6.2, 1.7, 'car'], [1862, 3.4, 0.7, 'pillar'], [1862, -3.4, 0.7, 'pillar']],
       props: [[-124.8, -123.6, 1, 'pillar'], [-142.8, -123.6, 1, 'pillar'], [-160.8, -123.6, 1, 'pillar']], // 아치의 바깥 길과 안쪽 길 사이에 서 있는 기둥 줄
@@ -498,6 +498,7 @@
     T.links = (def.links || []).map((ld) => {
       const L = path(ld.pts, false);
       L.width = ld.width; L.half = ld.width / 2; L.ys = heights(L, ld); L.jumps = (ld.jumps || []).map((j) => j.slice());
+      L.hl = new Float64Array(L.N).fill(L.half); L.hr = new Float64Array(L.N).fill(L.half); // 자리마다의 왼쪽 · 오른쪽 반폭 (양 끝에서 본 코스에 맞춰 좁아질 수 있음 — 아래에서 정함)
       for (const q of ld.pads || []) { // 갈림길 위의 발판: 위치 · 방향으로 기억 (link가 있으면 본 코스의 s, d 대신 이걸로 밟았는지 봄)
         const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds)));
         T.pads.push({ link: L, s: q[0], d: q[1], len: 9, w: 7, x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], tx: L.tx[k], tz: L.tz[k] });
@@ -568,10 +569,40 @@
     // 넓어지는 구간: [s0, s1, 폭]. 양 끝 12m에 걸쳐 서서히 넓어짐 (좁아지는 구간과 겹치면 좁은 쪽)
     T.wide = (def.wide || []).map((q) => q.slice());
     if (T.wide.length) {
-      const base = T.hw.slice(); // (좁아지는 구간만 적용된 폭)
+      const base = T.hw.slice(), wv = new Float64Array(T.N).fill(T.half); // base: 좁아지는 구간만 적용된 폭, wv: 넓어지는 구간만 적용된 폭
       for (const [a, b, w] of T.wide) for (let s = Math.floor(a - 12); s <= Math.ceil(b + 12); s++) {
         const k = s < a ? (a - s) / 12 : s > b ? (s - b) / 12 : 0, e = 1 - k * k * (3 - 2 * k), i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N;
-        if (base[i] >= T.half - 1e-9) T.hw[i] = Math.max(T.hw[i], T.half + (w / 2 - T.half) * e);
+        wv[i] = Math.max(wv[i], T.half + (w / 2 - T.half) * e);
+      }
+      // 좁아지는 구간과 겹치는 곳: 좁아진 만큼(2m에 걸쳐) 넓어지는 몫을 줄여서 폭이 뚝 끊기지 않고 이어지게 함
+      // (예전에는 조금이라도 좁아진 자리는 넓히지 않아서, 두 구간이 맞닿는 곳에서 폭이 한 칸 사이에 몇 m씩 바뀌었음 → 벽이 차를 옆으로 순간이동시킴)
+      for (let i = 0; i < T.N; i++) if (wv[i] > T.half) T.hw[i] = base[i] + (wv[i] - T.half) * Math.max(0, 1 - (T.half - base[i]) / 2);
+    }
+    // 폭이 너무 급하게 바뀌지 않게 함 (1m 가는 동안 한쪽 벽이 0.6m까지만 들어오거나 나감): 넓은 칸이 좁은 길로 바로 이어지는 곳은 넓은 쪽을 조금 일찍 좁힘
+    { const S = 0.6 * T.ds, N = T.N, h = T.hw;
+      for (let i = 0; i < 2 * N; i++) { const a = i % N, b = (i + 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; }
+      for (let i = 2 * N; i > 0; i--) { const a = i % N, b = (i - 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; } }
+    T.hl = T.hr = T.hw; // (본 코스는 좌우 폭이 같음. 갈림길과 같은 이름으로 쓰려고 둠)
+    // 갈림길 · 지름길의 양 끝: 길이 본 코스보다 넓거나 비스듬히 붙어서 가장자리가 본 코스 밖으로 삐져나온 채 뚝 끝나면,
+    // 그 삐져나온 자리에 있던 차는 길이 끝나는 순간 본 코스 벽 안쪽으로 한 번에 옮겨짐(순간이동). 끝으로 갈수록 그쪽 폭을 줄여서 본 코스 벽에 비스듬히 닿게 함
+    { const o = {};
+      const inside = (L, x, z, y) => { // (x, z)가 같은 층의 다른 길(본 코스 · 광장 · 다른 갈림길) 안인지
+        locate(T, x, z, null, 0, o, y); if (Math.abs(o.d) <= halfAt(T, o) + 0.02 && sameLevel(T, o.s, y)) return true;
+        for (const pl of T.plazas) if (Math.abs(pl.y - y) <= LAYER && Math.hypot(x - pl.x, z - pl.z) <= pl.r) return true;
+        for (const M of T.links) if (M !== L && !M.rail) { locate(M, x, z, null, 0, o); if (!o.end && Math.abs(o.d) <= M.half && sameLevel(M, o.s, y)) return true; }
+        return false;
+      };
+      for (const L of T.links) {
+        if (L.rail) continue;
+        for (const e of L.dead ? [0] : [0, L.N - 1]) for (const sg of [1, -1]) {
+          const at = (w) => inside(L, L.xs[e] + L.nx[e] * sg * w, L.zs[e] + L.nz[e] * sg * w, L.ys[e]);
+          if (at(L.half) || !at(0)) continue; // 안 삐져나왔거나, 끝이 아예 다른 길 밖에 있음
+          let lo = 0, hi = L.half; for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (at(m)) lo = m; else hi = m; } // 끝에서 본 코스 안에 들어가는 가장 큰 반폭
+          locate(T, L.xs[e], L.zs[e], null, 0, o, L.ys[e]);
+          const slope = Math.abs(L.tx[e] * T.tx[o.i] + L.tz[e] * T.tz[o.i]) > 0.94 ? 0.2 : 0.6; // 나란히 합쳐지는 길은 완만하게(15m쯤), 비스듬히 갈라지는 길은 짧게
+          const A = sg > 0 ? L.hl : L.hr;
+          for (let k = 0; k < L.N; k++) { const w = lo + k * L.ds * slope; if (w >= L.half) break; const i = e ? L.N - 1 - k : k; if (w < A[i]) A[i] = w; }
+        }
       }
     }
     // 자동 이동 구간(레일): 아주 좁은 길. 들어서면 차가 레일을 타고 저절로 끝까지 감 (조작 · 충돌 없음). T.rail[i] = 1인 구간
@@ -592,6 +623,21 @@
     });
     for (const q of def.props || []) T.obs.push({ x: q[0], z: q[1], y: q[4] || 0, r: q[2] || 1.2, kind: q[3] || 'pillar', yaw: 0, s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); // 좌표로 놓는 지형지물 [x, z, 반지름, 종류, 높이]
     T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T.now = 0;
+    // 지형지물 묶음: 사이로 차가 못 지나가는(틈이 차 폭보다 좁은) 것끼리 한 묶음으로 보고, 그 묶음을 어느 쪽으로 비켜 갈 수 있는지 미리 구해 둠.
+    // 박은 차를 그쪽으로 돌려 줘야 상자 둘 사이의 홈 · 벽과 지형지물 사이의 틈에 끼어서 못 나오는 일이 없음 (Kart.step)
+    //  ob.cn: 묶음에 든 개수, ob.cd: 묶음 가운데의 d, ob.open: 1 = 왼쪽(d가 큰 쪽)으로만 지나갈 수 있음, -1 = 오른쪽으로만, 0 = 양쪽 다
+    //  ob.lx, ob.lz: 그 자리에서 길의 왼쪽 방향
+    { const PASS = 1.9, O = T.obs.filter((q) => Number.isFinite(q.s) && !q.mv), par = O.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+      for (let i = 0; i < O.length; i++) for (let j = i + 1; j < O.length; j++) if (Math.abs(O[i].y - O[j].y) < 2 && Math.hypot(O[i].x - O[j].x, O[i].z - O[j].z) - O[i].r - O[j].r < PASS) par[find(i)] = find(j);
+      for (const q of T.obs) { q.cn = 1; q.cd = q.d; q.open = 0; q.lx = 0; q.lz = 0; }
+      for (let i = 0; i < O.length; i++) {
+        if (find(i) !== i) continue;
+        const G = O.filter((_, j) => find(j) === i); let lo = Infinity, hi = -Infinity, hw = Infinity;
+        for (const q of G) { const k = ((Math.round(q.s / T.ds) % T.N) + T.N) % T.N; lo = Math.min(lo, q.d - q.r); hi = Math.max(hi, q.d + q.r); hw = Math.min(hw, T.hw[k]); q.lx = T.nx[k]; q.lz = T.nz[k]; }
+        const left = hw - hi >= PASS, right = hw + lo >= PASS;
+        for (const q of G) { q.cn = G.length; q.cd = (lo + hi) / 2; q.open = left && !right ? 1 : right && !left ? -1 : 0; }
+      }
+    }
 
     { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
     // 말린 길(그림만): rolls = [[s0, s1, 각도(도), 통 반지름, 'tw'?]]. 그 구간의 길을 가운데 선을 축으로 돌리고(+ 면 왼쪽이 올라감), 반지름을 주면 단면을 통처럼 둥글게 맒.
@@ -628,6 +674,14 @@
       };
       for (let i = 0; i < T.N; i++) if (flat(i)) bk[i] = 0;
       const tmp = new Float32Array(T.N), R = Math.max(2, Math.round(7 / T.ds));
+      // 갈림길이 본 코스에 붙어 있는 곳(어귀에서 멀리까지 나란히 겹쳐 가는 곳 포함)도 정확히 0이어야 함:
+      // 갈림길 바닥은 평평한데 본 코스만 기울어 있으면, 둘이 만나는 가장자리에 V자 골(깊이 1m까지)이 생겨서 넘어갈 때 차가 뚝 떨어졌다 튀어 오름
+      { const z = new Uint8Array(T.N), o = {}, mark = (i) => { for (let k = -2 * R; k <= 2 * R; k++) z[((i + k) % T.N + T.N) % T.N] = 1; };
+        for (const L of T.links) for (let j = 0; j < L.N; j++) { locate(T, L.xs[j], L.zs[j], null, 0, o, L.ys[j]); if (Math.abs(o.d) < T.hw[o.i] + L.half + 3 && Math.abs(L.ys[j] - T.ys[o.i]) < LAYER) mark(o.i); }
+        for (let i = 0; i < T.N; i++) if (z[i]) bk[i] = 0; }
+      // 말린 길은 그림이 기울기를 따로 그리므로, 그 구간 안은 아래의 '고르게 펴기'를 거친 뒤에도 정확히 0이어야 함
+      // (안 그러면 말린 길 어귀에서 길 가장자리가 한 칸 사이에 30cm쯤 꺾여 보이고, 차 높이 · 기울기 · 카메라가 툭 튐) → 펴는 폭(2R)만큼 미리 넓혀서 0으로
+      if (T.wp) { const z = new Uint8Array(T.N); for (let i = 0; i < T.N; i++) if (T.wp[i]) for (let k = -2 * R; k <= 2 * R; k++) z[((i + k) % T.N + T.N) % T.N] = 1; for (let i = 0; i < T.N; i++) if (z[i]) bk[i] = 0; }
       for (let pass = 0; pass < 2; pass++) { for (let i = 0; i < T.N; i++) { let a = 0; for (let k = -R; k <= R; k++) a += bk[((i + k) % T.N + T.N) % T.N]; tmp[i] = a / (2 * R + 1); } bk.set(tmp); }
       T.bk = bk;
       for (let i = 0; i < T.N; i++) T.gp[i] = Math.max(T.gp[i], 1 + 2 * Math.abs(bk[i]));
@@ -676,6 +730,19 @@
     return out;
   }
 
+  // 길 C의 자리 o(locate가 찾은 것)에서, o.d가 있는 쪽 가장자리까지의 반폭. 폭이 바뀌는 구간에서는 두 점 사이를 이어서 구함 (벽이 계단처럼 끊기지 않게)
+  function halfAt(C, o) {
+    const A = o.d > 0 ? C.hl : C.hr, i = o.i, j = i + 1 < C.N ? i + 1 : (C.open ? i : 0);
+    if (!A) return C.hw ? C.hw[i] : C.half; // (코스를 짓는 도중에는 아직 없음)
+    return A[i] + (A[j] - A[i]) * Math.max(0, Math.min(1, o.s / C.ds - i));
+  }
+  // 본 코스 s 위치의 좌우 기울기(뱅크). 없으면 0
+  function bankAt(T, s) {
+    if (!T.bk) return 0;
+    const N = T.N; let u = (s / T.ds) % N; if (u < 0) u += N;
+    const i = Math.floor(u) % N, j = (i + 1) % N;
+    return T.bk[i] + (T.bk[j] - T.bk[i]) * (u - Math.floor(u));
+  }
   // 길의 s 위치 높이
   function yAt(C, s) {
     const N = C.N; let u = s / C.ds;
@@ -689,7 +756,7 @@
   function linkAt(T, x, z, out) {
     for (let k = 0; k < T.links.length; k++) {
       const L = T.links[k]; if (L.rail) continue; locate(L, x, z, null, 0, out); // (레일은 땅이 아님)
-      if (!out.end && Math.abs(out.d) <= L.half) return k;
+      if (!out.end && Math.abs(out.d) <= halfAt(L, out)) return k; // (양 끝에서 좁아지는 폭 그대로)
     }
     return -1;
   }
@@ -711,25 +778,54 @@
     for (let k = 0; k < T.plazas.length; k++) { const p = T.plazas[k], dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz <= p.r * p.r) return k; }
     return -1;
   }
+  // 높이를 잴 때 쓰는 (s, d): 화면에 그리는 길 바닥(점마다 옆 방향으로 뻗은 네모 조각)을 그대로 거꾸로 푼 값 → FS, FD.
+  // locate의 s는 '가장 가까운 점'이라 굽이 안쪽에서는 칸이 바뀔 때마다 0.7m씩 건너뜀. 그 s로 높이 · 기울기를 재면
+  // 기울기가 바뀌는 굽이 어귀나 오르막 굽이의 안쪽 가장자리가 8~10cm 계단이 되어(그림에는 없는 턱) 차가 덜컹거림
+  let FS = 0, FD = 0;
+  const ease = (v) => (v >= 1 ? 1 : v <= 0 ? 0 : v * v * (3 - 2 * v)); // 본 코스 높이 → 갈림길 · 광장 높이로 넘어가는 3m: 양 끝이 꺾이지 않게 부드럽게
+  function fine(C, o, x, z) {
+    FS = o.s; FD = o.d;
+    if (o.end || Math.abs(o.d) > Math.max(C.half, halfAt(C, o)) + 3.5) return;
+    const N = C.N, open = !!C.open; let i = o.i, guess = o.s / C.ds - o.i;
+    for (let hop = 0; hop < 4; hop++) {
+      const j = i + 1 < N ? i + 1 : 0, ex = C.xs[j] - C.xs[i], ez = C.zs[j] - C.zs[i], wx = x - C.xs[i], wz = z - C.zs[i], ax = C.nx[i], az = C.nz[i], mx = C.nx[j] - ax, mz = C.nz[j] - az;
+      const c0 = wx * az - wz * ax, c1 = wx * mz - wz * mx - (ex * az - ez * ax), c2 = -(ex * mz - ez * mx);
+      let t;
+      if (Math.abs(c2) < 1e-9) { if (Math.abs(c1) < 1e-9) return; t = -c0 / c1; }
+      else { const q = c1 * c1 - 4 * c2 * c0; if (q < 0) return; const r = Math.sqrt(q), t1 = (-c1 + r) / (2 * c2), t2 = (-c1 - r) / (2 * c2); t = Math.abs(t1 - guess) < Math.abs(t2 - guess) ? t1 : t2; }
+      if (t < -1e-6 && hop < 3 && (i > 0 || !open)) { i = i > 0 ? i - 1 : N - 1; guess = 1; continue; }
+      if (t > 1 + 1e-6 && hop < 3 && (open ? i < N - 2 : true)) { i = i + 1 < N ? i + 1 : 0; guess = 0; continue; }
+      if (t < -0.01 || t > 1.01) return; // (못 풀었으면 가까운 점 그대로)
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + mx * t, pz = az + mz * t;
+      FS = (i + t) * C.ds; FD = ((wx - ex * t) * px + (wz - ez * t) * pz) / (px * px + pz * pz);
+      return;
+    }
+  }
   function groundAt(T, x, z, hint, out, yRef) {
     where(T, x, z, hint, out, yRef);
-    let y = yAt(T, out.s);
-    if (T.bk) { const b = T.bk[out.i]; if (b) { const lim = T.hw[out.i] + 1; y += Math.max(-lim, Math.min(lim, out.d)) * b; } } // 기울어진 굽이: 길 가운데에서 옆으로 간 만큼 높이가 달라짐
+    fine(T, out, x, z);
+    let y = yAt(T, FS);
+    if (T.bk) { // 기울어진 굽이: 길 가운데에서 옆으로 간 만큼 높이가 달라짐
+      // (기울기는 높이처럼 두 점 사이를 이어서 구함. 점마다의 값을 그대로 쓰면 가장자리로 갈수록 1m마다 높이가 계단처럼 끊겨서, 차가 덜컹거리고 잠깐씩 뜸)
+      const b = bankAt(T, FS);
+      if (b) { const lim = halfAt(T, out) + 1; y += Math.max(-lim, Math.min(lim, FD)) * b; }
+    }
     const over = Math.abs(out.d) - T.half;
-    if (over > 0 && T.plazas.length) { const k = plazaAt(T, x, z); if (k >= 0) { y += (T.plazas[k].y - y) * Math.min(1, over / 3); out.y = y; return y; } } // 광장 안: 광장 바닥 높이
+    if (over > 0 && T.plazas.length) { const k = plazaAt(T, x, z); if (k >= 0) { y += (T.plazas[k].y - y) * ease(over / 3); out.y = y; return y; } } // 광장 안: 광장 바닥 높이
     if (T.layered) {
       const k = linkAt(T, x, z, tmpL);
       if (k >= 0) {
-        const yL = yAt(T.links[k], tmpL.s);
+        fine(T.links[k], tmpL, x, z); const yL = yAt(T.links[k], FS);
         if (Math.abs(yL - y) > LAYER) { // 위아래로 겹친 곳: 섞지 않고, 내 높이에 가까운 쪽 길
           if (over > 0 || (yRef != null && Math.abs(yRef - yL) < Math.abs(yRef - y))) y = yL;
           out.y = y; return y;
         }
-        if (over > 0) y += (yL - y) * Math.min(1, over / 3);
+        if (over > 0) y += (yL - y) * ease(over / 3);
       }
       out.y = y; return y;
     }
-    if (T.links.length && over > 0) { const k = linkAt(T, x, z, tmpL); if (k >= 0) y += (yAt(T.links[k], tmpL.s) - y) * Math.min(1, over / 3); }
+    if (T.links.length && over > 0) { const k = linkAt(T, x, z, tmpL); if (k >= 0) { fine(T.links[k], tmpL, x, z); y += (yAt(T.links[k], FS) - y) * ease(over / 3); } }
     out.y = y;
     return y;
   }
@@ -814,5 +910,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
 });
