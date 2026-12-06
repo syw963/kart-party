@@ -57,8 +57,9 @@
     <div class="row"><label>카트</label><button class="opt" id="skin">기본</button>
       <label style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt" id="bump">켬</button>
       <span id="banwrap" class="row" style="margin:0"><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
+    <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
   </div>
-  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <button id="quit" hidden>나가기</button>
@@ -313,6 +314,8 @@ function onClient(m) {
   else if (m.t === 'bump') { const to = players.find((p) => p.id === m.to); if (S.bump && to && to.bot && to.finishT == null && Array.isArray(m.j) && m.j.every(Number.isFinite)) { to.car.vx += m.j[0]; to.car.vz += m.j[1]; } }
 }
 
+// 버튼 배치: 게임 화면의 버튼만 띄워 놓고 옮기거나 크기를 바꿈 (이 기기에 저장, 원래 게임과 같은 편집 화면)
+$('btnedit').onclick = () => { game.editLayout(); };
 $('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; startRace(); };
 $('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); };
 $('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;

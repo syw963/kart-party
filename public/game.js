@@ -126,7 +126,7 @@ function buildDom() {
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
     '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div></div></div>' +
     '<div class="ui rear"><span>뒤</span></div>' +
-    '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
+    '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="flip">좌우 바꾸기</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'),
@@ -884,7 +884,7 @@ function initRenderer() {
 // ---------- 조작 ----------
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
 // 버튼마다 { x, y, s }: 가운데 위치(게임 화면 가로 · 세로에 대한 비율)와 크기 배율. 없는 버튼은 기본 자리.
-const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'];
+const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake'];
 let custom = {}, editing = false, editSel = null, editDrag = null, editDone = null;
 try { const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); if (v && typeof v === 'object') custom = v; } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
 function saveCustom(quiet) {
@@ -932,6 +932,11 @@ function bindEdit() {
     const what = b.dataset.e;
     if (what === 'done') return endEdit();
     if (what === 'reset') { custom = {}; selectBtn(null); }
+    else if (what === 'flip') { // 왼손 · 오른손 바꾸기: 아래쪽 조작 버튼을 좌우로 뒤집음 (위쪽의 복귀 · 전체는 그대로). ◀ ▶ 는 서로 자리를 바꿔 순서를 지킴
+      const c = {}; for (const cls of FLIP) { c[cls] = centerOf(cls); c[cls].x = 1 - c[cls].x; }
+      const l = c.bL, r = c.bR; c.bL = { x: r.x, y: r.y, s: l.s }; c.bR = { x: l.x, y: l.y, s: r.s };
+      Object.assign(custom, c);
+    }
     else if (editSel) { const c = centerOf(editSel); c.s = Kart.clamp(Math.round((c.s + (what === 'plus' ? 0.1 : -0.1)) * 10) / 10, 0.5, 2.2); custom[editSel] = c; }
     applyLayout(); saveCustom();
   });
