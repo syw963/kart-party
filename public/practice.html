@@ -112,7 +112,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' 
 const list = Track.list();
 const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, bump: true, ban: true }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
-const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (편도 코스는 완주 시간), ms
+const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 
 function renderLobby() {
@@ -129,7 +129,7 @@ function renderLobby() {
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban); $('banwrap').hidden = !T0.bananas.length;
   window.MapView.draw($('map'), T0); $('mapinfo').textContent = window.MapView.info(T0) + ' (흰 막대 = 출발선, 분홍 화살표 = 달리는 방향)';
-  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주' : '한 바퀴') + '): ' + fmt(best[S.track]) : '이 코스의 기록이 아직 없어요';
+  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) : '이 코스의 기록이 아직 없어요';
 }
 function save() { store.set('set', S); renderLobby(); }
 $('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp').onclick = () => { S.laps = Math.min(9, S.laps + 1); save(); };
@@ -262,26 +262,28 @@ function onCar(p, a, f, ts) {
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return;
   p.secAt = ts;
   const line = Track.advance(T, p.ps, s);
+  let cross = ts; // 출발선을 넘은 순간 (지난 두 위치 사이에서 계산)
+  if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); }
   if (T.p2p) {
+    if (line) p.lapStart = cross; // 기록은 출발선을 넘은 순간부터 잼
     if (!Track.finished(T, p.ps, laps)) return;
     let at = ts;
     if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s));
     return finish(p, at, t);
   }
   if (!line) return;
-  let cross = ts;
-  if (prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); }
   const lap = p.ps.lap;
   if (lap >= 1) {
     const lapMs = cross - p.lapStart;
-    p.best = p.best == null ? lapMs : Math.min(p.best, lapMs); p.lapStart = cross;
+    p.best = p.best == null ? lapMs : Math.min(p.best, lapMs);
     if (!p.bot) { tell({ t: 'lap', lap, ms: Math.round(lapMs), best: Math.round(p.best) }); record(lapMs); }
   }
+  p.lapStart = cross; // 바퀴 시간은 선을 넘은 순간부터 다음에 넘는 순간까지. 첫 바퀴도 같음 (출발 신호부터 재면 봇이 많아 뒤에서 출발할수록 길게 나옴)
   if (lap >= laps) finish(p, cross, t);
 }
 function finish(p, cross, t) {
-  p.finishT = cross - goAt;
-  if (T.p2p && !p.bot) record(p.finishT);
+  p.finishT = cross - goAt; // 완주 시간은 출발 신호부터
+  if (T.p2p && !p.bot) record(cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지
   p.place = players.filter((q) => q.finishT != null).length;
   tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
   if (!endAt) endAt = t + GRACE_MS * (T.p2p ? 2 : 1);

@@ -1398,7 +1398,7 @@ function applyGrid(m) {
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
-  if (!m.resume) { for (const o of others.values()) o.p = Kart.proxyNew(); startTap = 0; startLevel = 0; }
+  if (!m.resume) { for (const o of others.values()) o.p = Kart.proxyNew(); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); taps.length = 0; // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   els.result.classList.remove('on');
@@ -1429,8 +1429,10 @@ export function onMessage(m) {
   } else if (m.t === 'banreset') {
     if (T) T.banGone.fill(m.off ? 1 : 0);
   } else if (m.t === 'lap') {
-    bestLap = m.best; sfx(m.lap === lapsTotal - 1 ? 'last' : 'lap'); // 마지막 바퀴에 들어가면 다른 소리
-    setText(els.toast, m.lap + '바퀴 ' + fmt(m.ms) + (m.ms <= m.best ? ' · 최고 기록!' : ''));
+    const was = bestLap; bestLap = m.best; sfx(m.lap === lapsTotal - 1 ? 'last' : 'lap'); // 마지막 바퀴에 들어가면 다른 소리
+    // 이번 경기의 앞선 바퀴보다 빨랐을 때만 표시 (첫 바퀴는 비교할 바퀴가 없음. 코스 기록을 고쳤으면 바로 뒤에 pb 소식이 따로 옴)
+    // nr: 통신이 밀려서 선을 넘은 순간을 서버가 정확히 못 잰 바퀴 → 시간이 실제와 다를 수 있어서 기록으로 안 침
+    setText(els.toast, m.lap + '바퀴 ' + fmt(m.ms) + (m.nr ? ' · 통신 지연(기록 제외)' : was != null && m.ms < was ? ' · 이번 경기 최고!' : ''));
     lapToastUntil = performance.now() + 2600;
   } else if (m.t === 'pb') { // 이 코스의 내 최고 기록을 고침 (로그인했을 때만 옴). rec면 코스 신기록
     setText(els.toast, (m.rec ? '코스 신기록! ' : '개인 최고 기록! ') + fmt(m.ms) + (m.prev ? ' (' + ((m.ms - m.prev) / 1000).toFixed(2) + '초)' : ''));

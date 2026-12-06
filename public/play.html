@@ -259,11 +259,11 @@ window.__fs = (function () {
     $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
     var rndOn = snap.settings.random && snap.phase === 'lobby'; // 코스 랜덤: 시작하면 정해짐
     $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : '');
-    // 이 코스의 기록: 1등 기록과 내 최고 기록 (한 바퀴 시간, 편도 코스는 완주 시간)
+    // 이 코스의 기록: 1등 기록과 내 최고 기록 (선에서 선까지 한 바퀴 시간, 편도 코스는 출발선에서 결승선까지)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0];
     $('recinfo').style.display = rndOn ? 'none' : '';
     if (window.MapView) { var pv = $('prevmap'), pk = rndOn ? '?' : snap.track; pv.style.display = rndOn ? 'none' : 'block'; $('previnfo').style.display = rndOn ? 'none' : ''; if (!rndOn && pv.clientWidth && (pv.dataset.k !== pk || pv.dataset.w !== String(pv.clientWidth))) { pv.dataset.k = pk; pv.dataset.w = String(pv.clientWidth); var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } } // 코스 모양 미리 보기
-    $('recinfo').textContent = (snap.p2p ? '완주 기록' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
+    $('recinfo').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
     var list = $('list'); list.textContent = '';
     snap.players.forEach(function (p) {
       var c = document.createElement('span'); c.className = 'chip' + (p.id === me.id ? ' me' : '') + (p.connected ? '' : ' off');
