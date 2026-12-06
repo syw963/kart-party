@@ -1315,7 +1315,10 @@ function drawMap(x, z, yaw) {
 function showResult(snap) {
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id);
   els.rTitle.textContent = mine ? mine.place + '등' + (mine.time ? '' : ' (완주 못함)') : '경기 끝';
-  els.rSub.textContent = snap.note ? snap.note : mine && mine.rpd != null ? `랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → ${mine.tier} ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : '') : '메인 화면에서 다음 경기를 시작해요';
+  if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
+    const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
+    els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
+  } else els.rSub.textContent = snap.note ? snap.note : '메인 화면에서 다음 경기를 시작해요';
   els.rRows.textContent = '';
   for (const r of rs) {
     const row = document.createElement('div'); row.className = 'row' + (my && r.id === my.id ? ' me' : '');

@@ -135,7 +135,7 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct);
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: a ? tierOf(a.rp).name : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: a ? tierOf(a.rp).name : null, tierC: a ? tierOf(a.rp).color : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
 function snapshot() {
   return {
@@ -181,11 +181,13 @@ function saveAccounts() {
     catch (e) { console.log('계정 저장 실패: ' + e.message); }
   }, 200);
 }
-const TIERS = [[0, '브론즈'], [100, '실버'], [250, '골드'], [450, '플래티넘'], [700, '다이아'], [1000, '마스터']];
-function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
+// [시작 점수, 이름, 화면에 쓰는 색]. 티어 사이 간격이 50점씩 넓어져요 (100 · 150 · 200 … 450). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
+const TIERS = [[0, '브론즈', '#d08a52'], [100, '실버', '#c9d1dc'], [250, '골드', '#ffd23a'], [450, '플래티넘', '#4fe3c1'], [700, '다이아', '#62b8ff'], [1000, '마스터', '#c583ff'],
+  [1350, '그랜드마스터', '#ff5d6c'], [1750, '챌린저', '#ff9a3d'], [2200, '레전드', '#fff1a8']];
+function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], color: TIERS[k][2], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 24).toString('hex');
 function getAcc(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(accounts, id) ? accounts[id] : null; }
-function accInfo(id) { const a = getAcc(id); if (!a) return null; const t = tierOf(a.rp); return { id, rp: a.rp, tier: t.name, tierK: t.k, next: t.next, races: a.races, wins: a.wins }; }
+function accInfo(id) { const a = getAcc(id); if (!a) return null; const t = tierOf(a.rp); return { id, rp: a.rp, tier: t.name, tierK: t.k, tierC: t.color, next: t.next, races: a.races, wins: a.wins }; }
 function ranking() { return Object.keys(accounts).filter((id) => accounts[id].races > 0).sort((a, b) => accounts[b].rp - accounts[a].rp || accounts[b].wins - accounts[a].wins).slice(0, 8).map(accInfo); }
 // ---------- 코스별 최고 기록 ----------
 // 로그인한 사람의 코스별 최고 기록(한 바퀴 시간, 편도 코스는 완주 시간)을 계정에 남김. 무한 부스터 모드에서는 안 남김.
@@ -287,7 +289,7 @@ function rateRace(order) {
     const before = tierOf(a.rp).k;
     a.rp = Math.max(0, a.rp + d); a.races++; if (k === 0) a.wins++;
     const t = tierOf(a.rp);
-    out.set(p.id, { rp: a.rp, d, tier: t.name, up: t.k > before, down: t.k < before });
+    out.set(p.id, { rp: a.rp, d, tier: t.name, tierC: t.color, up: t.k > before, down: t.k < before });
   });
   if (out.size) saveAccounts();
   return out;
@@ -435,7 +437,7 @@ function endRace() {
   const order = done.concat(rest);
   results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec }));
   const rated = rateRace(order); // 로그인한 사람의 랭크 점수
-  for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierUp: x.up, tierDown: x.down }); }
+  for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierC: x.tierC, tierUp: x.up, tierDown: x.down }); }
   lastOrder = order.map((p) => p.id);
   phase = 'result';
   console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (완주 못함)'}`).join(', '));

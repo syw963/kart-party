@@ -236,9 +236,9 @@ window.__fs = (function () {
     if (acct) {
       // 경기가 끝나 점수가 바뀌었으면 참가자 목록에 실린 최신 점수를 씀
       var mine = me && snap ? snap.players.filter(function (p) { return p.id === me.id; })[0] : null;
-      var rp = mine && mine.rp != null ? mine.rp : acct.rp, tier = mine && mine.tier ? mine.tier : acct.tier;
+      var rp = mine && mine.rp != null ? mine.rp : acct.rp, tier = mine && mine.tier ? mine.tier : acct.tier, tierC = mine && mine.tier ? mine.tierC : acct.tierC;
       var row = (snap && snap.rank ? snap.rank : []).filter(function (r) { return r.id === acct.id; })[0];
-      $('aname').textContent = acct.id; $('atier').textContent = tier + ' ' + rp + '점';
+      $('aname').textContent = acct.id; $('atier').textContent = tier + ' ' + rp + '점'; $('atier').style.color = tierC || '#ffd23a';
       $('astat').textContent = row ? row.races + '전 ' + row.wins + '승' + (row.next ? ' · 다음 티어까지 ' + (row.next - rp) + '점' : '') : (acct.races ? acct.races + '전 ' + acct.wins + '승' : '아직 전적이 없어요');
     }
   }
