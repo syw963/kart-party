@@ -71,6 +71,7 @@
     WALL_E: 0.15,        // 벽 튕김
     CAR_E: 0.3,          // 차끼리 튕김
     OBS_E: 0.25,         // 지형지물 튕김
+    TOP_BUMP: 6,         // 팽이에 닿으면 팽이에서 이 속도로 튕겨 나감 (m/s)
     RAIL_V: 40,          // 자동 이동 구간(레일)에서의 속도
     RAIL_ACC: 30,        // 레일에 올라타서 그 속도가 될 때까지의 가속
   };
@@ -147,10 +148,10 @@
         railStep(c, inp, T, T); return;
       }
       c.rail = 0;
-      if (!c.air) for (let k = 0; k < T.links.length; k++) { // 레일 지름길: 입구(첫 5m)에 그 방향으로 들어서면 올라탐
+      if (!c.air) for (let k = 0; k < T.links.length; k++) { // 레일 지름길: 입구(첫 5m, 코스가 board로 정했으면 그 거리)에 그 방향으로 들어서면 올라탐
         const L = T.links[k]; if (!L.rail) continue;
         Track.locate(L, c.x, c.z, null, 0, lk);
-        if (lk.end || lk.s > 5 || Math.abs(lk.d) > L.half + 0.6 || Math.abs(L.ys[lk.i] - c.ly) > 2) continue;
+        if (lk.end || lk.s > (L.board || 5) || Math.abs(lk.d) > L.half + 0.6 || Math.abs(L.ys[lk.i] - c.ly) > 2) continue;
         const sp = Math.hypot(c.vx, c.vz); if (sp < 3 || (c.vx * L.tx[lk.i] + c.vz * L.tz[lk.i]) / sp < 0.72) continue;
         c.rail = 2 + k; c.rs = lk.s; c.rd = lk.d; c.ev |= 32;
         railStep(c, inp, T, L); return;
@@ -332,6 +333,8 @@
             if (vn > c.hit) c.hit = vn;
             if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } // 세게 박으면 부스터가 꺼짐
           }
+          // 팽이: 닿으면 팽이에서 멀어지는 쪽으로 튕겨 냄 (안 그러면 도망가는 팽이 뒤에 코를 댄 채 원을 따라 끝없이 따라 도는 수가 있음)
+          if (ob.bump) { const rel = (c.vx - ob.vx) * nx + (c.vz - ob.vz) * nz; if (rel < P.TOP_BUMP) { c.vx += (P.TOP_BUMP - rel) * nx; c.vz += (P.TOP_BUMP - rel) * nz; } }
           let tq = rz * nx - rx * nz;
           // 다른 지형지물이나 벽에 붙어 있어서 한쪽으로만 지나갈 수 있는 것: 차 머리를 '지나갈 수 있는 쪽'으로 돌려 줌.
           // (닿은 자리만 보고 가까운 쪽으로 돌리면 상자 둘 사이의 홈이나 벽과의 틈으로 코가 들어가서 못 나옴)
@@ -534,7 +537,7 @@
     if ((o.cut || o.easy) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let k = 0; k < T.links.length; k++) {
         const L = T.links[k];
-        if (L.dead || L.rail || L.nobot) continue; // 막힌 길 · 레일 · 뛰어넘어야 하는 길은 따라가지 않음
+        if (L.dead || (L.rail && !L.door) || L.nobot) continue; // 막힌 길 · 레일 · 뛰어넘어야 하는 길은 따라가지 않음 (문이 있는 레일은 지름길처럼 줄을 맞춰 들어감)
         if (L.long ? !o.easy : !o.cut) continue; // 멀리 돌아가는 쉬운 길은 쉬운 길로 가는 봇(o.easy)만
         if (L.split && !o.fork) continue; // 길이가 같은 갈림길은 봇의 절반만 감
         Track.locate(L, c.x, c.z, null, 0, lk);
