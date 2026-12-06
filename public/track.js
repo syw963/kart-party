@@ -23,6 +23,10 @@
   //  gravity: 중력 배율 (기본 1)
   //  links:   지름길. pts는 본 코스 위에서 시작해 본 코스 위에서 끝나야 함 (끝은 다른 지름길 위여도 됨: 손그림 서킷의 둥근 길)
   //           rail: 자동 이동 레일. door: 레일이 본 코스의 벽을 지나는 자리에 문을 세움. board: 레일 입구에서 이 거리(m) 안에 들어서면 올라탐 (기본 5)
+  //           gate: 셔터 { at: 지름길 위의 자리(m), open: 열려 있는 시간(초), shut: 닫혀 있는 시간, phase } — 닫혀 있으면 벽, 닫히는 순간 밑에 있으면 납작해짐
+  //  trains:  기차 { from: [x, z], to: [x, z], period: 몇 초마다 한 대, speed, cars: 칸 수, phase } — 곧은 철길을 달림. 본 코스와 만나는 곳이 건널목 (닿으면 납작해짐)
+  //  trucks:  화물차 { n: 대수, lap: 한 바퀴 도는 시간(초), lane: 달리는 줄(d), at: 첫 차의 출발 자리(s) } — 본 코스를 따라 느리게 도는 지형지물
+  //  (기차 · 셔터 · 화물차는 '경기 시계'(출발 신호부터 흐른 시간)로 움직여서 경기마다 같은 박자로 시작함)
   const DEFS = {
     blue: {
       name: '블루 서킷', width: 24, laps: 3,
@@ -402,8 +406,36 @@
         { pts: [[140, 197, 0], [26, 197, 0]], width: 3.4, rail: true, door: true, board: 12 },
       ],
     },
+    // 기찻길 건널목: 넓고 쉬운 8자 코스. 기차가 박자에 맞춰 건널목 둘을 지나가고(치이면 납작해졌다가 조금 뒤에서 다시 출발),
+    // 열렸다 닫히는 셔터 지름길, 길을 따라 느리게 달리는 화물차, 길이 같은 높이에서 엇갈리는 네거리가 있음
+    train: {
+      name: '기찻길 건널목', width: 24, laps: 3, sectors: 4, cross: true,
+      theme: { sky: '#ffd9c2', ground: ['#86b860', '#7eb058'], road: ['#4f4c57', '#585560'], kerb: ['#f2c230', '#34343c'], wall: ['#7b4a2e', '#f1e3c4'], wallTop: ['#5f3822', '#d8c9a8'], bank: ['#a89a78', '#b4a684'], dirt: ['#9a7a52', '#a6865c'],
+        tree: { leaf: '#e08a3c', trunk: '#6b4a2f', r: 2.7, h: 6.5, seg: 6 } },
+      corners: [
+        [0, 0, 0],
+        [200, 0, 40],                                                 // 큰 굽이
+        [200, 110, 40],
+        [130, 110, 18], [130, 150, 18], [50, 150, 18], [50, 110, 18], // ㄷ자로 돌아가는 길 (셔터 지름길이 곧장 가로지름)
+        [-320, 110, 40],                                              // 네거리 → 첫 건널목 → 큰 굽이
+        [-320, 220, 40],
+        [-100, 220, 40],                                              // 둘째 건널목 → 큰 굽이
+        [-100, 0, 40],                                                // 네거리(아까 지난 길을 가로지름) → 출발 직선
+      ],
+      pads: [[14, 0], [150, 0]],
+      // 셔터 지름길: ㄷ자로 돌지 않고 기관차 차고를 곧장 지나감. 셔터가 3.5초 열렸다가 2.5초 닫힘
+      //  (첫 바퀴: 선두가 닿을 무렵(출발 뒤 10초쯤)에 열려 있다가 13초에 닫힘 → 뒤따라온 차들 앞에서 닫힘)
+      links: [{ pts: [[150, 110, 0], [30, 110, 0]], width: 8.5, label: '셔터 지름길', pads: [[52, 0]], gate: { at: 42, open: 3.5, shut: 2.5, phase: 3.5 } }], // 셔터를 지나면 차고 안에 부스터 발판 (열렸을 때 지나간 보상)
+      // 기차: 건널목 둘을 차례로 지나는 곧은 철길. 10초마다 한 대
+      //  (첫 바퀴: 선두가 첫 건널목에 닿기 직전(출발 뒤 20.5초)에 기차가 앞을 가로질러 지나감 → 어떤 장치인지 다들 보고 시작함)
+      trains: [{ from: [-210, -70], to: [-210, 330], period: 10, speed: 26, cars: 4, phase: 4.04 }],
+      // 화물차 넷: 오른쪽 줄로 느리게 달림. 한 바퀴 120초(기차 박자의 12배)라서 건널목에서는 늘 기차와 엇갈림 (tools/train-check.js가 확인)
+      //  (at: 출발 신호 때 첫 차가 출발선 62m 앞. 초읽기 동안 출발 줄 앞에서 멀어지고, 건널목 둘을 기차가 지나간 뒤 · 오기 전에 건넘)
+      trucks: [{ n: 4, lap: 120, lane: -5.5, at: 62 }],
+    },
   };
 
+  const WARN = 2.5;   // 건널목: 기차가 닿기 이만큼 전부터 경보등이 켜지고 차단기가 내려옴 (초)
   const STEP = 1;     // 중심선을 이 간격(m)의 점들로 바꿔서 씀
   const SECTORS = 8;  // 한 바퀴를 이만큼의 구간으로 나눔 — 구간을 순서대로 지나야 한 바퀴로 인정 (코스마다 sectors로 바꿀 수 있음)
 
@@ -540,6 +572,8 @@
       L.rail = !!ld.rail; L.dead = !!ld.dead; // rail: 자동 이동 레일(들어서면 끝까지 실려 감). dead: 막다른 길(본 코스로 다시 안 이어짐)
       L.door = !!ld.door; L.board = ld.board || 5; // door: 레일이 본 코스의 벽을 지나는 자리에 문을 세움(그림). board: 레일 입구에서 이 거리 안에 들어서면 올라탐
       L.long = !!ld.long; // long: 지름길이 아니라 멀리 돌아가는 쉬운 길 (잘하는 봇은 안 감)
+      L.gate = null; // 셔터: s = 지름길 위의 자리, open초 열렸다가 (period - open)초 닫힘
+      if (ld.gate) { const g = ld.gate, k = Math.max(0, Math.min(L.N - 1, Math.round(g.at / L.ds))); L.gate = { s: g.at, open: g.open, period: g.open + g.shut, ph: g.phase || 0, x: L.xs[k], z: L.zs[k], y: L.ys[k], tx: L.tx[k], tz: L.tz[k] }; }
       L.road = !!ld.road; L.split = !!ld.split; L.label = ld.label || '지름길'; L.mainLabel = ld.mainLabel || ''; // road: 흙길이 아니라 본 코스와 같은 포장길(갈림길). split: 두 길이 비슷해서 봇이 반씩 나뉘어 감
       return L;
     });
@@ -573,7 +607,7 @@
     { const cell = 16, g = new Map(), lv = new Uint8Array(T.N), far = Math.max(40, 3 * T.width) / T.ds, R2 = (T.half + 1) * (T.half + 1);
       const fake = (i) => T.skipB && i > T.skipA - 12 && i < T.skipB + 12;
       for (let i = 0; i < T.N; i++) { if (fake(i)) continue; const k = Math.floor(T.xs[i] / cell) + ',' + Math.floor(T.zs[i] / cell); let a = g.get(k); if (!a) g.set(k, a = []); a.push(i); }
-      let any = false;
+      let any = false; const flat = []; // flat: 같은 높이에서 만나는 두 자리 [i, j, 거리²]
       for (let i = 0; i < T.N; i++) {
         if (fake(i)) continue;
         const cx = Math.floor(T.xs[i] / cell), cz = Math.floor(T.zs[i] / cell);
@@ -583,9 +617,19 @@
             let di = Math.abs(i - j); di = Math.min(di, T.N - di); if (di < far) continue;
             const dx = T.xs[j] - T.xs[i], dz = T.zs[j] - T.zs[i]; if (dx * dx + dz * dz > R2) continue;
             const dy = T.ys[j] - T.ys[i]; lv[i] |= dy < -LAYER ? 1 : dy > LAYER ? 2 : 4;
+            if (def.cross && Math.abs(dy) <= LAYER && i < j && dx * dx + dz * dz < 4) flat.push([i, j, dx * dx + dz * dz]);
           }
         }
         if (lv[i] & 3) any = true;
+      }
+      // 네거리(평면 교차): 본 코스가 같은 높이에서 자기 자신을 가로지르는 곳 { i, j: 두 구간의 점 번호, x, z }. 코스 정의에 cross: true가 있어야 인정함.
+      // 차는 자기가 달리던 구간의 폭 안에만 있으므로(Kart.step이 가까운 구간만 봄) 가로지르는 길로 꺾어 들어갈 수는 없고, 서로 가로질러 지나가기만 함
+      T.xings = [];
+      flat.sort((a, b) => a[2] - b[2]);
+      for (const [i, j] of flat) if (!T.xings.some((q) => Math.abs(q.i - i) < 3 * T.width)) {
+        // 두 구간의 가운데 선이 만나는 점 (두 길은 곧게, 직각에 가깝게 만나야 함: 그림은 네모 한 장으로 그림)
+        const cr = T.tx[i] * T.tz[j] - T.tz[i] * T.tx[j], a = Math.abs(cr) > 0.2 ? ((T.xs[j] - T.xs[i]) * T.tz[j] - (T.zs[j] - T.zs[i]) * T.tx[j]) / cr : 0;
+        T.xings.push({ i, j, x: T.xs[i] + T.tx[i] * a, z: T.zs[i] + T.tz[i] * a });
       }
       if (any) {
         T.selfX = true; T.lv = lv; T.layered = true;
@@ -656,7 +700,24 @@
       for (const q of ld.obstacles || []) { const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds))); T.obs.push({ x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], y: L.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(L.tx[k], L.tz[k]), s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); }
     });
     for (const q of def.props || []) T.obs.push({ x: q[0], z: q[1], y: q[4] || 0, r: q[2] || 1.2, kind: q[3] || 'pillar', yaw: 0, s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); // 좌표로 놓는 지형지물 [x, z, 반지름, 종류, 높이]
-    T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T.now = 0;
+    // 화물차: 본 코스를 따라 일정한 빠르기로 도는 지형지물. 한 대가 원 둘(머리 · 짐칸)이고, 자리는 경기 시계로 정해짐 (moveObs)
+    for (const q of def.trucks || []) for (let k = 0; k < q.n; k++) for (const back of [0, 3.2])
+      T.obs.push({ x: T.xs[0], z: T.zs[0], y: T.ys[0], r: 1.7, kind: back ? 'tail' : 'truck', yaw: 0, s: 0, d: q.lane, vx: 0, vz: 0, mv: { lap: true, v: T.len / q.lap, s0: q.at + k * T.len / q.n, d: q.lane, back, R: 0 } });
+    // 기차: 곧은 철길 위를 period초마다 한 대씩 달림. xs = 건널목(철길이 본 코스의 중심선을 가로지르는 곳) { i, s, u: 철길 위의 자리, x, z }
+    T.trains = (def.trains || []).map((q) => {
+      const dx = q.to[0] - q.from[0], dz = q.to[1] - q.from[1], len = Math.hypot(dx, dz), n = q.cars || 4, carLen = q.carLen || 6, gap = 0.7;
+      const R = { x0: q.from[0], z0: q.from[1], tx: dx / len, tz: dz / len, len, period: q.period, v: q.speed, n, carLen, gap, L: n * carLen + (n - 1) * gap, hw: 1.5, ph: q.phase || 0, xs: [] };
+      for (let i = 0; i < T.N; i++) {
+        const j = (i + 1) % T.N, a = (T.xs[i] - R.x0) * R.tz - (T.zs[i] - R.z0) * R.tx, b = (T.xs[j] - R.x0) * R.tz - (T.zs[j] - R.z0) * R.tx;
+        if ((a > 0) === (b > 0)) continue;
+        const f = a / (a - b), x = T.xs[i] + (T.xs[j] - T.xs[i]) * f, z = T.zs[i] + (T.zs[j] - T.zs[i]) * f, u = (x - R.x0) * R.tx + (z - R.z0) * R.tz;
+        if (u > 0 && u < len) R.xs.push({ i, s: (i + f) * T.ds, u, x, z });
+      }
+      return R;
+    });
+    T.gates = T.links.filter((L) => L.gate); // 셔터가 있는 지름길
+    T.timed = T.trains.length > 0 || T.gates.length > 0 || T.obs.some((o) => o.mv && o.mv.lap); // 경기 시계로 움직이는 장치가 있는 코스
+    T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T._m0 = NaN; T.now = 0; T.t0 = 0; // T.now: 서버 시각(ms), T.t0: 출발 신호의 서버 시각 (서버 · 폰이 넣어 줌)
     // 지형지물 묶음: 사이로 차가 못 지나가는(틈이 차 폭보다 좁은) 것끼리 한 묶음으로 보고, 그 묶음을 어느 쪽으로 비켜 갈 수 있는지 미리 구해 둠.
     // 박은 차를 그쪽으로 돌려 줘야 상자 둘 사이의 홈 · 벽과 지형지물 사이의 틈에 끼어서 못 나오는 일이 없음 (Kart.step)
     //  ob.cn: 묶음에 든 개수, ob.cd: 묶음 가운데의 d, ob.open: 1 = 왼쪽(d가 큰 쪽)으로만 지나갈 수 있음, -1 = 오른쪽으로만, 0 = 양쪽 다
@@ -806,9 +867,34 @@
   // 움직이는 지형지물의 지금 자리 (now: 서버 시각 ms)
   function moveObs(T, now) {
     if (!Number.isFinite(now)) now = 0; // (시계를 아직 못 맞춘 때)
-    if (!T.movers || T._mt === now) return;
-    T._mt = now; const t = now / 1000;
-    for (const o of T.obs) if (o.mv) { const m = o.mv, a = m.ph + m.w * t; o.x = m.cx + Math.cos(a) * m.R; o.z = m.cz + Math.sin(a) * m.R; o.vx = -Math.sin(a) * m.R * m.w; o.vz = Math.cos(a) * m.R * m.w; }
+    if (!T.movers || (T._mt === now && T._m0 === T.t0)) return;
+    T._mt = now; T._m0 = T.t0; const t = now / 1000, rt = (now - (T.t0 || 0)) / 1000, N = T.N;
+    for (const o of T.obs) if (o.mv) {
+      const m = o.mv;
+      if (m.lap) { // 길을 따라 도는 것(화물차): 경기 시계로 정한 자리
+        const s = pmod(m.s0 + m.v * rt - m.back, T.len), u = s / T.ds, i = Math.floor(u) % N, j = (i + 1) % N, f = u - Math.floor(u);
+        let ax = T.nx[i] + (T.nx[j] - T.nx[i]) * f, az = T.nz[i] + (T.nz[j] - T.nz[i]) * f; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l;
+        o.x = T.xs[i] + (T.xs[j] - T.xs[i]) * f + ax * m.d; o.z = T.zs[i] + (T.zs[j] - T.zs[i]) * f + az * m.d; o.y = T.ys[i] + (T.ys[j] - T.ys[i]) * f;
+        o.vx = -az * m.v; o.vz = ax * m.v; o.s = s; // (앞 방향 = (-az, ax))
+        continue;
+      }
+      const a = m.ph + m.w * t; o.x = m.cx + Math.cos(a) * m.R; o.z = m.cz + Math.sin(a) * m.R; o.vx = -Math.sin(a) * m.R * m.w; o.vz = Math.cos(a) * m.R * m.w;
+    }
+  }
+  // ---- 경기 시계로 움직이는 장치 (기차 · 셔터 · 화물차): 출발 신호부터 흐른 시간으로 정해져서, 서버와 모든 폰이 같은 자리를 계산하고 경기마다 같은 박자로 시작함 ----
+  function pmod(a, n) { return ((a % n) + n) % n; }
+  function raceT(T) { return ((Number.isFinite(T.now) ? T.now : 0) - (T.t0 || 0)) / 1000; } // 경기 시계(초). 출발 전에는 음수
+  // 기차 R의 머리가 철길 위 u(m) 자리에 다음에 닿을 때까지 남은 시간(초). 0 ~ period
+  function trainDue(R, u, t) { return pmod(R.ph + u / R.v - t, R.period); }
+  // 지금 기차(머리 ~ 꼬리)가 철길 위 u0 ~ u1 구간에 걸쳐 있는지
+  function trainOn(R, u0, u1, t) { return pmod(t - R.ph - u0 / R.v, R.period) * R.v <= R.L + (u1 - u0); }
+  // 건널목 X(R.xs의 하나)에 기차가 오는 중이거나 지나가는 중인지: 머리가 길에 닿기 warn초 전부터 꼬리가 길을 벗어날 때까지 (경보등 · 차단기 · 브레이크로 서 있기에 씀)
+  function xingBusy(T, R, X, t, warn) { const h = T.hw[X.i] + 2; return trainDue(R, X.u - h, t) < warn || trainOn(R, X.u - h, X.u + h, t); }
+  // 셔터 G가 지금 열려 있는지. o를 주면 o.open, o.left(상태가 바뀔 때까지 남은 시간), o.since(지금 상태가 된 지 지난 시간)를 담음
+  function gateState(G, t, o) {
+    const f = pmod(t - G.ph, G.period), open = f < G.open;
+    if (o) { o.open = open; o.left = open ? G.open - f : G.period - f; o.since = open ? f : f - G.open; }
+    return open;
   }
   // (x, z)가 들어 있는 둥근 광장 번호 (없으면 -1)
   function plazaAt(T, x, z) {
@@ -947,5 +1033,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, WARN, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
 });

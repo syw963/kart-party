@@ -74,20 +74,26 @@
     TOP_BUMP: 6,         // 팽이에 닿으면 팽이에서 이 속도로 튕겨 나감 (m/s)
     RAIL_V: 40,          // 자동 이동 구간(레일)에서의 속도
     RAIL_ACC: 30,        // 레일에 올라타서 그 속도가 될 때까지의 가속
+    FLAT_T: 1.2,         // 기차 · 셔터에 깔리면 이만큼 납작해진 채 멈춰 있음 (초). 그 뒤 조금 뒤쪽에서 다시 출발
+    FLAT_BACK: 16,       // 기차에 치인 뒤 다시 출발하는 자리: 건널목에서 이만큼 앞 (m)
+    FLAT_GHOST: 1.5,     // 다시 출발한 뒤 이 시간 동안은 다른 차와 부딪히지 않음
   };
   // 깃발 (다른 폰에 알려 주는 상태)
-  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512 };
+  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024 };
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-  const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0, y: 0 }, lk = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
+  const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0, y: 0 }, lk = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }, gs = { open: true, left: 0, since: 0 };
 
-  // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림
+  // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림,
+  //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가 다시 출발하는 자리로 옮겨짐
   function create(x, z, yaw) {
     return { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
-      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0 };
+      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, gd: 0 }; // flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
   }
-  function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false }; }
+  // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
+  function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false, hold: false }; }
 
   // 한 스텝(1/120초) 진행. inp.boost는 '눌렀음' 신호라서 여기서 꺼 줌.
   // 자동 이동 구간(레일): 차를 그 길(C: 본 코스 또는 레일 지름길)의 중심선에 붙여서 정해진 속도로 실어 나름. 조작 · 벽 · 충돌 없음.
@@ -139,7 +145,37 @@
     c.x = p.x; c.z = p.z; c.yaw += dy; c.vx = Math.sin(h) * sp; c.vz = Math.cos(h) * sp;
     c.y = p.y; c.ly = p.y; c.vy = 0; c.air = 0; c.hi = i; c.s = s; c.d = clamp(c.d, -lim, lim); c.ev |= 256;
   }
+  // 납작해짐: 그 자리에 멈춰 있다가(FLAT_T), (x, z)에서 yaw를 보고 다시 출발. 그동안은 다른 차와 부딪히지 않음
+  function squash(c, x, z, yaw) {
+    c.flatT = P.FLAT_T; c.fx = x; c.fz = z; c.fyaw = yaw; c.ghostT = P.FLAT_GHOST; c.ev |= 512;
+    c.vx = 0; c.vz = 0; c.w = 0; c.vy = 0; c.air = 0; c.drift = 0; c.driftT = 0; c.deep = 0; c.slip = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.rail = 0;
+  }
+  function flatStep(c, inp, T) {
+    inp.boost = false; c.hit *= 0.9; c.vx = 0; c.vz = 0; c.w = 0;
+    c.flatT -= P.H; if (c.flatT > 0) return;
+    c.flatT = 0; c.x = c.fx; c.z = c.fz; c.yaw = c.fyaw; c.grip = P.GRIP; c.ghostT = P.FLAT_GHOST; c.snap = 1; c.ev |= 1024;
+    if (c.hi >= 0) { Track.locate(T, c.x, c.z, c.hi, 40, loc); c.hi = loc.i; c.s = loc.s; c.d = loc.d; } // (네거리가 있는 코스: 달리던 구간을 그대로 이어 감)
+  }
+  // 기다리는 자리인지: 기차가 오고 있는 건널목의 앞(30m 안)이거나, 닫힌(곧 닫힐) 셔터의 앞. 여기서는 브레이크를 누르고 있어도 뒤로 가지 않고 서 있음
+  function waitZone(c, T) {
+    const rt = Track.raceT(T);
+    for (let m = 0; m < T.trains.length; m++) {
+      const R = T.trains[m];
+      for (let q = 0; q < R.xs.length; q++) {
+        const X = R.xs[q]; let ds = X.s - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
+        if (ds > 2 && ds < 30 && Track.xingBusy(T, R, X, rt, Track.WARN + 0.5)) return true;
+      }
+    }
+    for (let m = 0; m < T.gates.length; m++) {
+      const L = T.gates[m], G = L.gate;
+      Track.locate(L, c.x, c.z, null, 0, lk);
+      if (lk.end || Math.abs(lk.d) > L.half + 0.5 || lk.s > G.s || lk.s < G.s - 25) continue;
+      Track.gateState(G, rt, gs); if (!gs.open || gs.left < 1) return true;
+    }
+    return false;
+  }
   function step(c, inp, T) {
+    if (c.flatT > 0) { flatStep(c, inp, T); return; }
     if (T.warp && !c.snap && !c.rail && c.hi >= 0 && c.s >= T.warp.s0 && c.s < T.warp.s1 - 2 && Math.abs(c.d) <= T.hw[c.hi] + 2) warpGo(c, T);
     if (T.hasRail && !c.snap) {
       if (c.rail > 1) { railStep(c, inp, T, T.links[c.rail - 2]); return; }
@@ -240,7 +276,9 @@
       const k = sp > 0.01 && !air ? Math.max(0, sp - 16 * h) / sp : 1;
       c.vx *= k; c.vz *= k; a = 0;
     } else if (air) a = 0;
-    else if (inp.brake) {
+    else if (inp.hold || (inp.brake && vf <= 0.5 && T.timed && waitZone(c, T))) { // 그 자리에 섬: 브레이크로 서고, 선 뒤에는 뒤로 가지 않음 (사람도 건널목 · 닫힌 셔터 앞에서는 브레이크를 누르고 있으면 섬)
+      if (vf > 0.5) a = -P.BRAKE; else { a = 0; const k = Math.exp(-8 * h); c.vx *= k; c.vz *= k; }
+    } else if (inp.brake) {
       a = vf > 0.5 ? -P.BRAKE : (vf > -P.VREV ? -P.ACC * 0.6 : 0);
     } else if (vref < vmax) {
       a = (boosting ? P.ACC_BOOST : mini ? P.ACC_BOOST * 0.7 : P.ACC * (c.drift ? P.DRIFT_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
@@ -346,6 +384,37 @@
       }
     }
 
+    // --- 셔터: 닫혀 있으면 벽. 닫히는 순간 그 밑에 있으면 납작해짐 (셔터 앞에서 다시 출발)
+    if (T.timed) {
+      const rt = Track.raceT(T);
+      for (let m = 0; m < T.gates.length; m++) {
+        const L = T.gates[m], G = L.gate;
+        if (Track.gateState(G, rt, gs)) continue;
+        Track.locate(L, c.x, c.z, null, 0, lk);
+        if (lk.end || Math.abs(lk.d) > L.half + 0.5) continue;
+        const ds = lk.s - G.s, ext = P.L + P.R; // ext: 차 가운데에서 앞 끝까지
+        if (ds <= -ext || ds >= 1.3) continue;
+        if (gs.since < 0.25 && ds > -1.3) { // 막 닫힘: 밑에 깔림
+          const k = Math.max(0, Math.round((G.s - 14) / L.ds)), d = clamp(lk.d, -(L.half - 1.5), L.half - 1.5);
+          squash(c, L.xs[k] + L.nx[k] * d, L.zs[k] + L.nz[k] * d, Math.atan2(L.tx[k], L.tz[k])); return;
+        }
+        if (ds < 0) { // 닫힌 셔터에 닿음: 벽처럼 막음
+          const tx = L.tx[lk.i], tz = L.tz[lk.i], pen = ds + ext, vn = c.vx * tx + c.vz * tz;
+          c.x -= tx * pen; c.z -= tz * pen;
+          if (vn > 0) { c.vx -= (1 + P.WALL_E) * vn * tx; c.vz -= (1 + P.WALL_E) * vn * tz; const loss = Math.min(0.5, vn * 0.03); c.vx *= 1 - loss; c.vz *= 1 - loss; if (vn > c.hit) c.hit = vn; if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } }
+        }
+      }
+      // --- 기차: 닿으면 납작해짐 (건널목 조금 앞에서 다시 출발)
+      for (let m = 0; m < T.trains.length; m++) {
+        const R = T.trains[m], ax = c.x - R.x0, az = c.z - R.z0, u = ax * R.tx + az * R.tz;
+        if (u < 0 || u > R.len || Math.abs(ax * R.tz - az * R.tx) > R.hw + 1 || !Track.trainOn(R, u - 1, u + 1, rt)) continue;
+        let sk = c.s; // 다시 출발할 자리: 내가 지나던 건널목의 앞
+        for (let q = 0; q < R.xs.length; q++) { let dk = R.xs[q].s - c.s; if (dk < -T.len / 2) dk += T.len; else if (dk > T.len / 2) dk -= T.len; if (Math.abs(dk) < 30) sk = R.xs[q].s; }
+        const lim = Math.max(0, T.hw[c.hi >= 0 ? c.hi : 0] - 2.5), g = Track.posAt(T, sk - P.FLAT_BACK, clamp(c.d, -lim, lim));
+        squash(c, g.x, g.z, g.yaw); return;
+      }
+    }
+
     // --- 높이: 땅을 따라가다가, 땅이 발밑에서 꺼지면(점프대 끝) 떠올라서 포물선으로 날아감
     const gy = Track.groundAt(T, c.x, c.z, c.hi, loc, c.snap ? null : c.ly); // c.ly: 내가 달리던 길의 높이 (위아래로 겹친 곳에서 층을 고르는 기준)
     c.hi = loc.i; c.s = loc.s; c.d = loc.d; c.ly = gy;
@@ -432,7 +501,7 @@
   }
 
   function flagsOf(c, extra) {
-    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (c.rail ? F.RAIL : 0) | (extra || 0);
+    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (c.rail ? F.RAIL : 0) | (c.flatT > 0 ? F.FLAT : 0) | (extra || 0);
   }
 
   // ---------- 다른 차 (Proxy) ----------
@@ -534,6 +603,7 @@
   // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
   function autoDrive(c, inp, T, opt) {
     const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || AUTO;
+    inp.hold = false;
     if ((o.cut || o.easy) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let k = 0; k < T.links.length; k++) {
         const L = T.links[k];
@@ -543,17 +613,26 @@
         Track.locate(L, c.x, c.z, null, 0, lk);
         if (lk.end && lk.i === 0) { // 입구에 닿기 조금 전부터 그 길 쪽으로 줄을 맞춤 (빠르게 달려오면 갈라지는 곳에서 꺾기엔 늦음)
           const ax = c.x - L.xs[0], az = c.z - L.zs[0], along = ax * L.tx[0] + az * L.tz[0];
-          if (along < -(20 + sp * 0.8)) continue;
+          if (along < -(20 + sp * 0.8)) { if (L.gate) c.gd = 0; continue; }
           lk.end = false; lk.s = along; lk.d = ax * L.nx[0] + az * L.nz[0];
         }
-        if (lk.end || Math.abs(lk.d) > L.half + 6 || lk.s > L.len - 8) continue;
-        if (Math.abs(wrap(c.yaw - Math.atan2(L.tx[lk.i], L.tz[lk.i]))) > 1.3) continue;
+        if (lk.end || Math.abs(lk.d) > L.half + 6 || lk.s > L.len - 8) { if (L.gate) c.gd = 0; continue; }
+        if (Math.abs(wrap(c.yaw - Math.atan2(L.tx[lk.i], L.tz[lk.i]))) > 1.3) { if (L.gate) c.gd = 0; continue; }
+        let wait = false;
+        if (L.gate && lk.s < L.gate.s) { // 셔터 지름길: 닿을 때 열려 있을 것 같을 때만 들어감. 들어갈지는 다가올 때 한 번만 정하고(c.gd), 들어섰는데 닫혀 있으면 그 앞에 서서 기다림
+          const G = L.gate, dist = G.s - lk.s, rt = Track.raceT(T), eta = dist / Math.max(sp, 15);
+          const rash = (o.risk || 0) > rnd01(Math.floor((rt + eta) / G.period) * 17 + Math.round((o.lane || 0) * 10)); // 무리하는 봇: 닫히기 직전에도 들어감 (깔릴 수 있음)
+          if (!c.gd) c.gd = Track.gateState(G, rt + eta - (rash ? 0.2 : 0.4)) && Track.gateState(G, rt + eta + (rash ? 0 : 0.8)) ? 1 : -1;
+          if (c.gd < 0) continue;
+          if (!(Track.gateState(G, rt + eta - 0.15) && Track.gateState(G, rt + eta + (rash ? 0 : 0.3)))) wait = dist - 3 <= sp * sp / (2 * P.BRAKE) + 1 + sp * 0.06;
+        }
         const j = Math.max(0, Math.min(L.N - 1, Math.round((lk.s + 9 + sp * 0.45) / L.ds)));
         const e = wrap(Math.atan2(L.xs[j] - c.x, L.zs[j] - c.z) - c.yaw);
         inp.steer = clamp(-e * K.gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
         dodge(c, inp, T, sp, o.dodge, lk.d, L.half);
+        if (wait) { inp.brake = true; inp.hold = true; inp.drift = false; inp.boost = false; }
         return;
       }
     }
@@ -593,6 +672,30 @@
     }
     if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && c.grip > 0.8 * P.GRIP * (T.grip || 1)) inp.boost = true;
     dodge(c, inp, T, sp, o.dodge, c.d, T.hw[c.hi >= 0 ? c.hi : 0]);
+    if (T.trains.length) trainWait(c, inp, T, sp, o);
+  }
+  // 건널목: 내가 지나갈 때 기차가 걸리겠으면 정지선 앞에 서서 기다림. o.risk: 기차보다 먼저 지나가려고 무리하는 정도 (0 = 늘 안전하게, 무리하다가 치일 수 있음)
+  const rnd01 = (n) => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
+  function trainWait(c, inp, T, sp, o) {
+    const rt = Track.raceT(T);
+    for (let m = 0; m < T.trains.length; m++) {
+      const R = T.trains[m];
+      for (let q = 0; q < R.xs.length; q++) {
+        const X = R.xs[q]; let ds = X.s - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
+        if (ds < -4 || ds > 100) continue;
+        const v = Math.max(sp, 12), tin = Math.max(0, (ds - 4.5) / v), tout = (ds + 4.5) / v;   // 내가 철길 위에 있는 동안 (지금부터 몇 초 뒤)
+        const hw = T.hw[X.i], u = clamp((c.x - R.x0) * R.tx + (c.z - R.z0) * R.tz, X.u - hw, X.u + hw); // 내가 철길을 건널 자리 (철길 위의 거리)
+        const due = Track.trainDue(R, u - 2, rt), body = (R.L + 4) / R.v, since = R.period - due; // 다음 기차가 거기 닿기까지 · 한 대가 다 지나가는 시간 · 앞 기차가 닿은 지
+        const rash = (o.risk || 0) > rnd01(Math.floor((rt + due) / R.period) * 31 + X.i + Math.round((o.lane || 0) * 10)); // (기차 한 대마다 한 번 정함)
+        const hit = (since < body + 0.2 && tin < body + 0.2 - since) || (due - (rash ? -0.8 : 0.35) < tout && due + body > tin);
+        if (!hit) continue;
+        const stop = sp * sp / (2 * P.BRAKE);
+        if (ds - 4.5 < stop + 0.3) return; // 이미 철길 앞에서 설 수 없음: 그대로 지나감
+        inp.boost = false;
+        if (ds - 7 <= stop + 1 + sp * 0.06) { inp.brake = true; inp.hold = true; inp.drift = false; } // 정지선(철길 7m 앞)에 서도록
+        return;
+      }
+    }
   }
   // 앞에 있는 바나나를 피함: 지금 가는 줄에서 옆으로 얼마나 비키면(0, ±1.6, ±3.2 ...) 앞의 바나나가 모두 w(m) 밖에 놓이는지 보고,
   // 가장 조금 비키는 쪽으로 꺾음. w가 클수록 넉넉하게 피함 (0이면 안 피함). d, half: 지금 달리는 길에서 내 옆 위치와 길의 반폭
