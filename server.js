@@ -197,7 +197,9 @@ function getAcc(id) { return typeof id === 'string' && Object.prototype.hasOwnPr
 function accInfo(id) { const a = getAcc(id); if (!a) return null; const t = tierOf(a.rp); return { id, rp: a.rp, tier: t.name, tierK: t.k, tierC: t.color, next: t.next, races: a.races, wins: a.wins }; }
 function ranking() { return Object.keys(accounts).filter((id) => accounts[id].races > 0).sort((a, b) => accounts[b].rp - accounts[a].rp || accounts[b].wins - accounts[a].wins).slice(0, 8).map(accInfo); }
 // ---------- 코스별 최고 기록 ----------
-// 로그인한 사람의 코스별 최고 기록(한 바퀴 시간, 편도 코스는 완주 시간)을 계정에 남김. 무한 부스터 모드에서는 안 남김.
+// 로그인한 사람의 코스별 최고 기록을 계정에 남김. 무한 부스터 모드에서는 안 남김.
+// 기록 = 출발선을 넘은 순간부터 다음에 넘는 순간까지의 한 바퀴 시간 (첫 바퀴도 같음). 편도 코스는 출발선을 넘은 순간부터 결승선까지.
+// (경기 순위에 쓰는 완주 시간은 출발 신호부터라서, 1바퀴 경기 · 편도 코스에서는 기록이 완주 시간보다 조금 짧음)
 function trackTop(id, n) { // 그 코스의 기록 순위
   const out = [];
   for (const k of Object.keys(accounts)) { const b = accounts[k].best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id] }); }
@@ -426,7 +428,7 @@ function startRace() {
     p.racing = true; p.grid = k;
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() };
     p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
-    p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각을 정확히 앎 (첫 바퀴는 출발 신호라서 언제나 정확)
+    p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
     if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
     send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1 });
@@ -486,34 +488,36 @@ function onCarState(p, m) {
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return; // 구간을 너무 빨리 지남 → 무시
   p.secAt = ts;
   const line = Track.advance(T, p.ps, s);
-  if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 선을 넘은 순간은 지난 두 위치 사이에서 계산
+  // 출발선을 지남(line): 지난 두 위치 사이에서 선을 넘은 순간을 계산 (위치 소식 간격보다 정밀하게)
+  // exact: 선을 넘은 순간을 정확히 앎. 통신이 밀렸다가 몰려온 소식(hazy)이거나, 선을 넘은 소식이 그때 바로 인정되지 않았으면(순간이동 검사 · 구간 최소 시간에 걸림)
+  // 넘은 시각이 실제보다 늦게 잡힘 → 이번 바퀴는 그만큼 길게, 다음 바퀴는 그만큼 '짧게' 재짐. 그런 바퀴는 경기에는 그대로 쓰고 기록으로는 안 침
+  let cross = ts, exact = false;
+  if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = !hazy && !prev.hazy && before + s < 60; }
+  if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 결승선을 넘은 순간도 지난 두 위치 사이에서 계산
+    if (line) { p.lapStart = cross; p.lapExact = exact; } // 기록은 출발선을 넘은 순간부터 잼
     if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(); return; }
-    let at = ts, exact = false; // exact: 선을 넘은 순간을 정확히 앎 (바로 앞뒤 두 위치가 선을 사이에 두고 있고, 둘 다 시각이 믿을 만함)
-    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); exact = !hazy && !prev.hazy; }
-    finish(p, at, t, exact);
+    let at = ts, ok = false;
+    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); ok = !hazy && !prev.hazy; }
+    finish(p, at, t, ok && p.lapExact);
     return;
   }
   if (!line) return;
 
-  // 출발선을 지남: 지난 두 위치 사이에서 선을 넘은 순간을 계산 (위치 소식 간격보다 정밀하게)
-  // exact: 선을 넘은 순간을 정확히 앎. 통신이 밀렸다가 몰려온 소식(hazy)이거나, 선을 넘은 소식이 그때 바로 인정되지 않았으면(순간이동 검사 · 구간 최소 시간에 걸림)
-  // 넘은 시각이 실제보다 늦게 잡힘 → 이번 바퀴는 그만큼 길게, 다음 바퀴는 그만큼 '짧게' 재짐. 그런 바퀴는 경기에는 그대로 쓰고 기록으로는 안 침
-  let cross = ts, exact = false;
-  if (prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = !hazy && !prev.hazy && before + s < 60; }
   const lap = p.ps.lap; // 0 = 첫 통과(1바퀴째 시작)
   if (lap >= 1) {
     const lapMs = cross - p.lapStart, sure = p.lapExact && exact; // sure: 이 바퀴의 시작과 끝 시각을 둘 다 정확히 앎
     p.lapTimes.push(lapMs); if (sure) p.best = p.best == null ? lapMs : Math.min(p.best, lapMs);
-    p.lapStart = cross; p.lapExact = exact; // 첫 바퀴 시간은 출발 신호부터, 그다음부터는 선을 넘은 순간부터 잼
     send(p.ws, { t: 'lap', lap, ms: Math.round(lapMs), best: p.best == null ? null : Math.round(p.best), nr: sure ? 0 : 1 }); // nr: 통신이 밀려서 기록으로 안 치는 바퀴
     if (sure) onRecord(p, lapMs); else if (!p.bot) console.log(`  ${p.name} ${lap}바퀴 ${(lapMs / 1000).toFixed(2)}초: 통신이 밀려 선을 넘은 순간이 불확실 → 기록으로 안 침`);
   }
+  // 바퀴 시간은 언제나 선을 넘은 순간부터 다음에 넘는 순간까지. 첫 바퀴도 같음: 출발 신호부터 재면 출발 자리가 뒤일수록(선까지 9 ~ 33m) 길게 나와서 기록이 자리에 따라 달라짐
+  p.lapStart = cross; p.lapExact = exact;
   if (lap >= laps) return finish(p, cross, t);
   broadcast();
 }
 function finish(p, cross, t, exact) {
-  p.finishT = cross - goAt;
-  if (T.p2p && exact) onRecord(p, p.finishT); // 편도 코스의 기록은 완주 시간 (결승선을 넘은 순간을 정확히 알 때만)
+  p.finishT = cross - goAt; // 완주 시간(순위에 씀)은 출발 신호부터
+  if (T.p2p && exact) onRecord(p, cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지 (두 순간을 모두 정확히 알 때만)
   p.place = racers().filter((q) => q.finishT != null).length;
   console.log(`  ${p.place}등 ${p.name} ${(p.finishT / 1000).toFixed(2)}초`);
   sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
