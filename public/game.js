@@ -362,10 +362,11 @@ function buildWorld(id) {
   });
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(1800 / 16, 1800 / 16);
   grass.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  // 기울어진 굽이의 안쪽은 길이 땅(0m)보다 최대 2.4m 낮아짐(쌍고리 마을 · 지하 터널의 땅 위 굽이). 잔디를 그냥 그리면 길 안쪽 절반을 덮어 버리므로,
-  //  그런 코스에서는 잔디(와 강)를 맨 먼저, 깊이를 남기지 않고 그림 → 땅보다 낮은 길 · 벽 · 차가 잔디 위에 그대로 보임.
-  //  (다른 코스는 그대로: 신들의 탑은 통의 아랫부분이 땅속에 묻혀 있어서 잔디가 가려 줘야 함)
-  let sunk = false; if (T.bk) for (let i = 0; i < N && !sunk; i++) sunk = T.ys[i] - Math.abs(T.bk[i]) * (T.hw[i] + 2) < -0.05;
+  // 잔디(와 강)는 맨 먼저, 깊이를 남기지 않고 그림 → 잔디는 언제나 모든 것의 '뒤'에 깔리고, 길을 덮는 일이 없음.
+  //  - 기울어진 굽이의 안쪽은 길이 땅(0m)보다 최대 2.4m 낮아짐(쌍고리 마을 · 지하 터널). 깊이를 남기면 잔디가 길 안쪽 절반을 덮어 버림
+  //  - 평평한 길도 잔디와 3cm밖에 안 떨어져 있어서, 기기에 따라(큰 삼각형의 깊이 계산이 거친 폰) 잔디가 길 위로 얼룩덜룩 올라올 수 있음
+  //  말린 길이 있는 코스(신들의 탑)만 예외: 통의 아랫부분이 땅속에 묻혀 있어서 잔디가 가려 줘야 함 (그 코스의 길은 땅에서 3m 넘게 떠 있음)
+  const sunk = !T.hasRoll;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk) ground.renderOrder = -10;
   ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
