@@ -203,7 +203,7 @@
         var c = document.createElement('i'); c.style.background = r.color;
         var s = document.createElement('span'); s.textContent = r.name;
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
-        var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
+        var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
         else sm.appendChild(document.createTextNode(r.best && !r.pb ? '최고 ' + fmt(r.best) : ''));
         row.appendChild(b); row.appendChild(c); row.appendChild(s); row.appendChild(e); row.appendChild(sm); rows.appendChild(row);
