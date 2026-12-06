@@ -361,7 +361,11 @@ function buildWorld(id) {
   });
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(1800 / 16, 1800 / 16);
   grass.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass }));
+  // 기울어진 굽이의 안쪽은 길이 땅(0m)보다 최대 2.4m 낮아짐(쌍고리 마을 · 지하 터널의 땅 위 굽이). 잔디를 그냥 그리면 길 안쪽 절반을 덮어 버리므로,
+  //  그런 코스에서는 잔디(와 강)를 맨 먼저, 깊이를 남기지 않고 그림 → 땅보다 낮은 길 · 벽 · 차가 잔디 위에 그대로 보임.
+  //  (다른 코스는 그대로: 신들의 탑은 통의 아랫부분이 땅속에 묻혀 있어서 잔디가 가려 줘야 함)
+  let sunk = false; if (T.bk) for (let i = 0; i < N && !sunk; i++) sunk = T.ys[i] - Math.abs(T.bk[i]) * (T.hw[i] + 2) < -0.05;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk) ground.renderOrder = -10;
   ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
@@ -730,14 +734,14 @@ function buildWorld(id) {
   if (th.river) { // 강: 코스를 가로지르는 물길 (길은 그 위를 다리처럼 건넘)
     const rp = [], rc = [], blue = col(th.river.color || '#3aa7e8'), x = th.river.x, hw2 = th.river.w / 2;
     quad([x + hw2, 0.004, z0 - 200], [x - hw2, 0.004, z0 - 200], [x + hw2, 0.004, z1 + 200], [x - hw2, 0.004, z1 + 200], blue, rp, rc);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); g.computeVertexNormals(); world.add(new THREE.Mesh(g, vcMat));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); g.computeVertexNormals(); const rm = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !sunk })); if (sunk) rm.renderOrder = -9; rm.name = 'river'; world.add(rm); // (강도 잔디와 같은 땅바닥)
   }
   if (th.houses) { // 길가의 집들 (나무 몇 그루 자리에)
     const hp = [], wallsC = ['#f3e2c0', '#f6d6c8', '#dfe9f2', '#f1efe6'], roofs = ['#d9534a', '#3f7fd6', '#e8963a', '#6aa84f'];
     spots.forEach(([x, z, sc], i) => { if (i % 3 || i >= 240) return; const k = i / 3 | 0, y = 0; if (th.river && Math.abs(x - th.river.x) < th.river.w / 2 + 4) return;
       if (capH[i] < 6.3 || !free(x, z, 7)) return; // 앞길을 가리는 자리 · 길에 너무 붙은 자리(집 모서리가 벽에 닿음)는 나무로 둠
       hp.push({ geo: B(5, 4.2, 5), color: wallsC[k % 4], m: mat4(x, y + 2.1, z, k * 0.7) }, { geo: B(5.8, 0.9, 5.8), color: roofs[(k * 3) % 4], m: mat4(x, y + 4.65, z, k * 0.7) }, { geo: B(3.6, 0.9, 3.6), color: roofs[(k * 3) % 4], m: mat4(x, y + 5.5, z, k * 0.7) }, { geo: B(1.0, 1.9, 0.2), color: '#7a5326', m: mat4(x + Math.sin(k * 0.7) * 2.5, y + 0.95, z + Math.cos(k * 0.7) * 2.5, k * 0.7) });
-      leaf.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); });
+      leaf.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(1e-4, 1e-4, 1e-4))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(1e-4, 1e-4, 1e-4))); });
     if (hp.length) { const hm = new THREE.Mesh(merge(hp), vcMat); hm.name = 'houses'; world.add(hm); for (const q of hp) q.geo.dispose(); }
   }
   leaf.name = 'trees'; trunk.name = 'trunks'; world.add(leaf, trunk);
