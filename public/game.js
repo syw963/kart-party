@@ -491,7 +491,7 @@ function buildWorld(id) {
   const wp = [], wc = [], WH = 1.1, wall = pair(th.wall, '#2f6fe0', '#f4f4f4'), top = pair(th.wallTop, '#2658b5', '#cfd3dc'), bank = pair(th.bank, '#8d94a3', '#9aa1b0');
   // (x, z)가 같은 층의 다른 길 안인지. y: 그 자리의 내 길 높이 (위아래로 겹친 길은 '다른 길 안'이 아님 → 다리 위 · 다리 밑 모두 벽이 그대로 있음)
   const inOther = (C, x, z, y) => {
-    if (C === T) { for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) - 0.3 && Track.sameLevel(L, o.s, y)) return true; } return false; }
+    if (C === T) { for (const L of T.links) { if (L.rail && L.door) continue; /* 문이 있는 레일: 벽이 그대로 서 있음(줄무늬 문턱) */ Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) - 0.3 && Track.sameLevel(L, o.s, y)) return true; } return false; }
     Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < Track.halfAt(T, o) - 0.3 && Track.sameLevel(T, o.s, y)) return true;
     // 갈림길에서 또 갈라지는 길(막다른 방 등): 두 갈림길이 겹치는 자리에도 벽을 안 세움. (안 그러면 어귀를 가로질러 벽이 그려지는데 차는 그냥 지나감)
     for (const L of T.links) if (L !== C && !L.rail) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) - 0.3 && Track.sameLevel(L, o.s, y)) return true; }
@@ -503,6 +503,13 @@ function buildWorld(id) {
     return false;
   };
   const selfOver = (i) => { if (!T.lv) return false; for (let k = -3; k <= 3; k++) if (T.lv[((i + k) % N + N) % N] & 1) return true; return false; }; // 본 코스의 이 자리 밑으로 본 코스의 다른 구간이 지나감
+  // 레일의 문: 문이 있는 레일(door)이 본 코스의 벽을 지나는 자리. 벽은 그대로 막고(레일을 탄 차만 지나감) 노랑/검정 줄무늬로 칠해 문턱임을 알림. 문틀은 아래에서 세움
+  const doorC = [col('#ffd23a'), col('#20222b')], doorHits = [], od = {};
+  const doorOf = (x, z, y) => {
+    for (const L of T.links) if (L.rail && L.door) { Track.locate(L, x, z, null, 0, od); if (!od.end && Math.abs(od.d) < L.half + 0.7 && Math.abs(L.ys[od.i] - y) < 2) { doorHits.push({ L, s: od.s }); return true; } }
+    return false;
+  };
+  const nearRail = (x, z, gap) => { for (const L of T.links) if (L.rail && L.door) { Track.locate(L, x, z, null, 0, od); if (!od.end && Math.abs(od.d) < L.half + gap) return true; } return false; };
   const walls = (C) => {
     const n = C.open ? C.N - 1 : C.N;
     for (let i = 0; i < n; i++) for (const sg of [1, -1]) {
@@ -518,8 +525,9 @@ function buildWorld(id) {
         quad(a, b, aT, bT, wall[k], wp, wc); quad(b, a, bT, aT, wall[k], wp, wc); quad(aT, bT, a2T, b2T, top[k], wp, wc); quad(bT, aT, b2T, a2T, top[k], wp, wc); quad(a2, b2, a2T, b2T, bank[k], wp, wc); quad(b2, a2, b2T, a2T, bank[k], wp, wc);
         continue;
       }
-      quad(a, b, up(a, WH), up(b, WH), wall[k], wp, wc);
-      quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), top[k], wp, wc);
+      const dr = C === T && doorOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2);
+      quad(a, b, up(a, WH), up(b, WH), dr ? doorC[i % 2] : wall[k], wp, wc);
+      quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), dr ? doorC[(i + 1) % 2] : top[k], wp, wc);
       if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) quad(up(a2, -0.8), up(b2, -0.8), up(a2, WH), up(b2, WH), bank[k], wp, wc); // 다리 옆판
       else if (a[1] > 0.06 || b[1] > 0.06) quad(low(a2), low(b2), up(a2, WH), up(b2, WH), bank[k], wp, wc);
     }
@@ -559,7 +567,7 @@ function buildWorld(id) {
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
     for (let s = c.s0 + 2; s < c.s1 + 5; s += 6.5) {
       const p = Track.posAt(T, s, sg * (T.hw[((Math.round(s / T.ds) % N) + N) % N] + 1.4)), q = Track.posAt(T, s - 16, 0);
-      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2)) continue;
+      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2) || nearRail(p.x, p.z, 3.4)) continue; // (레일이 지나가는 문 앞에는 안 세움)
       boards[sg > 0 ? 0 : 1].push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z)]);
     }
   }
@@ -636,6 +644,12 @@ function buildWorld(id) {
       for (const sx of [1, -1]) for (const sz of [1, -1]) out.push({ geo: B(0.55, 0.95, 0.95), color: '#15161c', m: mat4(x + sx * wx, y + 0.48, z + sz * wz) });
       return;
     }
+    if (ob.kind === 'top') { // 팽이: 뾰족한 끝으로 서서 도는 장난감 (도는 지형지물)
+      out.push({ geo: new THREE.CylinderGeometry(r, 0.14, 1.5, 16), color: '#e0263a', m: mat4(x, y + 0.75, z) }, { geo: new THREE.CylinderGeometry(r * 1.04, r * 1.04, 0.5, 16), color: '#ffd23a', m: mat4(x, y + 1.75, z) },
+        { geo: new THREE.CylinderGeometry(r * 0.5, r, 0.7, 16), color: '#3fa7ff', m: mat4(x, y + 2.35, z) }, { geo: new THREE.CylinderGeometry(0.2, 0.2, 1.1, 8), color: '#f4f4f4', m: mat4(x, y + 3.25, z) }, { geo: new THREE.SphereGeometry(0.36, 10, 8), color: '#e0263a', m: mat4(x, y + 3.9, z) });
+      for (let k = 0; k < 4; k++) out.push({ geo: B(0.5, 0.52, 0.12), color: '#20222b', m: mat4(x + Math.sin(k * Math.PI / 2) * r * 1.04, y + 1.75, z + Math.cos(k * Math.PI / 2) * r * 1.04, k * Math.PI / 2) }); // 띠의 검은 무늬 (도는 것이 보이게)
+      return;
+    }
     if (ob.kind === 'fountain') { // 분수대
       out.push({ geo: new THREE.CylinderGeometry(r, r * 1.05, 0.9, 20), color: '#cfd3dc', m: mat4(x, y + 0.45, z) }, { geo: new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.2, 20), color: '#49b6ff', m: mat4(x, y + 0.92, z) }, { geo: new THREE.CylinderGeometry(r * 0.22, r * 0.3, 2.6, 10), color: '#e4e6ec', m: mat4(x, y + 1.6, z) }, { geo: new THREE.SphereGeometry(r * 0.34, 10, 8), color: '#8fd6ff', m: mat4(x, y + 3.1, z) });
       return;
@@ -669,6 +683,20 @@ function buildWorld(id) {
       { geo: B(2 * G + 2.8, 1.5, 0.6), color, m: mat4(c.x, c.y + 7.2, c.z, c.yaw) }, { geo: B(2 * G + 2.8, 0.3, 0.66), color: '#f4f4f4', m: mat4(c.x, c.y + 6.35, c.z, c.yaw) });
   };
   gate(0, '#ff3d8b');
+  if (doorHits.length) { // 레일의 문틀: 벽을 지나는 자리의 바깥쪽(길 밖)에 기둥 둘 + 가로대. 들어가는 문에는 이름판
+    doorHits.sort((p, q) => (p.L === q.L ? p.s - q.s : T.links.indexOf(p.L) - T.links.indexOf(q.L)));
+    const groups = []; for (const h of doorHits) { const g = groups[groups.length - 1]; if (g && g.L === h.L && h.s - g.s1 < 6) g.s1 = h.s; else groups.push({ L: h.L, s0: h.s, s1: h.s }); }
+    const lo = {}, outside = (L, sAt) => { const j = Math.max(0, Math.min(L.N - 1, Math.round(sAt / L.ds))); Track.locate(T, L.xs[j], L.zs[j], null, 0, lo); return Math.abs(lo.d) > T.hw[lo.i] + L.half + 1.2; };
+    const tex = canvasTex(256, 96, (c) => { c.fillStyle = '#ffd23a'; c.fillRect(0, 0, 256, 96); c.strokeStyle = '#20222b'; c.lineWidth = 8; c.strokeRect(4, 4, 248, 88); c.fillStyle = '#20222b'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 50px sans-serif'; c.fillText('컨베이어', 128, 52); });
+    for (const g of groups) {
+      const L = g.L, entry = g.s1 < L.len / 2; let sAt = entry ? g.s1 + 1.5 : g.s0 - 1.5;
+      for (let k = 0; k < 8 && !outside(L, sAt); k++) sAt += entry ? 1 : -1; // 기둥이 길 안에 서지 않게 길 밖으로 물림
+      const j = Math.max(0, Math.min(L.N - 1, Math.round(sAt / L.ds))), x = L.xs[j], z = L.zs[j], y = L.ys[j], ry = Math.atan2(L.tx[j], L.tz[j]), w = L.half + 1.1;
+      for (const sg of [1, -1]) parts.push({ geo: B(0.7, 4.6, 0.7), color: '#2b2e38', m: mat4(x + L.nx[j] * sg * w, y + 2.3, z + L.nz[j] * sg * w, ry) });
+      parts.push({ geo: B(2 * w + 0.7, 0.9, 0.8), color: '#ffd23a', m: mat4(x, y + 4.6, z, ry) }, { geo: B(2 * w + 0.7, 0.25, 0.86), color: '#20222b', m: mat4(x, y + 4.0, z, ry) });
+      if (entry) { const b = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); b.position.set(x - L.tx[j] * 0.45, y + 6.2, z - L.tz[j] * 0.45); b.rotation.y = ry + Math.PI; b.name = 'railSign'; world.add(b); }
+    }
+  }
   if (T.warp) { // 웜홀: 들어가는 문 · 나오는 문 (보라색) + 문 안을 채운 빛
     for (const sAt of [T.warp.s0 + 1, T.warp.s1 - 1]) { gate(sAt, '#9b5cff'); const G = hwAt(sAt), c = Track.posAt(T, sAt, 0); parts.push({ geo: B(2 * G + 1.4, 6.2, 0.12), color: '#d9c2ff', m: mat4(c.x, c.y + 3.1, c.z, c.yaw) }); }
   }
@@ -690,7 +718,7 @@ function buildWorld(id) {
 
   // 나무: 길가에 줄지어 + 떨어진 곳에 흩뿌림 (같은 코스는 언제나 같은 자리). 길가 나무가 빨리 지나가야 속도가 느껴짐
   let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + 2) return false; } return true; };
+  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + (L.rail && L.door ? 6 : 2)) return false; } return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
   for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
     if (Track.hidden(T, s)) continue;
     if (sg > 0 && (s > T.len - 110 || s < 14)) continue; // 관중석 자리
@@ -1183,7 +1211,7 @@ function frame() {
   showKart(myKart, x, y, z, yaw, Kart.flagsOf(me), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   for (let i = 0; i < bananas.length; i++) bananas[i].visible = !T.banGone[i];
-  if (movers.length) { Track.moveObs(T, srvNow()); for (const q of movers) { q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물
+  if (movers.length) { Track.moveObs(T, srvNow()); for (const q of movers) { q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = q.ob.kind === 'top' ? (srvNow() / 1000 * 9) % 6.2832 : Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물 (팽이는 제자리에서도 빠르게 돎)
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
     const back = (1 - al) * P.H; // 내 차는 지난 스텝과 이번 스텝 사이로 그리므로, 다른 차도 같은 만큼 뒤로 당겨 그림 (차 사이 거리가 계산과 똑같이 보이게)

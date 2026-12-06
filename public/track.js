@@ -22,6 +22,7 @@
   //  curveGrip: 굽이에서 접지력이 더 붙는 몫의 배율 (기본 1)
   //  gravity: 중력 배율 (기본 1)
   //  links:   지름길. pts는 본 코스 위에서 시작해 본 코스 위에서 끝나야 함 (끝은 다른 지름길 위여도 됨: 손그림 서킷의 둥근 길)
+  //           rail: 자동 이동 레일. door: 레일이 본 코스의 벽을 지나는 자리에 문을 세움. board: 레일 입구에서 이 거리(m) 안에 들어서면 올라탐 (기본 5)
   const DEFS = {
     blue: {
       name: '블루 서킷', width: 24, laps: 3,
@@ -373,6 +374,34 @@
         { pts: [[411, -192, 0], [352.2, -192, 0]], width: 11, road: true, nobot: true, label: '지름길', hills: [[0, 25.1], [8, 25.1], [50, 20.1], [59, 20.1]] }, // 네모 고리를 가로지르는 좁은 내리막 (낭떠러지를 건너뜀)
       ],
     },
+    // 태엽 장난감 공장: 변마다 볼거리가 하나씩 있는 코스. 본 길에는 팽이 마당 말고 장애물이 없음.
+    //  출하 직선(발판 · 점프대) → 큰 굽이 → 팽이 마당(길이 36m로 넓어지고 팽이 셋이 지름 18m 원을 5초에 한 바퀴. 양옆 7m는 늘 비어 있음)
+    //  → 컨베이어 갈림: ㄷ자로 돌아가는 길(ㄱ자 넷 = 드리프트로 게이지를 채우는 곳) / 바깥 줄로 곧장 가면 벽의 문으로 들어가는 자동 이동 레일(약 3초 빠름)
+    //  → 뒤쪽 직선 → 오르막 굽이 → 6m 고가 위 U턴 둘 → 내리막 점프 → 마지막 ㄱ자
+    toy: {
+      name: '태엽 장난감 공장', width: 24, laps: 3, sectors: 4,
+      theme: { sky: '#bfe6ff', ground: ['#f3d27a', '#eecb6f'], road: ['#5f6678', '#687083'], kerb: ['#ff5a5f', '#ffffff'], wall: ['#3fa7ff', '#ffd23a'], wallTop: ['#2f86d6', '#e0b51f'], bank: ['#d9b56f', '#e2c07c'], dirt: ['#b98a55', '#c79862'],
+        tree: { shape: 'box', leaf: '#ff7b6b', trunk: null, r: 2.1, h: 4.2, seg: 4 } },
+      corners: [
+        [0, 0, 0],
+        [210, 0, 45],                                                 // 큰 굽이
+        [210, 190, 35],                                               // (이 사이의 직선이 팽이 마당)
+        [130, 190, 18], [130, 140, 18], [50, 140, 18], [50, 190, 18], // ㄷ자로 돌아가는 길 (레일이 곧장 가로지름)
+        [-150, 190, 45],                                              // 오르막 굽이
+        [-150, 80, 20], [-110, 80, 20],                               // U턴 (고가 위)
+        [-110, 150, 20], [-70, 150, 20],                              // U턴
+        [-70, 0, 22],                                                 // 마지막 ㄱ자
+      ],
+      hills: [[760, 0], [830, 6], [1005, 6], [1085, 0]],
+      jumps: [[40, 56, 2.6], [1026, 1040, 2.2]],
+      pads: [[14, 0], [150, 0], [640, 0], [1185, 0]],
+      wide: [[205, 315, 36]],                                         // 팽이 마당
+      obstacles: [[230, 0, 2, 'top', 9, 5, 0], [262, 0, 2, 'top', 9, 5, 2.1], [294, 0, 2, 'top', 9, 5, 4.2]], // 길 가운데를 중심으로 반지름 9m 원을 도는 팽이 셋 (서로 엇갈린 박자)
+      links: [
+        // 컨베이어 레일: ㄷ자로 꺾지 않고 바깥 줄(가운데에서 7m)로 곧장 가면 벽의 문에서 올라탐. 폭이 좁아서 줄을 맞춰야 함
+        { pts: [[140, 197, 0], [26, 197, 0]], width: 3.4, rail: true, door: true, board: 12 },
+      ],
+    },
   };
 
   const STEP = 1;     // 중심선을 이 간격(m)의 점들로 바꿔서 씀
@@ -433,6 +462,7 @@
       if (o.obstacles) r.obstacles = o.obstacles.map((q) => [q[0] * k, q[1] * k, ...q.slice(2)]);
       if (o.bananas) r.bananas = o.bananas.map((q) => [q[0] * k, q[1] * k, ...q.slice(2)]);
       if (o.width) r.width = o.width * k;
+      if (o.board) r.board = o.board * k;
       return r;
     };
     const r = part(d);
@@ -508,6 +538,7 @@
       }
       L.nobot = !!ld.nobot; // nobot: 봇은 안 가는 길 (부스터로 뛰어넘어야 하는 지름길)
       L.rail = !!ld.rail; L.dead = !!ld.dead; // rail: 자동 이동 레일(들어서면 끝까지 실려 감). dead: 막다른 길(본 코스로 다시 안 이어짐)
+      L.door = !!ld.door; L.board = ld.board || 5; // door: 레일이 본 코스의 벽을 지나는 자리에 문을 세움(그림). board: 레일 입구에서 이 거리 안에 들어서면 올라탐
       L.long = !!ld.long; // long: 지름길이 아니라 멀리 돌아가는 쉬운 길 (잘하는 봇은 안 감)
       L.road = !!ld.road; L.split = !!ld.split; L.label = ld.label || '지름길'; L.mainLabel = ld.mainLabel || ''; // road: 흙길이 아니라 본 코스와 같은 포장길(갈림길). split: 두 길이 비슷해서 봇이 반씩 나뉘어 감
       return L;
@@ -617,7 +648,7 @@
     // 5~7번째 값(도는 반지름, 한 바퀴 시간(초), 시작 각도)이 있으면 그 자리를 중심으로 빙빙 도는 지형지물 (모든 화면이 서버 시각으로 같은 자리에 그림)
     T.obs = (def.obstacles || []).map((q) => {
       const k = ((Math.round(q[0] / T.ds) % T.N) + T.N) % T.N, x = T.xs[k] + T.nx[k] * q[1], z = T.zs[k] + T.nz[k] * q[1];
-      return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0,
+      return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0, bump: q[3] === 'top', // (팽이는 닿으면 튕겨 냄: kart.js TOP_BUMP)
         mv: q.length > 5 ? { cx: x, cz: z, R: q[4], w: 2 * Math.PI / q[5], ph: q[6] || 0, nx: T.nx[k], nz: T.nz[k] } : null };
     });
     (def.links || []).forEach((ld, li) => { // 곁길 위의 지형지물: 그 길 기준 [s, d, 반지름, 종류]
