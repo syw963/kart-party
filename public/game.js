@@ -362,7 +362,7 @@ function buildWorld(id) {
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(1800 / 16, 1800 / 16);
   grass.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); world.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
   const pos = [], cols = [];
@@ -479,7 +479,7 @@ function buildWorld(id) {
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   roadGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  world.add(new THREE.Mesh(roadGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  { const roadMesh = new THREE.Mesh(roadGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); roadMesh.name = 'road'; world.add(roadMesh); }
 
   // 벽: 파랑/흰색 판이 번갈아. 다른 길(지름길 입구)과 겹치는 자리는 비워 둠. 높은 곳은 바깥에 옹벽을 세워 길 아래를 가림
   const wp = [], wc = [], WH = 1.1, wall = pair(th.wall, '#2f6fe0', '#f4f4f4'), top = pair(th.wallTop, '#2658b5', '#cfd3dc'), bank = pair(th.bank, '#8d94a3', '#9aa1b0');
@@ -546,14 +546,15 @@ function buildWorld(id) {
     if (flip) { c.translate(128, 0); c.scale(-1, 1); }
     for (let k = 0; k < 3; k++) { const x = 10 + k * 38; c.beginPath(); c.moveTo(x, 8); c.lineTo(x + 16, 8); c.lineTo(x + 34, 32); c.lineTo(x + 16, 56); c.lineTo(x, 56); c.lineTo(x + 18, 32); c.closePath(); c.fill(); }
   });
-  const boards = [[], []];
+  // (표지판은 카메라 눈높이(차 위 2.3m)보다 위에 둠: 눈높이에 있으면 바깥쪽으로 붙어 돌 때 화면의 1/4을 가림 → 기둥 위로 올려서 길을 안 가리게)
+  const boards = [[], []], SIGN_Y = 3.9, posts = [];
   for (const c of T.corners) {
     if (c.r > 32 || Math.abs(c.turn) < 1.2 || Track.hidden(T, c.s0)) continue;
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
     for (let s = c.s0 + 2; s < c.s1 + 5; s += 6.5) {
       const p = Track.posAt(T, s, sg * (T.hw[((Math.round(s / T.ds) % N) + N) % N] + 1.4)), q = Track.posAt(T, s - 16, 0);
       if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2)) continue;
-      boards[sg > 0 ? 0 : 1].push([p.x, p.y + 1.95, p.z, Math.atan2(q.x - p.x, q.z - p.z)]);
+      boards[sg > 0 ? 0 : 1].push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z)]);
     }
   }
   const m = new THREE.Matrix4(), qt = new THREE.Quaternion(), ev = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
@@ -561,8 +562,14 @@ function buildWorld(id) {
     if (!list.length) return;
     const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.6), new THREE.MeshBasicMaterial({ map: arrow(k === 1), side: THREE.DoubleSide }), list.length);
     list.forEach(([x, y, z, ry], i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), qt.setFromEuler(ev.set(0, ry, 0)), one)));
-    world.add(im);
+    im.name = 'signs'; world.add(im);
+    for (const [x, y, z, ry] of list) for (const e of [-1.45, 1.45]) posts.push([x + Math.cos(ry) * e, y - SIGN_Y, z - Math.sin(ry) * e]);
   });
+  if (posts.length) { // 표지판 기둥
+    const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, SIGN_Y - 0.6, 0.16), new THREE.MeshBasicMaterial({ color: 0x3a3d48 }), posts.length);
+    posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, m.compose(new THREE.Vector3(x, y + (SIGN_Y - 0.6) / 2, z), qt.identity(), one)));
+    pm.name = 'signs'; world.add(pm);
+  }
 
   // 갈림길 · 지름길 입구 표지판: 노란 판에 그 길의 이름. 갈림길은 본 코스 쪽에도 이름표를 세움
   if (mouths.length) {
@@ -642,8 +649,9 @@ function buildWorld(id) {
     } else out.push({ geo: B(r * 1.5, r * 1.5, r * 1.5), color: '#b9854a', m: mat4(x, y + r * 0.75, z, ry + 0.4) }, { geo: B(r * 1.56, 0.22, r * 1.56), color: '#7a5326', m: mat4(x, y + r * 1.42, z, ry + 0.4) }, { geo: B(r * 1.56, 0.22, r * 1.56), color: '#7a5326', m: mat4(x, y + 0.14, z, ry + 0.4) });
   };
   movers = [];
+  const obst = [];
   for (const ob of T.obs) {
-    if (!ob.mv) { obParts(ob, ob.x, ob.y, ob.z, parts); continue; }
+    if (!ob.mv) { obParts(ob, ob.x, ob.y, ob.z, obst); continue; }
     const mp = []; obParts(ob, 0, 0, 0, mp);
     const mesh = new THREE.Mesh(merge(mp), vcMat); for (const q of mp) q.geo.dispose();
     mesh.position.set(ob.x, ob.y, ob.z); world.add(mesh); movers.push({ ob, mesh });
@@ -671,7 +679,8 @@ function buildWorld(id) {
   }
   const roof = Track.posAt(T, T.len - 60, Math.max(H, hwAt(T.len - 60)) + 11.5);
   parts.push({ geo: B(11, 0.4, 72), color: '#eef1f6', m: mat4(roof.x, roof.y + 8.2, roof.z, roof.yaw) });
-  world.add(new THREE.Mesh(merge(parts), vcMat));
+  { const propMesh = new THREE.Mesh(merge(parts), vcMat); propMesh.name = 'props'; world.add(propMesh); }
+  if (obst.length) { const om = new THREE.Mesh(merge(obst), vcMat); om.name = 'obstacles'; world.add(om); for (const q of obst) q.geo.dispose(); }
 
   // 나무: 길가에 줄지어 + 떨어진 곳에 흩뿌림 (같은 코스는 언제나 같은 자리). 길가 나무가 빨리 지나가야 속도가 느껴짐
   let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -679,14 +688,41 @@ function buildWorld(id) {
   for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
     if (Track.hidden(T, s)) continue;
     if (sg > 0 && (s > T.len - 110 || s < 14)) continue; // 관중석 자리
-    const p = Track.posAt(T, s + rnd() * 5, sg * (hwAt(s) + 4.5 + rnd() * 4));
-    if (free(p.x, p.z, 3.6)) spots.push([p.x, p.z, 0.75 + rnd() * 0.6]);
+    const off = 4.5 + rnd() * 4, p = Track.posAt(T, s + rnd() * 5, sg * (hwAt(s) + off));
+    if (free(p.x, p.z, 3.6)) spots.push([p.x, p.z, 0.75 + rnd() * 0.6, off]);
   }
   for (let k = 0; k < 900 && spots.length < 300; k++) {
     const x = x0 - 70 + rnd() * (x1 - x0 + 140), z = z0 - 70 + rnd() * (z1 - z0 + 140);
     if (free(x, z, 8)) spots.push([x, z, 0.9 + rnd() * 1.1]);
   }
   const tr = th.tree || { leaf: '#3f9b4b', trunk: '#7a5a3c', r: 2.2, h: 5.5, seg: 6 }, lift = tr.trunk ? 1.4 : 0; // 사막 코스는 줄기 없는 바위
+  // 시야: 굽이 안쪽 나무 · 집이 앞길을 가리지 않게 함. 길 위의 눈높이(2.3m)에서 90m 앞까지의 길바닥으로 그은 선(세 줄 × 세 줄)에 걸리는 나무는
+  //  그 선 아래로 들어가게 줄이고(작은 나무), 그런 자리에는 집을 짓지 않음. 고가 아래의 나무처럼 선보다 낮은 것은 그대로. (건물 숲인 도심 코스는 빼고)
+  const topOf = (lift + tr.h), cap = new Float32Array(spots.length).fill(1e9), capH = new Float32Array(spots.length).fill(1e9);
+  if (tr.shape !== 'box') {
+    const rT = spots.map((q) => tr.r * q[2] + 0.8), R_H = 4.1 + 0.8; let bx0 = 0, bx1 = 0, bz0 = 0, bz1 = 0;
+    for (const C of [T].concat(T.links)) for (let s = 0; s < C.len; s += 6) { // (본 코스 + 지름길 · 갈림길)
+      const main = C === T; if (main && Track.hidden(T, s)) continue;
+      const h0 = Math.max(0, (main ? hwAt(s) : C.half) - 2);
+      for (const a of [12, 24, 36, 48, 60, 75, 90]) {
+        if (main ? (T.p2p && s + a > T.len) || Track.hidden(T, s + a) : s + a > C.len - 1) continue;
+        const h1 = Math.max(0, (main ? hwAt(s + a) : C.half) - 2);
+        for (const d0 of [-h0, 0, h0]) { const p = Track.posAt(C, s, d0);
+          for (const d1 of [-h1, 0, h1]) { const q = Track.posAt(C, s + a, d1), ex = q.x - p.x, ez = q.z - p.z, L2 = ex * ex + ez * ez;
+            if (Math.abs(q.y - p.y) > 12 || L2 < 1) continue; // (층이 다른 곳)
+            bx0 = Math.min(p.x, q.x) - 5; bx1 = Math.max(p.x, q.x) + 5; bz0 = Math.min(p.z, q.z) - 5; bz1 = Math.max(p.z, q.z) + 5;
+            for (let i = 0; i < spots.length; i++) { const sx = spots[i][0], sz = spots[i][1]; if (sx < bx0 || sx > bx1 || sz < bz0 || sz > bz1) continue;
+              const t = Math.max(0, Math.min(1, ((sx - p.x) * ex + (sz - p.z) * ez) / L2)), dd = Math.hypot(sx - p.x - ex * t, sz - p.z - ez * t), yL = (p.y + 2.3) * (1 - t) + (q.y + 0.3) * t;
+              if (dd < rT[i] && yL < cap[i]) cap[i] = yL; if (dd < R_H && yL < capH[i]) capH[i] = yL; }
+          }
+        }
+      }
+    }
+    for (let i = 0; i < spots.length; i++) { const sc = spots[i][2]; if (topOf * sc > cap[i] - 0.3) spots[i][2] = Math.max(0.22, Math.min(sc, (cap[i] - 0.3) / topOf)); }
+    // 굽이 바깥쪽: 드리프트로 바깥 벽에 붙어 돌면 카메라가 벽 가까이 가므로, 벽에 붙은 나무는 잎이 벽에서 3m는 떨어지게 줄임
+    const nearCorner = (x, z) => { Track.locate(T, x, z, null, 0, o); return T.corners.some((c) => c.r < 60 && o.s > c.s0 - 15 && o.s < c.s1 + 15); };
+    for (const q of spots) if (q[3] && tr.r * q[2] > q[3] - 3 && nearCorner(q[0], q[1])) q[2] = Math.max(0.5, (q[3] - 3) / tr.r);
+  }
   const leaf = new THREE.InstancedMesh(tr.shape === 'box' ? new THREE.BoxGeometry(tr.r * 2, tr.h, tr.r * 2) : new THREE.ConeGeometry(tr.r, tr.h, tr.seg), new THREE.MeshLambertMaterial({ color: col(tr.leaf) }), spots.length); // box = 건물
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 1.6, 5), new THREE.MeshLambertMaterial({ color: col(tr.trunk || '#000') }), spots.length);
   trunk.visible = !!tr.trunk;
@@ -699,11 +735,12 @@ function buildWorld(id) {
   if (th.houses) { // 길가의 집들 (나무 몇 그루 자리에)
     const hp = [], wallsC = ['#f3e2c0', '#f6d6c8', '#dfe9f2', '#f1efe6'], roofs = ['#d9534a', '#3f7fd6', '#e8963a', '#6aa84f'];
     spots.forEach(([x, z, sc], i) => { if (i % 3 || i >= 240) return; const k = i / 3 | 0, y = 0; if (th.river && Math.abs(x - th.river.x) < th.river.w / 2 + 4) return;
+      if (capH[i] < 6.3 || !free(x, z, 7)) return; // 앞길을 가리는 자리 · 길에 너무 붙은 자리(집 모서리가 벽에 닿음)는 나무로 둠
       hp.push({ geo: B(5, 4.2, 5), color: wallsC[k % 4], m: mat4(x, y + 2.1, z, k * 0.7) }, { geo: B(5.8, 0.9, 5.8), color: roofs[(k * 3) % 4], m: mat4(x, y + 4.65, z, k * 0.7) }, { geo: B(3.6, 0.9, 3.6), color: roofs[(k * 3) % 4], m: mat4(x, y + 5.5, z, k * 0.7) }, { geo: B(1.0, 1.9, 0.2), color: '#7a5326', m: mat4(x + Math.sin(k * 0.7) * 2.5, y + 0.95, z + Math.cos(k * 0.7) * 2.5, k * 0.7) });
       leaf.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x, -50, z), qt.identity(), new THREE.Vector3(0.01, 0.01, 0.01))); });
-    if (hp.length) { world.add(new THREE.Mesh(merge(hp), vcMat)); for (const q of hp) q.geo.dispose(); }
+    if (hp.length) { const hm = new THREE.Mesh(merge(hp), vcMat); hm.name = 'houses'; world.add(hm); for (const q of hp) q.geo.dispose(); }
   }
-  world.add(leaf, trunk);
+  leaf.name = 'trees'; trunk.name = 'trunks'; world.add(leaf, trunk);
   vcMat.userData.keep = true;
   scene.add(world);
 
