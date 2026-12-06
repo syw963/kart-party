@@ -189,7 +189,27 @@ function sharedMats() {
   sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd23a });
   shadowGeo = new THREE.CircleGeometry(1.25, 16); shadowGeo.rotateX(-Math.PI / 2);
   shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
+  ringGeo = new THREE.RingGeometry(1.25, 1.6, 28); ringGeo.rotateX(-Math.PI / 2);
+  pillarGeo = new THREE.CylinderGeometry(0.95, 0.95, 14, 18, 1, true); pillarGeo.translate(0, 7, 0);
+  pillarTex = canvasTex(4, 64, (c, w, h) => { const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }); // 위로 갈수록 옅어짐
+  for (let v = 0; v < 4; v++) boltGeos.push(boltGeo(v));
 }
+// ---------- 티어 꾸미기 ----------
+// 로그인한 사람은 티어 색(서버가 알려 줌)으로 부스터 불꽃 · 드리프트 불꽃이 나와요. 겉모습만 다르고 주행은 똑같아요.
+// 상위 티어(서버의 TIERS에 꾸미기가 적힌 티어)는 차 밑 빛 고리 + 출발선 빛기둥, 'bolt'는 번개, 'rainbow'는 무지개색. 봇 · 비로그인은 기본색.
+let ringGeo = null, pillarGeo = null, pillarTex = null, fxLeft = NaN; // fxLeft: 출발 신호까지 남은 시간(ms). 빛기둥을 언제 보일지에 씀
+const boltGeos = [];
+function boltGeo(seed) { // 지그재그 번개 한 가닥 (서로 직각인 띠 두 장이라 어느 쪽에서 봐도 보임)
+  const pos = [], idx = [], rnd = (i) => { const x = Math.sin(seed * 91.7 + i * 47.3) * 43758.5453; return x - Math.floor(x) - 0.5; };
+  const pts = []; for (let i = 0; i <= 5; i++) pts.push([i === 0 || i === 5 ? 0 : rnd(i) * 0.7, i * 0.34, i === 0 || i === 5 ? 0 : rnd(i + 9) * 0.7]);
+  for (const [ax, az] of [[1, 0], [0, 1]]) {
+    const base = pos.length / 3;
+    for (const [x, y, z] of pts) pos.push(x - ax * 0.05, y, z - az * 0.05, x + ax * 0.05, y, z + az * 0.05);
+    for (let i = 0; i < 5; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+const tierKey = (pl) => (pl && pl.tierC ? pl.tierC + '|' + (pl.tierFx || '') : ''); // 티어가 바뀌면(승급 · 강등) 카트를 다시 만들 때 견줌
 
 // 카트 한 대 (앞이 +z). 몸통은 한 덩어리, 바퀴 4개, 부스터 불꽃, 드리프트 불꽃
 // ---------- 카트 스킨 ----------
@@ -286,7 +306,7 @@ function skinParts(skin, color) {
     { geo: B(0.06, 0.3, 0.06), color: glass, m: mat4(0, 0.74, 0.26, 0, 1, 1, 1, -0.5) }, // 핸들 기둥
   ] };
 }
-function makeKart(color, name, skin) {
+function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · tierFx). 없으면 기본 불꽃색
   sharedMats();
   const sk = skinParts((skin | 0) % SKIN_NAMES.length, color);
   const body = new THREE.Mesh(merge(sk.parts), vcMat);
@@ -296,24 +316,40 @@ function makeKart(color, name, skin) {
   for (const [x, z] of [[-0.68, 0.72], [0.68, 0.72], [-0.7, -0.74], [0.7, -0.74]]) {
     const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x * (sk.wheel > 1.1 ? 1.08 : 1), 0.3 * sk.wheel, z); w.scale.setScalar(sk.wheel); g.add(w); wheels.push(w);
   }
-  const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(0, 0.5, -1.15); flame.visible = false; g.add(flame);
+  const tc = tier && tier.tierC ? tier.tierC : null, fx = (tc && tier.tierFx) || ''; // 티어 색과 꾸미기
+  const fm = tc ? new THREE.MeshBasicMaterial({ color: tc }) : flameMat, sm = tc ? new THREE.MeshBasicMaterial({ color: new THREE.Color(tc).lerp(new THREE.Color(0xffffff), 0.45) }) : sparkMat;
+  const flame = new THREE.Mesh(flameGeo, fm); flame.position.set(0, 0.5, -1.15); flame.visible = false; g.add(flame);
   const sparks = [];
-  for (const x of [-0.7, 0.7]) { const s = new THREE.Mesh(sparkGeo, sparkMat); s.position.set(x, 0.12, -1.15); s.visible = false; g.add(s); sparks.push(s); }
+  for (const x of [-0.7, 0.7]) { const s = new THREE.Mesh(sparkGeo, sm); s.position.set(x, 0.12, -1.15); s.visible = false; g.add(s); sparks.push(s); }
+  let ring = null, pillar = null, bolts = null;
+  if (fx) { // 상위 티어: 차 밑 빛 고리 + 출발선 빛기둥
+    const glow = (map) => new THREE.MeshBasicMaterial({ color: tc, map, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    ring = new THREE.Mesh(ringGeo, glow(null)); ring.position.y = 0.05; g.add(ring);
+    pillar = new THREE.Mesh(pillarGeo, glow(pillarTex)); pillar.visible = false; g.add(pillar);
+    if (fx === 'bolt') { // 번개 두 가닥: 가끔 번쩍이고, 부스터 · 드리프트 중에는 계속 튐
+      const bm = new THREE.MeshBasicMaterial({ color: 0xfff7b0, side: THREE.DoubleSide }); bolts = [];
+      for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(boltGeos[i], bm); b.visible = false; g.add(b); bolts.push(b); }
+    }
+  }
   const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.position.y = 0.03; shadow.scale.set(0.75, 1, 1.1); g.add(shadow);
   let label = null;
   if (name) { // 다른 사람 차 위에 이름표
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const c = cv.getContext('2d'); c.font = '800 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, 128, 34); c.fillStyle = '#fff'; c.fillText(name, 128, 34);
+    const tw = c.measureText(name).width, badge = tc && tw + 30 <= 250, nx = badge ? 128 + 15 : 128; // 티어가 있으면 이름 앞에 티어 색 마름모
+    c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, nx, 34); c.fillStyle = '#fff'; c.fillText(name, nx, 34);
+    if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; g.add(label);
   }
-  return { group: g, body, wheels, flame, sparks, label, shadow, lx: 0, ly: 0, lz: 0, pitch: 0 };
+  return { group: g, body, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
 }
 function disposeKart(k) {
   scene.remove(k.group);
   k.body.geometry.dispose();
   if (k.label) { k.label.material.map.dispose(); k.label.material.dispose(); }
+  if (k.fm !== flameMat) k.fm.dispose(); if (k.sm !== sparkMat) k.sm.dispose();
+  if (k.ring) k.ring.material.dispose(); if (k.pillar) k.pillar.material.dispose(); if (k.bolts) k.bolts[0].material.dispose();
 }
 function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   // 비탈 · 점프에서 앞머리가 들리거나 숙여짐: 지난 화면에서 움직인 만큼으로 기울기를 구함
@@ -330,9 +366,22 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
   k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : -steer * 0.03);
   k.flame.visible = !!boost;
-  if (boost) { const s = (flags & F.BOOST ? 1 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)); k.flame.scale.set(s, s, s); }
+  if (boost) { const s = (flags & F.BOOST ? 1 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
   k.sparks[0].visible = k.sparks[1].visible = !!drift;
   if (drift) { const s = 0.7 + 0.6 * Math.abs(Math.sin(t * 0.045)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 1.3 - s * 0.5; }
+  if (k.fx) { // 상위 티어 꾸미기 (겉모습만)
+    if (k.fx === 'rainbow') { const h = (t * 0.0004) % 1; k.fm.color.setHSL(h, 1, 0.6); k.sm.color.setHSL((h + 0.33) % 1, 1, 0.7); k.ring.material.color.setHSL((h + 0.5) % 1, 1, 0.6); k.pillar.material.color.setHSL((h + 0.5) % 1, 1, 0.7); }
+    k.ring.position.y = 0.05 - Math.max(0, alt || 0); k.ring.rotation.y = t * 0.0012; k.ring.material.opacity = 0.7 + 0.2 * Math.sin(t * 0.005); // 고리는 그림자처럼 땅에 남음
+    // 출발선 빛기둥: 출발을 기다리는 동안 서 있다가 '1' 전에 가늘어지며 사라짐 (출발 부스터 맞추는 데 방해 안 되게)
+    const pa = fxLeft > 1300 ? Math.min(1, (fxLeft - 1300) / 900) : 0;
+    k.pillar.visible = pa > 0;
+    if (pa > 0) { k.pillar.material.opacity = (k.label ? 0.7 : 0.4) * pa * (0.85 + 0.15 * Math.sin(t * 0.012)); /* 내 차(이름표 없음)의 빛기둥은 앞이 가리지 않게 더 옅게 */ const w = 0.35 + 0.65 * pa; k.pillar.scale.set(w, 1, w); }
+    if (k.bolts) {
+      const seq = Math.floor(t / 100), on = boost || drift ? seq % 2 === 0 : seq % 6 === 0;
+      if (on && seq !== k.boltSeq) { k.boltSeq = seq; for (let i = 0; i < 2; i++) { const b = k.bolts[i]; b.geometry = boltGeos[(seq + i * 2 + (Math.random() * 4 | 0)) % 4]; b.position.set((i ? 1 : -1) * (0.55 + Math.random() * 0.5), 0.1, -0.9 + Math.random() * 1.6); b.rotation.y = Math.random() * 6.28; } }
+      k.bolts[0].visible = k.bolts[1].visible = on;
+    }
+  }
   k.group.visible = !(flags & F.GHOST) || Math.floor(t / 110) % 2 === 0; // 복귀 직후 · 연결 끊김은 깜빡임
 }
 
@@ -1208,6 +1257,7 @@ function frame() {
 
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
+  fxLeft = phase === 'race' ? goAt - srvNow() : NaN;
   showKart(myKart, x, y, z, yaw, Kart.flagsOf(me), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   for (let i = 0; i < bananas.length; i++) bananas[i].visible = !T.banGone[i];
@@ -1315,7 +1365,10 @@ function drawMap(x, z, yaw) {
 function showResult(snap) {
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id);
   els.rTitle.textContent = mine ? mine.place + '등' + (mine.time ? '' : ' (완주 못함)') : '경기 끝';
-  els.rSub.textContent = snap.note ? snap.note : mine && mine.rpd != null ? `랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → ${mine.tier} ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : '') : '메인 화면에서 다음 경기를 시작해요';
+  if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
+    const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
+    els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
+  } else els.rSub.textContent = snap.note ? snap.note : '메인 화면에서 다음 경기를 시작해요';
   els.rRows.textContent = '';
   for (const r of rs) {
     const row = document.createElement('div'); row.className = 'row' + (my && r.id === my.id ? ' me' : '');
@@ -1335,8 +1388,8 @@ function syncOthers(snap) {
     if (!pl.racing || (my && pl.id === my.id)) continue;
     keep.add(pl.id);
     const old = others.get(pl.id);
-    if (old && old.skin !== (pl.skin | 0)) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; } // 스킨을 바꿨으면 다시 만듦
-    if (!old) { const kart = makeKart(pl.color, pl.name, pl.skin); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: Kart.proxyNew(), kart, lap: -1, next: 0, s: 0, color: pl.color, skin: pl.skin | 0 }); }
+    if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl))) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); } // 스킨 · 티어가 바뀌었으면 다시 만듦
+    if (!old) { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: Kart.proxyNew(), kart, lap: -1, next: 0, s: 0, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl) }); }
   }
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
@@ -1416,9 +1469,9 @@ export function start(a) {
   if (worldTrack !== snap.track) buildWorld(snap.track);
   root.hidden = false; layout();
   const mine = snap.players.find((p) => p.id === api.me().id), mySkin = mine ? mine.skin | 0 : 0;
-  if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin)) { disposeKart(myKart); myKart = null; }
-  if (!myKart) { myKart = makeKart(api.me().color, '', mySkin); scene.add(myKart.group); }
-  myKart.color = api.me().color; myKart.skin = mySkin;
+  if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin || myKart.tier !== tierKey(mine))) { disposeKart(myKart); myKart = null; }
+  if (!myKart) { myKart = makeKart(api.me().color, '', mySkin, mine); scene.add(myKart.group); }
+  myKart.color = api.me().color; myKart.skin = mySkin; myKart.tier = tierKey(mine);
   running = true; clockOff = Infinity; lateRun = 0; pingBuf = []; gapMax = 0; simT = NaN; lagMs = 0; rttMin = Infinity; releaseAll();
   applyState(snap);
   const g = api.grid();

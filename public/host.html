@@ -26,6 +26,7 @@
   .slot.off { opacity: .45; }
   .slot i { width: 1.6vw; height: 1.6vw; border-radius: 50%; flex: none; background: #3a3e4d; }
   .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot .tier { display: block; font-size: 1.05vw; font-weight: 800; margin-top: .3vh; } /* 티어는 이름 아래 줄에 (그랜드마스터처럼 긴 이름도 안 잘리게) */
   .slot button { position: absolute; right: .5vw; top: .5vw; width: 1.6vw; height: 1.6vw; border-radius: 50%; background: #3a3e4d; font-size: .9vw; display: none; }
   .slot.on:hover button { display: block; }
   .card { background: #1d1f29; border-radius: 1.2vw; padding: 1.6vh 1.4vw; display: flex; align-items: center; gap: 1.2vw; flex-wrap: wrap; }
@@ -56,6 +57,11 @@
   .rk b { width: 2vw; font-style: italic; font-size: 1.7vw; }
   .rk i { width: 1.2vw; height: 1.2vw; border-radius: 50%; flex: none; }
   .rk span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 티어 배지 (순위 칸 이름 옆): 티어 색 테두리 알약. 상위 티어는 빛나고, 무지개 티어는 색이 흐름 */
+  .tbadge { flex: none; font-size: .85vw; font-weight: 900; line-height: 1.35; padding: 0 .5vw; border-radius: 99px; border: .14vw solid currentColor; text-decoration: none; background: rgba(0,0,0,.25); }
+  .tbadge.fx { box-shadow: 0 0 .7vw currentColor; }
+  .tbadge.rainbow { color: #14161e !important; border-color: transparent; background: linear-gradient(90deg, #ff5d6c, #ffd23a, #4fe3c1, #62b8ff, #c583ff, #ff5d6c) 0 0 / 300% 100%; box-shadow: 0 0 .7vw #fff1a8; animation: tbflow 3s linear infinite; }
+  @keyframes tbflow { to { background-position: -300% 0; } }
   .rk em { font-style: normal; font-size: 1.15vw; color: #c9ccd8; font-variant-numeric: tabular-nums; }
   /* 결과 */
   #result { position: fixed; inset: 0; display: none; place-items: center; background: rgba(15,17,24,.78); }
@@ -139,6 +145,13 @@
     ws.onclose = function () { setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
   }
   function srvNow() { return performance.now() - clockOff; }
+  function tierTag(name, color) { var t = document.createElement('b'); t.textContent = name; t.style.whiteSpace = 'nowrap'; if (color) t.style.color = color; return t; } // 티어 이름을 그 티어 색으로
+  function tierBadge(p) { // 순위 칸의 티어 배지 (비로그인 · 봇은 없음)
+    if (!p || !p.tierS) return null;
+    var u = document.createElement('u'); u.className = 'tbadge' + (p.tierFx ? ' fx' : '') + (p.tierFx === 'rainbow' ? ' rainbow' : ''); u.textContent = p.tierS; u.title = p.tier; u.style.color = p.tierC;
+    if (p.tierFx === 'rainbow') u.style.animationDelay = -(performance.now() % 3000) + 'ms'; // 순위 칸을 다시 그려도 무지개가 끊기지 않게
+    return u;
+  }
   function fmt(ms) { var cs = Math.floor(Math.max(0, ms) / 10), m = Math.floor(cs / 6000); return m + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0'); } // 0.01초 단위 (반올림하지 않고 버림)
 
   fetch('/api/info').then(function (r) { return r.json(); }).then(function (info) {
@@ -159,7 +172,7 @@
       var p = snap.players[i], d = document.createElement('div');
       d.className = 'slot' + (p ? ' on' : '') + (p && !p.connected ? ' off' : '');
       var dot = document.createElement('i'), nm = document.createElement('span');
-      if (p) { dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.tier ? ' · ' + p.tier : '') + (p.connected ? '' : ' (끊김)'); } else nm.textContent = '빈 자리';
+      if (p) { dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.connected ? '' : ' (끊김)'); if (p.tier) { var tg = tierTag(p.tier, p.tierC); tg.className = 'tier'; nm.appendChild(tg); } } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
       if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function () { send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
       slots.appendChild(d);
@@ -191,7 +204,8 @@
         var s = document.createElement('span'); s.textContent = r.name;
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
-        sm.appendChild(document.createTextNode(r.rpd != null ? (r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ' + r.tier + (r.tierUp ? ' 승급!' : '') : (r.best && !r.pb ? '최고 ' + fmt(r.best) : '')));
+        if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
+        else sm.appendChild(document.createTextNode(r.best && !r.pb ? '최고 ' + fmt(r.best) : ''));
         row.appendChild(b); row.appendChild(c); row.appendChild(s); row.appendChild(e); row.appendChild(sm); rows.appendChild(row);
       });
     }
@@ -200,7 +214,7 @@
     var top = $('top'); top.textContent = '';
     if (snap.rank && snap.rank.length) {
       var hd = document.createElement('div'); hd.textContent = '랭킹'; hd.style.cssText = 'font-weight:900;color:#a9adbd;margin-bottom:.4vh'; top.appendChild(hd);
-      snap.rank.slice(0, 4).forEach(function (r, k) { var d = document.createElement('div'); d.style.cssText = 'padding:.25vh 0;font-weight:700'; d.textContent = (k + 1) + '. ' + r.id + ' — ' + r.tier + ' ' + r.rp + '점 (' + r.races + '전 ' + r.wins + '승)'; top.appendChild(d); });
+      snap.rank.slice(0, 4).forEach(function (r, k) { var d = document.createElement('div'); d.style.cssText = 'padding:.25vh 0;font-weight:700'; d.appendChild(document.createTextNode((k + 1) + '. ' + r.id + ' — ')); d.appendChild(tierTag(r.tier, r.tierC)); d.appendChild(document.createTextNode(' ' + r.rp + '점 (' + r.races + '전 ' + r.wins + '승)')); top.appendChild(d); });
     }
     // 지금 고른 코스의 기록 1~3등 (한 바퀴 시간, 편도 코스는 완주 시간): 코스 고르는 칸 아래에 한 줄로
     // 코스 미리 보기 (랜덤이면 비움)
@@ -258,7 +272,7 @@
       var s = document.createElement('span'); s.textContent = o.p.name;
       var e = document.createElement('em');
       e.textContent = o.p.fin != null ? fmt(o.p.fin) : !o.p.connected ? '끊김' : (T.p2p ? (o.lap < 0 ? 0 : Math.min(100, Math.round(o.s / T.fin * 100))) + '%' : Math.min(snap.laps, Math.max(1, o.lap + 1)) + '/' + snap.laps + '바퀴');
-      row.appendChild(b); row.appendChild(c); row.appendChild(s); row.appendChild(e); box.appendChild(row);
+      row.appendChild(b); row.appendChild(c); row.appendChild(s); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
     });
   }
 
@@ -358,18 +372,41 @@
     var names = {}; snap.players.forEach(function (p) { names[p.id] = p; });
     var L = Math.max(24, sc * 4.5), W = L * 0.62;
     ctx.font = '800 ' + Math.max(12, Math.round(cv.height * 0.022)) + 'px sans-serif'; ctx.textAlign = 'center';
+    var fxLeft = snap.phase === 'race' ? snap.goAt - now : NaN; // 출발 신호까지 남은 시간 (상위 티어 빛기둥에 씀)
     for (var id in cars) {
       var c = cars[id], p = c.p, info = names[id];
       if (!info || !info.racing || p.t < 0) continue;
       if (Number.isFinite(now)) Kart.proxyStep(p, dt, now);
       var x = X(p.dx), y = Y(p.dz), ang = Math.atan2(-Math.cos(p.dyaw), -Math.sin(p.dyaw));
+      // 티어 꾸미기 (겉모습만): 티어 색 불꽃, 상위 티어는 빛 고리 · 출발선 빛기둥 · 번개 · 무지개
+      var fx = info.tierFx || '', tcol = info.tierC ? (fx === 'rainbow' ? 'hsl(' + Math.round(t * 0.15 + 180) % 360 + ',100%,65%)' : info.tierC) : null;
+      if (fx && info.connected) {
+        ctx.save(); ctx.strokeStyle = tcol; ctx.shadowColor = tcol; ctx.shadowBlur = L * 0.5;
+        var pa = fxLeft > 1300 ? Math.min(1, (fxLeft - 1300) / 900) : 0;
+        if (pa > 0) { // 출발선 빛기둥: 차에서 위로 솟는 빛줄기, '1' 전에 가늘어지며 사라짐
+          var ph = cv.height * 0.3, pw = W * (0.5 + 1.1 * pa), gr = ctx.createLinearGradient(0, y, 0, y - ph);
+          gr.addColorStop(0, tcol); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.globalAlpha = 0.8 * pa * (0.85 + 0.15 * Math.sin(t * 0.012)); ctx.fillStyle = gr; ctx.fillRect(x - pw / 2, y - ph, pw, ph);
+        }
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 0.005); ctx.lineWidth = Math.max(2, L * 0.09); ctx.beginPath(); ctx.arc(x, y, L * 0.82, 0, 6.2832); ctx.stroke(); // 빛 고리
+        if (fx === 'bolt') { // 번개: 가끔 번쩍, 부스터 · 드리프트 중에는 계속
+          var seq = Math.floor(t / 100), busy = p.flags & (68 | 3), rnd = function (k) { var v = Math.sin(seq * 12.9898 + k * 78.233 + x) * 43758.5453; return v - Math.floor(v) - 0.5; };
+          if (busy ? seq % 2 === 0 : seq % 6 === 0) {
+            ctx.globalAlpha = 1; ctx.strokeStyle = '#fff7b0'; ctx.lineWidth = Math.max(1.5, L * 0.07); ctx.lineJoin = 'miter';
+            for (var bi = 0; bi < 2; bi++) { var ba = rnd(bi) * 6.2832, bx = x + Math.cos(ba) * L * 0.5, by = y + Math.sin(ba) * L * 0.5; ctx.beginPath(); ctx.moveTo(bx, by); for (var bk = 1; bk <= 3; bk++) ctx.lineTo(bx + Math.cos(ba) * L * 0.3 * bk + rnd(bi * 7 + bk) * L * 0.5, by + Math.sin(ba) * L * 0.3 * bk + rnd(bi * 11 + bk + 3) * L * 0.5); ctx.stroke(); }
+          }
+        }
+        ctx.restore();
+      }
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
       ctx.globalAlpha = info.connected ? 1 : 0.4;
-      if (p.flags & 68) { ctx.fillStyle = '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃
+      if (p.flags & 68) { ctx.fillStyle = tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃
       ctx.fillStyle = info.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(L / 2, 0); ctx.lineTo(L * 0.2, -W / 2); ctx.lineTo(-L / 2, -W / 2); ctx.lineTo(-L / 2, W / 2); ctx.lineTo(L * 0.2, W / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      ctx.globalAlpha = 1; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,22,30,.8)'; ctx.strokeText(info.name, x, y - L * 0.75); ctx.fillStyle = '#fff'; ctx.fillText(info.name, x, y - L * 0.75);
+      var ny = y - L * 0.75 - (fx ? L * 0.25 : 0), bs = tcol ? Math.max(5, cv.height * 0.008) : 0, nx = x + (bs ? bs * 0.9 : 0); // 티어가 있으면 이름 앞에 티어 색 마름모
+      ctx.globalAlpha = 1; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,22,30,.8)'; ctx.strokeText(info.name, nx, ny); ctx.fillStyle = '#fff'; ctx.fillText(info.name, nx, ny);
+      if (bs) { var mx = nx - ctx.measureText(info.name).width / 2 - bs * 1.5, my = ny - bs * 0.9; ctx.beginPath(); ctx.moveTo(mx, my - bs); ctx.lineTo(mx + bs * 0.8, my); ctx.lineTo(mx, my + bs); ctx.lineTo(mx - bs * 0.8, my); ctx.closePath(); ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = tcol; ctx.fill(); }
     }
     // 출발 신호 · 시계
     var left = snap.goAt - now, big = '';
