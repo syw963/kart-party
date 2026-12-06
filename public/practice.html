@@ -76,14 +76,16 @@ window.__fs = (function () {
   return { supported: !!req, standalone: standalone, now: now, enter: enter, exit: exit, toggle: function () { if (now()) exit(); else enter(); } };
 })();
 </script>
-<script src="track.js"></script>
-<script src="kart.js"></script>
-<script src="sfx.js"></script>
-<script src="mapview.js"></script>
+<script>
+// 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
+// 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
+window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
+document.write(['track.js', 'kart.js', 'sfx.js', 'mapview.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+</script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
-import * as game from './game.js';
+const game = await import('./game.js' + window.__kpV);
 const Track = window.Track, Kart = window.Kart, P = Kart.P, Sfx = window.Sfx || null;
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
