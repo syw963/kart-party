@@ -39,7 +39,15 @@
     if (T.warp) [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]].forEach(function (q) { c.strokeStyle = '#c59bff'; c.lineWidth = 2.5; c.beginPath(); c.arc(X(q[0]), Y(q[1]), 5, 0, 6.2832); c.stroke(); }); // 웜홀
     // 4) 발판 · 지형지물 · 바나나
     T.pads.forEach(function (q) { var px = q.link ? q.x : T.xs[Math.round(q.s / T.ds) % N] + T.nx[Math.round(q.s / T.ds) % N] * q.d, pz = q.link ? q.z : T.zs[Math.round(q.s / T.ds) % N] + T.nz[Math.round(q.s / T.ds) % N] * q.d; c.fillStyle = '#35d6ff'; c.beginPath(); c.arc(X(px), Y(pz), Math.max(1.6, sc * 2.6), 0, 6.2832); c.fill(); });
-    T.obs.forEach(function (o) { var mx = o.mv ? o.mv.cx : o.x, mz = o.mv ? o.mv.cz : o.z; c.fillStyle = o.mv ? '#ff4d5e' : o.kind === 'tower' || o.kind === 'fountain' ? '#f4f5fa' : '#20222b'; c.beginPath(); c.arc(X(mx), Y(mz), Math.max(1.4, sc * (o.mv ? o.mv.R + o.r : o.r)), 0, 6.2832); if (o.mv) { c.strokeStyle = '#ff4d5e'; c.lineWidth = 1.5; c.stroke(); } else c.fill(); });
+    (T.trains || []).forEach(function (R) { // 철길: 검정/흰색 점선. 건널목은 빨간 점
+      var bx = R.x0 + R.tx * R.len, bz = R.z0 + R.tz * R.len; // (코스 밖으로 뻗은 부분은 그림 가장자리에서 잘림)
+      c.lineCap = 'butt'; c.beginPath(); c.moveTo(X(R.x0), Y(R.z0)); c.lineTo(X(bx), Y(bz)); c.strokeStyle = '#1d1f27'; c.lineWidth = Math.max(3, sc * 3.4); c.stroke();
+      c.setLineDash([4, 4]); c.strokeStyle = '#f4f5fa'; c.lineWidth = Math.max(1.5, sc * 1.6); c.stroke(); c.setLineDash([]); c.lineCap = 'round';
+      R.xs.forEach(function (K) { c.fillStyle = '#ff4d5e'; c.beginPath(); c.arc(X(K.x), Y(K.z), Math.max(2.4, sc * 3.2), 0, 6.2832); c.fill(); });
+    });
+    (T.xings || []).forEach(function (q) { var h = T.hw[q.i] * sc; c.strokeStyle = '#f2c230'; c.lineWidth = 1.5; c.strokeRect(X(q.x) - h, Y(q.z) - h, 2 * h, 2 * h); }); // 네거리
+    (T.gates || []).forEach(function (L) { var G = L.gate, w = L.half + 2.5; c.lineCap = 'butt'; c.beginPath(); c.moveTo(X(G.x + G.tz * w), Y(G.z - G.tx * w)); c.lineTo(X(G.x - G.tz * w), Y(G.z + G.tx * w)); c.strokeStyle = '#ff4d5e'; c.lineWidth = Math.max(2.5, sc * 2.4); c.stroke(); c.lineCap = 'round'; }); // 셔터
+    T.obs.forEach(function (o) { if (o.mv && o.mv.lap) return; /* (길을 따라 도는 화물차는 자리가 정해져 있지 않음) */ var mx = o.mv ? o.mv.cx : o.x, mz = o.mv ? o.mv.cz : o.z; c.fillStyle = o.mv ? '#ff4d5e' : o.kind === 'tower' || o.kind === 'fountain' ? '#f4f5fa' : '#20222b'; c.beginPath(); c.arc(X(mx), Y(mz), Math.max(1.4, sc * (o.mv ? o.mv.R + o.r : o.r)), 0, 6.2832); if (o.mv) { c.strokeStyle = '#ff4d5e'; c.lineWidth = 1.5; c.stroke(); } else c.fill(); });
     T.bananas.forEach(function (b) { c.fillStyle = '#ffe14a'; c.beginPath(); c.arc(X(b.x), Y(b.z), Math.max(1.3, sc * 1.3), 0, 6.2832); c.fill(); });
     // 5) 출발선(흰 막대) · 진행 방향 화살표 · 편도 코스의 결승점(노란 점)
     var bar = function (i, col) { var hx = T.nx[i] * (T.half + 2), hz = T.nz[i] * (T.half + 2); c.strokeStyle = col; c.lineWidth = 3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(X(T.xs[i] + hx), Y(T.zs[i] + hz)); c.lineTo(X(T.xs[i] - hx), Y(T.zs[i] - hz)); c.stroke(); c.lineCap = 'round'; };
@@ -53,9 +61,12 @@
     var lo = 1e9, hi = -1e9, i; for (i = 0; i < T.N; i++) { if (T.hide && i * T.ds > T.hide[0] && i * T.ds < T.hide[1]) continue; lo = Math.min(lo, T.ys[i]); hi = Math.max(hi, T.ys[i]); }
     var a = [(T.p2p ? Math.round(T.fin) + 'm 편도' : Math.round(T.len) + 'm')];
     if (hi - lo > 1.5) a.push('높낮이 ' + Math.round(hi - lo) + 'm');
-    var cut = T.links.filter(function (L) { return !L.dead && !L.rail && !L.long; }).length; if (cut) a.push('지름길 ' + cut);
+    var cut = T.links.filter(function (L) { return !L.dead && !L.rail && !L.long && !L.gate; }).length; if (cut) a.push('지름길 ' + cut);
     if (T.hasRail) a.push('자동 이동 레일'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장');
-    if (T.jumps.length || T.links.some(function (L) { return L.jumps.length; })) a.push('점프'); if (T.bananas.length) a.push('바나나'); if (T.obs.length) a.push(T.movers ? '지형지물(움직이는 것 포함)' : '지형지물');
+    if (T.jumps.length || T.links.some(function (L) { return L.jumps.length; })) a.push('점프'); if (T.bananas.length) a.push('바나나');
+    if (T.trains && T.trains.length) a.push('기차 건널목'); if (T.gates && T.gates.length) a.push('셔터 지름길'); if (T.xings && T.xings.length) a.push('네거리');
+    var trucks = T.obs.filter(function (o) { return o.mv && o.mv.lap && o.kind !== 'tail'; }).length, rest = T.obs.filter(function (o) { return !(o.mv && o.mv.lap); });
+    if (trucks) a.push('화물차'); if (rest.length) a.push(rest.some(function (o) { return o.mv; }) ? '지형지물(움직이는 것 포함)' : '지형지물');
     return a.join(' · ');
   }
   root.MapView = { draw: draw, info: info };

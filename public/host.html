@@ -339,9 +339,30 @@
       ctx.lineCap = 'round';
     }
     if (T.warp) [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]].forEach(function (q) { ctx.strokeStyle = '#c59bff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), Math.max(7, sc * 7), 0, 6.283); ctx.stroke(); }); // 웜홀 (들어가는 곳 · 나오는 곳)
-    Track.moveObs(T, now);
-    T.obs.forEach(function (ob) { // 지형지물 (빙빙 도는 것은 빨강, 큰 기둥 · 분수는 밝게)
-      ctx.fillStyle = ob.mv ? '#e0263a' : ob.kind === 'tower' || ob.kind === 'fountain' ? '#e9edf5' : '#3a2d1c'; ctx.beginPath(); ctx.arc(X(ob.x), Y(ob.z), Math.max(2.5, sc * ob.r), 0, 6.283); ctx.fill();
+    T.t0 = snap.goAt || 0; T.now = now; Track.moveObs(T, now); // (t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차의 자리)
+    var rt = Track.raceT(T);
+    T.xings.forEach(function (q) { // 네거리: 노란 빗금 네모
+      var h = T.hw[q.i] * sc; ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(1.5, sc * 0.5); ctx.strokeRect(X(q.x) - h, Y(q.z) - h, 2 * h, 2 * h);
+      ctx.beginPath(); ctx.moveTo(X(q.x) - h, Y(q.z) - h); ctx.lineTo(X(q.x) + h, Y(q.z) + h); ctx.moveTo(X(q.x) + h, Y(q.z) - h); ctx.lineTo(X(q.x) - h, Y(q.z) + h); ctx.stroke();
+    });
+    T.trains.forEach(function (R) { // 철길(검정/흰색 점선)과 달리는 기차(빨간 막대). 기차가 오고 있는 건널목은 빨간 테
+      var ax = X(R.x0), ay = Y(R.z0), bx = X(R.x0 + R.tx * R.len), by = Y(R.z0 + R.tz * R.len);
+      ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = '#1d1f27'; ctx.lineWidth = Math.max(4, sc * 3.4); ctx.stroke();
+      ctx.setLineDash([sc * 4, sc * 4]); ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = Math.max(2, sc * 1.6); ctx.stroke(); ctx.setLineDash([]);
+      R.xs.forEach(function (K) { if (!Track.xingBusy(T, R, K, rt, Track.WARN)) return; ctx.strokeStyle = '#ff2a1f'; ctx.lineWidth = Math.max(2.5, sc * 1.2); ctx.beginPath(); ctx.arc(X(K.x), Y(K.z), sc * (T.hw[K.i] + 3), 0, 6.283); ctx.stroke(); });
+      ctx.lineCap = 'round';
+      for (var u = (((rt - R.ph) % R.period) + R.period) % R.period * R.v; u - R.L < R.len; u += R.period * R.v) {
+        var u1 = Math.min(R.len, u), u0 = Math.max(0, u - R.L);
+        ctx.beginPath(); ctx.moveTo(X(R.x0 + R.tx * u1), Y(R.z0 + R.tz * u1)); ctx.lineTo(X(R.x0 + R.tx * u0), Y(R.z0 + R.tz * u0));
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(7, sc * 5); ctx.stroke(); ctx.strokeStyle = '#e0263a'; ctx.lineWidth = Math.max(4.5, sc * 3.4); ctx.stroke();
+      }
+    });
+    T.gates.forEach(function (L) { // 셔터: 열려 있으면 초록, 닫혀 있으면 빨강 막대
+      var G = L.gate, w = L.half + 2; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(X(G.x + G.tz * w), Y(G.z - G.tx * w)); ctx.lineTo(X(G.x - G.tz * w), Y(G.z + G.tx * w));
+      ctx.strokeStyle = Track.gateState(G, rt) ? '#3bf07a' : '#ff2a1f'; ctx.lineWidth = Math.max(4, sc * 2.4); ctx.stroke(); ctx.lineCap = 'round';
+    });
+    T.obs.forEach(function (ob) { // 지형지물 (빙빙 도는 것은 빨강, 화물차는 주황, 큰 기둥 · 분수는 밝게)
+      ctx.fillStyle = ob.mv ? (ob.mv.lap ? '#ff9d2e' : '#e0263a') : ob.kind === 'tower' || ob.kind === 'fountain' ? '#e9edf5' : '#3a2d1c'; ctx.beginPath(); ctx.arc(X(ob.x), Y(ob.z), Math.max(2.5, sc * ob.r), 0, 6.283); ctx.fill();
     });
     T.bridges.forEach(function (b) { // 다리: 위로 지나가는 길을 맨 위에 다시 그림
       if (b[2] < 0 || thin(b[0]) || thin(b[1] % T.N)) return;

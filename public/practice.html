@@ -95,16 +95,16 @@ const COUNT_MS = 4500, GRACE_MS = 30000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 *
 // (server.js와 같은 값)
 const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 const BOT_LEVELS = [
-  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0 },
-  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1 },
-  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1 },
-  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1 },
-  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1 },
-  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1 },
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5 },
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35 },
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2 },
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1 },
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0 },
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0 },
 ];
 function botConfig(slot, level) {
   const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge } };
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } }; // risk: 기차 · 셔터 앞에서 무리하는 정도 (server.js와 같음)
 }
 
 // ---------- 설정 (이 기기에 기억) ----------
@@ -154,6 +154,7 @@ function startRace() {
   players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, bot: false }); // 나는 맨 뒤에서 출발
   me = players[players.length - 1];
   goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
+  T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차)
   T.banGone.fill(S.ban ? 0 : 1);
   players.forEach((p, k) => {
     const g = Track.grid(T, k);
@@ -185,9 +186,9 @@ function startRace() {
         const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
         if (c.rail) { /* 레일 위에서는 그대로 */ }
         else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
-        else if (cfg.speed > 1 && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
+        else if (cfg.speed > 1 && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
         if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
-        if (Math.hypot(c.x - sx, c.z - sz) > 5) { sx = c.x; sz = c.z; sAt = t; } else if (t - sAt > 4000) { sAt = t; game.reset(); } // 4초 동안 못 나아가면 복귀
+        if (Math.hypot(c.x - sx, c.z - sz) > 5 || inp.hold || c.flatT > 0) { sx = c.x; sz = c.z; sAt = t; } else if (t - sAt > 4000) { sAt = t; game.reset(); } // 4초 동안 못 나아가면 복귀
       },
     };
   }
@@ -229,12 +230,12 @@ function runBots(t) {
       const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
       if (c.rail) { /* 레일 위에서는 그대로 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
-      else if (cfg.speed > 1 && go && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
+      else if (cfg.speed > 1 && go && !c.air && sp > 8 && !p.inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
       if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
       c.ev = 0;
     }
     if (go) { // 4초 동안 못 나아가면 길 가운데로 복귀
-      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
+      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
       else if (t - p.stuckAt > 4000) { const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
     }
     const k = p.car;

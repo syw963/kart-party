@@ -25,6 +25,8 @@ let api = null, root = null, renderer = null, scene = null, camera = null, built
 let T = null, world = null, worldTrack = '';
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
+let devs = null;             // 경기 시계로 움직이는 장치의 그림 (기차 · 건널목 차단기 · 셔터 · 네거리 울타리). buildWorld가 만들고 moveDevices가 매 화면 움직임
+const gSt = { open: true, left: 0, since: 0 };
 const others = new Map();    // 번호 → { p: Proxy, kart, lap, next, s }
 const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vector3(), wB = new THREE.Vector3(), wC = new THREE.Vector3(); let warpedNow = false; // 말린 길 그리기용
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
@@ -361,6 +363,9 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   if (flags & F.SPIN) k.spin = Math.min(1, (k.spin || 0) + (dt || 0.016) / P.SPIN_T); else k.spin = 0;
   const sa = k.spin ? (1 - (1 - k.spin) * (1 - k.spin)) * Math.PI * 4 : 0;
   k.group.position.set(x, y, z); k.group.rotation.set(k.spin ? 0 : -k.pitch, yaw + sa, 0, 'YXZ');
+  // 기차 · 셔터에 깔리면 납작해짐 (다시 출발할 때 뿅 하고 부풂)
+  const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
+  if (k.flat > 0.004) k.group.scale.set(1 + 0.4 * k.flat, 1 - 0.87 * k.flat, 1 + 0.4 * k.flat); else if (k.flat) { k.flat = 0; k.group.scale.set(1, 1, 1); }
   k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
   const drift = flags & (F.DRIFT_L | F.DRIFT_R), boost = flags & (F.BOOST | F.MINI);
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
@@ -382,7 +387,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
       k.bolts[0].visible = k.bolts[1].visible = on;
     }
   }
-  k.group.visible = !(flags & F.GHOST) || Math.floor(t / 110) % 2 === 0; // 복귀 직후 · 연결 끊김은 깜빡임
+  k.group.visible = !(flags & F.GHOST) || !!(flags & F.FLAT) || Math.floor(t / 110) % 2 === 0; // 복귀 직후 · 연결 끊김은 깜빡임 (납작해진 동안은 그대로 보임)
 }
 
 // ---------- 코스 그리기 ----------
@@ -430,6 +435,16 @@ function buildWorld(id) {
   const railC = [col('#ffd23a'), col('#2a2c35')];
   const rampC = [col('#ff9d2e'), col('#2a2c35')], dirt = pair(th.dirt, '#a98557', '#b59162'), yellow = col('#ffd23a'), padC = [col('#35d6ff'), col('#f4fbff')];
   const onRamp = (C, s) => C.jumps.some((j) => s >= j[0] - 0.5 && s < j[1] + 0.5);
+  // 네거리(평면 교차): 본 코스의 i번 자리 근처의 점 (x, z)가 가로지르는 다른 구간의 길 안(m만큼 안쪽)인지. 그런 자리에는 벽 · 연석 · 선을 안 그림
+  const xo = {}, hasX = T.xings.length > 0;
+  const inCross = (i, x, z, m) => {
+    for (const q of T.xings) for (const [a, b] of [[q.i, q.j], [q.j, q.i]]) {
+      let di = Math.abs(((i % N) + N) % N - a); di = Math.min(di, N - di); if (di > T.width + 8) continue;
+      Track.locate(T, x, z, b, 40, xo); if (Math.abs(xo.d) < T.hw[xo.i] - m) return true;
+    }
+    return false;
+  };
+  const midX = (i) => { const k = ((i % N) + N) % N; return inCross(k, T.xs[k], T.zs[k], 0.3); };
   for (let i = 0; i < N; i++) {
     const s = i * T.ds;
     if (Track.hidden(T, s)) continue; // 편도 코스: 결승선에서 출발점으로 돌아오는 길은 안 그림
@@ -445,10 +460,31 @@ function buildWorld(id) {
     if (T.hasRoll && (T.cu[i] || T.cu[(i + 1) % N])) { // 통처럼 말린 구간: 단면이 둥글게 보이도록 길 바닥을 옆으로 여덟 조각으로 나눠 그림
       const hI = T.hw[i] - 1.2, hJ = T.hw[(i + 1) % N] - 1.2, rc = road[Math.floor(s / 6) % 2];
       for (let q = 0; q < 8; q++) { const a0 = 1 - q / 4, a1 = 1 - (q + 1) / 4; quad(P3(T, i, hI * a0, 0.01), P3(T, i, hI * a1, 0.01), P3(T, i + 1, hJ * a0, 0.01), P3(T, i + 1, hJ * a1, 0.01), rc); }
-    } else quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampC[Math.floor(s / 2) % 2] : road[Math.floor(s / 6) % 2]);
+    } else if (!(hasX && midX(i) && midX(i + 1))) quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampC[Math.floor(s / 2) % 2] : road[Math.floor(s / 6) % 2]); // (네거리 안은 아래에서 네모 한 장으로 그림)
     const kc = kerb[Math.floor(s / 3) % 2];
-    for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5)) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안에서는 길 테두리를 안 그림)
-    if (Math.floor(s / 5) % 2 === 0) strip(T, i, 0.18, -0.18, 0.03, dash);
+    for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5) || (hasX && inCross(i, q[0], q[2], 0.05))) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안 · 네거리 안에서는 길 테두리를 안 그림)
+    if (Math.floor(s / 5) % 2 === 0 && !(hasX && inCross(i, T.xs[i], T.zs[i], -1.5))) strip(T, i, 0.18, -0.18, 0.03, dash);
+  }
+  for (const q of T.xings) { // 네거리 바닥: 길바닥 한 장 + 노란 빗금 (멈추지 말고 곧장 지나가는 자리)
+    const h = T.hw[q.i], tx = T.tx[q.i], tz = T.tz[q.i], nx = T.nx[q.i], nz = T.nz[q.i], y = T.ys[q.i], hatch = col('#f2c230');
+    const at = (a, b, up) => [q.x + tx * a + nx * b, y + up, q.z + tz * a + nz * b];
+    quad(at(-h, h, 0.016), at(-h, -h, 0.016), at(h, h, 0.016), at(h, -h, 0.016), road[0]);
+    for (const [a, b] of [[h + 1, h], [h, h + 1]]) for (const sg of [1, -1]) { const a0 = a > h ? Math.min(sg * h, sg * a) : -h, a1 = a > h ? Math.max(sg * h, sg * a) : h, b0 = b > h ? Math.min(sg * h, sg * b) : -h, b1 = b > h ? Math.max(sg * h, sg * b) : h; // 네 변 밖으로 1m씩 덧댐: 연석 · 길바닥 조각이 네모 가장자리에서 끊기는 틈을 메움 (모서리 바깥은 길이 아니라서 안 덮음)
+      quad(at(a0, b1, 0.014), at(a0, b0, 0.014), at(a1, b1, 0.014), at(a1, b0, 0.014), road[0]); }
+    for (const dir of [1, -1]) for (let c0 = -2 * h + 4; c0 < 2 * h; c0 += 4) { // 빗금 한 줄: a + dir × b = c0
+      const a0 = Math.max(-h, c0 - h), a1 = Math.min(h, c0 + h), w = 0.16;
+      quad(at(a0 - w, dir * (c0 - a0) - dir * w, 0.03), at(a0 + w, dir * (c0 - a0) + dir * w, 0.03), at(a1 - w, dir * (c0 - a1) - dir * w, 0.03), at(a1 + w, dir * (c0 - a1) + dir * w, 0.03), hatch);
+    }
+  }
+  for (const R of T.trains) { // 철길: 자갈 바닥 + 침목 + 레일 두 줄. 길과 만나는 곳(건널목)은 나무 발판
+    const at = (u, w, up) => [R.x0 + R.tx * u + R.tz * w, up, R.z0 + R.tz * u - R.tx * w];
+    const gravel = [col('#8f8a80'), col('#99948a')], tie = col('#5a3f2a'), steel = col('#d3d8df'), deck = [col('#8a6238'), col('#7a5530')];
+    for (let u = 0; u < R.len; u++) {
+      const c0 = at(u + 0.5, 0, 0); Track.locate(T, c0[0], c0[2], null, 0, o);
+      if (Math.abs(o.d) < T.hw[o.i] + 0.3) quad(at(u, 2.6, 0.036), at(u, -2.6, 0.036), at(u + 1, 2.6, 0.036), at(u + 1, -2.6, 0.036), deck[u % 2]);
+      else { quad(at(u, 2.7, 0.004), at(u, -2.7, 0.004), at(u + 1, 2.7, 0.004), at(u + 1, -2.7, 0.004), gravel[(u >> 1) % 2]); if (u % 2 === 0) quad(at(u + 0.3, 1.7, 0.02), at(u + 0.3, -1.7, 0.02), at(u + 0.8, 1.7, 0.02), at(u + 0.8, -1.7, 0.02), tie); }
+      for (const w of [0.95, -0.95]) quad(at(u, w + 0.11, 0.055), at(u, w - 0.11, 0.055), at(u + 1, w + 0.11, 0.055), at(u + 1, w - 0.11, 0.055), steel);
+    }
   }
   if (T.hasRoll) { // 통 구간: 길 양옆에서 위로 이어지는 둥근 통 껍데기 (파란 판과 금색 테를 번갈아 → 틈으로 바깥이 보임)
     const blue = [col('#3f8fe0'), col('#2f78c8')], gold = col('#e9b93a'), M = 9;
@@ -511,6 +547,7 @@ function buildWorld(id) {
     // (길 끝이 본 코스에 붙으며 좁아지는 곳: 실제 벽과 같은 폭으로 그림) edge: 가장자리에서 e만큼 안쪽인 띠
     const hS = (j, sg) => (sg > 0 ? L.hl : L.hr)[Math.min(L.N - 1, j)], edge = (sg, e0, e1, up, color) => quad(G3(i, sg * (hS(i, sg) - e0), up), G3(i, sg * (hS(i, sg) - e1), up), G3(i + 1, sg * (hS(i + 1, sg) - e0), up), G3(i + 1, sg * (hS(i + 1, sg) - e1), up), color);
     quad(G3(i, hS(i, 1), 0.035), G3(i, -hS(i, -1), 0.035), G3(i + 1, hS(i + 1, 1), 0.035), G3(i + 1, -hS(i + 1, -1), 0.035), onRamp(L, s) ? rampC[Math.floor(s / 2) % 2] : (L.road ? road : dirt)[Math.floor(s / (L.road ? 6 : 4)) % 2]);
+    for (const q of T.pads) if (q.link === L && Math.abs(s - q.s) < q.len / 2) lstrip(q.d + q.w / 2, q.d - q.w / 2, 0.055, padC[i % 2]); // 갈림길 · 흙길 지름길 위의 부스터 발판
     if (!L.road) { edge(1, 0.3, 0.6, 0.045, yellow); edge(-1, 0.6, 0.3, 0.045, yellow); continue; }
     for (const sg of [1, -1]) { // 갈림길의 연석: 본 코스 밖에 있는 쪽만
       const kx = L.xs[i] + L.nx[i] * sg * hS(i, sg), kz = L.zs[i] + L.nz[i] * sg * hS(i, sg);
@@ -522,7 +559,6 @@ function buildWorld(id) {
       edge(sg, -0.3, 1.0, 0.045, kerb[Math.floor(s / 3) % 2]);
       edge(sg, 1.45, 1.65, 0.05, white);
     }
-    for (const q of T.pads) if (q.link === L && Math.abs(s - q.s) < q.len / 2) lstrip(q.d + q.w / 2, q.d - q.w / 2, 0.055, padC[i % 2]); // 갈림길 위의 부스터 발판
   }
   for (const pl of T.plazas) { // 둥근 광장: 바닥(가운데로 모이는 무늬) + 가장자리 연석
     const SEG = 48, at = (k, rr, up) => [pl.x + Math.cos(k / SEG * 6.2832) * rr, pl.y + up, pl.z + Math.sin(k / SEG * 6.2832) * rr];
@@ -567,6 +603,7 @@ function buildWorld(id) {
       const a = P3(C, i, sg * (hA + 0.05), 0), b = P3(C, i + 1, sg * (hB + 0.05), 0);
       if (inOther(C, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2)) continue;
       if (inPl((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.4)) continue; // 둥근 마당 안에는 길 벽이 없음
+      if (C === T && hasX && inCross(i, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.3)) continue; // 네거리 안: 가로지르는 길 위에는 벽을 안 세움 (내가 달리는 쪽에만 빛 울타리를 보여 줌)
       const a2 = P3(C, i, sg * (hA + 0.6), 0), b2 = P3(C, i + 1, sg * (hB + 0.6), 0), k = Math.floor(i * C.ds / 4) % 2;
       const up = (q, h) => [q[0], q[1] + h, q[2]], low = (q) => [q[0], -0.1, q[2]];
       if (C === T && T.hasRoll && (T.wp[i] || T.wp[(i + 1) % N])) { // 말린 길의 벽: 면에 수직으로 세움 (안팎 두 면)
@@ -699,6 +736,16 @@ function buildWorld(id) {
       for (let k = 0; k < 4; k++) out.push({ geo: B(0.5, 0.52, 0.12), color: '#20222b', m: mat4(x + Math.sin(k * Math.PI / 2) * r * 1.04, y + 1.75, z + Math.cos(k * Math.PI / 2) * r * 1.04, k * Math.PI / 2) }); // 띠의 검은 무늬 (도는 것이 보이게)
       return;
     }
+    if (ob.kind === 'truck') { // 화물차: 길을 따라 느리게 달림 (머리 원이 가운데, 짐칸은 뒤쪽 -z로 이어짐)
+      const cc = ['#f2b632', '#3f7fd6', '#e9edf5', '#d8433a'][Math.round(ob.mv.s0 / 7) % 4];
+      out.push({ geo: B(2.9, 0.5, 6.6), color: '#22252e', m: mat4(x, y + 0.65, z - 1.65) }, { geo: B(2.7, 2.0, 2.0), color: '#e9edf5', m: mat4(x, y + 1.9, z + 0.6) }, { geo: B(2.74, 0.8, 1.2), color: '#2b3442', m: mat4(x, y + 2.25, z + 1.02) },
+        { geo: B(3.0, 2.9, 4.5), color: cc, m: mat4(x, y + 2.35, z - 2.75) }, { geo: B(3.04, 0.3, 4.54), color: '#f4f4f4', m: mat4(x, y + 1.3, z - 2.75) },
+        { geo: B(2.9, 0.5, 0.3), color: '#c9ccd6', m: mat4(x, y + 0.7, z + 1.7) }, { geo: B(0.7, 0.3, 0.1), color: '#fff3b0', m: mat4(x - 0.85, y + 1.2, z + 1.62) }, { geo: B(0.7, 0.3, 0.1), color: '#fff3b0', m: mat4(x + 0.85, y + 1.2, z + 1.62) },
+        { geo: B(0.8, 0.4, 0.1), color: '#ff3b30', m: mat4(x - 0.95, y + 1.15, z - 5.02) }, { geo: B(0.8, 0.4, 0.1), color: '#ff3b30', m: mat4(x + 0.95, y + 1.15, z - 5.02) },
+        { geo: B(2.2, 1.0, 0.1), color: '#ffd23a', m: mat4(x, y + 2.3, z - 5.02) }, { geo: B(1.6, 0.16, 0.12), color: '#22252e', m: mat4(x, y + 2.3, z - 5.03) });
+      for (const sx of [1, -1]) for (const wz of [0.7, -2.6, -3.9]) out.push({ geo: B(0.5, 1.0, 1.0), color: '#15161c', m: mat4(x + sx * 1.3, y + 0.5, z + wz) });
+      return;
+    }
     if (ob.kind === 'fountain') { // 분수대
       out.push({ geo: new THREE.CylinderGeometry(r, r * 1.05, 0.9, 20), color: '#cfd3dc', m: mat4(x, y + 0.45, z) }, { geo: new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.2, 20), color: '#49b6ff', m: mat4(x, y + 0.92, z) }, { geo: new THREE.CylinderGeometry(r * 0.22, r * 0.3, 2.6, 10), color: '#e4e6ec', m: mat4(x, y + 1.6, z) }, { geo: new THREE.SphereGeometry(r * 0.34, 10, 8), color: '#8fd6ff', m: mat4(x, y + 3.1, z) });
       return;
@@ -721,6 +768,7 @@ function buildWorld(id) {
   const obst = [];
   for (const ob of T.obs) {
     if (!ob.mv) { obParts(ob, ob.x, ob.y, ob.z, obst); continue; }
+    if (ob.kind === 'tail') continue; // (화물차의 짐칸 쪽 원: 그림은 머리 원에 같이 붙어 있음)
     const mp = []; obParts(ob, 0, 0, 0, mp);
     const mesh = new THREE.Mesh(merge(mp), vcMat); for (const q of mp) q.geo.dispose();
     mesh.position.set(ob.x, ob.y, ob.z); world.add(mesh); movers.push({ ob, mesh });
@@ -762,12 +810,98 @@ function buildWorld(id) {
   }
   const roof = Track.posAt(T, T.len - 60, Math.max(H, hwAt(T.len - 60)) + 11.5);
   parts.push({ geo: B(11, 0.4, 72), color: '#eef1f6', m: mat4(roof.x, roof.y + 8.2, roof.z, roof.yaw) });
+  // ----- 경기 시계로 움직이는 장치: 기차 · 건널목 차단기 · 셔터 · 네거리 빛 울타리 (움직이는 것은 moveDevices가 매 화면 옮김) -----
+  devs = { trains: [], xings: [], gates: [], fences: [], bellAt: 0 };
+  const rotM = (x, y, z, ry, rz) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, ry, rz, 'YZX')).setPosition(x, y, z); // (ry로 돌린 뒤 그 앞뒤 축으로 rz만큼 기울임)
+  for (const R of T.trains) {
+    const ry = Math.atan2(R.tx, R.tz), tp = [], wg = new THREE.CylinderGeometry(0.55, 0.55, 0.32, 12); wg.rotateZ(Math.PI / 2);
+    // 기관차 (머리 끝이 z = 0, 몸은 -z 쪽으로 이어짐) + 짐칸들
+    tp.push({ geo: B(2.9, 0.5, 6), color: '#2a2d36', m: mat4(0, 0.85, -3) }, { geo: B(2.5, 1.7, 3.7), color: '#d8433a', m: mat4(0, 1.95, -1.95) }, { geo: B(2.54, 0.3, 3.74), color: '#fff1d6', m: mat4(0, 1.45, -1.95) },
+      { geo: B(2.9, 2.7, 2.1), color: '#b8322b', m: mat4(0, 2.45, -4.9) }, { geo: B(2.94, 0.9, 1.1), color: '#bfe6ff', m: mat4(0, 3.0, -4.9) }, { geo: B(3.2, 0.25, 2.5), color: '#fff1d6', m: mat4(0, 3.92, -4.9) },
+      { geo: new THREE.CylinderGeometry(0.5, 0.36, 1.2, 10), color: '#2a2d36', m: mat4(0, 3.4, -0.9) }, { geo: new THREE.SphereGeometry(0.55, 10, 8), color: '#e9b93a', m: mat4(0, 2.9, -2.5) },
+      { geo: new THREE.SphereGeometry(0.36, 10, 8), color: '#fff3b0', m: mat4(0, 2.2, -0.05) }, { geo: B(2.7, 0.8, 0.9), color: '#ffd23a', m: mat4(0, 0.6, 0.15, 0, 1, 1, 1, -0.55) });
+    for (const sx of [1, -1]) for (const wz of [-1.0, -2.6, -4.6]) tp.push({ geo: wg, color: '#15161c', m: mat4(sx * 1.35, 0.55, wz) });
+    const wc2 = ['#3f7fd6', '#f2b632', '#4fae5a', '#8e6bd6', '#e8843a'];
+    for (let k = 1; k < R.n; k++) {
+      const z0 = -k * (R.carLen + R.gap), zc = z0 - R.carLen / 2;
+      tp.push({ geo: B(2.9, 0.45, R.carLen), color: '#2a2d36', m: mat4(0, 0.85, zc) }, { geo: B(2.6, 2.3, R.carLen - 0.4), color: wc2[(k - 1) % 5], m: mat4(0, 2.2, zc) }, { geo: B(2.8, 0.22, R.carLen - 0.2), color: '#e9edf5', m: mat4(0, 3.45, zc) },
+        { geo: B(2.66, 1.7, 1.5), color: '#fff1d6', m: mat4(0, 2.05, zc) }, { geo: B(0.3, 0.3, R.gap + 0.4), color: '#15161c', m: mat4(0, 0.85, z0 + R.gap / 2) });
+      for (const sx of [1, -1]) for (const wz of [-1.2, -R.carLen + 1.2]) tp.push({ geo: wg, color: '#15161c', m: mat4(sx * 1.35, 0.55, z0 + wz) });
+    }
+    const tgeo = merge(tp); for (const q of tp) q.geo.dispose();
+    const cnt = Math.ceil((R.len + R.L) / (R.period * R.v)) + 1, meshes = [];
+    for (let k = 0; k < cnt; k++) { const mesh = new THREE.Mesh(tgeo, vcMat); mesh.rotation.y = ry; mesh.visible = false; mesh.name = 'train'; world.add(mesh); meshes.push(mesh); }
+    devs.trains.push({ R, meshes });
+    // 철길 양 끝의 굴(기차가 나오고 들어가는 곳): 기차 한 대가 다 들어가는 길이의 상자 + 줄무늬 문틀
+    for (const [u0, dir] of [[0, -1], [R.len, 1]]) {
+      const TL = R.L + 8, cu = u0 + dir * TL / 2, cx = R.x0 + R.tx * cu, cz = R.z0 + R.tz * cu;
+      for (const sg of [1, -1]) parts.push({ geo: B(0.8, 5.6, TL), color: '#a8a096', m: mat4(cx + R.tz * sg * 2.9, 2.8, cz - R.tx * sg * 2.9, ry) });
+      parts.push({ geo: B(6.6, 0.8, TL), color: '#6f8f55', m: mat4(cx, 5.9, cz, ry) }, { geo: B(6.6, 6.2, 0.8), color: '#a8a096', m: mat4(R.x0 + R.tx * (u0 + dir * TL), 3.1, R.z0 + R.tz * (u0 + dir * TL), ry) });
+      const fx = R.x0 + R.tx * (u0 - dir * 0.2), fz = R.z0 + R.tz * (u0 - dir * 0.2);
+      parts.push({ geo: B(7.0, 1.3, 0.9), color: '#ffd23a', m: mat4(fx, 5.65, fz, ry) }, { geo: B(7.0, 0.3, 0.94), color: '#22252e', m: mat4(fx, 5.1, fz, ry) });
+      for (const sg of [1, -1]) parts.push({ geo: B(0.9, 5.0, 0.9), color: '#ffd23a', m: mat4(fx + R.tz * sg * 3.05, 2.5, fz - R.tx * sg * 3.05, ry) });
+    }
+    // 건널목: 길 양쪽에 기둥 + X자 표지 + 번갈아 깜빡이는 빨간 등 + 차단기 (차단기는 그림만: 내려와 있어도 지나갈 수는 있음 — 기차에 닿으면 납작해짐)
+    for (const X of R.xs) {
+      const i = X.i, tx = T.tx[i], tz = T.tz[i], nx = T.nx[i], nz = T.nz[i], h = T.hw[i], yaw = Math.atan2(tx, tz), y = T.ys[i];
+      const lampM = [new THREE.MeshBasicMaterial({ color: 0x4a1512 }), new THREE.MeshBasicMaterial({ color: 0x4a1512 })], arms = [];
+      const ap = []; // 차단기 막대: 기둥 쪽 끝(x = 0)에서 길 가운데 쪽(+x)으로
+      for (let k = 0; k * 1.5 < h + 0.4; k++) ap.push({ geo: B(1.5, 0.24, 0.24), color: k % 2 ? '#f4f4f4' : '#e0263a', m: mat4(0.75 + k * 1.5, 0, 0) });
+      ap.push({ geo: B(0.9, 0.7, 0.5), color: '#3a3d48', m: mat4(-0.5, 0, 0) });
+      const ageo = merge(ap); for (const q of ap) q.geo.dispose();
+      for (const sg of [1, -1]) {
+        const qx = X.x - tx * 5.5 + nx * sg * (h + 1.1), qz = X.z - tz * 5.5 + nz * sg * (h + 1.1);
+        parts.push({ geo: B(0.4, 4.6, 0.4), color: '#3a3d48', m: mat4(qx, y + 2.3, qz, yaw) }, { geo: B(1.1, 0.6, 1.1), color: '#ffd23a', m: mat4(qx, y + 0.3, qz, yaw) },
+          { geo: B(2.6, 0.36, 0.1), color: '#f4f4f4', m: rotM(qx - tx * 0.26, y + 4.0, qz - tz * 0.26, yaw, 0.7) }, { geo: B(2.6, 0.36, 0.1), color: '#f4f4f4', m: rotM(qx - tx * 0.27, y + 4.0, qz - tz * 0.27, yaw, -0.7) },
+          { geo: B(1.9, 0.7, 0.2), color: '#22252e', m: mat4(qx - tx * 0.25, y + 2.75, qz - tz * 0.25, yaw) });
+        for (const e of [0, 1]) { const lm = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), lampM[e]); lm.position.set(qx - tx * 0.4 + nx * (e ? 0.55 : -0.55), y + 2.75, qz - tz * 0.4 + nz * (e ? 0.55 : -0.55)); lm.name = 'xlamp'; world.add(lm); }
+        const arm = new THREE.Mesh(ageo, vcMat); arm.rotation.order = 'YZX'; arm.rotation.y = Math.atan2(sg * nz, -sg * nx); arm.rotation.z = 1.35;
+        arm.position.set(qx - nx * sg * 0.5, y + 1.25, qz - nz * sg * 0.5); arm.name = 'xarm'; world.add(arm); arms.push(arm);
+      }
+      devs.xings.push({ R, X, arms, lampM, k: 1 });
+    }
+  }
+  for (const L of T.gates) { // 셔터 지름길: 기관차 차고처럼 생긴 건물을 지나감. 들어가는 쪽에 셔터와 남은 시간을 알리는 등 다섯 개
+    const G = L.gate, ry = Math.atan2(G.tx, G.tz), w = L.half + 1.0, LEN = 44, nx = G.tz, nz = -G.tx; // (nx, nz): 옆 방향
+    const cx = G.x + G.tx * LEN / 2, cz = G.z + G.tz * LEN / 2;
+    for (const sg of [1, -1]) parts.push({ geo: B(0.8, 6.4, LEN), color: '#b5523a', m: mat4(cx + nx * sg * w, G.y + 3.2, cz + nz * sg * w, ry) }, { geo: B(1.0, 7.4, 1.0), color: '#ffd23a', m: mat4(G.x + nx * sg * w, G.y + 3.7, G.z + nz * sg * w, ry) },
+      { geo: B(0.84, 0.5, LEN), color: '#fff1d6', m: mat4(cx + nx * sg * w, G.y + 4.6, cz + nz * sg * w, ry) });
+    parts.push({ geo: B(2 * w + 1.6, 0.5, LEN + 1), color: '#4a4750', m: mat4(cx, G.y + 6.65, cz, ry) }, { geo: B(2 * w + 0.2, 3.6, 0.9), color: '#fff1d6', m: mat4(G.x, G.y + 6.6, G.z, ry) }, { geo: B(2 * w + 0.2, 0.3, 0.94), color: '#22252e', m: mat4(G.x, G.y + 4.95, G.z, ry) });
+    const dp = [{ geo: B(2 * L.half + 0.6, 4.3, 0.3), color: '#9aa3b0', m: mat4(0, 2.65, 0) }];
+    for (let k = 0; k < 8; k++) dp.push({ geo: B((2 * L.half + 0.6) / 8, 0.5, 0.36), color: k % 2 ? '#22252e' : '#ffd23a', m: mat4((k - 3.5) * (2 * L.half + 0.6) / 8, 0.25, 0) });
+    for (let k = 1; k < 6; k++) dp.push({ geo: B(2 * L.half + 0.62, 0.08, 0.34), color: '#7f8896', m: mat4(0, 0.5 + k * 0.7, 0) });
+    const door = new THREE.Mesh(merge(dp), vcMat); for (const q of dp) q.geo.dispose();
+    door.position.set(G.x, G.y, G.z); door.rotation.y = ry; door.name = 'shutter'; world.add(door);
+    const lamps = [];
+    for (let k = 0; k < 5; k++) { // 등 다섯 개: 열려 있는 동안 하나씩 꺼지고, 다 꺼지면 닫힘 (닫혀 있는 동안은 모두 빨강)
+      const lm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.3), new THREE.MeshBasicMaterial({ color: 0x1c2a1f }));
+      lm.position.set(G.x - G.tx * 0.55 + nx * (k - 2) * 1.9, G.y + 6.75, G.z - G.tz * 0.55 + nz * (k - 2) * 1.9); lm.rotation.y = ry; lm.name = 'glamp'; world.add(lm); lamps.push(lm);
+    }
+    devs.gates.push({ G, door, lamps, y: G.y });
+  }
+  if (hasX) { // 네거리의 빛 울타리: 내가 달리는 구간의 양옆(가로지르는 길 위)에만 보이는 화살표 띠. 차는 이 띠 밖으로 못 나감 (가로지르는 차는 띠를 지나서 건너감)
+    const ftex = () => { const tex = canvasTex(256, 64, (c) => {
+      c.clearRect(0, 0, 256, 64); c.fillStyle = 'rgba(40,220,255,.28)'; c.fillRect(0, 0, 256, 64); c.fillStyle = 'rgba(255,255,255,.95)';
+      for (let k = 0; k < 4; k++) { const x = 6 + k * 64; c.beginPath(); c.moveTo(x, 8); c.lineTo(x + 20, 8); c.lineTo(x + 44, 32); c.lineTo(x + 20, 56); c.lineTo(x, 56); c.lineTo(x + 24, 32); c.closePath(); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(0, 0, 256, 4); c.fillRect(0, 60, 256, 4);
+    }); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(3, 1); return tex; };
+    for (const q of T.xings) for (const a of [q.i, q.j]) {
+      const h = T.hw[a], tex = ftex(), meshes = [];
+      for (const sg of [1, -1]) {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * h, 1.3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }));
+        mesh.position.set(T.xs[a] + T.nx[a] * sg * h, T.ys[a] + 0.75, T.zs[a] + T.nz[a] * sg * h); mesh.rotation.y = Math.atan2(-T.tz[a], T.tx[a]); mesh.visible = false; mesh.name = 'xfence'; mesh.renderOrder = 5; world.add(mesh); meshes.push(mesh);
+      }
+      devs.fences.push({ i: a, meshes, tex });
+    }
+  }
   { const propMesh = new THREE.Mesh(merge(parts), vcMat); propMesh.name = 'props'; world.add(propMesh); }
   if (obst.length) { const om = new THREE.Mesh(merge(obst), vcMat); om.name = 'obstacles'; world.add(om); for (const q of obst) q.geo.dispose(); }
 
   // 나무: 길가에 줄지어 + 떨어진 곳에 흩뿌림 (같은 코스는 언제나 같은 자리). 길가 나무가 빨리 지나가야 속도가 느껴짐
   let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + (L.rail && L.door ? 6 : 2)) return false; } return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
+  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + (L.rail && L.door ? 6 : L.gate ? 7 : 2)) return false; }
+    for (const R of T.trains) { const ax = x - R.x0, az = z - R.z0, u = ax * R.tx + az * R.tz; if (u > -R.L - 14 && u < R.len + R.L + 14 && Math.abs(ax * R.tz - az * R.tx) < 7 + gap * 0.5) return false; } // (철길 · 굴 옆)
+    return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
   for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
     if (Track.hidden(T, s)) continue;
     if (sg > 0 && (s > T.len - 110 || s < 14)) continue; // 관중석 자리
@@ -855,6 +989,11 @@ function buildWorld(id) {
   if (T.warp) for (const q of [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]]) { c.strokeStyle = '#c59bff'; c.lineWidth = 4; c.beginPath(); c.arc(mapFit.ox - q[0] * sc, mapFit.oz - q[1] * sc, 9, 0, 6.2832); c.stroke(); } // 웜홀
   for (const ob of T.obs) if (ob.kind === 'tower' || ob.kind === 'fountain') { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(mapFit.ox - ob.x * sc, mapFit.oz - ob.z * sc, Math.max(3, ob.r * sc), 0, 6.2832); c.fill(); } // 한가운데의 큰 기둥 · 분수
   for (const L of T.links) { path(L); c.strokeStyle = L.rail ? '#ffd23a' : L.road ? '#4b505c' : '#d9b169'; c.lineWidth = L.rail ? 4 : L.road ? L.width * sc : L.width * sc * 0.8; c.stroke(); }
+  for (const R of T.trains) { // 철길: 검정/흰색 점선 (기차는 달릴 때 drawMap이 그 위에 그림)
+    const X0 = mapFit.ox - R.x0 * sc, Y0 = mapFit.oz - R.z0 * sc, X1 = mapFit.ox - (R.x0 + R.tx * R.len) * sc, Y1 = mapFit.oz - (R.z0 + R.tz * R.len) * sc;
+    c.lineCap = 'butt'; c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X1, Y1); c.strokeStyle = '#1d1f27'; c.lineWidth = 6; c.stroke();
+    c.setLineDash([7, 7]); c.strokeStyle = '#f4f4f5'; c.lineWidth = 3; c.stroke(); c.setLineDash([]); c.lineCap = 'round';
+  }
   // 좁아지는 구간은 가늘게, 자동 이동 구간(레일)은 가는 노란 줄로: 그 구간의 길을 지우고 다시 그림
   const thin = (i) => (Track.hidden(T, i * T.ds) ? 0 : T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 : 0);
   for (let i = 0; i < N; i++) {
@@ -1171,6 +1310,36 @@ const srvNow = () => performance.now() - clockOff + lagMs;
 // 다른 차의 위치를 이 시각에 맞추고, 내 위치를 알릴 때도 이 시각을 붙여야 서로의 화면에서 차 사이 거리가 같게 보임
 const simNow = () => (Number.isFinite(simT) ? simT : srvNow());
 
+// 경기 시계로 움직이는 장치의 그림을 지금 시각에 맞춤: 기차 자리, 건널목 차단기 · 경보등 · 종소리, 셔터와 등, 네거리 빛 울타리
+function moveDevices(dt, t) {
+  if (!devs || !T.timed && !devs.fences.length) return;
+  const rt = (srvNow() - (goAt || 0)) / 1000; if (!Number.isFinite(rt)) return;
+  for (const d of devs.trains) {
+    const R = d.R, base = (((rt - R.ph) % R.period) + R.period) % R.period;
+    for (let k = 0; k < d.meshes.length; k++) { const u = (base + k * R.period) * R.v, m = d.meshes[k]; m.visible = u - R.L < R.len; if (m.visible) m.position.set(R.x0 + R.tx * u, 0, R.z0 + R.tz * u); }
+  }
+  for (const d of devs.xings) {
+    const busy = Track.xingBusy(T, d.R, d.X, rt, Track.WARN), want = busy ? 0 : 1;
+    d.k += Kart.clamp(want - d.k, -dt / 0.7, dt / 0.9); // 차단기: 0.7초에 내려오고 0.9초에 올라감
+    for (const a of d.arms) a.rotation.z = d.k * 1.35;
+    const bl = busy ? Math.floor(t / 240) % 2 : -1;
+    d.lampM[0].color.setHex(bl === 0 ? 0xff2a1f : 0x4a1512); d.lampM[1].color.setHex(bl === 1 ? 0xff2a1f : 0x4a1512);
+    if (busy && me && t - devs.bellAt > 480 && Math.hypot(me.x - d.X.x, me.z - d.X.z) < 130) { devs.bellAt = t; sfx('bell'); } // 가까운 건널목의 종소리
+  }
+  for (const d of devs.gates) {
+    const G = d.G; Track.gateState(G, rt, gSt);
+    d.door.position.y = d.y + (gSt.open ? Math.min(1, gSt.since / 0.3, gSt.left / 0.4) : 0) * 4.45; // 닫히기 0.4초 전부터 내려옴
+    const lit = gSt.open ? Math.ceil(gSt.left / (G.open / 5)) : 0, blink = !gSt.open && gSt.left < 0.6 && Math.floor(t / 120) % 2; // (닫혀 있다가 곧 열릴 때는 깜빡임)
+    for (let k = 0; k < 5; k++) d.lamps[k].material.color.setHex(gSt.open ? (k < lit ? 0x3bf07a : 0x1c2a1f) : blink ? 0x4a1512 : 0xff2a1f);
+  }
+  for (const f of devs.fences) { // 내가 그 구간으로 네거리에 다가가는 동안(150m 앞 ~ 지나서 30m)만 보임
+    let di = f.i - (me && me.hi >= 0 ? me.hi : 0); if (di > T.N / 2) di -= T.N; else if (di < -T.N / 2) di += T.N;
+    const on = !!me && di > -30 && di < 150;
+    for (const m of f.meshes) m.visible = on;
+    if (on) f.tex.offset.x = -((t * 0.0011) % 1);
+  }
+}
+
 // ---------- 매 화면 ----------
 function frame() {
   if (!running) return;
@@ -1209,7 +1378,7 @@ function frame() {
   while (acc >= P.H && steps < 30) {
     acc -= P.H; steps++;
     px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
-    T.now = srvNow(); // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산)
+    T.now = srvNow(); T.t0 = goAt || 0; // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산. t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차)
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     Kart.step(me, inp, T);
     if (api.auto) api.auto.after(me, inp, T);
@@ -1232,6 +1401,8 @@ function frame() {
   if (me.hit > 5) sfx('wall');
   if (me.ev) { // 부스터 · 점프 · 착지 · 발판: 소리가 나고 화면이 한 번 흔들림
     if (me.ev & 256) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; shake = Math.max(shake, 0.25); sfx('pad'); setText(els.toast, '웜홀!'); lapToastUntil = t + 1100; } // 웜홀: 화면도 바로 옮김
+    if (me.ev & 512) { shake = Math.max(shake, 0.5); sfx('squash'); setText(els.toast, '납작!'); lapToastUntil = t + 1300; } // 기차 · 셔터에 깔림
+    if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
     if (me.ev & 2) sfx('mini');
     if (me.ev & 4) sfx('gain');
@@ -1261,7 +1432,8 @@ function frame() {
   showKart(myKart, x, y, z, yaw, Kart.flagsOf(me), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   for (let i = 0; i < bananas.length; i++) bananas[i].visible = !T.banGone[i];
-  if (movers.length) { Track.moveObs(T, srvNow()); for (const q of movers) { q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = q.ob.kind === 'top' ? (srvNow() / 1000 * 9) % 6.2832 : Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물 (팽이는 제자리에서도 빠르게 돎)
+  moveDevices(dt, t);
+  if (movers.length) { T.t0 = goAt || 0; Track.moveObs(T, srvNow()); for (const q of movers) { q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = q.ob.kind === 'top' ? (srvNow() / 1000 * 9) % 6.2832 : Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물 (팽이는 제자리에서도 빠르게 돎)
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
     const back = (1 - al) * P.H; // 내 차는 지난 스텝과 이번 스텝 사이로 그리므로, 다른 차도 같은 만큼 뒤로 당겨 그림 (차 사이 거리가 계산과 똑같이 보이게)
@@ -1342,7 +1514,7 @@ function hud(t, now, sp) {
   const k = me.hi >= 0 ? me.hi : 0, along = me.vx * T.tx[k] + me.vz * T.tz[k];
   wrongT = along < -4 && inp.go ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
-  els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air); // 느려졌을 때: 연타 부스터 안내
+  els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air && !(me.flatT > 0) && !(T.timed && inp.brake)); // 느려졌을 때: 연타 부스터 안내
 }
 // 미니맵: 코스 전체가 아니라 내 차 둘레만 크게. 내 차는 아래쪽 가운데에 두고, 보는 방향(카메라)이 늘 위쪽이 되게 지도를 돌려서 바로 앞길이 넓게 보임
 function drawMap(x, z, yaw) {
@@ -1350,6 +1522,14 @@ function drawMap(x, z, yaw) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
   c.setTransform(cs * k, sn * k, -sn * k, cs * k, cx, cy); c.drawImage(mapBg, x * mapFit.sc - mapFit.ox, z * mapFit.sc - mapFit.oz); // (그림 위 내 차 자리를 (cx, cy)에 맞추고 카메라 방향만큼 돌림)
   c.setTransform(1, 0, 0, 1, 0, 0);
+  if (T.timed) { // 기차(빨간 막대) · 화물차(주황 점) · 셔터(열림 초록 / 닫힘 빨강)
+    const at = (wx, wz) => { const X = (x - wx) * MAP_SC, Y = (z - wz) * MAP_SC; return [cx + X * cs - Y * sn, cy + X * sn + Y * cs]; }, rt = (srvNow() - (goAt || 0)) / 1000;
+    c.lineCap = 'round';
+    for (const R of T.trains) { const base = (((rt - R.ph) % R.period) + R.period) % R.period;
+      for (let u = base * R.v; u - R.L < R.len; u += R.period * R.v) { const a = at(R.x0 + R.tx * Math.min(R.len, u), R.z0 + R.tz * Math.min(R.len, u)), b = at(R.x0 + R.tx * Math.max(0, u - R.L), R.z0 + R.tz * Math.max(0, u - R.L)); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.strokeStyle = '#fff'; c.lineWidth = 11; c.stroke(); c.strokeStyle = '#e0263a'; c.lineWidth = 7; c.stroke(); } }
+    for (const ob of T.obs) if (ob.kind === 'truck') { const a = at(ob.x - ob.vx * 0.14, ob.z - ob.vz * 0.14); c.beginPath(); c.arc(a[0], a[1], 5.5, 0, 6.283); c.fillStyle = '#ff9d2e'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20222b'; c.stroke(); }
+    for (const L of T.gates) { const G = L.gate, a = at(G.x + G.tz * L.half, G.z - G.tx * L.half), b = at(G.x - G.tz * L.half, G.z + G.tx * L.half); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.strokeStyle = Track.gateState(G, rt) ? '#3bf07a' : '#ff2a1f'; c.lineWidth = 5; c.stroke(); }
+  }
   for (const o of others.values()) {
     if (o.p.t < 0) continue;
     const X = (x - o.p.dx) * MAP_SC, Y = (z - o.p.dz) * MAP_SC, ox = cx + X * cs - Y * sn, oy = cy + X * sn + Y * cs;

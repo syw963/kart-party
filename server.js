@@ -321,19 +321,20 @@ function syncBots() {
 }
 // 실력: 최고 속도 비율(1보다 크면 사람보다 빠름), 게이지가 차는 배율, 지름길 · 출발 부스터를 쓰는지.
 // 봇마다 달리는 줄과 속도를 조금씩 다르게. 실력이 높을수록 가운데 줄(가장 빠른 줄)에 가깝게 달림
+// risk: 기차 · 셔터 앞에서 '먼저 지나갈 수 있다'고 무리하는 정도 (무리하다가 깔려서 납작해질 수 있음. 실력이 높을수록 안 함)
 const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 const BOT_LEVELS = [
-  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0 },       // 쉬움: 바나나를 잘 못 피함
-  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1 },   // 보통: 사람과 같은 차, 절반은 지름길
-  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1 },    // 어려움: 조금 더 빠른 차, 모두 지름길
-  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1 },    // 최강
-  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1 },    // 지옥
-  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1 },      // 신
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5 },       // 쉬움: 바나나를 잘 못 피함
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35 },  // 보통: 사람과 같은 차, 절반은 지름길
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2 },    // 어려움: 조금 더 빠른 차, 모두 지름길
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1 },    // 최강
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0 },      // 지옥
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0 },        // 신
 ];
 function botConfig(slot, level) {
   const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
   // fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
 }
 const wakeAll = [];
 function runBots(t) {
@@ -358,12 +359,12 @@ function runBots(t) {
       const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
       if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
-      else if (cfg.speed > 1 && go && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게
+      else if (cfg.speed > 1 && go && !c.air && sp > 8 && !p.inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
       if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
       c.ev = 0;
     }
     if (go) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
-      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
+      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw);
         n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
@@ -421,6 +422,7 @@ function startRace() {
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) p.racing = false;
   goAt = now() + COUNT_MS; endAt = 0; results = [];
+  T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
   T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
   sendAll({ t: 'banreset', off: settings.ban ? 0 : 1 });
   list.forEach((p, k) => {
@@ -467,7 +469,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 991; st.T = ts;
+  st.f = (Number(m.f) | 0) & 2015; st.T = ts; // (2015: 깃발 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);

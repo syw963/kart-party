@@ -41,7 +41,7 @@ function simulate(id, drvKey, opt) {
   const g = Track.grid(T, opt.grid || 0);
   let c = Kart.create(g.x, g.z, g.yaw); const inp = Kart.newInput();
   const ps = Track.newProgress(), rnd = rng(drv.seed || 1);
-  const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [] };
+  const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [], flat: [] };
   const st = { id, drv: drv.name, finished: false, t: 0, dist: 0, ev, maxSp: 0, avgSp: 0, trace: opt.trace ? [] : null };
   const maxT = opt.sec || (drv.kind === 'chaos' ? 240 : T.len * laps / 12 + 40);
   const lagN = Math.round((drv.lag || 0) / H), queue = [];
@@ -57,9 +57,9 @@ function simulate(id, drvKey, opt) {
     if (drv.kind === 'bot') Kart.autoDrive(c, inp, T, drv.o);
     else if (drv.kind === 'human') {
       Kart.autoDrive(c, inp, T, drv.o);
-      queue.push({ steer: Math.abs(inp.steer) < 0.3 ? 0 : Math.sign(inp.steer), drift: inp.drift, brake: inp.brake, boost: inp.boost });
+      queue.push({ steer: Math.abs(inp.steer) < 0.3 ? 0 : Math.sign(inp.steer), drift: inp.drift, brake: inp.brake || inp.hold, boost: inp.boost }); // (사람에게는 '서 있기' 버튼이 없음: 브레이크를 누르고 있음)
       const q = queue.length > lagN ? queue.shift() : { steer: 0, drift: false, brake: false, boost: false };
-      inp.steer = q.steer; inp.drift = q.drift; inp.brake = q.brake; inp.boost = q.boost;
+      inp.steer = q.steer; inp.drift = q.drift; inp.brake = q.brake; inp.boost = q.boost; inp.hold = false;
     } else if (drv.kind === 'hug') {
       const hi = c.hi >= 0 ? c.hi : 0, tgt = Track.posAt(T, c.s + 9 + sp0 * 0.35, drv.side * (T.hw[hi] + 1.2));
       const err = wrap(Math.atan2(tgt.x - c.x, tgt.z - c.z) - c.yaw);
@@ -82,7 +82,7 @@ function simulate(id, drvKey, opt) {
     if (drv.speed) {
       const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * drv.speed;
       if (c.rail) { /* 그대로 */ } else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * H); c.vx *= k; c.vz *= k; }
-      else if (drv.speed > 1 && !c.air && sp > 8 && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * H / sp; c.vx *= k; c.vz *= k; }
+      else if (drv.speed > 1 && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * H / sp; c.vx *= k; c.vz *= k; }
       if (drv.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (drv.gauge - 1) * H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
     }
     if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
@@ -97,7 +97,8 @@ function simulate(id, drvKey, opt) {
     const at = { s: Math.round(c.s), d: +c.d.toFixed(1), t: +t.toFixed(2) };
     const mv = Math.hypot(c.x - b.x, c.z - b.z);
     st.dist += mv < 3 ? mv : 0;
-    const warped = !!(evs & 256), onRail = b.rail || c.rail;
+    const warped = !!(evs & (256 | 1024)) || c.flatT > 0, onRail = b.rail || c.rail; // (납작해졌다가 다시 출발하는 자리로 옮겨지는 것도 순간이동으로 안 침)
+    if (evs & 512) ev.flat.push(Object.assign({ x: +c.x.toFixed(0), z: +c.z.toFixed(0) }, at)); // 기차 · 셔터에 깔림
     // 옆으로 툭 밀림: 속도로 설명되지 않는 이동 (벽 · 지형지물이 한 스텝에 밀어낸 거리)
     const ex = c.x - b.x - b.vx * H, ez = c.z - b.z - b.vz * H, pop = Math.hypot(ex, ez);
     if (!warped && !onRail && pop > 0.12) ev.pop.push(Object.assign({ m: +pop.toFixed(2), sp: +b.sp.toFixed(0) }, at));
@@ -130,7 +131,7 @@ function simulate(id, drvKey, opt) {
     if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
     // 끼임 (마구잡이 말고): 3초 동안 5m도 못 감 → 서버 봇처럼 길 가운데로 복귀
     if (drv.kind !== 'chaos') {
-      if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5) lastProg = { x: c.x, z: c.z, t };
+      if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
       else if (t - lastProg.t > 3) {
         ev.stuck.push(Object.assign({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), y: +c.y.toFixed(1), yaw: +c.yaw.toFixed(2) }, at));
         const gg = Track.posAt(T, c.s, 0), k = Kart.create(gg.x, gg.z, gg.yaw); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };

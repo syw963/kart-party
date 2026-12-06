@@ -120,8 +120,10 @@
     finish: function (c, o, t) { var n = [523, 659, 784, 1047, 784, 1047]; for (var i = 0; i < n.length; i++) tone(c, o, t + i * 0.12, { f: n[i], dur: i === n.length - 1 ? 0.6 : 0.12, type: 'triangle', vol: 0.22 }); },
     spin: function (c, o, t) { tone(c, o, t, { f: 980, f2: 240, dur: 0.5, type: 'triangle', vol: 0.2 }); tone(c, o, t + 0.05, { f: 1240, f2: 300, dur: 0.5, type: 'sine', vol: 0.1 }); burst(c, o, t, { f: 1800, f2: 600, q: 1.2, dur: 0.6, vol: 0.14 }); }, // 미끄덩
     click: function (c, o, t) { tone(c, o, t, { f: 660, dur: 0.05, type: 'triangle', vol: 0.12 }); },
+    squash: function (c, o, t) { tone(c, o, t, { f: 210, f2: 38, dur: 0.26, vol: 0.44 }); burst(c, o, t, { f: 620, type: 'lowpass', dur: 0.16, vol: 0.3 }); tone(c, o, t + 0.14, { f: 260, f2: 880, dur: 0.28, type: 'triangle', vol: 0.16 }); }, // 쿵 + 뿅 (기차 · 셔터에 깔림)
+    bell: function (c, o, t) { tone(c, o, t, { f: 1568, dur: 0.2, type: 'triangle', vol: 0.1 }); tone(c, o, t, { f: 2349, dur: 0.12, type: 'sine', vol: 0.05 }); }, // 땡 (건널목 종)
   };
-  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40 }, lastAt = {};
+  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40, bell: 300, squash: 300 }, lastAt = {};
   function play(name) {
     if (!ready() || !FX[name]) return;
     var now = ctx.currentTime * 1000;
