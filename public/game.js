@@ -17,6 +17,7 @@ const sfx = (name) => { if (Sfx) Sfx.play(name); };
 const SEND_MS = 16;          // 내 차 상태를 서버에 알리는 간격 (초당 60번까지)
 const MAX_PIXELS = 1.4e6;    // 그리는 픽셀 수 상한
 const SLOW_FRAME_MS = 22, FAST_FRAME_MS = 17.5;
+const MAP_W = 264, MAP_H = 312, MAP_SC = 1.7, MAP_Y = 0.76; // 주행 중 미니맵: 캔버스 크기(px, 화면에는 절반 크기), 확대(px/m), 내 차가 놓이는 높이(위에서부터의 비율) → 앞 약 140m · 좌우 ±78m · 뒤 약 44m가 보임
 const KMH = 6.4;             // 화면에 보여 주는 속도 = m/s × 이 값 (실제보다 빠르게 느껴지도록)
 const SKY = '#a9dcff', GRASS = '#74c365';
 
@@ -34,7 +35,7 @@ let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer 
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = [], taps = [], simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
-let lapToastUntil = 0, raceStart = 0, lastHud = 0, lastMap = 0, mapBg = null, mapFit = null, bestLap = null;
+let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
@@ -51,8 +52,8 @@ const CSS = `
 #game .time { left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); font-weight: 900; font-size: 20px; background: rgba(20,22,30,.45); padding: 4px 14px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 #game .toast { left: 50%; top: calc(48px + env(safe-area-inset-top)); transform: translateX(-50%); font-weight: 800; font-size: 14px; background: rgba(255,194,26,.92); color: #20222b; text-shadow: none; padding: 3px 12px; border-radius: 999px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
 #game .toast.on { opacity: 1; }
-#game .map { right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 112px; height: 112px; background: rgba(20,22,30,.35); border-radius: 14px; }
-#game .perf { right: calc(14px + env(safe-area-inset-right)); top: calc(126px + env(safe-area-inset-top)); font-size: 10px; font-weight: 700; opacity: .6; }
+#game .map { right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 132px; height: 156px; background: rgba(20,22,30,.4); border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28); }
+#game .perf { right: calc(14px + env(safe-area-inset-right)); top: calc(169px + env(safe-area-inset-top)); font-size: 10px; font-weight: 700; opacity: .6; }
 #game .speed { left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); text-align: center; }
 #game .speed b { font-size: 30px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
 #game .speed small { font-size: 11px; font-weight: 700; opacity: .8; margin-left: 3px; }
@@ -92,8 +93,8 @@ const CSS = `
 #game .bBoost { width: 84px; height: 84px; right: calc(152px + env(safe-area-inset-right)); bottom: calc(62px + env(safe-area-inset-bottom)); font-size: 15px; border-radius: 50%; border-color: #3fd0ff; }
 #game .bBoost.ready { background: rgba(63,208,255,.45); }
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); font-size: 12px; border-radius: 50%; }
-#game .bFull { width: 58px; height: 34px; right: calc(200px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
-#game .bReset { width: 58px; height: 34px; right: calc(134px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
+#game .bFull { width: 58px; height: 34px; right: calc(218px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
+#game .bReset { width: 58px; height: 34px; right: calc(152px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game.pc .btn { opacity: .5; }
 #game .keys { left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
 #game.pc .keys { display: block; }
@@ -117,7 +118,7 @@ function buildDom() {
   root.innerHTML =
     '<div class="ui place"><span class="pn">-</span><small class="pt"></small></div>' +
     '<div class="ui lap">1 / 3 바퀴</div><div class="ui time">0:00.0</div><div class="ui toast"></div>' +
-    '<canvas class="ui map" width="224" height="224"></canvas><div class="ui perf"></div>' +
+    '<canvas class="ui map" width="' + MAP_W + '" height="' + MAP_H + '"></canvas><div class="ui perf"></div>' +
     '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
     '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div><div class="ui tap">화면 연타!</div>' +
     '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · C 연타 · R 복귀</div>' +
@@ -749,10 +750,11 @@ function buildWorld(id) {
   vcMat.userData.keep = true;
   scene.add(world);
 
-  // 미니맵 바탕 (코스 모양은 한 번만 그려 둠)
-  const S = 224, pad = 14, sc = Math.min((S - 2 * pad) / (x1 - x0), (S - 2 * pad) / (z1 - z0));
-  mapFit = { sc, ox: S / 2 + (x0 + x1) / 2 * sc, oz: S / 2 + (z0 + z1) / 2 * sc }; // 위에서 본 모습: 화면 x = -x, 화면 y = -z
-  mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = S;
+  // 미니맵 바탕: 코스 전체를 주행 중 확대 배율로 한 번만 크게 그려 두고, 달릴 때는 내 차 둘레만 잘라서 돌려 보여 줌 (drawMap)
+  for (const L of T.links) for (let i = 0; i < L.N; i++) { x0 = Math.min(x0, L.xs[i]); x1 = Math.max(x1, L.xs[i]); z0 = Math.min(z0, L.zs[i]); z1 = Math.max(z1, L.zs[i]); }
+  const pad = T.width / 2 + 6, sc = Math.min(MAP_SC, 2048 / (x1 - x0 + 2 * pad), 2048 / (z1 - z0 + 2 * pad)), bd = 5.5; // (아주 큰 코스는 그림이 2048px을 넘지 않게 덜 촘촘히 그리고, 보여 줄 때 늘림) bd: 길 테두리 굵기(양쪽 합)
+  mapFit = { sc, ox: (x1 + pad) * sc, oz: (z1 + pad) * sc }; // 위에서 본 모습: 그림 x = -x, 그림 y = -z
+  mapBg = document.createElement('canvas'); mapBg.width = Math.ceil((x1 - x0 + 2 * pad) * sc); mapBg.height = Math.ceil((z1 - z0 + 2 * pad) * sc);
   const c = mapBg.getContext('2d');
   c.lineJoin = 'round'; c.lineCap = 'round';
   const path = (C) => {
@@ -768,33 +770,40 @@ function buildWorld(id) {
     }
     for (let i = 0; i <= C.N; i += 2) { const k = C.open ? Math.min(i, C.N - 1) : i % C.N, X = mapFit.ox - C.xs[k] * sc, Y = mapFit.oz - C.zs[k] * sc; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); } if (!C.open) c.closePath();
   };
-  path(T); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = Math.max(6, T.width * sc + 3); c.stroke();
-  for (const pl of T.plazas) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(mapFit.ox - pl.x * sc, mapFit.oz - pl.z * sc, pl.r * sc + 1.5, 0, 6.2832); c.fill(); } // 둥근 광장
-  for (const L of T.links) if (L.road) { path(L); c.lineWidth = Math.max(5, L.width * sc + 3); c.stroke(); } // 갈림길은 본 코스처럼
-  path(T); c.strokeStyle = '#4b505c'; c.lineWidth = Math.max(3.5, T.width * sc); c.stroke();
-  for (const pl of T.plazas) { c.fillStyle = '#4b505c'; c.beginPath(); c.arc(mapFit.ox - pl.x * sc, mapFit.oz - pl.z * sc, Math.max(2, pl.r * sc), 0, 6.2832); c.fill(); }
-  if (T.warp) for (const q of [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]]) { c.strokeStyle = '#c59bff'; c.lineWidth = 2; c.beginPath(); c.arc(mapFit.ox - q[0] * sc, mapFit.oz - q[1] * sc, 4, 0, 6.2832); c.stroke(); } // 웜홀
-  for (const ob of T.obs) if (ob.kind === 'tower' || ob.kind === 'fountain') { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(mapFit.ox - ob.x * sc, mapFit.oz - ob.z * sc, Math.max(1.5, ob.r * sc), 0, 6.2832); c.fill(); } // 한가운데의 큰 기둥 · 분수
-  for (const L of T.links) { path(L); c.strokeStyle = L.rail ? '#ffd23a' : L.road ? '#4b505c' : '#d9b169'; c.lineWidth = L.rail ? 1.6 : L.road ? Math.max(2.5, L.width * sc) : Math.max(2, L.width * sc * 0.8); c.stroke(); }
+  path(T); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = (T.width * sc + bd); c.stroke();
+  for (const pl of T.plazas) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(mapFit.ox - pl.x * sc, mapFit.oz - pl.z * sc, pl.r * sc + bd / 2, 0, 6.2832); c.fill(); } // 둥근 광장
+  for (const L of T.links) if (L.road) { path(L); c.lineWidth = L.width * sc + bd; c.stroke(); } // 갈림길은 본 코스처럼
+  path(T); c.strokeStyle = '#4b505c'; c.lineWidth = T.width * sc; c.stroke();
+  for (const pl of T.plazas) { c.fillStyle = '#4b505c'; c.beginPath(); c.arc(mapFit.ox - pl.x * sc, mapFit.oz - pl.z * sc, pl.r * sc, 0, 6.2832); c.fill(); }
+  if (T.warp) for (const q of [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]]) { c.strokeStyle = '#c59bff'; c.lineWidth = 4; c.beginPath(); c.arc(mapFit.ox - q[0] * sc, mapFit.oz - q[1] * sc, 9, 0, 6.2832); c.stroke(); } // 웜홀
+  for (const ob of T.obs) if (ob.kind === 'tower' || ob.kind === 'fountain') { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(mapFit.ox - ob.x * sc, mapFit.oz - ob.z * sc, Math.max(3, ob.r * sc), 0, 6.2832); c.fill(); } // 한가운데의 큰 기둥 · 분수
+  for (const L of T.links) { path(L); c.strokeStyle = L.rail ? '#ffd23a' : L.road ? '#4b505c' : '#d9b169'; c.lineWidth = L.rail ? 4 : L.road ? L.width * sc : L.width * sc * 0.8; c.stroke(); }
   // 좁아지는 구간은 가늘게, 자동 이동 구간(레일)은 가는 노란 줄로: 그 구간의 길을 지우고 다시 그림
-  const thin = (i) => (Track.hidden(T, i * T.ds) ? 0 : T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 + Math.round(T.hw[i]) : 0);
+  const thin = (i) => (Track.hidden(T, i * T.ds) ? 0 : T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 : 0);
   for (let i = 0; i < N; i++) {
     const kind = thin(i); if (!kind || thin((i + N - 1) % N) === kind) continue;
-    let j = i, wmin = T.hw[i]; while (thin((j + 1) % N) === kind && j - i < N) { j++; wmin = Math.min(wmin, T.hw[j % N]); }
+    let j = i; while (thin((j + 1) % N) === kind && j - i < N) j++;
     const seg = () => { c.beginPath(); for (let k = i; k <= j + 1; k++) { const q = k % N, X = mapFit.ox - T.xs[q] * sc, Y = mapFit.oz - T.zs[q] * sc; if (k === i) c.moveTo(X, Y); else c.lineTo(X, Y); } };
-    c.lineCap = 'butt'; c.globalCompositeOperation = 'destination-out'; seg(); c.lineWidth = Math.max(6, T.width * sc + 3) + 1; c.stroke(); c.globalCompositeOperation = 'source-over';
-    if (kind === 2) { seg(); c.strokeStyle = '#ffd23a'; c.lineWidth = 2.2; c.stroke(); }
-    else { seg(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = Math.max(3.4, 2 * wmin * sc + 2); c.stroke(); seg(); c.strokeStyle = '#4b505c'; c.lineWidth = Math.max(1.8, 2 * wmin * sc); c.stroke(); }
+    c.lineCap = 'butt'; c.globalCompositeOperation = 'destination-out'; seg(); c.lineWidth = (T.width * sc + bd) + 1; c.stroke(); c.globalCompositeOperation = 'source-over';
+    if (kind === 2) { seg(); c.strokeStyle = '#ffd23a'; c.lineWidth = 5; c.stroke(); }
+    else for (const [color, add] of [['#f4f4f5', bd], ['#4b505c', 0]]) { // 좁은 길: 그 자리의 실제 폭대로 짧게 끊어 그려서, 좁아지고 넓어지는 모양이 그대로 보임
+      c.lineCap = 'butt'; c.strokeStyle = color;
+      for (let k = i; k <= j; k++) { // (앞뒤 한 칸씩 겹쳐 그려서 굽은 곳에 틈이 안 생김)
+        c.lineWidth = 2 * T.hw[k % N] * sc + add; c.beginPath();
+        for (let m = Math.max(i, k - 1); m <= Math.min(j + 1, k + 1); m++) { const q = m % N, X = mapFit.ox - T.xs[q] * sc, Y = mapFit.oz - T.zs[q] * sc; if (m === Math.max(i, k - 1)) c.moveTo(X, Y); else c.lineTo(X, Y); }
+        c.stroke();
+      }
+    }
     c.lineCap = 'round';
   }
   for (const [i0, i1, side] of T.bridges) { // 다리: 위로 지나가는 길을 맨 위에 다시 그림
     if (side < 0 || thin(i0) || thin(i1 % N)) continue;
     const seg = () => { c.beginPath(); for (let i = i0 - 7; i <= i1 + 7; i++) { const k = ((i % T.N) + T.N) % T.N, X = mapFit.ox - T.xs[k] * sc, Y = mapFit.oz - T.zs[k] * sc; if (i === i0 - 7) c.moveTo(X, Y); else c.lineTo(X, Y); } };
-    c.lineCap = 'butt'; seg(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = Math.max(6, T.width * sc + 3); c.stroke();
-    c.lineCap = 'round'; seg(); c.strokeStyle = '#4b505c'; c.lineWidth = Math.max(3.5, T.width * sc); c.stroke();
+    c.lineCap = 'butt'; seg(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = (T.width * sc + bd); c.stroke();
+    c.lineCap = 'round'; seg(); c.strokeStyle = '#4b505c'; c.lineWidth = T.width * sc; c.stroke();
   }
-  c.fillStyle = '#fff'; c.fillRect(mapFit.ox - T.xs[0] * sc - 2, mapFit.oz - T.zs[0] * sc - 6, 4, 12);
-  if (T.p2p) { const k = Math.round(T.fin / T.ds); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(mapFit.ox - T.xs[k] * sc, mapFit.oz - T.zs[k] * sc, 6, 0, 6.283); c.fill(); c.lineWidth = 2; c.strokeStyle = '#20222b'; c.stroke(); } // 결승점
+  { const X = mapFit.ox - T.xs[0] * sc, Y = mapFit.oz - T.zs[0] * sc, nx = T.tz[0] * T.hw[0] * sc, ny = -T.tx[0] * T.hw[0] * sc; c.lineCap = 'butt'; c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(X - nx, Y - ny); c.lineTo(X + nx, Y + ny); c.stroke(); c.lineCap = 'round'; } // 출발선: 길을 가로지르는 흰 줄
+  if (T.p2p) { const k = Math.round(T.fin / T.ds); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(mapFit.ox - T.xs[k] * sc, mapFit.oz - T.zs[k] * sc, 11, 0, 6.283); c.fill(); c.lineWidth = 3; c.strokeStyle = '#20222b'; c.stroke(); } // 결승점
 }
 
 // 속도선: 화면 가장자리에서 뒤로 흐르는 흰 줄. 빠를수록 · 부스터 중일수록 진해짐
@@ -1217,6 +1226,7 @@ function frame() {
   }
 
   hud(t, now, sp);
+  drawMap(x, z, yaw);
   renderer.render(scene, camera);
   drawRear(x, y, z, yaw, t);
 }
@@ -1255,14 +1265,24 @@ function hud(t, now, sp) {
   wrongT = along < -4 && inp.go ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
   els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air); // 느려졌을 때: 연타 부스터 안내
-  if (t - lastMap > 150) { lastMap = t; drawMap(); }
 }
-function drawMap() {
-  const c = els.map.getContext('2d');
-  c.clearRect(0, 0, 224, 224); c.drawImage(mapBg, 0, 0);
-  const dot = (x, z, color, r) => { c.beginPath(); c.arc(mapFit.ox - x * mapFit.sc, mapFit.oz - z * mapFit.sc, r, 0, 6.283); c.fillStyle = color; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); };
-  for (const o of others.values()) if (o.p.t >= 0) dot(o.p.dx, o.p.dz, o.color, 6);
-  dot(me.x, me.z, api.me().color, 8);
+// 미니맵: 코스 전체가 아니라 내 차 둘레만 크게. 내 차는 아래쪽 가운데에 두고, 보는 방향(카메라)이 늘 위쪽이 되게 지도를 돌려서 바로 앞길이 넓게 보임
+function drawMap(x, z, yaw) {
+  const c = els.map.getContext('2d'), W = MAP_W, H = MAP_H, cx = W / 2, cy = H * MAP_Y, cs = Math.cos(camYaw), sn = Math.sin(camYaw), k = MAP_SC / mapFit.sc;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+  c.setTransform(cs * k, sn * k, -sn * k, cs * k, cx, cy); c.drawImage(mapBg, x * mapFit.sc - mapFit.ox, z * mapFit.sc - mapFit.oz); // (그림 위 내 차 자리를 (cx, cy)에 맞추고 카메라 방향만큼 돌림)
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  for (const o of others.values()) {
+    if (o.p.t < 0) continue;
+    const X = (x - o.p.dx) * MAP_SC, Y = (z - o.p.dz) * MAP_SC, ox = cx + X * cs - Y * sn, oy = cy + X * sn + Y * cs;
+    const qx = Kart.clamp(ox, 9, W - 9), qy = Kart.clamp(oy, 9, H - 9), out = qx !== ox || qy !== oy; // 지도 밖에 있는 차는 가장자리에 작게 (어느 쪽에 있는지만)
+    c.beginPath(); c.arc(qx, qy, out ? 5.5 : 9, 0, 6.283); c.globalAlpha = out ? 0.75 : 1; c.fillStyle = o.color; c.fill(); c.lineWidth = out ? 1.5 : 2.5; c.strokeStyle = '#fff'; c.stroke(); c.globalAlpha = 1;
+  }
+  const a = camYaw - yaw, ca = Math.cos(a), sa = Math.sin(a); // 내 차: 머리 방향을 가리키는 화살촉 (드리프트하면 비스듬히 돎)
+  c.setTransform(ca, sa, -sa, ca, cx, cy);
+  c.beginPath(); c.moveTo(0, -15); c.lineTo(11, 11); c.lineTo(0, 5); c.lineTo(-11, 11); c.closePath();
+  c.lineJoin = 'round'; c.lineWidth = 3; c.fillStyle = api.me().color; c.fill(); c.strokeStyle = '#fff'; c.stroke();
+  c.setTransform(1, 0, 0, 1, 0, 0);
 }
 function showResult(snap) {
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id);
