@@ -156,7 +156,9 @@
         railStep(c, inp, T, L); return;
       }
     } else c.rail = 0;
-    const h = P.H, go = !!inp.go && !(c.spinT > 0), air = !!c.air; // 바나나를 밟고 도는 동안은 출발 전처럼 아무것도 못 하고 느려짐
+    // 가볍게 뜨는 굽이(T.gv < 1, 신들의 탑의 통 구간 · 떨어지며 꺾는 코너): 중력이 약하고, 떠 있어도 땅 위처럼 꺾이고 버팀 → 떠서 내려가면서도 굽이를 따라 돎
+    const gz = T.gv && c.hi >= 0 && Math.abs(c.d) <= T.hw[c.hi] + 2 ? T.gv[c.hi] : 1, G = P.G * gz;
+    const h = P.H, go = !!inp.go && !(c.spinT > 0), air = !!c.air && gz > 0.99; // 바나나를 밟고 도는 동안은 출발 전처럼 아무것도 못 하고 느려짐
     if (c.spinT > 0) c.spinT -= h;
     if (c.banT > 0) c.banT -= h;
     if (c.tapT > 0) c.tapT -= h;
@@ -347,14 +349,14 @@
     c.hi = loc.i; c.s = loc.s; c.d = loc.d; c.ly = gy;
     if (c.snap) { c.snap = 0; c.y = gy; c.vy = 0; c.air = 0; }
     if (c.air) {
-      c.vy -= P.G * h; c.y += c.vy * h; c.airT += h;
+      c.vy -= G * h; c.y += c.vy * h; c.airT += h;
       if (c.y <= gy) { if (c.vy < -6) c.ev |= 8; c.y = gy; c.air = 0; } // 착지 (vy는 그대로 둬서 바로 다시 뜨지 않게)
     } else {
       const vg = (gy - c.y) / h; // 땅을 따라갈 때의 위아래 속도
-      if (c.vy - P.G * h > vg + 3 && speed > 5) { c.air = 1; c.airT = 0; c.vy -= P.G * h; c.y += c.vy * h; if (c.vy > 3) c.ev |= 16; }
+      if (c.vy - G * h > vg + 3 && speed > 5) { c.air = 1; c.airT = 0; c.vy -= G * h; c.y += c.vy * h; if (c.vy > 3) c.ev |= 16; }
       else {
         const s2 = Math.hypot(c.vx, c.vz);
-        if (s2 > 1 && go) { const k = 1 - P.SLOPE * clamp(vg / s2, -0.4, 0.4) * h / s2; c.vx *= k; c.vz *= k; }
+        if (s2 > 1 && go) { const k = 1 - P.SLOPE * gz * clamp(vg / s2, -0.4, 0.4) * h / s2; c.vx *= k; c.vz *= k; }
         // 차는 땅에 붙어 가지만, '위로 솟는 속도'는 천천히만 붙음: 긴 점프대에서는 다 붙고,
         // 짧은 턱(높이가 끊긴 곳 · 점프대 뒷면을 비스듬히 넘을 때)에서는 거의 안 붙어서 하늘로 튀지 않음
         c.vy = vg > c.vy ? Math.min(vg, c.vy + P.VY_UP * h) : vg;
@@ -447,7 +449,7 @@
   }
 
   function proxyNew() {
-    return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, y: 0, vy: 0, gy: 0, hi: -1, wv: 0, sd: 0, sT: -1, flags: 0, ex: 0, ez: 0, eyaw: 0, t: -1, seen: 0,
+    return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, y: 0, vy: 0, gy: 0, gz: 1, hi: -1, wv: 0, sd: 0, sT: -1, flags: 0, ex: 0, ez: 0, eyaw: 0, t: -1, seen: 0,
       dx: 0, dz: 0, dyaw: 0, // 화면에 그리고 충돌에 쓰는 위치 (= 계산 위치 + 어긋난 만큼)
       bumpT: -1, bvx: 0, bvz: 0 };
   }
@@ -467,7 +469,7 @@
     // 조금 '미래'일 수 있어서 그만큼은 거꾸로 당김 (0에서 자르면 다른 차가 늘 30cm쯤 앞서 그려짐). 위쪽은 서버가 알려 주는 한도(0.4초)까지:
     // 0.25초에서 자르면 통신이 잠깐 몰렸다 풀릴 때 차가 뒤로 당겨졌다가 다시 튀어나감
     const age = clamp((now - s.t) / 1000, -0.05, 0.4);
-    if (s.y != null) { p.y = s.y; p.vy = s.vy || 0; if (s.flags & F.AIR) { p.y += p.vy * age - 0.5 * P.G * age * age; p.vy -= P.G * age; } }
+    if (s.y != null) { p.y = s.y; p.vy = s.vy || 0; if (s.flags & F.AIR) { const G = P.G * p.gz; p.y += p.vy * age - 0.5 * G * age * age; p.vy -= G * age; } }
     // 방금 내 화면에서 부딪혔는데 이 소식이 그 전 것이면, 부딪혀서 바뀐 속도를 여기에도 반영
     if (p.bumpT >= 0) {
       if (s.t < p.bumpT + 40) { p.vx += p.bvx; p.vz += p.bvz; const since = clamp((now - p.bumpT) / 1000, 0, 0.25); p.x += p.bvx * since; p.z += p.bvz * since; }
@@ -488,7 +490,8 @@
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {
       const gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
-      if (p.flags & F.AIR) { p.vy -= P.G * h; p.y += p.vy * h; if (p.y < gy) p.y = gy; } else p.y = gy;
+      p.gz = T.gv && loc.i >= 0 && Math.abs(loc.d) <= T.hw[loc.i] + 2 ? T.gv[loc.i] : 1; // (가볍게 뜨는 굽이에서는 다른 차도 천천히 떨어짐)
+      if (p.flags & F.AIR) { p.vy -= P.G * p.gz * h; p.y += p.vy * h; if (p.y < gy) p.y = gy; } else p.y = gy;
       p.gy = gy;
     }
   }
