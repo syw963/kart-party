@@ -134,8 +134,8 @@ const findPlayer = (id) => { for (const p of players.values()) if (p.id === id) 
 const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
-  const a = p.bot ? null : getAcc(p.acct);
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: a ? tierOf(a.rp).name : null, tierC: a ? tierOf(a.rp).color : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
 function snapshot() {
   return {
@@ -181,10 +181,12 @@ function saveAccounts() {
     catch (e) { console.log('계정 저장 실패: ' + e.message); }
   }, 200);
 }
-// [시작 점수, 이름, 화면에 쓰는 색]. 티어 사이 간격이 50점씩 넓어져요 (100 · 150 · 200 … 450). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
-const TIERS = [[0, '브론즈', '#d08a52'], [100, '실버', '#c9d1dc'], [250, '골드', '#ffd23a'], [450, '플래티넘', '#4fe3c1'], [700, '다이아', '#62b8ff'], [1000, '마스터', '#c583ff'],
-  [1350, '그랜드마스터', '#ff5d6c'], [1750, '챌린저', '#ff9a3d'], [2200, '레전드', '#fff1a8']];
-function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], color: TIERS[k][2], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
+// [시작 점수, 이름, 색, 배지에 쓰는 줄임말, 꾸미기]. 티어 사이 간격이 50점씩 넓어져요 (100 · 150 · 200 … 450). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
+// 색은 화면의 티어 이름과 그 사람 카트의 부스터 · 드리프트 불꽃 색으로 써요. 꾸미기는 겉모습만 바꾸고 주행에는 영향이 없어요:
+//  'aura' = 차 밑 빛 고리 + 출발선 빛기둥, 'bolt' = 거기에 번개, 'rainbow' = 거기에 무지개색
+const TIERS = [[0, '브론즈', '#d08a52', '브', ''], [100, '실버', '#c9d1dc', '실', ''], [250, '골드', '#ffd23a', '골', ''], [450, '플래티넘', '#4fe3c1', '플', ''], [700, '다이아', '#62b8ff', '다', ''], [1000, '마스터', '#c583ff', '마', ''],
+  [1350, '그랜드마스터', '#ff5d6c', '그마', 'aura'], [1750, '챌린저', '#ff9a3d', '챌', 'bolt'], [2200, '레전드', '#fff1a8', '레', 'rainbow']];
+function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], color: TIERS[k][2], short: TIERS[k][3], fx: TIERS[k][4], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 24).toString('hex');
 function getAcc(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(accounts, id) ? accounts[id] : null; }
 function accInfo(id) { const a = getAcc(id); if (!a) return null; const t = tierOf(a.rp); return { id, rp: a.rp, tier: t.name, tierK: t.k, tierC: t.color, next: t.next, races: a.races, wins: a.wins }; }
