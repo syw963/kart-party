@@ -11,32 +11,40 @@
   .view { display: none; height: 100%; }
   .view.on { display: flex; }
   /* 대기실 */
-  #lobby { padding: 4vh 4vw; gap: 4vw; align-items: stretch; }
-  .left { flex: 0 0 34%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; }
-  h1 { margin: 0; font-size: 5.2vw; font-style: italic; font-weight: 900; line-height: 1; }
+  /* --u: 글자 · 칸 크기의 기준 (화면 너비의 1%). 창이 16:9보다 납작하면(브라우저 창 · 노트북) 높이에 맞춰 줄여서, 시작 버튼까지 한 화면에 들어오게 함 */
+  #lobby { --u: min(1vw, 1.78vh); padding: 3vh 4vw; gap: 4vw; align-items: stretch; }
+  /* 가운데 정렬은 'safe center': 내용이 화면보다 길면 위가 잘리지 않고 위에서부터 놓이고, 넘치는 만큼은 스크롤됨 */
+  .left { flex: 0 0 34%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 2vh; text-align: center; min-height: 0; overflow-y: auto; padding-bottom: 2.6vw; } /* (아래쪽은 전체화면 · 음악 버튼 자리) */
+  h1 { margin: 0; font-size: calc(5.2 * var(--u)); font-style: italic; font-weight: 900; line-height: 1; }
   h1 span { color: #ff3d8b; }
-  .qrbox { background: #fff; padding: 1.4vw; border-radius: 1.6vw; width: 22vw; height: 22vw; }
+  .qrbox { background: #fff; padding: calc(1.4 * var(--u)); border-radius: calc(1.6 * var(--u)); width: calc(21 * var(--u)); height: calc(21 * var(--u)); flex: none; }
   .qrbox img { width: 100%; height: 100%; display: block; }
-  #url { font-size: 1.7vw; font-weight: 800; }
-  .hint { color: #a9adbd; font-size: 1.2vw; }
-  .right { flex: 1; display: flex; flex-direction: column; gap: 2.2vh; justify-content: center; min-width: 0; }
-  .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vw; }
-  .slot { height: 10.5vh; border-radius: 1.2vw; background: #1d1f29; display: flex; align-items: center; gap: .8vw; padding: 0 1vw; font-weight: 800; font-size: 1.5vw; color: #555a6b; position: relative; min-width: 0; }
+  #url { font-size: calc(1.7 * var(--u)); font-weight: 800; }
+  .hint { color: #a9adbd; font-size: calc(1.2 * var(--u)); }
+  .right { flex: 1; display: flex; flex-direction: column; gap: 2vh; justify-content: safe center; min-width: 0; min-height: 0; }
+  .mid { display: flex; flex-direction: column; gap: 2vh; min-height: 0; overflow-y: auto; } /* 창이 아주 낮으면 이 칸만 스크롤 (시작 버튼은 늘 보임) */
+  .left, .mid { scrollbar-width: thin; scrollbar-color: #3a3e4d transparent; }
+  .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--u); }
+  .slot { height: 8.6vh; border-radius: calc(1.2 * var(--u)); background: #1d1f29; display: flex; align-items: center; gap: calc(.8 * var(--u)); padding: 0 var(--u); font-weight: 800; font-size: calc(1.5 * var(--u)); color: #555a6b; position: relative; min-width: 0; }
   .slot.on { color: #fff; background: #262936; }
   .slot.off { opacity: .45; }
-  .slot i { width: 1.6vw; height: 1.6vw; border-radius: 50%; flex: none; background: #3a3e4d; }
+  .slot i { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; flex: none; background: #3a3e4d; }
   .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .slot .tier { display: block; font-size: 1.05vw; font-weight: 800; margin-top: .3vh; } /* 티어는 이름 아래 줄에 (그랜드마스터처럼 긴 이름도 안 잘리게) */
-  .slot button { position: absolute; right: .5vw; top: .5vw; width: 1.6vw; height: 1.6vw; border-radius: 50%; background: #3a3e4d; font-size: .9vw; display: none; }
+  .slot .tier { display: block; font-size: calc(1.05 * var(--u)); font-weight: 800; margin-top: .3vh; } /* 티어는 이름 아래 줄에 (그랜드마스터처럼 긴 이름도 안 잘리게) */
+  .slot button { position: absolute; right: calc(.5 * var(--u)); top: calc(.5 * var(--u)); width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; background: #3a3e4d; font-size: calc(.9 * var(--u)); display: none; }
   .slot.on:hover button { display: block; }
-  .card { background: #1d1f29; border-radius: 1.2vw; padding: 1.6vh 1.4vw; display: flex; align-items: center; gap: 1.2vw; flex-wrap: wrap; }
-  .card h3 { margin: 0; font-size: 1.2vw; color: #a9adbd; width: 7vw; flex: none; }
-  .opt { padding: 1.1vh 1.4vw; border-radius: 999px; background: #262936; font-weight: 800; font-size: 1.3vw; }
+  .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.4vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: 1vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
+  .card h3 { margin: 0; font-size: calc(1.2 * var(--u)); color: #a9adbd; width: calc(5.6 * var(--u)); flex: none; }
+  .card h3.in { width: auto; margin-left: calc(2 * var(--u)); } /* 줄 가운데에 오는 이름 (차끼리 충돌 등) */
+  .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
-  .step { display: flex; align-items: center; gap: .8vw; font-weight: 900; font-size: 1.6vw; }
-  .step button { width: 2.6vw; height: 2.6vw; border-radius: 50%; background: #262936; font-size: 1.6vw; font-weight: 900; }
-  .note { color: #a9adbd; font-size: 1.05vw; }
-  #start { padding: 2.2vh; border-radius: 1.4vw; background: #ff3d8b; font-size: 2.4vw; font-weight: 900; font-style: italic; }
+  /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
+  #tracks { display: flex; gap: calc(.55 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
+  #tracks .opt { padding: .75vh calc(.9 * var(--u)); font-size: calc(1.05 * var(--u)); }
+  .step { display: flex; align-items: center; gap: calc(.8 * var(--u)); font-weight: 900; font-size: calc(1.6 * var(--u)); }
+  .step button { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: #262936; font-size: calc(1.6 * var(--u)); font-weight: 900; }
+  .note { color: #a9adbd; font-size: calc(1.05 * var(--u)); word-break: keep-all; }
+  #start { flex: none; padding: 2vh; border-radius: calc(1.4 * var(--u)); background: #ff3d8b; font-size: calc(2.4 * var(--u)); font-weight: 900; font-style: italic; }
   #start:disabled { opacity: .35; cursor: default; }
   /* 경기 */
   #race { flex-direction: column; }
@@ -66,7 +74,7 @@
   /* 결과 */
   #result { position: fixed; inset: 0; display: none; place-items: center; background: rgba(15,17,24,.78); }
   #result.on { display: grid; }
-  .rbox { width: min(46vw, 760px); background: #20222b; border-radius: 1.6vw; padding: 2.4vh 2vw; }
+  .rbox { width: min(46vw, 760px); max-height: calc(100% - 4vh); overflow-y: auto; background: #20222b; border-radius: 1.6vw; padding: 2.4vh 2vw; } /* (창이 낮아도 버튼까지 스크롤로 닿게) */
   .rbox h2 { margin: 0 0 1.4vh; font-size: 2.6vw; font-style: italic; }
   .rrow { display: flex; align-items: center; gap: 1vw; padding: 1.1vh .6vw; border-top: 1px solid rgba(255,255,255,.08); font-weight: 800; font-size: 1.6vw; }
   .rrow b { width: 2.4vw; font-style: italic; }
@@ -88,17 +96,19 @@
       <div class="qrbox"><img id="qr" alt="접속 QR"></div>
       <div id="url">…</div>
       <div class="hint">같은 와이파이에서 폰 카메라로 QR을 찍으세요</div>
-      <div id="top" style="width:24vw;font-size:1.05vw;text-align:left"></div>
+      <div id="top" style="width:calc(28 * var(--u));max-width:100%;font-size:calc(1.05 * var(--u));text-align:left"></div>
     </div>
     <div class="right">
+      <div class="mid">
       <div class="slots" id="slots"></div>
-      <div class="card"><h3>코스</h3><div id="tracks" style="display:flex;gap:.8vw;flex-wrap:wrap;flex:1 1 0;min-width:0"></div><div style="flex:none;width:17vw;text-align:center"><canvas id="prev" style="width:17vw;height:9.6vw;display:block"></canvas><div id="previnfo" style="font-size:.85vw;color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div><div id="recs" style="flex-basis:100%;margin-top:1vh;font-size:1.05vw;font-weight:700;color:#c9cde0"></div></div>
+      <div class="card"><h3>코스</h3><div id="tracks"></div><div style="flex:none;width:calc(14 * var(--u));text-align:center"><canvas id="prev" style="width:calc(14 * var(--u));height:calc(7.9 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div><div id="recs" style="flex-basis:100%;font-size:calc(1.05 * var(--u));font-weight:700;color:#c9cde0"></div></div>
       <div class="card"><h3>바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
-        <h3 style="margin-left:2vw">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
-        <h3 style="margin-left:2vw">무한 부스터</h3><button class="opt" id="inf">끔</button>
-        <span id="banwrap" style="display:contents"><i style="flex-basis:100%;height:0"></i><h3 style="flex-basis:7vw">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
+        <h3 class="in">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
+        <h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button>
+        <span id="banwrap" style="display:contents"><i style="flex-basis:100%;height:0"></i><h3>바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3>봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
-        <h3 style="margin-left:2vw">봇 실력</h3><button class="opt" id="botlv">보통</button><span class="note" style="margin-left:1vw;color:#8b90a3;font-size:1.05vw">봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요</span></div>
+        <h3 class="in">봇 실력</h3><button class="opt" id="botlv">보통</button><span class="note" style="flex:1 1 calc(14 * var(--u));min-width:0;margin-left:var(--u);color:#8b90a3">봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요</span></div>
+      </div>
       <button id="start" disabled>참가자를 기다리는 중…</button>
     </div>
   </div>
