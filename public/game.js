@@ -46,17 +46,22 @@ const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
 const CSS = `
 #game { position: fixed; top: 0; left: 0; transform-origin: top left; overflow: hidden; background: ${SKY}; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; z-index: 10; }
 #game[hidden] { display: none; }
+/* 노치 · 홈바 · 둥근 모서리를 피하는 여백 (게임 화면 기준 왼쪽 · 오른쪽 · 위 · 아래).
+   세로로 든 폰은 화면을 90도 돌려 쓰므로, 게임 화면의 왼쪽 = 폰의 위(노치), 오른쪽 = 폰의 아래(홈바), 위 = 폰의 오른쪽, 아래 = 폰의 왼쪽 */
+#game { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+#game.rot { --sl: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-left, 0px); }
+#game .safe { position: absolute; inset: 0; padding: var(--st) var(--sr) var(--sb) var(--sl); visibility: hidden; pointer-events: none; }
 #game canvas.view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #game .ui { position: absolute; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
-#game .place { left: calc(14px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); font-weight: 900; font-size: 44px; line-height: 1; font-style: italic; }
+#game .place { left: calc(14px + var(--sl)); top: calc(10px + var(--st)); font-weight: 900; font-size: 44px; line-height: 1; font-style: italic; }
 #game .place small { font-size: 18px; opacity: .85; font-style: normal; margin-left: 2px; }
-#game .lap { left: calc(16px + env(safe-area-inset-left)); top: calc(60px + env(safe-area-inset-top)); font-weight: 800; font-size: 15px; background: rgba(20,22,30,.45); padding: 3px 10px; border-radius: 999px; }
-#game .time { left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); font-weight: 900; font-size: 20px; background: rgba(20,22,30,.45); padding: 4px 14px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-#game .toast { left: 50%; top: calc(48px + env(safe-area-inset-top)); transform: translateX(-50%); font-weight: 800; font-size: 14px; background: rgba(255,194,26,.92); color: #20222b; text-shadow: none; padding: 3px 12px; border-radius: 999px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+#game .lap { left: calc(16px + var(--sl)); top: calc(60px + var(--st)); font-weight: 800; font-size: 15px; background: rgba(20,22,30,.45); padding: 3px 10px; border-radius: 999px; }
+#game .time { left: 50%; top: calc(10px + var(--st)); transform: translateX(-50%); font-weight: 900; font-size: 20px; background: rgba(20,22,30,.45); padding: 4px 14px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+#game .toast { left: 50%; top: calc(48px + var(--st)); transform: translateX(-50%); font-weight: 800; font-size: 14px; background: rgba(255,194,26,.92); color: #20222b; text-shadow: none; padding: 3px 12px; border-radius: 999px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
 #game .toast.on { opacity: 1; }
-#game .map { right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 132px; height: 156px; background: rgba(20,22,30,.4); border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28); }
-#game .perf { right: calc(14px + env(safe-area-inset-right)); top: calc(169px + env(safe-area-inset-top)); font-size: 10px; font-weight: 700; opacity: .6; }
-#game .speed { left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); text-align: center; }
+#game .map { right: calc(12px + var(--sr)); top: calc(10px + var(--st)); width: 132px; height: 156px; background: rgba(20,22,30,.4); border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28); }
+#game .perf { right: calc(14px + var(--sr)); top: calc(169px + var(--st)); font-size: 10px; font-weight: 700; opacity: .6; }
+#game .speed { left: 50%; bottom: calc(12px + var(--sb)); transform: translateX(-50%); text-align: center; }
 #game .speed b { font-size: 30px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
 #game .speed small { font-size: 11px; font-weight: 700; opacity: .8; margin-left: 3px; }
 #game .gauge { width: 150px; height: 9px; border-radius: 6px; background: rgba(20,22,30,.5); overflow: hidden; margin: 2px auto 0; }
@@ -73,11 +78,11 @@ const CSS = `
 @keyframes kpTap { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.14); } }
 #game .btn { position: absolute; display: grid; place-items: center; font-weight: 900; border: 3px solid rgba(255,255,255,.65); background: rgba(20,22,30,.3); border-radius: 24px; text-shadow: 0 1px 2px rgba(0,0,0,.5); pointer-events: auto; touch-action: none; }
 #game .btn.on { background: rgba(255,255,255,.4); border-color: #fff; }
-#game .rear { display: none; left: 50%; top: calc(48px + env(safe-area-inset-top)); transform: translateX(-50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#game .rear { display: none; left: 50%; top: calc(48px + var(--st)); transform: translateX(-50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 #game .rear.on { display: block; }
 #game .rear span { position: absolute; left: 6px; top: 3px; font-size: 11px; font-weight: 900; text-shadow: 0 1px 2px #000; }
 #game.edit .rear { display: none !important; }
-#game .editbar { display: none; position: absolute; top: 27%; left: 50%; transform: translate(-50%, -50%); flex-wrap: wrap; justify-content: center; max-width: 70%; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px; background: rgba(15,17,25,.88); font-size: 12px; white-space: nowrap; pointer-events: auto; z-index: 9; }
+#game .editbar { display: none; position: absolute; top: calc(54px + var(--st)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100% - 24px - var(--sl) - var(--sr))); flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px; background: rgba(15,17,25,.88); font-size: 12px; white-space: nowrap; pointer-events: auto; z-index: 9; }
 #game .editbar span { flex-basis: 100%; text-align: center; }
 #game .editbar b { padding: 9px 13px; border-radius: 10px; background: #2c3144; font-size: 13px; touch-action: none; }
 #game .editbar b[data-e="done"] { background: #ff3d8b; }
@@ -87,22 +92,22 @@ const CSS = `
 #game.edit .btn { display: grid !important; }
 #game.edit .btn.sel { outline: 3px dashed #ffd23a; outline-offset: 5px; }
 #game { --dir: min(136px, 17vmax); } /* 방향키 크기: 화면 긴 쪽의 17% (최대 136px) */
-#game .bL, #game .bR { width: var(--dir); height: var(--dir); bottom: calc(16px + env(safe-area-inset-bottom)); font-size: 52px; border-radius: 28px; }
-#game .bL { left: calc(18px + env(safe-area-inset-left)); }
-#game .bR { left: calc(30px + var(--dir) + env(safe-area-inset-left)); }
-#game .bDrift { width: 118px; height: 118px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); font-size: 19px; border-radius: 50%; }
+#game .bL, #game .bR { width: var(--dir); height: var(--dir); bottom: calc(16px + var(--sb)); font-size: 52px; border-radius: 28px; }
+#game .bL { left: calc(18px + var(--sl)); }
+#game .bR { left: calc(30px + var(--dir) + var(--sl)); }
+#game .bDrift { width: 118px; height: 118px; right: calc(22px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 19px; border-radius: 50%; }
 #game .bDrift.on { background: rgba(255,194,26,.6); }
-#game .bBoost { width: 84px; height: 84px; right: calc(152px + env(safe-area-inset-right)); bottom: calc(62px + env(safe-area-inset-bottom)); font-size: 15px; border-radius: 50%; border-color: #3fd0ff; }
+#game .bBoost { width: 84px; height: 84px; right: calc(152px + var(--sr)); bottom: calc(62px + var(--sb)); font-size: 15px; border-radius: 50%; border-color: #3fd0ff; }
 #game .bBoost.ready { background: rgba(63,208,255,.45); }
-#game .bBrake { width: 64px; height: 64px; right: calc(246px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); font-size: 12px; border-radius: 50%; }
-#game .bFull { width: 58px; height: 34px; right: calc(218px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
-#game .bReset { width: 58px; height: 34px; right: calc(152px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); font-size: 12px; border-width: 2px; border-radius: 12px; }
+#game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
+#game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
+#game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game.pc .btn { opacity: .5; }
-#game .keys { left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
+#game .keys { left: 50%; bottom: calc(86px + var(--sb)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
 #game.pc .keys { display: block; }
-#game .result { inset: 0; display: none; place-items: center; background: rgba(15,17,24,.72); pointer-events: auto; text-shadow: none; }
-#game .result.on { display: grid; }
-#game .result .box { width: min(440px, 86%); background: #20222b; border-radius: 20px; padding: 18px 20px; }
+#game .result { inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: calc(10px + var(--st)) calc(10px + var(--sr)) calc(10px + var(--sb) + var(--result-bottom, 0px)) calc(10px + var(--sl)); background: rgba(15,17,24,.72); pointer-events: auto; text-shadow: none; }
+#game .result.on { display: flex; }
+#game .result .box { width: min(440px, 86%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; background: #20222b; border-radius: 20px; padding: 18px 20px; } /* 길면 상자 안에서 손가락으로 굴림 (pan-x도 허락: 세로로 든 폰은 화면이 돌아가 있어 손가락이 옆으로 움직임) */
 #game .result h3 { margin: 0 0 4px; font-size: 26px; font-style: italic; }
 #game .result p { margin: 0 0 10px; font-size: 13px; opacity: .75; }
 #game .result .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid rgba(255,255,255,.08); font-weight: 700; font-size: 15px; }
@@ -111,6 +116,12 @@ const CSS = `
 #game .result .row b { width: 26px; }
 #game .result .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #game .result .row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .9; }
+@media (max-height: 440px), (max-width: 440px) { /* 폰(가로로 쓰면 높이가 낮음): 결과 줄을 촘촘하게 해서 한 화면에 더 많이 */
+  #game .result .box { padding: 12px 16px; }
+  #game .result h3 { font-size: 22px; }
+  #game .result p { margin-bottom: 6px; }
+  #game .result .row { padding: 4px; font-size: 14px; }
+}
 `;
 
 function buildDom() {
@@ -128,13 +139,13 @@ function buildDom() {
     '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost">부스터</div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
     '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div></div></div>' +
-    '<div class="ui rear"><span>뒤</span></div>' +
+    '<div class="ui rear"><span>뒤</span></div><div class="safe"></div>' +
     '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="flip">좌우 바꾸기</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'),
     rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), tap: q('.tap'), boost: q('.bBoost'),
-    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows') });
+    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
   bindInput();
 }
 
@@ -144,7 +155,7 @@ function layout() {
   rotated = vh > vw; // 세로로 들고 있으면 화면을 돌려서 가로로 씀
   gw = rotated ? vh : vw; gh = rotated ? vw : vh;
   root.style.width = gw + 'px'; root.style.height = gh + 'px';
-  root.style.transform = rotated ? 'rotate(90deg) translateY(-100%)' : '';
+  root.style.transform = rotated ? 'rotate(90deg) translateY(-100%)' : ''; root.classList.toggle('rot', rotated);
   if (renderer) { applyQuality(); camera.aspect = gw / gh; camera.updateProjectionMatrix(); }
   applyLayout();
 }
@@ -1124,6 +1135,7 @@ export function setLayout(v) {
 }
 function applyLayout() {
   if (!root || root.hidden) return;
+  const sc = getComputedStyle(els.safe), sl = parseFloat(sc.paddingLeft) || 0, sr = parseFloat(sc.paddingRight) || 0, st = parseFloat(sc.paddingTop) || 0, sb = parseFloat(sc.paddingBottom) || 0; // 노치 · 홈바 여백(px)
   for (const cls of EDITABLE) {
     const el = root.querySelector('.' + cls); if (!el) continue;
     for (const k of ['left', 'top', 'right', 'bottom', 'width', 'height', 'fontSize']) el.style[k] = ''; // 기본 자리 · 크기로 되돌린 뒤 재서 기준으로 삼음
@@ -1131,7 +1143,7 @@ function applyLayout() {
     const bw = el.offsetWidth, bh = el.offsetHeight, fs = parseFloat(getComputedStyle(el).fontSize) || 14;
     if (!bw) continue;
     const k = Kart.clamp(+c.s || 1, 0.5, 2.2), w = bw * k, h = bh * k;
-    const x = Kart.clamp(c.x * gw, w / 2, gw - w / 2), y = Kart.clamp(c.y * gh, h / 2, gh - h / 2); // 화면 밖으로 나가지 않게
+    const x = Kart.clamp(c.x * gw, sl + w / 2, Math.max(sl + w / 2, gw - sr - w / 2)), y = Kart.clamp(c.y * gh, st + h / 2, Math.max(st + h / 2, gh - sb - h / 2)); // 화면 밖 · 노치 · 홈바 자리로 나가지 않게
     Object.assign(el.style, { width: w + 'px', height: h + 'px', left: (x - w / 2) + 'px', top: (y - h / 2) + 'px', right: 'auto', bottom: 'auto', fontSize: (fs * k) + 'px' });
   }
 }
@@ -1235,8 +1247,9 @@ function bindInput() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   root.addEventListener('pointerdown', (e) => { if (editing || !running || (e.target.closest && e.target.closest('.btn, .editbar, .result'))) return; tapScreen(); });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
-  root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-  root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  const inBox = (e) => e.target && e.target.closest && e.target.closest('.result .box'); // 결과 상자는 손가락으로 굴릴 수 있게 (나머지 게임 화면은 스크롤 · 확대를 막음)
+  root.addEventListener('touchstart', (e) => { if (!inBox(e)) e.preventDefault(); }, { passive: false });
+  root.addEventListener('touchmove', (e) => { if (!inBox(e)) e.preventDefault(); }, { passive: false });
   const key = (e, down) => {
     if (!running) return;
     const c = e.code;

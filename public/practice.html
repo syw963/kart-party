@@ -9,7 +9,7 @@
 <script src="gate.js"></script><!-- 웹(GitHub Pages)에 올렸을 때만 접속 비밀번호를 물어요. 설정: gate-config.js, 바꾸기: gate-admin.html -->
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #14151c; color: #f4f5fa; font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; }
+  html, body { margin: 0; height: 100%; background: #14151c; color: #f4f5fa; font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
   body { user-select: none; -webkit-user-select: none; }
   #lobby { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); }
   h1 { margin: 0 0 2px; font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: .5px; }
@@ -36,10 +36,16 @@
   #go { flex: 2; height: 64px; border-radius: 18px; background: #ff3d8b; font-size: 24px; font-weight: 900; font-style: italic; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
   #watch { flex: 1; height: 64px; border-radius: 18px; background: #2b2e3b; font-size: 16px; font-weight: 800; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
   .help { font-size: 13px; color: #a9adbd; line-height: 1.5; margin: 0; }
-  #bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
-  #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+  #bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
+  #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
   #bar button.alt { background: #2b2e3b; }
-  #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; }
+  #game { --result-bottom: 66px; } /* 결과 상자가 아래 버튼 줄(#bar)에 가리지 않게 비워 둠 */
+  #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; white-space: nowrap; }
+  @media (orientation: portrait) {
+    /* 세로로 든 폰: 주행 화면(game.js)이 90도 돌아가 있으므로 그 위에 뜨는 버튼도 같이 돌림 (안 돌리면 방향 버튼을 덮고, 글자가 세로로 끊김) */
+    #quit { left: calc(100% - 36px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+    #bar { left: calc(12px + env(safe-area-inset-left)); top: 50%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>

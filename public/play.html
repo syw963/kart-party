@@ -11,7 +11,7 @@
 <title>Kart Party</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #14151c; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; overscroll-behavior: none; }
+  html, body { margin: 0; height: 100%; background: #14151c; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
   .scr { display: none; min-height: 100%; padding: calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom)); flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
   .scr.on { display: flex; }
   h1 { margin: 0; font-size: 40px; font-style: italic; font-weight: 900; letter-spacing: .01em; }
@@ -19,7 +19,7 @@
   h2 { margin: 0; font-size: 24px; font-weight: 900; }
   p { margin: 0; color: #a9adbd; font-size: 14px; line-height: 1.55; }
   input { width: min(320px, 100%); padding: 15px 16px; border-radius: 14px; border: 2px solid #2c2f3c; background: #1d1f29; color: #fff; font-size: 18px; font-weight: 700; text-align: center; outline: none; }
-  input:focus { border-color: #ff3d8b; }
+  input:focus { border-color: #ff3d8b; } /* (입력칸 글자는 16px 이상: 아이폰은 그보다 작은 칸을 누르면 화면을 확대한 채로 둬서 아래가 잘려 보임) */
   button { width: min(320px, 100%); padding: 15px 16px; border-radius: 14px; border: 0; background: #ff3d8b; color: #fff; font-size: 18px; font-weight: 900; }
   button:disabled { opacity: .4; }
   button.ghost { background: transparent; border: 2px solid #2c2f3c; color: #a9adbd; font-size: 14px; padding: 10px; width: auto; min-width: 120px; }
@@ -50,8 +50,8 @@
     <div id="acct-out">
       <h3>로그인 (안 해도 게임은 할 수 있어요)</h3>
       <p style="font-size:12px;color:#8b90a3;margin:4px 0 8px">로그인하면 티어와 전적이 기록돼요. 닉네임과는 별개예요</p>
-      <input id="aid" maxlength="16" placeholder="아이디 (2~16자)" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:15px;padding:10px;margin-bottom:6px">
-      <input id="apw" type="password" maxlength="64" placeholder="비밀번호" autocomplete="off" style="font-size:15px;padding:10px;margin-bottom:8px">
+      <input id="aid" maxlength="16" placeholder="아이디 (2~16자)" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:16px;padding:10px;margin-bottom:6px">
+      <input id="apw" type="password" maxlength="64" placeholder="비밀번호" autocomplete="off" style="font-size:16px;padding:10px;margin-bottom:8px">
       <div><button class="ghost" id="alogin">로그인</button> <button class="ghost" id="asignup">회원가입</button></div>
       <p id="amsg" style="font-size:13px;color:#ff8fb0;min-height:18px;margin-top:6px"></p>
     </div>
@@ -69,7 +69,7 @@
     <div class="card"><h3>이번 경기</h3><div id="info"></div><div id="recinfo" style="margin-top:6px;font-size:13px;opacity:.8"></div><canvas id="prevmap" style="width:100%;height:150px;display:block;margin-top:8px"></canvas><div id="previnfo" style="font-size:12px;opacity:.75;margin-top:4px"></div></div>
     <div class="card"><h3>참가자</h3><div id="list"></div>
       <div id="rename" style="margin-top:10px"><button class="ghost" id="renbtn">닉네임 바꾸기</button>
-        <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:15px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
+        <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:16px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
     <div class="card"><h3>내 카트</h3><div id="skins" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px"></div></div>
     <div class="card keys">
       <b>◀ ▶</b> 방향 · <b>드리프트</b>는 방향을 꺾은 채 누르고, <b>길게 누를수록 깊게</b> 돌아요<br>
@@ -198,7 +198,7 @@ window.__fs = (function () {
     var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
     if (racing && !gameOn) {
       if (!game) { loadGame(); return; }
-      gameOn = true; game.start(api);
+      gameOn = true; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
     } else if (!racing && gameOn) { gameOn = false; game.stop(); }
   }
 
