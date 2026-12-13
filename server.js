@@ -34,6 +34,10 @@ const RESULT_HOLD_MS = 1500;                                     // 모두 들�
 const DROP_AFTER_MS = 20000;                                     // 대기실에서 연결이 끊긴 사람을 지우기까지
 const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀
 const STATE_GAP_MS = 100;
+// 와이파이 부담 줄이기: 폰이 많을수록 위치를 덜 자주 주고받음. 폰 수 ≤ 앞 숫자면 뒤 간격(ms)으로 (폰 → 서버, 서버 → 폰 모두)
+// 와이파이는 보내는 '개수'가 많을 때 막힘: 폰 8대가 초당 60번씩 주고받으면 공유기를 지나는 소식이 초당 1000개가 넘음 → 20번이면 약 360개.
+// 다른 차는 받은 위치 · 속도로 이어 계산해서 그리므로(kart.js Proxy) 간격이 길어져도 부드럽게 보임. 메인 화면은 같은 컴퓨터라 언제나 매 틱
+const NET_STEPS = [[3, 16], [5, 33], [Infinity, 50]];
 const SPEED_LIMIT = 70;                                          // 마지막으로 인정한 위치에서 이 속도(m/s)로 갈 수 있는 거리보다 멀면 진행으로 치지 않음 (부스터 + 발판 최고 54)
 const SECTOR_MIN_MS = 2000;                                      // 한 구간을 이보다 빨리 지날 수는 없음
 const BUMP_MAX = 55;                                             // 전달하는 충격의 최대 세기 (m/s)
@@ -142,6 +146,7 @@ function snapshot() {
     t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), laps, settings, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
+    net: netMs(), // 폰이 내 차 상태를 보내는 간격(ms)
   };
 }
 function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }
@@ -158,6 +163,13 @@ function broadcast() {
   const wait = phase === 'race' ? Math.max(0, stateSentAt + STATE_GAP_MS - Date.now()) : 0;
   const flush = () => { statePending = false; stateSentAt = Date.now(); sendAll(snapshot()); };
   if (wait > 0) setTimeout(flush, wait); else setImmediate(flush);
+}
+
+// 지금 연결된 폰 수에 맞는 주고받기 간격
+function netMs() {
+  let n = 0; for (const p of players.values()) if (!p.bot && p.ws && p.ws.readyState === 1) n++;
+  for (const [max, ms] of NET_STEPS) if (n <= max) return ms;
+  return 50;
 }
 
 function removePlayer(p, reason) {
@@ -612,6 +624,7 @@ function onHostMessage(m) {
 }
 
 // ---------- 위치 모아 보내기 ----------
+let phoneSentAt = 0;
 function tick() {
   if (phase !== 'race') return;
   const t = now(), tm = Math.round(t), list = [];
@@ -631,7 +644,11 @@ function tick() {
   }
   const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
   for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
-  for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) p.ws.send(data);
+  const real = Date.now();
+  if (real - phoneSentAt >= netMs() - 4) { // 폰에는 폰 수에 맞는 간격으로만 (틱은 그대로 초당 60번: 봇 · 바나나 · 끝 판정)
+    phoneSentAt = real;
+    for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) p.ws.send(data);
+  }
 
   if (t < goAt) return;
   if (!any || (endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
