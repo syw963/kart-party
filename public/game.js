@@ -1,7 +1,7 @@
 // Kart Party — 폰 화면 (3D 주행)
 //
 // 구조
-//  - 내 차: 이 폰이 직접 계산 (kart.js, 1/120초 고정 간격). 결과를 초당 30번 서버에 알림.
+//  - 내 차: 이 폰이 직접 계산 (kart.js, 1/120초 고정 간격). 결과를 서버에 알림 (폰 3대까지 초당 60번, 4~5대 30번, 6대 이상 20번: 와이파이 부담).
 //  - 다른 차: 서버가 모아 준 위치·속도로 '지금 위치'를 이어 계산해서 그림 (kart.js의 Proxy)
 //  - 차끼리 충돌: 각 폰이 자기 차의 충돌을 계산. 한쪽만 감지한 경우를 위해 서버에 알려 상대에게 전달.
 //  - 바퀴 수 · 순위 · 결승은 서버가 판정. 이 화면은 같은 계산으로 미리 보여 줄 뿐.
@@ -14,7 +14,8 @@ import * as THREE from './vendor/three.module.min.js';
 
 const Track = window.Track, Kart = window.Kart, P = Kart.P, F = Kart.F, Sfx = window.Sfx || null;
 const sfx = (name) => { if (Sfx) Sfx.play(name); };
-const SEND_MS = 16;          // 내 차 상태를 서버에 알리는 간격 (초당 60번까지)
+const SEND_MS = 16;          // 내 차 상태를 서버에 알리는 가장 짧은 간격 (초당 60번까지). 폰이 많으면 서버가 더 긴 간격을 알려 줌(net)
+let sendMs = SEND_MS;
 const MAX_PIXELS = 1.4e6;    // 그리는 픽셀 수 상한
 const SLOW_FRAME_MS = 22, FAST_FRAME_MS = 17.5;
 const MAP_W = 264, MAP_H = 312, MAP_SC = 1.7, MAP_Y = 0.76; // 주행 중 미니맵: 캔버스 크기(px, 화면에는 절반 크기), 확대(px/m), 내 차가 놓이는 높이(위에서부터의 비율) → 앞 약 140m · 좌우 ±78m · 뒤 약 44m가 보임
@@ -1433,7 +1434,7 @@ function frame() {
   simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
   if (Sfx) { const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); }
 
-  if (t - lastSend >= SEND_MS - 2 && synced && phase === 'race' && !(api.backlog && api.backlog() > 2048)) {
+  if (t - lastSend >= sendMs - 2 && synced && phase === 'race' && !(api.backlog && api.backlog() > 2048)) {
     lastSend = t;
     const r = (v) => Math.round(v * 1000) / 1000;
     api.send({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
@@ -1644,6 +1645,7 @@ export function onMessage(m) {
   }
 }
 function applyState(snap) {
+  sendMs = Math.max(SEND_MS, Math.min(100, Number(snap.net) || SEND_MS));
   phase = snap.phase; goAt = snap.goAt; lapsTotal = snap.laps; bumpOn = !!snap.settings.bump; infOn = !!snap.settings.inf;
   syncOthers(snap);
   if (phase === 'result') showResult(snap); else els.result.classList.remove('on');
@@ -1651,7 +1653,7 @@ function applyState(snap) {
 function sendPing() {
   if (!running) return;
   if (api && api.send) api.send({ t: 'ping', c: Math.round(performance.now() * 10) / 10 });
-  pingTimer = setTimeout(sendPing, 170 + Math.random() * 120);
+  pingTimer = setTimeout(sendPing, sendMs > SEND_MS ? 450 + Math.random() * 200 : 170 + Math.random() * 120); // 폰이 많을 때는 덜 자주 (와이파이 부담)
 }
 
 // ---------- 시작 / 끝 ----------
