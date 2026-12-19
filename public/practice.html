@@ -2,16 +2,23 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#14151c">
+<!-- 홈 화면에 추가하면 앱처럼(주소창 없이) 열리게: 앱 이름 · 아이콘 · 화면 방식은 manifest.webmanifest, 아이폰은 아래 apple-… 줄도 봄 -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="카트 파티">
 <title>Kart Party 혼자 연습</title>
 <script src="gate.js"></script><!-- 웹(GitHub Pages)에 올렸을 때만 접속 비밀번호를 물어요. 설정: gate-config.js, 바꾸기: gate-admin.html -->
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #14151c; color: #f4f5fa; font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
   body { user-select: none; -webkit-user-select: none; }
-  #lobby { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); }
+  #lobby { max-width: 760px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); } /* (홈 화면 앱은 화면 맨 위 시계 줄 · 노치 밑까지 그려서 그만큼 비움) */
   h1 { margin: 0 0 2px; font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: .5px; }
   h1 b { color: #ff3d8b; }
   .sub { color: #a9adbd; font-size: 14px; margin: 0 0 14px; }
@@ -36,6 +43,14 @@
   #go { flex: 2; height: 64px; border-radius: 18px; background: #ff3d8b; font-size: 24px; font-weight: 900; font-style: italic; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
   #watch { flex: 1; height: 64px; border-radius: 18px; background: #2b2e3b; font-size: 16px; font-weight: 800; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
   .help { font-size: 13px; color: #a9adbd; line-height: 1.5; margin: 0; }
+  #app { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding-right: 38px; background: #2a1d33; box-shadow: inset 0 0 0 1.5px rgba(255, 61, 139, .45); }
+  #app img { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+  #app .txt { flex: 1 1 200px; min-width: 0; font-size: 13px; line-height: 1.45; color: #d9dbe6; }
+  #app .txt b { display: block; font-size: 15px; color: #f4f5fa; margin-bottom: 2px; }
+  #app .txt .how { display: block; margin-top: 3px; color: #ffb3d1; font-weight: 700; }
+  #install { flex: none; height: 44px; padding: 0 18px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 15px; white-space: nowrap; }
+  @media (max-width: 560px) { #install { width: calc(100% + 24px); margin-right: -24px; } } /* 좁은 폰: 버튼은 글 밑에 한 줄 통째로 */
+  #appx { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; background: transparent; color: #a9adbd; font-size: 20px; line-height: 32px; }
   #bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
   #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
   #bar button.alt { background: #2b2e3b; }
@@ -53,6 +68,12 @@
 <div id="lobby">
   <h1>KART <b>PARTY</b></h1>
   <p class="sub">혼자 연습 — 서버 없이 이 페이지에서 봇과 달려요</p>
+  <div class="card" id="app" hidden>
+    <img src="icons/icon-192.png" alt="">
+    <div class="txt"><b>홈 화면에 추가하면 앱처럼</b>주소창 없이 꽉 찬 화면으로 열리고, 인터넷이 없어도 켜져요.<span class="how" id="apphow"></span></div>
+    <button id="install" hidden>홈 화면에 추가</button>
+    <button id="appx" aria-label="닫기">×</button>
+  </div>
   <div class="card"><h2>코스</h2><div class="tracks" id="tracks"></div>
     <canvas id="map" style="width:100%;height:230px;display:block;margin-top:12px;background:#14151c;border-radius:12px"></canvas>
     <div id="mapinfo" style="font-size:13px;color:#c9cde0;margin-top:8px"></div><div id="rec"></div></div>
@@ -80,7 +101,45 @@ window.__fs = (function () {
   function enter() { if (!req || now()) return; try { var p = req.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lock, function () {}); else lock(); } catch (e) { /* 거절됨 */ } }
   function exit() { if (!ex || !now()) return; try { var p = ex.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 무시 */ } }
   var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
-  return { supported: !!req, standalone: standalone, now: now, enter: enter, exit: exit, toggle: function () { if (now()) exit(); else enter(); } };
+  // 홈 화면 앱(안드로이드)은 이미 꽉 찬 화면으로 열려서 '전체' 버튼이 필요 없음 → 숨기고, 첫 터치 때 저절로 켜는 것도 안 함
+  var appFull = !!(window.matchMedia && matchMedia('(display-mode: fullscreen)').matches) && !now();
+  function enter2() { if (!appFull) enter(); }
+  return { supported: !!req && !appFull, standalone: standalone, now: now, enter: enter2, exit: exit, toggle: function () { if (now()) exit(); else enter2(); } };
+})();
+</script>
+<script>
+// 홈 화면에 추가 (앱처럼 쓰기): 설치 안내 카드 · 안드로이드/PC 크롬은 '홈 화면에 추가' 버튼으로 바로 설치
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var box = $('app'), how = $('apphow'), btn = $('install'), HIDE = 'kp-practice-app-hide', ask = null, done = false;
+  var ua = navigator.userAgent || '';
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var android = /Android/.test(ua);
+  function off() { try { return localStorage.getItem(HIDE) === '1'; } catch (e) { return false; } }
+  function show() {
+    if (window.__fs.standalone || off()) { box.hidden = true; return; } // 이미 앱으로 열었거나 닫아 둠
+    btn.hidden = !ask;
+    if (done) how.textContent = '설치됐어요! 이제 홈 화면의 ‘카트 파티’ 아이콘으로 여세요.';
+    else if (ask) how.textContent = '';
+    else if (ios) how.textContent = '공유 버튼(iOS 26은 주소창 옆 ··· 안) → ‘홈 화면에 추가’. 앱에서는 비밀번호를 한 번 더 넣고, 기록은 앱에 따로 쌓여요.';
+    else if (android) how.textContent = '브라우저 메뉴(⋮) → ‘홈 화면에 추가’ 또는 ‘앱 설치’를 누르세요.';
+    else { box.hidden = true; return; } // PC: 설치 버튼이 뜰 때만 보여 줌
+    box.hidden = false;
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; show(); });
+  window.addEventListener('appinstalled', function () { ask = null; done = true; show(); });
+  btn.onclick = function () {
+    var a = ask; if (!a) return;
+    ask = null; // (한 번 띄운 설치 창은 다시 못 띄움. 취소하면 브라우저가 나중에 다시 줌)
+    try { a.prompt(); } catch (e) { /* 무시 */ }
+    Promise.resolve(a.userChoice).then(function (r) { if (r && r.outcome === 'accepted') done = true; show(); }, show);
+  };
+  $('appx').onclick = function () { try { localStorage.setItem(HIDE, '1'); } catch (e) { /* 저장 못 해도 지금은 닫음 */ } box.hidden = true; };
+  show();
+  // 파일을 이 기기에 저장해 두는 일꾼(sw.js): 웹(GitHub Pages)에 올렸을 때만. 내 컴퓨터 · 같은 와이파이의 게임 서버에서는 안 씀
+  if ('serviceWorker' in navigator && window.isSecureContext && window.KartGate && !KartGate.isLocal()) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () { /* 못 하면 그냥 웹으로 */ }); });
+  }
 })();
 </script>
 <script>

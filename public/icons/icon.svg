@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1d33"/>
+      <stop offset="1" stop-color="#14151c"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5c9f"/>
+      <stop offset="1" stop-color="#e02a73"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g id="art" transform="translate(256 256) scale(1) translate(-256 -256)">
+  <!-- road -->
+  <rect x="-160" y="372" width="832" height="400" fill="#1b1c25"/>
+  <rect x="-160" y="372" width="832" height="6" fill="#2b2e3b"/>
+  <g fill="#ff3d8b" opacity=".9">
+    <rect x="-108" y="432" width="70" height="12" rx="6"/>
+    <rect x="36" y="432" width="70" height="12" rx="6"/>
+    <rect x="180" y="432" width="70" height="12" rx="6"/>
+    <rect x="324" y="432" width="70" height="12" rx="6"/>
+    <rect x="468" y="432" width="70" height="12" rx="6"/>
+    <rect x="612" y="432" width="70" height="12" rx="6"/>
+  </g>
+  <!-- speed lines -->
+  <g stroke-linecap="round">
+    <line x1="44" y1="236" x2="118" y2="236" stroke="#ff3d8b" stroke-width="14"/>
+    <line x1="22" y1="276" x2="96" y2="276" stroke="#f4f5fa" stroke-width="12" opacity=".85"/>
+    <line x1="54" y1="314" x2="110" y2="314" stroke="#3fd0ff" stroke-width="12"/>
+  </g>
+  <g transform="translate(256 300) skewX(-8) translate(-256 -300)">
+    <!-- spoiler -->
+    <rect x="132" y="214" width="20" height="58" rx="5" fill="#2b2e3b"/>
+    <rect x="112" y="204" width="76" height="22" rx="8" fill="#ff3d8b"/>
+    <!-- driver -->
+    <rect x="214" y="236" width="56" height="46" rx="14" fill="#2f8bff"/>
+    <clipPath id="helm"><circle cx="246" cy="214" r="44"/></clipPath>
+    <circle cx="246" cy="214" r="44" fill="#f4f5fa"/>
+    <g clip-path="url(#helm)">
+      <rect x="236" y="194" width="70" height="32" rx="12" fill="#14151c"/>
+      <rect x="242" y="199" width="40" height="7" rx="3.5" fill="#3fd0ff" opacity=".7"/>
+      <rect x="196" y="166" width="100" height="12" fill="#ff3d8b"/>
+    </g>
+    <!-- steering wheel -->
+    <rect x="282" y="238" width="10" height="44" rx="5" fill="#14151c" transform="rotate(-24 287 260)"/>
+    <!-- body -->
+    <path d="M128 268 Q128 256 142 256 L300 262 Q336 264 372 284 L430 314 Q446 324 440 342 L434 356 L134 356 Q122 356 122 344 Z" fill="url(#body)"/>
+    <path d="M150 282 L360 288" stroke="#ffffff" stroke-opacity=".35" stroke-width="8" stroke-linecap="round"/>
+    <rect x="392" y="336" width="58" height="16" rx="6" fill="#ffc21a"/>
+  </g>
+  <!-- wheels -->
+  <g>
+    <circle cx="178" cy="356" r="56" fill="#0c0d12"/>
+    <circle cx="178" cy="356" r="24" fill="#a9adbd"/>
+    <circle cx="178" cy="356" r="9" fill="#14151c"/>
+    <circle cx="380" cy="364" r="46" fill="#0c0d12"/>
+    <circle cx="380" cy="364" r="20" fill="#a9adbd"/>
+    <circle cx="380" cy="364" r="7" fill="#14151c"/>
+  </g>
+  </g>
+</svg>
