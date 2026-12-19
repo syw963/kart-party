@@ -1,0 +1,22 @@
+{
+  "id": "./practice.html",
+  "name": "Kart Party 혼자 연습",
+  "short_name": "카트 파티",
+  "description": "서버 없이 봇과 달리는 카트 파티 혼자 연습",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./practice.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#14151c",
+  "theme_color": "#14151c",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
