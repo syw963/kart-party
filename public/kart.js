@@ -82,23 +82,25 @@
   // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
   // 능력치는 막대 네 개 [최고 속도, 가속, 코너링, 무게] (1~5칸, 다섯 카트 모두 합이 12)로 정하고, 막대 한 칸이 주행 계산의 배율을 STEP만큼 바꿈.
   // 3칸이 '기본'(배율 1 = 카트 종류가 생기기 전의 차). 메인 화면의 '기본 카트만'을 켜면 모두 0번(기본)으로 달림.
-  //  v 최고 속도(부스터 · 발판 · 드리프트 끝 순간 가속의 최고 속도도 같은 배율), acc 가속(평소 엔진 힘)
+  //  v 최고 속도(부스터 · 발판 · 드리프트 끝 순간 가속의 최고 속도도 같은 배율)
+  //  acc 가속(평소 엔진 힘과 연타 부스터의 힘). 3칸보다 적으면 한 칸에 accDown만큼만 줄어듦 (많으면 acc만큼 늚)
   //  코너링 막대 하나가 다섯 가지를 같이 바꿈: turn 평소 회전, drift 드리프트 회전, drag 미끄러질 때 잃는 속도(−면 덜 잃음),
   //    grip 접지력(드리프트를 놓은 뒤 빨리 바로잡힘), gauge 미끄러지는 동안 게이지가 차는 빠르기
   //  mass 무게: 차끼리 부딪히면 무거울수록 덜 밀리고 상대를 더 세게 밂 (같은 무게면 예전처럼 반씩).
-  //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy) (무거우면 덜 잃고, 가벼우면 더 잃음)
-  // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (혼자 달리기 · 여럿이 부딪히며 달리기 모두 비슷해지게)
-  const STEP = { v: 0.006, acc: 0.18, turn: 0.05, drift: 0.04, drag: -0.1, grip: 0.06, gauge: 0.04, mass: 0.4, sturdy: 0.7 };
+  //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy), sturdyMin ~ sturdyMax 안 (무거우면 덜 잃고, 가벼우면 더 잃음)
+  // 손에 느껴지는 차이(출발 · 도는 크기 · 미끄러짐 · 밀림)는 크게, 한 바퀴 시간은 평균이 비슷하게: 시간에 가장 크게 먹는 최고 속도(v)는 칸이 작음
+  // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (봇 운전 · 사람 흉내 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). feel로 체감 숫자를 봄
+  const STEP = { v: 0.01, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.08, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
-    { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고, 드리프트로 게이지가 빨리 참' },
-    { name: '가속', short: '가속', color: '#ffd23a', bars: [3, 5, 2, 2], desc: '느려져도 금방 다시 빨라짐' },
-    { name: '최고속도', short: '속도', color: '#ff5d6c', bars: [5, 2, 2, 3], desc: '직선에서 가장 빠르지만 크게 돎' },
-    { name: '몸싸움', short: '몸싸움', color: '#c583ff', bars: [4, 2, 1, 5], desc: '무거워서 잘 안 밀리고 상대를 밀어냄' },
+    { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고 덜 미끄러지며, 드리프트로 게이지가 빨리 참' },
+    { name: '가속', short: '가속', color: '#ffd23a', bars: [3, 5, 2, 2], desc: '출발이 빠르고, 느려져도 금방 다시 빨라짐 (연타 부스터도 셈)' },
+    { name: '최고속도', short: '속도', color: '#ff5d6c', bars: [5, 2, 2, 3], desc: '직선에서 가장 빠르지만 크게 돌고 잘 미끄러짐' },
+    { name: '몸싸움', short: '몸싸움', color: '#c583ff', bars: [4, 2, 2, 4], desc: '무거워서 잘 안 밀리고 상대를 밀어냄, 벽에 박아도 덜 느려짐' },
   ];
   function applyBars(t) { // 막대 → 배율
     const [b0, b1, b2, b3] = t.bars.map((b) => b - 3);
-    return Object.assign(t, { v: 1 + b0 * STEP.v, acc: 1 + b1 * STEP.acc, turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: 1 + b3 * STEP.mass, sturdy: Math.pow(1 + b3 * STEP.mass, -STEP.sturdy) });
+    return Object.assign(t, { v: 1 + b0 * STEP.v, acc: 1 + b1 * (b1 < 0 ? STEP.accDown : STEP.acc), turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: Math.max(0.2, 1 + b3 * STEP.mass), sturdy: Math.min(STEP.sturdyMax, Math.max(STEP.sturdyMin, Math.pow(1 + b3 * STEP.mass, -STEP.sturdy))) });
   }
   TYPES.forEach(applyBars);
   const typeOf = (kt) => TYPES[kt | 0] || TYPES[0];
@@ -311,7 +313,7 @@
     } else if (inp.brake) {
       a = vf > 0.5 ? -P.BRAKE : (vf > -P.VREV ? -P.ACC * 0.6 : 0);
     } else if (vref < vmax) {
-      a = (boosting ? P.ACC_BOOST : mini ? P.ACC_BOOST * 0.7 : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
+      a = (boosting ? P.ACC_BOOST : mini ? P.ACC_BOOST * 0.7 * K.acc : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
     } else a = -8 * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로
     c.vx += sy * a * h; c.vz += cy * a * h;
     if (c.boostT > 0) c.boostT -= h;
@@ -635,7 +637,7 @@
   // ---------- 자동 운전 (봇 · 테스트) ----------
   // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
   function autoDrive(c, inp, T, opt) {
-    const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || AUTO;
+    const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || AUTO, gain = K.gain / (c.K || TYPES[0]).turn; // (잘 도는 카트는 방향키를 덜 꺾음: 사람이 그 차에 맞춰 꺾는 것처럼. 기본 카트는 그대로)
     inp.hold = false;
     if ((o.cut || o.easy) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let k = 0; k < T.links.length; k++) {
@@ -661,7 +663,7 @@
         }
         const j = Math.max(0, Math.min(L.N - 1, Math.round((lk.s + 9 + sp * 0.45) / L.ds)));
         const e = wrap(Math.atan2(L.xs[j] - c.x, L.zs[j] - c.z) - c.yaw);
-        inp.steer = clamp(-e * K.gain, -1, 1); inp.brake = false;
+        inp.steer = clamp(-e * gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
         dodge(c, inp, T, sp, o.dodge, lk.d, L.half);
@@ -688,7 +690,7 @@
     }
     const tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
     const err = wrap(Math.atan2(tgt.x - c.x, tgt.z - c.z) - c.yaw); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
-    inp.steer = clamp(-err * K.gain, -1, 1);
+    inp.steer = clamp(-err * gain, -1, 1);
     const bend = Math.abs(wrap(Track.posAt(T, c.s + 14 + sp * 1.0, 0).yaw - c.yaw)); // 조금 더 앞의 길이 지금 방향에서 얼마나 꺾이는지
     inp.brake = false;
     if (c.air) { inp.drift = false; return; }

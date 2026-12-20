@@ -47,7 +47,7 @@
   #ktstat .bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; min-width: 60px; }
   #ktstat .bar i { height: 8px; border-radius: 3px; background: #2c2f3c; }
   #ktstat em { font-style: normal; font-weight: 900; width: 12px; text-align: center; }
-  #ktdesc { font-size: 13px; font-weight: 700; color: #e4e6ee; margin: 6px 0 0 86px; }
+  #ktdesc { font-size: 13px; font-weight: 700; color: #e4e6ee; margin: 6px 0 0 86px; word-break: keep-all; }
   @media (max-width: 480px) { #ktstat, #ktdesc { margin-left: 0; } #ktstat { grid-template-columns: auto 1fr auto; } }
   #gobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(728px, calc(100% - 32px)); display: flex; gap: 10px; }
   #go { flex: 2; height: 64px; border-radius: 18px; background: #ff3d8b; font-size: 24px; font-weight: 900; font-style: italic; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }

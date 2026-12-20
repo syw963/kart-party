@@ -5,6 +5,7 @@
 //     solo : 혼자 달리기. 코스마다 카트 종류마다 봇 운전 여러 가지(줄 · 지름길 · 사람처럼 늦게 꺾기)로 3바퀴 → '기본' 대비 시간 차(%)
 //     pack : 여럿이 부딪히며 달리기. 봇 8대(다섯 종류를 고루 섞음)가 차끼리 충돌 · 슬립스트림을 켜고 3바퀴 → 종류별 평균 등수와 시간 차
 //     push : 부딪힘 세기. 두 차가 옆에서 · 뒤에서 부딪혔을 때 각자 잃는 속도
+//     feel : 손에 느껴지는 차이. 최고 속도 · 출발 · 느려진 뒤 회복 · 도는 크기 · 드리프트 · 벽 · 바나나 · 밀림 (계산만, 몇 초)
 //   RACES=판 수(pack, 코스마다 기본 12)  LAPS=바퀴 수(기본 3, 편도 · 1바퀴 코스는 그 코스대로)  JOBS=동시에 돌릴 수(기본 CPU 수)
 //   숫자를 잠깐 바꿔서 돌려 보기 (kart.js는 그대로):
 //     STEP='{"v":0.01}'          막대 한 칸의 배율 (kart.js의 STEP과 같은 모양, 바꿀 것만)
@@ -41,9 +42,9 @@ function soloCourse(id) {
     if (drv.o.cut && !T.links.length) continue;
     const t = [];
     for (let kt = 0; kt < NT; kt++) { const st = simulate(id, drv, { laps, kt, noBanana: false }); t.push(st.finished ? st.t : NaN); }
-    rows.push(t);
+    t.human = drv.kind === 'human'; rows.push(t);
   }
-  return { id, name: T.name, laps, rows };
+  return { id, name: T.name, laps, rows: rows.map((t) => ({ t, human: t.human })) };
 }
 
 // ---------- 여럿이 부딪히며 달리기 ----------
@@ -122,14 +123,37 @@ function pushTest() {
   return rows;
 }
 
+// ---------- 손에 느껴지는 차이 ----------
+// 평지 직선에서의 가속은 kart.js step의 엔진 식 그대로 (부스터 · 슬립스트림 없이)
+function accelTime(K, v0, v1) {
+  const vmax = P.VMAX * K.v; let v = v0, t = 0;
+  while (v < v1 && t < 30) { v += P.ACC * K.acc * Math.max(0, Math.min(1, (vmax - v) / (0.35 * vmax))) * H; t += H; }
+  return t;
+}
+function feelRows() {
+  const KMH = 6.4, side = pushTest();
+  return Kart.TYPES.map((K, k) => {
+    const v150 = 150 / KMH, sp = side.find((r) => r.a === k && r.b === 0);
+    return {
+      name: K.name, top: P.VMAX * K.v * KMH, boost: P.VBOOST * K.v * KMH,
+      start: accelTime(K, 0, v150), back: accelTime(K, 80 / KMH, v150), // 출발해서 150km/h까지 · 80km/h로 느려진 뒤 150km/h까지 (초)
+      r: v150 / (P.TURN * K.turn), // 150km/h에서 방향키만으로 도는 원의 반지름 (m)
+      dw: K.drift, grip: K.grip, drag: K.drag, gauge: 1 / (P.GAUGE_RATE * K.gauge), // 드리프트 회전 · 접지 · 미끄럼 손실 배율, 게이지 한 칸에 미끄러져야 하는 시간(초)
+      wall: 1 - Math.min(0.5, 15 * 0.03) * K.sturdy, ban: K.sturdy === 1 ? P.SPIN_KEEP : 1 - (1 - P.SPIN_KEEP) * K.sturdy, // 벽에 15m/s로 박은 뒤 · 바나나를 밟은 순간 남는 속도
+      push: sp.side[0], // 기본 카트와 옆으로 붙었을 때 내가 받는 속도 변화 (기본끼리 2.0)
+    };
+  });
+}
+
 // ---------- 일꾼 (여러 코스를 동시에) ----------
 if (!isMainThread) {
   const { job, id, races, seed } = workerData;
   parentPort.postMessage(job === 'solo' ? soloCourse(id) : packCourse(id, races, seed));
   return;
 }
-const mode = ['solo', 'pack', 'push', 'all'].includes(process.argv[2]) ? process.argv[2] : 'all';
-const ids = process.argv.slice(['solo', 'pack', 'push', 'all'].includes(process.argv[2]) ? 3 : 2);
+const MODES = ['solo', 'pack', 'push', 'feel', 'all'];
+const mode = MODES.includes(process.argv[2]) ? process.argv[2] : 'all';
+const ids = process.argv.slice(MODES.includes(process.argv[2]) ? 3 : 2);
 const IDS = ids.length ? ids : Track.list().map((x) => x.id);
 const JOBS = Number(process.env.JOBS) || os.cpus().length, RACES = Number(process.env.RACES) || 12;
 function runAll(job) {
@@ -153,19 +177,27 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 (async () => {
   const f = (v) => +v.toFixed(3);
   console.log('카트 종류 (막대 [최고 속도, 가속, 코너링, 무게] → 배율):\n' + Kart.TYPES.map((t, k) => `  ${k} ${t.name} [${t.bars}] 속도 ${f(t.v)} 가속 ${f(t.acc)} 회전 ${f(t.turn)} 드리프트 ${f(t.drift)} 미끄럼 손실 ${f(t.drag)} 접지 ${f(t.grip)} 게이지 ${f(t.gauge)} 무게 ${f(t.mass)}`).join('\n'));
+  if (mode === 'feel' || mode === 'all') {
+    console.log('\n[손에 느껴지는 차이] 출발: 0→150km/h(초) · 회복: 80→150km/h(초) · 도는 크기: 150km/h에서 방향키만으로 도는 원의 반지름 · 게이지: 한 칸 채우는 데 미끄러지는 시간 · 벽: 15m/s로 박은 뒤 남는 속도 · 밀림: 기본 카트와 옆으로 붙을 때 받는 충격(기본끼리 2.0)');
+    console.log(pad('', 10) + ['최고 속도', '부스터', '출발', '회복', '도는 크기', '드리프트', '접지', '미끄럼 손실', '게이지', '벽', '바나나', '밀림'].map((h) => pad(h, 13)).join(''));
+    for (const r of feelRows()) console.log(pad(r.name, 10) + [r.top.toFixed(0) + 'km/h', r.boost.toFixed(0) + 'km/h', r.start.toFixed(2) + '초', r.back.toFixed(2) + '초', r.r.toFixed(1) + 'm', '×' + r.dw.toFixed(2), '×' + r.grip.toFixed(2), '×' + r.drag.toFixed(2), r.gauge.toFixed(2) + '초', Math.round(r.wall * 100) + '%', Math.round(r.ban * 100) + '%', r.push.toFixed(1)].map((v) => pad(v, 13)).join(''));
+  }
   if (mode === 'solo' || mode === 'all') {
     const res = (await runAll('solo')).sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id));
     console.log('\n[혼자 달리기] 봇 운전 ' + SOLO_DRV.length + '가지 평균, 기본 카트 대비 시간 차 (−가 더 빠름). 맨 오른쪽은 그 코스에서 가장 빠른 카트');
     console.log(pad('코스', 18) + pad('기본(초)', 10) + NAMES.slice(1).map((n) => pad(n, 10)).join('') + '가장 빠름');
-    const tot = NAMES.map(() => []), wins = NAMES.map(() => 0);
+    const tot = NAMES.map(() => []), totH = NAMES.map(() => []), wins = NAMES.map(() => 0);
     for (const r of res) {
-      const d = NAMES.map((_, k) => mean(r.rows.filter((x) => x[0] > 0 && x[k] > 0).map((x) => (x[k] / x[0] - 1) * 100)));
-      const t0 = mean(r.rows.map((x) => x[0]).filter((v) => v > 0)), fin = r.rows.every((x) => x.every((v) => v > 0));
+      const all = r.rows.map((x) => x.t), hum = r.rows.filter((x) => x.human).map((x) => x.t);
+      const d = NAMES.map((_, k) => mean(all.filter((x) => x[0] > 0 && x[k] > 0).map((x) => (x[k] / x[0] - 1) * 100)));
+      NAMES.forEach((_, k) => totH[k].push(mean(hum.filter((x) => x[0] > 0 && x[k] > 0).map((x) => (x[k] / x[0] - 1) * 100))));
+      const t0 = mean(all.map((x) => x[0]).filter((v) => v > 0)), fin = all.every((x) => x.every((v) => v > 0));
       d.forEach((v, k) => tot[k].push(v));
       let bk = 0; d.forEach((v, k) => { if (v < d[bk]) bk = k; }); wins[bk]++;
       console.log(pad(r.name, 18) + pad(t0.toFixed(1), 10) + d.slice(1).map((v) => pad(pct(v), 10)).join('') + NAMES[bk] + (fin ? '' : '  (완주 못 한 주행 있음)'));
     }
     console.log(pad('평균', 18) + pad('', 10) + tot.slice(1).map((a) => pad(pct(mean(a)), 10)).join(''));
+    console.log(pad('(사람 흉내만)', 18) + pad('', 10) + totH.slice(1).map((a) => pad(pct(mean(a)), 10)).join('') + '← 늦게 꺾어서 벽에 더 자주 닿는 운전');
     console.log('가장 빠른 코스 수: ' + NAMES.map((n, k) => n + ' ' + wins[k]).join(' · '));
   }
   if (mode === 'pack' || mode === 'all') {
