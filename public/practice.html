@@ -39,6 +39,16 @@
   .step span { min-width: 34px; text-align: center; font-weight: 800; font-size: 18px; }
   .opt.sel { background: #ff3d8b; }
   #rec { font-size: 13px; color: #c9cde0; margin-top: 10px; min-height: 18px; }
+  /* 카트 성능 (종류) 고르기: 다섯 단추 + 고른 카트의 능력치 막대 */
+  #kts { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 260px; }
+  #kts .opt { padding: 0 11px; font-size: 14px; border: 2px solid transparent; }
+  #kts.lock .opt { opacity: .35; }
+  #ktstat { display: grid; grid-template-columns: auto 1fr auto auto 1fr auto; gap: 5px 8px; align-items: center; font-size: 12px; color: #c9cde0; margin: 8px 0 0 86px; max-width: 460px; }
+  #ktstat .bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; min-width: 60px; }
+  #ktstat .bar i { height: 8px; border-radius: 3px; background: #2c2f3c; }
+  #ktstat em { font-style: normal; font-weight: 900; width: 12px; text-align: center; }
+  #ktdesc { font-size: 13px; font-weight: 700; color: #e4e6ee; margin: 6px 0 0 86px; word-break: keep-all; }
+  @media (max-width: 480px) { #ktstat, #ktdesc { margin-left: 0; } #ktstat { grid-template-columns: auto 1fr auto; } }
   #gobar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(728px, calc(100% - 32px)); display: flex; gap: 10px; }
   #go { flex: 2; height: 64px; border-radius: 18px; background: #ff3d8b; font-size: 24px; font-weight: 900; font-style: italic; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
   #watch { flex: 1; height: 64px; border-radius: 18px; background: #2b2e3b; font-size: 16px; font-weight: 800; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
@@ -81,7 +91,10 @@
     <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
     <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
       <button class="opt" id="lv">보통</button></div>
-    <div class="row"><label>카트</label><button class="opt" id="skin">기본</button>
+    <div class="row"><label>카트 성능</label><div id="kts"></div></div>
+    <div id="ktstat"></div><div id="ktdesc"></div>
+    <div class="row"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
+    <div class="row"><label>카트 모양</label><button class="opt" id="skin">기본</button>
       <label style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt" id="bump">켬</button>
       <span id="banwrap" class="row" style="margin:0"><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
     <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
@@ -175,9 +188,13 @@ function botConfig(slot, level) {
 // ---------- 설정 (이 기기에 기억) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kp-practice-' + k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 진행 */ } } };
 const list = Track.list();
-const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, bump: true, ban: true }, store.get('set', {}));
+const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, basic: false, bump: true, ban: true }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
+if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
+const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
+const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];
+const myKt = () => (S.basic ? 0 : S.kt | 0); // 이번 판에 내가 탈 카트 종류
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 
 function renderLobby() {
@@ -191,32 +208,55 @@ function renderLobby() {
   const T0 = Track.build(S.track);
   $('laps').textContent = T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p;
   $('bots').textContent = S.bots; $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
+  renderKts();
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban); $('banwrap').hidden = !T0.bananas.length;
   window.MapView.draw($('map'), T0); $('mapinfo').textContent = window.MapView.info(T0) + ' (흰 막대 = 출발선, 분홍 화살표 = 달리는 방향)';
-  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) : '이 코스의 기록이 아직 없어요';
+  const bk = Kart.TYPES[bestK[S.track]];
+  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
+}
+// 카트 성능 (종류): 기본 · 코너링 · 가속 · 최고속도 · 몸싸움. 능력치 합은 모두 같고, 하나가 좋으면 다른 게 나쁨 (kart.js TYPES)
+function renderKts() {
+  const box = $('kts'), cur = myKt(), K = Kart.TYPES[cur];
+  if (!box.firstChild) Kart.TYPES.forEach((t, k) => { const b = document.createElement('button'); b.className = 'opt'; b.textContent = t.name; b.onclick = () => { if (S.basic) return; S.kt = k; save(); }; box.appendChild(b); });
+  box.classList.toggle('lock', S.basic);
+  [...box.children].forEach((b, i) => { const on = i === cur; b.style.borderColor = on ? Kart.TYPES[i].color : 'transparent'; b.style.color = on ? Kart.TYPES[i].color : ''; b.disabled = S.basic && !on; });
+  $('basic').textContent = S.basic ? '켬' : '끔'; $('basic').classList.toggle('sel', S.basic);
+  const st = $('ktstat');
+  if (st.dataset.k !== String(cur)) {
+    st.dataset.k = String(cur); st.textContent = '';
+    K.bars.forEach((v, j) => { // 막대 5칸 (3칸이 기본 카트). 화살표는 기본보다 좋은지 나쁜지 (무게는 회색: 무거우면 잘 안 밀리고, 가벼우면 잘 밀림)
+      const l = document.createElement('span'); l.textContent = STAT_NAMES[j];
+      const bar = document.createElement('span'); bar.className = 'bar';
+      for (let n = 0; n < 5; n++) { const c = document.createElement('i'); if (n < v) c.style.background = K.color; bar.appendChild(c); }
+      const d = document.createElement('em'); d.textContent = v > 3 ? '▲' : v < 3 ? '▼' : ''; d.style.color = j === 3 ? '#8b90a3' : v > 3 ? '#5be37d' : '#ff7a7a';
+      st.append(l, bar, d);
+    });
+  }
+  $('ktdesc').textContent = K.name + ': ' + K.desc;
 }
 function save() { store.set('set', S); renderLobby(); }
 $('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp').onclick = () => { S.laps = Math.min(9, S.laps + 1); save(); };
 $('botm').onclick = () => { S.bots = Math.max(0, S.bots - 1); save(); }; $('botp').onclick = () => { S.bots = Math.min(7, S.bots + 1); save(); };
 $('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
 $('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
+$('basic').onclick = () => { S.basic = !S.basic; save(); };
 $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };
 
 // ---------- 경기 (서버 대신) ----------
 const now = () => performance.now(), loc = {}, loc2 = {};
 let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false;
-const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
-const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results });
+const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, kt: p.kt | 0, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results });
 const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, backlog: () => 0 };
 const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
   T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
   players = [];
-  for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, bot: true, slot: k });
-  players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, bot: false }); // 나는 맨 뒤에서 출발
+  for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, kt: S.basic ? 0 : Math.floor(Math.random() * Kart.TYPES.length), bot: true, slot: k }); // 봇 카트 종류는 판마다 무작위
+  players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, kt: myKt(), bot: false }); // 나는 맨 뒤에서 출발
   me = players[players.length - 1];
   goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차)
@@ -226,8 +266,8 @@ function startRace() {
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: g.y || 0, vy: 0, f: 0, T: now() };
     p.ps = Track.newProgress(); p.prev = null; p.secAt = 0; p.lapStart = goAt; p.best = null; p.finishT = null; p.place = null;
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1 };
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt };
   });
   phase = 'race';
   $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').textContent = watch ? '구경 끝내기' : '나가기';
@@ -248,7 +288,7 @@ function startRace() {
         if (!inp.go) return;
         const t = now();
         if (cfg.tap && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
-        const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+        const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 배율 포함)
         if (c.rail) { /* 레일 위에서는 그대로 */ }
         else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
         else if (cfg.speed > 1 && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
@@ -268,7 +308,7 @@ function endRace() {
   if (phase !== 'race') return;
   const done = players.filter((p) => p.finishT != null).sort((a, b) => a.finishT - b.finishT);
   const rest = players.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
-  results = done.concat(rest).map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: true }));
+  results = done.concat(rest).map((p, k) => ({ id: p.id, name: p.name, color: p.color, kt: p.kt | 0, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: true }));
   phase = 'result'; clearInterval(timer); clearInterval(watchTimer);
   tell(snapshot());
   $('quit').hidden = true; $('bar').hidden = false;
@@ -292,7 +332,7 @@ function runBots(t) {
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);
       if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
-      const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 배율 포함)
       if (c.rail) { /* 레일 위에서는 그대로 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
       else if (cfg.speed > 1 && go && !c.air && sp > 8 && !p.inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; }
@@ -301,7 +341,7 @@ function runBots(t) {
     }
     if (go) { // 4초 동안 못 나아가면 길 가운데로 복귀
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
-      else if (t - p.stuckAt > 4000) { const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
+      else if (t - p.stuckAt > 4000) { const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
     }
     const k = p.car;
     onCar(p, [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], Kart.flagsOf(k), t - p.acc * 1000);
@@ -360,7 +400,8 @@ function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 ·
   const prev = best[S.track] || 0;
   if (prev && ms >= prev) return;
   best[S.track] = ms; store.set('best', best);
-  tell({ t: 'pb', ms, prev, rec: false });
+  bestK[S.track] = me.kt | 0; store.set('bestK', bestK); // 어떤 카트로 낸 기록인지 (순위는 카트 상관없이 같이 침)
+  tell({ t: 'pb', ms, prev, rec: false, kt: me.kt | 0 });
 }
 function tick() {
   if (phase !== 'race') return;

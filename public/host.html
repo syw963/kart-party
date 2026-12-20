@@ -38,6 +38,7 @@
   .card h3.in { width: auto; margin-left: calc(2 * var(--u)); } /* 줄 가운데에 오는 이름 (차끼리 충돌 등) */
   .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
+  .opt:disabled { opacity: .6; cursor: default; }
   /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
   #tracks { display: flex; gap: calc(.55 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
   #tracks .opt { padding: .75vh calc(.9 * var(--u)); font-size: calc(1.05 * var(--u)); }
@@ -71,6 +72,8 @@
   .tbadge.rainbow { color: #14161e !important; border-color: transparent; background: linear-gradient(90deg, #ff5d6c, #ffd23a, #4fe3c1, #62b8ff, #c583ff, #ff5d6c) 0 0 / 300% 100%; box-shadow: 0 0 .7vw #fff1a8; animation: tbflow 3s linear infinite; }
   @keyframes tbflow { to { background-position: -300% 0; } }
   .rk em { font-style: normal; font-size: 1.15vw; color: #c9ccd8; font-variant-numeric: tabular-nums; }
+  .ktag { flex: none; font-size: .85vw; font-weight: 900; text-decoration: none; } /* 카트 종류 (기본이 아니면 순위 · 결과 칸 이름 옆에, 그 종류 색) */
+  .slot .ktag { font-size: calc(1.05 * var(--u)); }
   /* 결과 */
   #result { position: fixed; inset: 0; display: none; place-items: center; background: rgba(15,17,24,.78); }
   #result.on { display: grid; }
@@ -105,7 +108,8 @@
       <div class="card"><h3>바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
         <h3 class="in">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
         <h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button>
-        <span id="banwrap" style="display:contents"><i style="flex-basis:100%;height:0"></i><h3>바나나</h3><button class="opt" id="banopt">켬</button></span></div>
+        <i style="flex-basis:100%;height:0"></i><h3 style="width:auto;min-width:calc(5.6 * var(--u));white-space:nowrap">기본 카트만</h3><button class="opt" id="basic">끔</button>
+        <span id="banwrap" style="display:contents"><h3 class="in">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3>봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
         <h3 class="in">봇 실력</h3><button class="opt" id="botlv">보통</button><span class="note" style="flex:1 1 calc(14 * var(--u));min-width:0;margin-left:var(--u);color:#8b90a3">봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요</span></div>
       </div>
@@ -150,12 +154,18 @@
       else if (m.t === 'w') onWorld(m);
       else if (m.t === 'ban') { if (T && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1; }
       else if (m.t === 'banreset') { if (T) T.banGone.fill(m.off ? 1 : 0); }
-      else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
+      else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms) + (ktName(m.kt) ? ' (' + ktName(m.kt) + ' 카트)' : ''); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
     };
     ws.onclose = function () { setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
   }
   function srvNow() { return performance.now() - clockOff; }
   function tierTag(name, color) { var t = document.createElement('b'); t.textContent = name; t.style.whiteSpace = 'nowrap'; if (color) t.style.color = color; return t; } // 티어 이름을 그 티어 색으로
+  function ktTag(kt, all) { // 카트 종류 이름표 (all이 아니면 기본 카트는 안 붙임, null은 봇이 시작할 때 무작위로 고름)
+    if (kt === undefined || (!all && kt === 0)) return null;
+    var K = kt == null ? null : Kart.TYPES[kt]; if (kt != null && !K) return null;
+    var u = document.createElement('u'); u.className = 'ktag'; u.textContent = K ? K.name : '무작위'; u.style.color = K ? K.color : '#8b90a3'; return u;
+  }
+  function ktName(kt) { return kt != null && Kart.TYPES[kt] ? Kart.TYPES[kt].name : ''; }
   function tierBadge(p) { // 순위 칸의 티어 배지 (비로그인 · 봇은 없음)
     if (!p || !p.tierS) return null;
     var u = document.createElement('u'); u.className = 'tbadge' + (p.tierFx ? ' fx' : '') + (p.tierFx === 'rainbow' ? ' rainbow' : ''); u.textContent = p.tierS; u.title = p.tier; u.style.color = p.tierC;
@@ -182,7 +192,11 @@
       var p = snap.players[i], d = document.createElement('div');
       d.className = 'slot' + (p ? ' on' : '') + (p && !p.connected ? ' off' : '');
       var dot = document.createElement('i'), nm = document.createElement('span');
-      if (p) { dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.connected ? '' : ' (끊김)'); if (p.tier) { var tg = tierTag(p.tier, p.tierC); tg.className = 'tier'; nm.appendChild(tg); } } else nm.textContent = '빈 자리';
+      if (p) {
+        dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.connected ? '' : ' (끊김)');
+        var kg = snap.settings.basic ? null : ktTag(p.kt), tg = p.tier ? tierTag(p.tier, p.tierC) : kg ? document.createElement('b') : null; // 이름 아래 줄: 티어 · 카트 종류
+        if (tg) { tg.className = 'tier'; if (kg) { if (p.tier) tg.appendChild(document.createTextNode(' · ')); tg.appendChild(kg); } nm.appendChild(tg); }
+      } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
       if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function () { send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
       slots.appendChild(d);
@@ -198,6 +212,8 @@
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
     $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
+    $('basic').textContent = (snap.settings.basic ? '켬' : '끔') + (snap.basicLock ? ' (서버 설정)' : ''); $('basic').classList.toggle('sel', !!snap.settings.basic); $('basic').disabled = !!snap.basicLock; // 켜면 폰에서 고른 카트 종류와 상관없이 모두 기본 카트
+    $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
     $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = ['쉬움', '보통', '어려움', '최강', '지옥', '신'][snap.settings.botLevel] || '보통';
     var ready = snap.players.filter(function (q) { return q.connected; }).length;
@@ -211,7 +227,7 @@
         var row = document.createElement('div'); row.className = 'rrow';
         var b = document.createElement('b'); b.textContent = r.place;
         var c = document.createElement('i'); c.style.background = r.color;
-        var s = document.createElement('span'); s.textContent = r.name;
+        var s = document.createElement('span'); s.textContent = r.name; var rk = ktTag(r.kt); if (rk) { s.appendChild(document.createTextNode(' ')); s.appendChild(rk); rk.style.fontSize = '1.05vw'; }
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
@@ -231,7 +247,7 @@
     if (window.MapView) { var pv = $('prev'), key = rnd ? '?' : snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); if (rnd) { pv.getContext('2d').clearRect(0, 0, pv.width, pv.height); $('previnfo').textContent = '시작하면 정해져요'; } else { var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } } }
     var recs = snap.records || [];
     if (rnd) $('recs').textContent = '랜덤: 시작하면 코스가 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요.';
-    else $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
+    else $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id + (ktName(r.kt) ? ' (' + ktName(r.kt) + ')' : ''); }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
     var rr = $('rrec'); if (rr) rr.textContent = recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };
@@ -243,6 +259,7 @@
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
   $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
+  $('basic').onclick = function () { if (snap && !snap.basicLock) send({ t: 'set', k: 'basic', v: !snap.settings.basic }); };
   $('botm').onclick = function () { if (snap) send({ t: 'bots', n: Math.max(0, snap.settings.bots - 1) }); };
   $('botp').onclick = function () { if (snap) send({ t: 'bots', n: Math.min(snap.max - 1, snap.settings.bots + 1) }); };
   $('botlv').onclick = function () { if (snap) send({ t: 'botlevel', v: (snap.settings.botLevel + 1) % 6 }); };
@@ -282,7 +299,7 @@
       var s = document.createElement('span'); s.textContent = o.p.name;
       var e = document.createElement('em');
       e.textContent = o.p.fin != null ? fmt(o.p.fin) : !o.p.connected ? '끊김' : (T.p2p ? (o.lap < 0 ? 0 : Math.min(100, Math.round(o.s / T.fin * 100))) + '%' : Math.min(snap.laps, Math.max(1, o.lap + 1)) + '/' + snap.laps + '바퀴');
-      row.appendChild(b); row.appendChild(c); row.appendChild(s); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
+      row.appendChild(b); row.appendChild(c); row.appendChild(s); var kb = ktTag(o.p.kt); if (kb) row.appendChild(kb); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
     });
   }
 

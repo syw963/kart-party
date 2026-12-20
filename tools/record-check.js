@@ -9,6 +9,7 @@
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), os = require('os'), { performance } = require('perf_hooks');
 const WebSocket = require('ws'), Track = require('../public/track.js');
 const V = +process.argv[2] || 45, SEND_MS = 16, TOL = 25;
+const KT = 3; // 가짜 폰이 고르는 카트 종류 (최고속도). 위치를 직접 보내서 달리므로 시간에는 영향 없음 — 기록에 종류가 붙는지만 봄
 const f = (ms) => (ms == null ? '없음' : (ms / 1000).toFixed(3) + '초');
 
 function one(sc, port) {
@@ -25,7 +26,7 @@ function one(sc, port) {
       const say = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
       host.on('error', () => finish('연결 실패')); ply.on('error', () => {});
       host.on('open', () => say(host, { t: 'host' }));
-      ply.on('open', () => { say(ply, { t: 'join', key: 'record-check-0001', name: '기록검증' }); say(ply, { t: 'signup', id: 'rec_check', pw: 'x' }); });
+      ply.on('open', () => { say(ply, { t: 'join', key: 'record-check-0001', name: '기록검증' }); say(ply, { t: 'kt', v: KT }); say(ply, { t: 'signup', id: 'rec_check', pw: 'x' }); }); // (카트 종류를 골라 두고: 기록에 그 종류가 붙는지도 봄)
       let off = Infinity, goAt = 0, s0 = null, phase = 'lobby', started = false, held = null, stallDone = !sc.stall, dropped = 0;
       const srvNow = () => performance.now() - off;
       ply.on('message', (raw) => {
@@ -37,7 +38,7 @@ function one(sc, port) {
         else if (m.t === 'state') {
           goAt = m.goAt; const was = phase; phase = m.phase;
           if (phase === 'race' && was !== 'race' && !drive) drive = setInterval(tick, SEND_MS);
-          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
+          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.recKt = r ? r.kt : null; res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
         }
       });
       function tick() {
@@ -81,6 +82,7 @@ function one(sc, port) {
       for (const k of want) if (!near(laps[k], lapMs)) { ok = false; notes.push((k + 1) + '바퀴가 진짜 시간과 다름: ' + f(laps[k])); }
       if (!near(r.record, lapMs)) { ok = false; notes.push(r.record != null && r.record < lapMs ? '기록이 진짜 한 바퀴보다 ' + ((lapMs - r.record) / 1000).toFixed(3) + '초 짧음: 잘못 잰 기록' : '기록이 진짜 한 바퀴와 다름'); }
     }
+    if (r.record != null && r.recKt !== KT) { ok = false; notes.push('기록에 붙은 카트 종류가 ' + KT + '가 아님: ' + r.recKt); }
     if (!ok) bad++;
     console.log(`\n${ok ? '✓' : '✗'} ${T.name} · ${sc.name}: ${r.why}${r.note ? ' · ' + r.note : ''}`);
     console.log(`   진짜 ${T.p2p ? '출발선 ~ 결승선' : '한 바퀴'} ${f(real)} · 저장된 기록 ${f(r.record)} · 완주 시간(출발 신호부터) ${f(r.fin)}`);
