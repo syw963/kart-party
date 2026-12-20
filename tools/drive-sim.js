@@ -1,5 +1,5 @@
 // 모든 코스를 여러 운전 방식으로 주행하고 이상한 순간을 표로 보여 줌
-// node tools/drive-sim.js [코스id...]   LAPS=2 VERBOSE=1 DRV=center,hugL JSON=out.json
+// node tools/drive-sim.js [코스id...]   LAPS=2 VERBOSE=1 DRV=center,hugL JSON=out.json KT=카트 종류(0~4)
 'use strict';
 const { Track, DRIVERS, simulate, group } = require('./sim.js');
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id);
@@ -13,7 +13,7 @@ for (const id of ids) {
   for (const k of keys) {
     const drv = DRIVERS[k];
     if (drv.o && drv.o.easy && !T.links.some((L) => L.long)) continue;
-    const st = simulate(id, k, { laps: LAPS });
+    const st = simulate(id, k, { laps: LAPS, kt: Number(process.env.KT) || 0 }); // KT: 카트 종류 (0 기본 … 4 몸싸움)
     const e = st.ev, cnt = {}; for (const [f] of KINDS) { cnt[f] = e[f].length; tot[f] = (tot[f] || 0) + cnt[f]; }
     all.push({ id, drv: k, done: st.finished, t: +st.t.toFixed(1), avg: +st.avgSp.toFixed(1), max: +st.maxSp.toFixed(1), cnt, ev: e });
     console.log(`${drv.name.padEnd(12)} ${drv.kind === 'chaos' ? '      ' : st.finished ? '완주  ' : '못끝냄'} ${st.t.toFixed(1).padStart(6)}s 평균 ${st.avgSp.toFixed(1)} 최고 ${st.maxSp.toFixed(1)} | ` + KINDS.map(([f, nm]) => `${nm} ${cnt[f]}`).join(' '));

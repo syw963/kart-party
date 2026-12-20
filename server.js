@@ -40,10 +40,12 @@ const STATE_GAP_MS = 100;
 const NET_STEPS = [[3, 16], [5, 33], [Infinity, 50]];
 const SPEED_LIMIT = 70;                                          // 마지막으로 인정한 위치에서 이 속도(m/s)로 갈 수 있는 거리보다 멀면 진행으로 치지 않음 (부스터 + 발판 최고 54)
 const SECTOR_MIN_MS = 2000;                                      // 한 구간을 이보다 빨리 지날 수는 없음
-const BUMP_MAX = 55;                                             // 전달하는 충격의 최대 세기 (m/s)
+const BUMP_MAX = 80;                                             // 전달하는 충격의 최대 세기 (m/s). 무거운 몸싸움 카트가 가벼운 차를 정면으로 받으면 같은 무게일 때의 1.5배까지 감
 const BUMP_DIST = 8;                                             // 두 차가 이보다 멀면 충돌 전달을 거절 (m)
 const BAN_BACK_MS = Number(process.env.BAN_BACK_MS) || 6000;      // 밟힌 바나나가 다시 생기기까지
 const BUMP_GAP_MS = 120;                                         // 같은 두 차 사이 전달 최소 간격
+// 기본 카트만: 1이면 모든 판을 '기본' 카트로 고정 (폰의 카트 종류 고르기가 잠기고, 메인 화면에서도 못 끔). 판마다 켜고 끄는 것은 메인 화면 설정
+const BASIC_LOCK = process.env.BASIC_KART === '1';
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
 const F_GHOST = 16, F_DONE = 32;
 
@@ -106,7 +108,8 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → race → result
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, random: false, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+// basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
@@ -139,11 +142,17 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, kt: ktOf(p), bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, pbK: a && a.bestK && a.best && a.best[trackId] > 0 && a.bestK[trackId] != null ? a.bestK[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+}
+// 이 사람이 탈 카트 종류: 경기 중(결과 화면 포함)에는 그 판에 정해진 것, 대기실에서는 다음 판에 탈 것 (봇은 시작할 때 무작위로 정해서 대기실에서는 null)
+function ktOf(p) {
+  if (phase !== 'lobby' && p.racing && p.rkt != null) return p.rkt;
+  if (p.bot) return null;
+  return settings.basic ? 0 : p.kt | 0;
 }
 function snapshot() {
   return {
-    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), laps, settings, max: MAX_PLAYERS,
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
     net: netMs(), // 폰이 내 차 상태를 보내는 간격(ms)
@@ -212,9 +221,10 @@ function ranking() { return Object.keys(accounts).filter((id) => accounts[id].ra
 // 로그인한 사람의 코스별 최고 기록을 계정에 남김. 무한 부스터 모드에서는 안 남김.
 // 기록 = 출발선을 넘은 순간부터 다음에 넘는 순간까지의 한 바퀴 시간 (첫 바퀴도 같음). 편도 코스는 출발선을 넘은 순간부터 결승선까지.
 // (경기 순위에 쓰는 완주 시간은 출발 신호부터라서, 1바퀴 경기 · 편도 코스에서는 기록이 완주 시간보다 조금 짧음)
+// 기록에는 그 기록을 세운 카트 종류도 같이 남김 (a.bestK[코스] = 번호. 카트 종류가 생기기 전 기록은 없음). 순위는 카트와 상관없이 같이 매김
 function trackTop(id, n) { // 그 코스의 기록 순위
   const out = [];
-  for (const k of Object.keys(accounts)) { const b = accounts[k].best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id] }); }
+  for (const k of Object.keys(accounts)) { const a = accounts[k], b = a.best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id], kt: a.bestK && typeof a.bestK === 'object' && Number.isInteger(a.bestK[id]) ? a.bestK[id] : null }); }
   return out.sort((x, y) => x.ms - y.ms).slice(0, n);
 }
 function onRecord(p, ms) {
@@ -224,12 +234,14 @@ function onRecord(p, ms) {
   if (!a.best || typeof a.best !== 'object') a.best = {};
   const prev = a.best[trackId] > 0 ? a.best[trackId] : null, top = trackTop(trackId, 1)[0];
   if (prev != null && ms >= prev) return;
-  a.best[trackId] = ms; saveAccounts();
+  a.best[trackId] = ms;
+  if (!a.bestK || typeof a.bestK !== 'object') a.bestK = {};
+  a.bestK[trackId] = p.rkt | 0; saveAccounts();
   const rec = !top || ms < top.ms; // 코스 신기록 (모든 계정 중 1등)
   p.newPb = true; p.pbMs = ms; if (rec) p.newRec = true;
-  console.log(`  ${rec ? '코스 신기록' : '개인 최고'}: ${p.acct} ${T.name} ${(ms / 1000).toFixed(2)}초`);
-  send(p.ws, { t: 'pb', track: trackId, ms, prev, rec });
-  if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms });
+  console.log(`  ${rec ? '코스 신기록' : '개인 최고'}: ${p.acct} ${T.name} ${(ms / 1000).toFixed(2)}초 (${Kart.typeOf(p.rkt).name} 카트)`);
+  send(p.ws, { t: 'pb', track: trackId, ms, prev, rec, kt: p.rkt | 0 });
+  if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms, kt: p.rkt | 0 });
 }
 
 // 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠
@@ -368,7 +380,7 @@ function runBots(t) {
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
       if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
-      const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0);
+      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
       if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
       else if (cfg.speed > 1 && go && !c.air && sp > 8 && !p.inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
@@ -378,7 +390,7 @@ function runBots(t) {
     if (go) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
-        const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw);
+        const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt);
         n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
@@ -440,15 +452,16 @@ function startRace() {
   list.forEach((p, k) => {
     const g = Track.grid(T, k);
     p.racing = true; p.grid = k;
+    p.rkt = settings.basic ? 0 : p.bot ? Math.floor(Math.random() * Kart.TYPES.length) : p.kt | 0; // 이번 판에 탈 카트 종류 (봇은 판마다 무작위, '기본 카트만'이면 모두 기본)
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() };
     p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
     p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1 });
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt });
   });
   phase = 'race';
-  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명`);
+  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
 
@@ -459,7 +472,7 @@ function endRace() {
   const rest = rs.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
   const order = done.concat(rest);
   const holder = trackTop(trackId, 1)[0]; // (같은 경기에서 뒤에 더 빠른 사람이 나왔으면 앞사람은 '코스 신기록'이 아니라 '개인 최고')
-  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
+  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, kt: p.rkt | 0, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
   const rated = rateRace(order); // 로그인한 사람의 랭크 점수
   for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierC: x.tierC, tierUp: x.up, tierDown: x.down }); }
   lastOrder = order.map((p) => p.id);
@@ -562,7 +575,7 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
+  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
 }
 
 function onPlayerMessage(ws, m) {
@@ -571,6 +584,7 @@ function onPlayerMessage(ws, m) {
   if (m.t === 'ping') return send(ws, { t: 'pong', c: Number(m.c) || 0 });
   if (m.t === 'bump') { if (p) onBump(p, m); return; }
   if (m.t === 'ban') { if (p) onBanana(p, m); return; }
+  if (m.t === 'kt') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < Kart.TYPES.length && p.kt !== m.v) { p.kt = m.v; broadcast(); } return; } // 카트 종류 (경기 중에 바꾸면 다음 판부터)
   if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
   if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
   if (m.t === 'layout') return onLayout(ws, m);
@@ -611,6 +625,7 @@ function onHostMessage(m) {
   } else if (m.t === 'laps') {
     if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p && !settings.random) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번, 랜덤일 때는 코스 기본값
   } else if (m.t === 'set') {
+    if (m.k === 'basic' && BASIC_LOCK) return; // 서버 설정(BASIC_KART=1)으로 고정됨
     if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') { settings[m.k] = m.v; broadcast(); }
   } else if (m.t === 'bots') {
     if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); }

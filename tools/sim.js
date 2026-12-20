@@ -39,7 +39,7 @@ function simulate(id, drvKey, opt) {
   T.banGone.fill(opt.noBanana ? 1 : 0);
   const laps = T.p2p ? 1 : (opt.laps || 1);
   const g = Track.grid(T, opt.grid || 0);
-  let c = Kart.create(g.x, g.z, g.yaw); const inp = Kart.newInput();
+  let c = Kart.create(g.x, g.z, g.yaw, opt.kt); const inp = Kart.newInput();
   const ps = Track.newProgress(), rnd = rng(drv.seed || 1);
   const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [], flat: [] };
   const st = { id, drv: drv.name, finished: false, t: 0, dist: 0, ev, maxSp: 0, avgSp: 0, trace: opt.trace ? [] : null };
@@ -80,7 +80,7 @@ function simulate(id, drvKey, opt) {
     Kart.step(c, inp, T);
     // 서버의 '실력' 보정 (빠른 봇)
     if (drv.speed) {
-      const sp = Math.hypot(c.vx, c.vz), top = (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * drv.speed;
+      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * drv.speed;
       if (c.rail) { /* 그대로 */ } else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * H); c.vx *= k; c.vz *= k; }
       else if (drv.speed > 1 && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * H / sp; c.vx *= k; c.vz *= k; }
       if (drv.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (drv.gauge - 1) * H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
@@ -134,7 +134,7 @@ function simulate(id, drvKey, opt) {
       if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
       else if (t - lastProg.t > 3) {
         ev.stuck.push(Object.assign({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), y: +c.y.toFixed(1), yaw: +c.yaw.toFixed(2) }, at));
-        const gg = Track.posAt(T, c.s, 0), k = Kart.create(gg.x, gg.z, gg.yaw); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };
+        const gg = Track.posAt(T, c.s, 0), k = Kart.create(gg.x, gg.z, gg.yaw, c.kt); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };
       }
     }
   }

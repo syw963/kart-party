@@ -78,6 +78,35 @@
     FLAT_BACK: 16,       // 기차에 치인 뒤 다시 출발하는 자리: 건널목에서 이만큼 앞 (m)
     FLAT_GHOST: 1.5,     // 다시 출발한 뒤 이 시간 동안은 다른 차와 부딪히지 않음
   };
+  // ---------- 카트 종류 (성능) ----------
+  // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
+  // 능력치는 막대 네 개 [최고 속도, 가속, 코너링, 무게] (1~5칸, 다섯 카트 모두 합이 12)로 정하고, 막대 한 칸이 주행 계산의 배율을 STEP만큼 바꿈.
+  // 3칸이 '기본'(배율 1 = 카트 종류가 생기기 전의 차). 메인 화면의 '기본 카트만'을 켜면 모두 0번(기본)으로 달림.
+  //  v 최고 속도(부스터 · 발판 · 드리프트 끝 순간 가속의 최고 속도도 같은 배율), acc 가속(평소 엔진 힘)
+  //  코너링 막대 하나가 다섯 가지를 같이 바꿈: turn 평소 회전, drift 드리프트 회전, drag 미끄러질 때 잃는 속도(−면 덜 잃음),
+  //    grip 접지력(드리프트를 놓은 뒤 빨리 바로잡힘), gauge 미끄러지는 동안 게이지가 차는 빠르기
+  //  mass 무게: 차끼리 부딪히면 무거울수록 덜 밀리고 상대를 더 세게 밂 (같은 무게면 예전처럼 반씩).
+  //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy) (무거우면 덜 잃고, 가벼우면 더 잃음)
+  // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (혼자 달리기 · 여럿이 부딪히며 달리기 모두 비슷해지게)
+  const STEP = { v: 0.006, acc: 0.18, turn: 0.05, drift: 0.04, drag: -0.1, grip: 0.06, gauge: 0.04, mass: 0.4, sturdy: 0.7 };
+  const TYPES = [
+    { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
+    { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고, 드리프트로 게이지가 빨리 참' },
+    { name: '가속', short: '가속', color: '#ffd23a', bars: [3, 5, 2, 2], desc: '느려져도 금방 다시 빨라짐' },
+    { name: '최고속도', short: '속도', color: '#ff5d6c', bars: [5, 2, 2, 3], desc: '직선에서 가장 빠르지만 크게 돎' },
+    { name: '몸싸움', short: '몸싸움', color: '#c583ff', bars: [4, 2, 1, 5], desc: '무거워서 잘 안 밀리고 상대를 밀어냄' },
+  ];
+  function applyBars(t) { // 막대 → 배율
+    const [b0, b1, b2, b3] = t.bars.map((b) => b - 3);
+    return Object.assign(t, { v: 1 + b0 * STEP.v, acc: 1 + b1 * STEP.acc, turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: 1 + b3 * STEP.mass, sturdy: Math.pow(1 + b3 * STEP.mass, -STEP.sturdy) });
+  }
+  TYPES.forEach(applyBars);
+  const typeOf = (kt) => TYPES[kt | 0] || TYPES[0];
+  // 차의 카트 종류를 바꿈 (없는 번호면 기본)
+  function setType(c, kt) { c.kt = TYPES[kt | 0] ? kt | 0 : 0; c.K = TYPES[c.kt]; return c; }
+  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림은 뺌). 서버 봇의 '실력' 보정이 씀
+  function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.miniT > 0 ? P.VMINI : P.VMAX) * K.v; }
+
   // 깃발 (다른 폰에 알려 주는 상태)
   const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024 };
 
@@ -87,10 +116,10 @@
 
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림,
   //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가 다시 출발하는 자리로 옮겨짐
-  function create(x, z, yaw) {
-    return { x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
+  function create(x, z, yaw, kt) {
+    return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, gd: 0 }; // flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, gd: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
   }
   // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false, hold: false }; }
@@ -199,7 +228,8 @@
     if (c.banT > 0) c.banT -= h;
     if (c.tapT > 0) c.tapT -= h;
     if (c.slipT > 0) c.slipT -= h;
-    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1), gripN = P.GRIP * ice; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
+    const K = c.K || TYPES[0]; // 카트 종류의 배율
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1), gripN = P.GRIP * ice * K.grip; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
@@ -209,7 +239,7 @@
     // --- 부스터 사용: 누르는 순간 속도가 바로 붙고, 이어서 강하게 가속
     if (inp.boost) {
       inp.boost = false;
-      if (go && (c.boosters > 0 || c.inf)) { if (!c.inf) c.boosters--; c.boostT = P.BOOST_T; c.ev |= 1; const kick = clamp(P.VBOOST - vf, 0, P.BOOST_KICK); if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; vf += kick; } }
+      if (go && (c.boosters > 0 || c.inf)) { if (!c.inf) c.boosters--; c.boostT = P.BOOST_T; c.ev |= 1; const kick = clamp(P.VBOOST * K.v - vf, 0, P.BOOST_KICK); if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; vf += kick; } }
     }
 
     // --- 드리프트 시작/끝. 누르고 있는 동안 점점 깊어짐(deep 0→1)
@@ -236,9 +266,9 @@
     // --- 회전 (화면 오른쪽으로 꺾으면 yaw는 줄어듦)
     const speed = Math.hypot(c.vx, c.vz);
     let wT;
-    if (c.drift) wT = -c.drift * (P.DRIFT_W0 + P.DRIFT_W1 * deep) * (P.DRIFT_FREE + (1 - P.DRIFT_FREE) * Math.max(0, c.steer * c.drift)); // 방향키를 누르고 있는 만큼만 돎
-    else if (c.ct > 0 && !inp.brake) wT = -c.steer * P.TURN * Math.max(0.75, clamp(speed / P.TURN_LOW_V, 0, 1)); // 방금 벽 · 지형지물에 앞을 박음: 거의 멈춰 있어도(튕겨서 잠깐 뒤로 밀리는 중에도) 방향키를 누른 쪽으로 차가 돌아서 빠져나올 수 있음
-    else wT = -c.steer * P.TURN * clamp(speed / P.TURN_LOW_V, 0, 1) * (vf < -0.5 ? -1 : 1);
+    if (c.drift) wT = -c.drift * (P.DRIFT_W0 + P.DRIFT_W1 * deep) * K.drift * (P.DRIFT_FREE + (1 - P.DRIFT_FREE) * Math.max(0, c.steer * c.drift)); // 방향키를 누르고 있는 만큼만 돎
+    else if (c.ct > 0 && !inp.brake) wT = -c.steer * P.TURN * Math.max(1, K.turn) * Math.max(0.75, clamp(speed / P.TURN_LOW_V, 0, 1)); // 방금 벽 · 지형지물에 앞을 박음: 거의 멈춰 있어도(튕겨서 잠깐 뒤로 밀리는 중에도) 방향키를 누른 쪽으로 차가 돌아서 빠져나올 수 있음 (잘 안 도는 카트도 여기서는 기본만큼 돎: 끼지 않게)
+    else wT = -c.steer * P.TURN * K.turn * clamp(speed / P.TURN_LOW_V, 0, 1) * (vf < -0.5 ? -1 : 1);
     if (c.ct > 0) c.ct -= h;
     if (air) wT *= P.AIR_TURN;
     c.w += (wT - c.w) * (1 - Math.exp(-14 * h));
@@ -256,12 +286,12 @@
       const slip = wrap(Math.atan2(c.vx, c.vz) - angH);
       let sl = slip * Math.exp(-c.grip * h);
       if (c.drift) sl = clamp(sl, -P.SLIP_MAX, P.SLIP_MAX); // 너무 돌아서 뒤로 가지 않게
-      sp *= 1 - P.SLIP_DRAG * Math.abs(Math.sin(sl)) * h;
+      sp *= 1 - P.SLIP_DRAG * K.drag * Math.abs(Math.sin(sl)) * h;
       c.vx = Math.sin(angH + sl) * sp; c.vz = Math.cos(angH + sl) * sp;
       c.slip = sl;
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안도 포함)
       if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX) {
-        c.gauge += P.GAUGE_RATE * Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)) * h;
+        c.gauge += P.GAUGE_RATE * K.gauge * Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)) * h;
         if (c.gauge >= 1) { c.gauge = 0; c.boosters++; c.ev |= 4; }
       }
     } else if (!air) c.slip = 0;
@@ -269,7 +299,7 @@
     // --- 엔진 / 브레이크 (공중에서는 아무것도 못 함)
     vf = c.vx * sy + c.vz * cy;
     const stacked = c.boostT > 0 && c.padT > 0, boosting = c.boostT > 0 || c.padT > 0, mini = c.miniT > 0; // 부스터와 발판이 겹치면 더 빠름
-    const slip = c.slipT > 0, vmax = (stacked ? P.VSTACK : boosting ? P.VBOOST : mini ? P.VMINI : P.VMAX) + (slip ? P.SLIP_V : 0); // 슬립스트림: 최고 속도가 올라감
+    const slip = c.slipT > 0, vmax = (stacked ? P.VSTACK : boosting ? P.VBOOST : mini ? P.VMINI : P.VMAX) * K.v + (slip ? P.SLIP_V : 0); // 슬립스트림: 최고 속도가 올라감
     const vref = vf > 0 ? Math.max(vf, sp) : vf; // 미끄러지는 중에도 '전체 속도'가 한계를 넘지 않게
     let a;
     if (!go) { // 출발 전 · 결승 후: 서서히 멈춤
@@ -281,7 +311,7 @@
     } else if (inp.brake) {
       a = vf > 0.5 ? -P.BRAKE : (vf > -P.VREV ? -P.ACC * 0.6 : 0);
     } else if (vref < vmax) {
-      a = (boosting ? P.ACC_BOOST : mini ? P.ACC_BOOST * 0.7 : P.ACC * (c.drift ? P.DRIFT_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
+      a = (boosting ? P.ACC_BOOST : mini ? P.ACC_BOOST * 0.7 : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
     } else a = -8 * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로
     c.vx += sy * a * h; c.vz += cy * a * h;
     if (c.boostT > 0) c.boostT -= h;
@@ -340,7 +370,7 @@
       const vn = c.vx * nx + c.vz * nz;
       if (vn > 0) {
         c.vx -= (1 + P.WALL_E) * vn * nx; c.vz -= (1 + P.WALL_E) * vn * nz;
-        const loss = Math.min(0.5, vn * 0.03); // 세게 박을수록 속도를 많이 잃음
+        const loss = Math.min(0.5, vn * 0.03) * K.sturdy; // 세게 박을수록 속도를 많이 잃음 (무거운 차는 덜 잃음)
         c.vx *= 1 - loss; c.vz *= 1 - loss;
         if (vn > c.hit) c.hit = vn;
       }
@@ -366,7 +396,7 @@
           const vn = -((c.vx - ob.vx) * nx + (c.vz - ob.vz) * nz); // (움직이는 지형지물은 그 속도만큼 더 세게 밀어냄)
           if (vn > 0) {
             c.vx += (1 + P.OBS_E) * vn * nx; c.vz += (1 + P.OBS_E) * vn * nz;
-            const loss = Math.min(0.6, vn * 0.035);
+            const loss = Math.min(0.6, vn * 0.035) * K.sturdy;
             c.vx *= 1 - loss; c.vz *= 1 - loss;
             if (vn > c.hit) c.hit = vn;
             if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } // 세게 박으면 부스터가 꺼짐
@@ -401,7 +431,7 @@
         if (ds < 0) { // 닫힌 셔터에 닿음: 벽처럼 막음
           const tx = L.tx[lk.i], tz = L.tz[lk.i], pen = ds + ext, vn = c.vx * tx + c.vz * tz;
           c.x -= tx * pen; c.z -= tz * pen;
-          if (vn > 0) { c.vx -= (1 + P.WALL_E) * vn * tx; c.vz -= (1 + P.WALL_E) * vn * tz; const loss = Math.min(0.5, vn * 0.03); c.vx *= 1 - loss; c.vz *= 1 - loss; if (vn > c.hit) c.hit = vn; if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } }
+          if (vn > 0) { c.vx -= (1 + P.WALL_E) * vn * tx; c.vz -= (1 + P.WALL_E) * vn * tz; const loss = Math.min(0.5, vn * 0.03) * K.sturdy; c.vx *= 1 - loss; c.vz *= 1 - loss; if (vn > c.hit) c.hit = vn; if (vn > 8) { c.boostT = 0; c.padT = 0; c.miniT = 0; } }
         }
       }
       // --- 기차: 닿으면 납작해짐 (건널목 조금 앞에서 다시 출발)
@@ -445,7 +475,7 @@
       }
       if (on && !c.pad && go) {
         const v = Math.hypot(c.vx, c.vz);
-        if (v > 3 && c.vx * sy + c.vz * cy > 0) { const k = Math.max(1, Math.min(c.boostT > 0 ? P.VSTACK : P.VBOOST, v + P.PAD_KICK) / v); c.vx *= k; c.vz *= k; }
+        if (v > 3 && c.vx * sy + c.vz * cy > 0) { const k = Math.max(1, Math.min((c.boostT > 0 ? P.VSTACK : P.VBOOST) * K.v, v + P.PAD_KICK) / v); c.vx *= k; c.vz *= k; }
         c.padT = P.PAD_T; c.ev |= 32;
       }
       c.pad = on;
@@ -459,7 +489,7 @@
         const b = B[i], dx = b.x - c.x, dz = b.z - c.z;
         if (dx * dx + dz * dz > r2 || Math.abs(b.y - c.y) > 1) continue;
         c.spinT = P.SPIN_T; c.banT = P.SPIN_T + P.BAN_SAFE; c.ban = i; c.ev |= 64;
-        c.vx *= P.SPIN_KEEP; c.vz *= P.SPIN_KEEP; c.boostT = 0; c.padT = 0; c.miniT = 0; c.drift = 0; c.driftT = 0;
+        const keep = K.sturdy === 1 ? P.SPIN_KEEP : 1 - (1 - P.SPIN_KEEP) * K.sturdy; c.vx *= keep; c.vz *= keep; c.boostT = 0; c.padT = 0; c.miniT = 0; c.drift = 0; c.driftT = 0;
         break;
       }
     }
@@ -522,7 +552,8 @@
   function proxyNew() {
     return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, y: 0, vy: 0, gy: 0, gz: 1, hi: -1, wv: 0, sd: 0, sT: -1, flags: 0, ex: 0, ez: 0, eyaw: 0, t: -1, seen: 0,
       dx: 0, dz: 0, dyaw: 0, // 화면에 그리고 충돌에 쓰는 위치 (= 계산 위치 + 어긋난 만큼)
-      bumpT: -1, bvx: 0, bvz: 0 };
+      bumpT: -1, bvx: 0, bvz: 0,
+      m: 1 }; // m: 그 차의 무게 (카트 종류의 mass. 부르는 쪽이 넣어 둠)
   }
   // 새 소식 적용. s = { x, z, yaw, vx, vz, w, flags, t, y, vy }: t는 그 위치가 만들어진 서버 시각(ms), now는 지금 서버 시각(ms)
   function proxySample(p, s, now) {
@@ -568,32 +599,34 @@
   }
 
   // ---------- 차끼리 충돌 ----------
-  // a = 내 차, b = 다른 차(Proxy). 겹치면 서로 반씩 물러나고, 같은 무게로 튕김.
-  // 내 차는 여기서 바로 바뀌고, 상대 Proxy도 같은 크기로 반대로 바꿔 둠(상대 폰도 같은 계산을 하므로 곧 실제 소식과 맞아떨어짐).
-  // res = { hit, jx, jz }: 이번에 내 차가 받은 충격(속도 변화)
+  // a = 내 차, b = 다른 차(Proxy). 겹치면 서로 물러나고 튕기는데, 무게(카트 종류의 mass, Proxy는 b.m)에 따라 나눔:
+  // 가벼운 쪽이 더 많이 물러나고 더 세게 튕김 (같은 무게면 반씩).
+  // 내 차는 여기서 바로 바뀌고, 상대 Proxy도 상대가 받을 만큼 바꿔 둠(상대 폰도 같은 계산을 하므로 곧 실제 소식과 맞아떨어짐).
+  // res = { hit, jx, jz, ox, oz }: 이번에 내 차가 받은 충격(속도 변화)과 상대가 받은 충격 (상대 폰에 알릴 때 씀)
   function collide(a, b, res, now) {
-    res.hit = false; res.jx = 0; res.jz = 0;
+    res.hit = false; res.jx = 0; res.jz = 0; res.ox = 0; res.oz = 0;
     if (a.rail || (b.flags & F.RAIL)) return res; // 레일을 타는 차는 서로 지나감
     if (Math.abs(a.y - b.y) > 1.2) return res; // 한쪽이 점프 중이면 지나감
     const dx0 = a.x - b.dx, dz0 = a.z - b.dz, far = 2 * (P.R + P.L);
     if (dx0 * dx0 + dz0 * dz0 > far * far) return res;
     const asy = Math.sin(a.yaw), acy = Math.cos(a.yaw), bsy = Math.sin(b.dyaw), bcy = Math.cos(b.dyaw), D = 2 * P.R;
+    const ma = (a.K || TYPES[0]).mass, mb = b.m || 1, wa = mb / (ma + mb), wb = ma / (ma + mb); // 내 몫 · 상대 몫 (같은 무게면 둘 다 0.5)
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
       const ka = i ? -P.L : P.L, kb = j ? -P.L : P.L;
       const dx = a.x + asy * ka - (b.dx + bsy * kb), dz = a.z + acy * ka - (b.dz + bcy * kb), d2 = dx * dx + dz * dz;
       if (d2 >= D * D || d2 < 1e-8) continue;
       const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = D - d;
-      a.x += nx * pen * 0.5; a.z += nz * pen * 0.5;
-      b.ex -= nx * pen * 0.5; b.ez -= nz * pen * 0.5; b.dx -= nx * pen * 0.5; b.dz -= nz * pen * 0.5;
+      a.x += nx * pen * wa; a.z += nz * pen * wa;
+      b.ex -= nx * pen * wb; b.ez -= nz * pen * wb; b.dx -= nx * pen * wb; b.dz -= nz * pen * wb;
       const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
       if (vn < 0) {
-        const J = -(1 + P.CAR_E) * vn * 0.5, jx = J * nx, jz = J * nz;
+        const J = -(1 + P.CAR_E) * vn, jx = J * wa * nx, jz = J * wa * nz, ox = -J * wb * nx, oz = -J * wb * nz;
         a.vx += jx; a.vz += jz;
-        b.vx -= jx; b.vz -= jz;
-        if (b.bumpT < 0 || now - b.bumpT > 60) { b.bumpT = now; b.bvx = -jx; b.bvz = -jz; } else { b.bvx -= jx; b.bvz -= jz; }
+        b.vx += ox; b.vz += oz;
+        if (b.bumpT < 0 || now - b.bumpT > 60) { b.bumpT = now; b.bvx = ox; b.bvz = oz; } else { b.bvx += ox; b.bvz += oz; }
         // 맞은 자리가 차 앞쪽인지 뒤쪽인지에 따라 차가 살짝 돎
         a.w += clamp(0.3 * (acy * ka * jx - asy * ka * jz), -1.2, 1.2);
-        res.hit = true; res.jx += jx; res.jz += jz;
+        res.hit = true; res.jx += jx; res.jz += jz; res.ox += ox; res.oz += oz;
       }
     }
     return res;
@@ -670,7 +703,7 @@
       let ds = k.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
       if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
     }
-    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && c.grip > 0.8 * P.GRIP * (T.grip || 1)) inp.boost = true;
+    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true;
     dodge(c, inp, T, sp, o.dodge, c.d, T.hw[c.hi >= 0 ? c.hi : 0]);
     if (T.trains.length) trainWait(c, inp, T, sp, o);
   }
@@ -728,5 +761,5 @@
   const near = new Float64Array(8), nearW = new Float64Array(8);
   const AUTO = { look0: 10, look1: 0.5, gain: 2.4, on: 0.35, off: 0.22, hold: 0.2, vBrake: 99, bBrake: 2.2 };
 
-  return { P, F, AUTO, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };
+  return { P, F, AUTO, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };
 });
