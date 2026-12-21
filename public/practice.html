@@ -166,6 +166,14 @@ document.write(['track.js', 'kart.js', 'sfx.js', 'mapview.js'].map(function (f) 
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
 const game = await import('./game.js' + window.__kpV);
 const Track = window.Track, Kart = window.Kart, P = Kart.P, Sfx = window.Sfx || null;
+// 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
+if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf'].every((k) => Kart[k])) {
+  let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
+  if (!tried) location.replace(location.pathname + '?t=' + Date.now());
+  else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
+  throw new Error('게임 파일의 판이 이 화면과 달라요. 새로고침해 주세요.');
+}
+try { sessionStorage.removeItem('kp-practice-fresh'); } catch (e) { /* 저장을 못 쓰는 브라우저 */ }
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
 const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = ['쉬움', '보통', '어려움', '최강', '지옥', '신'];
@@ -295,7 +303,7 @@ function endRace() {
   tell(snapshot());
   $('quit').hidden = true; $('bar').hidden = false;
 }
-const wakeAll = [], traffic = [], botCars = [], bots = [], hitRes = {};
+const wakeAll = [], traffic = [], botCars = [], bots = [], hitRes = {}; let botErr = false;
 function runBots(t) {
   wakeAll.length = 0; traffic.length = 0; botCars.length = 0; bots.length = 0;
   for (const q of players) {
@@ -390,7 +398,7 @@ function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 ·
 function tick() {
   if (phase !== 'race') return;
   const t = now(), r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, c = [];
-  runBots(t);
+  try { runBots(t); } catch (e) { if (!botErr) { botErr = true; console.error('봇 계산 오류', e); } } // (오류가 나도 경기 진행 · 결과는 이어감)
   if (S.ban) for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) T.banGone[i] = 0;
   for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
   tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
