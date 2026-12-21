@@ -38,7 +38,7 @@ function one(sc, port) {
         else if (m.t === 'state') {
           goAt = m.goAt; const was = phase; phase = m.phase;
           if (phase === 'race' && was !== 'race' && !drive) drive = setInterval(tick, SEND_MS);
-          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.recKt = r ? r.kt : null; res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
+          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.recKt = m.mine ? m.mine.pbK : null; res.otherKt = r ? r.kt : undefined; /* 기록 순위에는 카트 종류가 없어야 함 (본인 폰의 mine.pbK에만) */ res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
         }
       });
       function tick() {
@@ -83,6 +83,7 @@ function one(sc, port) {
       if (!near(r.record, lapMs)) { ok = false; notes.push(r.record != null && r.record < lapMs ? '기록이 진짜 한 바퀴보다 ' + ((lapMs - r.record) / 1000).toFixed(3) + '초 짧음: 잘못 잰 기록' : '기록이 진짜 한 바퀴와 다름'); }
     }
     if (r.record != null && r.recKt !== KT) { ok = false; notes.push('기록에 붙은 카트 종류가 ' + KT + '가 아님: ' + r.recKt); }
+    if (r.otherKt !== undefined) { ok = false; notes.push('기록 순위에 카트 종류가 드러남: ' + r.otherKt); }
     if (!ok) bad++;
     console.log(`\n${ok ? '✓' : '✗'} ${T.name} · ${sc.name}: ${r.why}${r.note ? ' · ' + r.note : ''}`);
     console.log(`   진짜 ${T.p2p ? '출발선 ~ 결승선' : '한 바퀴'} ${f(real)} · 저장된 기록 ${f(r.record)} · 완주 시간(출발 신호부터) ${f(r.fin)}`);

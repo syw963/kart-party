@@ -322,7 +322,7 @@ function skinParts(skin, color) {
     { geo: B(0.06, 0.3, 0.06), color: glass, m: mat4(0, 0.74, 0.26, 0, 1, 1, 1, -0.5) }, // 핸들 기둥
   ] };
 }
-function makeKart(color, name, skin, tier, kt) { // tier: 참가자 정보(tierC · tierFx). 없으면 기본 불꽃색. kt: 카트 종류 (기본이 아니면 이름표 아래에 종류)
+function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · tierFx). 없으면 기본 불꽃색. (다른 사람의 카트 종류는 숨김: 이름표에 안 나옴)
   sharedMats();
   const sk = skinParts((skin | 0) % SKIN_NAMES.length, color);
   const body = new THREE.Mesh(merge(sk.parts), vcMat);
@@ -350,14 +350,13 @@ function makeKart(color, name, skin, tier, kt) { // tier: 참가자 정보(tierC
   const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.position.y = 0.03; shadow.scale.set(0.75, 1, 1.1); g.add(shadow);
   let label = null;
   if (name) { // 다른 사람 차 위에 이름표
-    const K = kt ? Kart.typeOf(kt) : null, cv = document.createElement('canvas'); cv.width = 256; cv.height = K ? 100 : 64; // (카트 종류가 있으면 이름 아래 한 줄 더)
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const c = cv.getContext('2d'); c.font = '800 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const tw = c.measureText(name).width, badge = tc && tw + 30 <= 250, nx = badge ? 128 + 15 : 128; // 티어가 있으면 이름 앞에 티어 색 마름모
     c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, nx, 34); c.fillStyle = '#fff'; c.fillText(name, nx, 34);
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
-    if (K) { c.font = '900 26px sans-serif'; c.lineWidth = 6; c.strokeText(K.name, 128, 78); c.fillStyle = K.color; c.fillText(K.name, 128, 78); } // 카트 종류 (그 종류 색)
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085 * cv.height / 64, 1); label.position.y = 2.2; label.center.set(0.5, K ? 1 - 32 / cv.height : 0.5); g.add(label); // (이름 줄이 늘 같은 자리에 오게: 이름 줄의 가운데를 기준점으로)
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; g.add(label);
   }
   return { group: g, body, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
 }
@@ -1561,7 +1560,7 @@ function drawMap(x, z, yaw) {
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
 function showResult(snap) {
-  const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id);
+  const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id), mineKt = snap.mine && snap.mine.kt != null ? snap.mine.kt | 0 : myKt; // mine.kt: 서버가 이 폰에만 알려 주는 내 카트 종류
   els.rTitle.textContent = mine ? mine.place + '등' + (mine.time ? '' : ' (완주 못함)') : '경기 끝';
   if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
     const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
@@ -1573,7 +1572,7 @@ function showResult(snap) {
     const b = document.createElement('b'); b.textContent = r.place;
     const i = document.createElement('i'); i.style.background = r.color;
     const s = document.createElement('span'); s.textContent = r.name;
-    if (r.kt) { const k = Kart.typeOf(r.kt), u = document.createElement('u'); u.className = 'kt'; u.textContent = k.short; u.style.color = k.color; s.append(' ', u); } // 탄 카트 종류 (기본은 안 붙임)
+    if (r === mine && mineKt) { const k = Kart.typeOf(mineKt), u = document.createElement('u'); u.className = 'kt'; u.textContent = k.short; u.style.color = k.color; s.append(' ', u); } // 내가 탄 카트 종류만 (기본은 안 붙임. 다른 사람 것은 숨김)
     const e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
     row.append(b, i, s, e); els.rRows.appendChild(row);
   }
@@ -1581,17 +1580,19 @@ function showResult(snap) {
 }
 
 // ---------- 서버 소식 ----------
-// 다른 차 (받은 위치로 이어 그리는 Proxy). m: 그 차의 무게 (부딪힐 때 씀)
-function newProxy(kt) { const p = Kart.proxyNew(); p.m = Kart.typeOf(kt).mass; return p; }
+// 다른 차 (받은 위치로 이어 그리는 Proxy). m: 그 차의 무게 (부딪힐 때 씀). 서버는 다른 사람의 카트 종류는 안 보내고, 경기 중 · 충돌 켬일 때 무게만 보냄
+const massOf = (pl) => (Number.isFinite(pl.m) && pl.m > 0 ? pl.m : 1);
+function newProxy(m) { const p = Kart.proxyNew(); p.m = m || 1; return p; }
 function syncOthers(snap) {
   const my = api.me(), keep = new Set();
   for (const pl of snap.players) {
     if (!pl.racing || (my && pl.id === my.id)) continue;
     keep.add(pl.id);
     const old = others.get(pl.id);
-    const kt = pl.kt | 0;
-    if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl) || old.kt !== kt)) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl, kt); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); old.kt = kt; old.p.m = Kart.typeOf(kt).mass; } // 스킨 · 티어 · 카트 종류가 바뀌었으면 다시 만듦
-    if (!old) { const kart = makeKart(pl.color, pl.name, pl.skin, pl, kt); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: newProxy(kt), kart, lap: -1, next: 0, s: 0, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), kt }); }
+    const m = massOf(pl);
+    if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl))) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); } // 스킨 · 티어가 바뀌었으면 다시 만듦
+    if (old) { old.m = m; old.p.m = m; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
+    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
   }
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
@@ -1601,7 +1602,7 @@ function applyGrid(m) {
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
   { const K = Kart.typeOf(myKt); setText(els.ktag, myKt ? K.name : ''); els.ktag.style.color = K.color; }
-  if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.kt); startTap = 0; startLevel = 0; bestLap = null; }
+  if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); taps.length = 0; // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   els.result.classList.remove('on');

@@ -72,8 +72,6 @@
   .tbadge.rainbow { color: #14161e !important; border-color: transparent; background: linear-gradient(90deg, #ff5d6c, #ffd23a, #4fe3c1, #62b8ff, #c583ff, #ff5d6c) 0 0 / 300% 100%; box-shadow: 0 0 .7vw #fff1a8; animation: tbflow 3s linear infinite; }
   @keyframes tbflow { to { background-position: -300% 0; } }
   .rk em { font-style: normal; font-size: 1.15vw; color: #c9ccd8; font-variant-numeric: tabular-nums; }
-  .ktag { flex: none; font-size: .85vw; font-weight: 900; text-decoration: none; } /* 카트 종류 (기본이 아니면 순위 · 결과 칸 이름 옆에, 그 종류 색) */
-  .slot .ktag { font-size: calc(1.05 * var(--u)); }
   /* 결과 */
   #result { position: fixed; inset: 0; display: none; place-items: center; background: rgba(15,17,24,.78); }
   #result.on { display: grid; }
@@ -154,18 +152,13 @@
       else if (m.t === 'w') onWorld(m);
       else if (m.t === 'ban') { if (T && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1; }
       else if (m.t === 'banreset') { if (T) T.banGone.fill(m.off ? 1 : 0); }
-      else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms) + (ktName(m.kt) ? ' (' + ktName(m.kt) + ' 카트)' : ''); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
+      else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
     };
     ws.onclose = function () { setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
   }
   function srvNow() { return performance.now() - clockOff; }
   function tierTag(name, color) { var t = document.createElement('b'); t.textContent = name; t.style.whiteSpace = 'nowrap'; if (color) t.style.color = color; return t; } // 티어 이름을 그 티어 색으로
-  function ktTag(kt, all) { // 카트 종류 이름표 (all이 아니면 기본 카트는 안 붙임, null은 봇이 시작할 때 무작위로 고름)
-    if (kt === undefined || (!all && kt === 0)) return null;
-    var K = kt == null ? null : Kart.TYPES[kt]; if (kt != null && !K) return null;
-    var u = document.createElement('u'); u.className = 'ktag'; u.textContent = K ? K.name : '무작위'; u.style.color = K ? K.color : '#8b90a3'; return u;
-  }
-  function ktName(kt) { return kt != null && Kart.TYPES[kt] ? Kart.TYPES[kt].name : ''; }
+  // 카트 종류는 메인 화면에 안 나옴: 모두가 보는 화면이라 상대 카트가 드러나지 않게 (서버도 안 보냄). 각자 자기 폰에서만 봐요
   function tierBadge(p) { // 순위 칸의 티어 배지 (비로그인 · 봇은 없음)
     if (!p || !p.tierS) return null;
     var u = document.createElement('u'); u.className = 'tbadge' + (p.tierFx ? ' fx' : '') + (p.tierFx === 'rainbow' ? ' rainbow' : ''); u.textContent = p.tierS; u.title = p.tier; u.style.color = p.tierC;
@@ -194,8 +187,7 @@
       var dot = document.createElement('i'), nm = document.createElement('span');
       if (p) {
         dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.connected ? '' : ' (끊김)');
-        var kg = snap.settings.basic ? null : ktTag(p.kt), tg = p.tier ? tierTag(p.tier, p.tierC) : kg ? document.createElement('b') : null; // 이름 아래 줄: 티어 · 카트 종류
-        if (tg) { tg.className = 'tier'; if (kg) { if (p.tier) tg.appendChild(document.createTextNode(' · ')); tg.appendChild(kg); } nm.appendChild(tg); }
+        if (p.tier) { var tg = tierTag(p.tier, p.tierC); tg.className = 'tier'; nm.appendChild(tg); }
       } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
       if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function () { send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
@@ -227,7 +219,7 @@
         var row = document.createElement('div'); row.className = 'rrow';
         var b = document.createElement('b'); b.textContent = r.place;
         var c = document.createElement('i'); c.style.background = r.color;
-        var s = document.createElement('span'); s.textContent = r.name; var rk = ktTag(r.kt); if (rk) { s.appendChild(document.createTextNode(' ')); s.appendChild(rk); rk.style.fontSize = '1.05vw'; }
+        var s = document.createElement('span'); s.textContent = r.name;
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
@@ -247,7 +239,7 @@
     if (window.MapView) { var pv = $('prev'), key = rnd ? '?' : snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); if (rnd) { pv.getContext('2d').clearRect(0, 0, pv.width, pv.height); $('previnfo').textContent = '시작하면 정해져요'; } else { var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } } }
     var recs = snap.records || [];
     if (rnd) $('recs').textContent = '랜덤: 시작하면 코스가 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요.';
-    else $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id + (ktName(r.kt) ? ' (' + ktName(r.kt) + ')' : ''); }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
+    else $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
     var rr = $('rrec'); if (rr) rr.textContent = recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };
@@ -299,7 +291,7 @@
       var s = document.createElement('span'); s.textContent = o.p.name;
       var e = document.createElement('em');
       e.textContent = o.p.fin != null ? fmt(o.p.fin) : !o.p.connected ? '끊김' : (T.p2p ? (o.lap < 0 ? 0 : Math.min(100, Math.round(o.s / T.fin * 100))) + '%' : Math.min(snap.laps, Math.max(1, o.lap + 1)) + '/' + snap.laps + '바퀴');
-      row.appendChild(b); row.appendChild(c); row.appendChild(s); var kb = ktTag(o.p.kt); if (kb) row.appendChild(kb); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
+      row.appendChild(b); row.appendChild(c); row.appendChild(s); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
     });
   }
 

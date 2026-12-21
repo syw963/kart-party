@@ -142,13 +142,21 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, kt: ktOf(p), bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, pbK: a && a.bestK && a.best && a.best[trackId] > 0 && a.bestK[trackId] != null ? a.bestK[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: massOf(p), bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
+// 상대 카트 종류는 숨김: 다른 사람(봇 포함)이 어떤 카트인지는 메인 화면에도, 다른 폰에도 보내지 않음.
+// 폰은 자기 카트 종류만 받음 (아래 mine). 차끼리 부딪힐 때 계산에 필요한 무게(m)만 경기 중 · 충돌 켬일 때 보냄 (화면에는 안 나옴)
 // 이 사람이 탈 카트 종류: 경기 중(결과 화면 포함)에는 그 판에 정해진 것, 대기실에서는 다음 판에 탈 것 (봇은 시작할 때 무작위로 정해서 대기실에서는 null)
 function ktOf(p) {
   if (phase !== 'lobby' && p.racing && p.rkt != null) return p.rkt;
   if (p.bot) return null;
   return settings.basic ? 0 : p.kt | 0;
+}
+function massOf(p) { return phase === 'race' && p.racing && settings.bump && p.rkt != null ? Kart.typeOf(p.rkt).mass : undefined; }
+// 그 폰에게만 가는 내 정보: 내 카트 종류(kt)와 이 코스 내 최고 기록을 낸 카트(pbK)
+function mine(p) {
+  const a = p.bot ? null : getAcc(p.acct);
+  return { kt: ktOf(p), pbK: a && a.bestK && a.best && a.best[trackId] > 0 && Number.isInteger(a.bestK[trackId]) ? a.bestK[trackId] : null };
 }
 function snapshot() {
   return {
@@ -164,13 +172,19 @@ function sendAll(msg) {
   for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
   for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(data);
 }
+// 전체 상태: 메인 화면과 폰에 같은 내용 + 폰마다 끝에 자기 정보(mine)만 붙임 (한 번만 JSON으로 만들고 꼬리만 바꿈)
+function sendState() {
+  const data = JSON.stringify(snapshot()), head = data.slice(0, -1);
+  for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
+  for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(head + ',"mine":' + JSON.stringify(mine(p)) + '}');
+}
 // 전체 상태 보내기: 같은 순간에 여러 번 불려도 한 번만. 경기 중에는 0.1초에 최대 한 번.
 let statePending = false, stateSentAt = 0;
 function broadcast() {
   if (statePending) return;
   statePending = true;
   const wait = phase === 'race' ? Math.max(0, stateSentAt + STATE_GAP_MS - Date.now()) : 0;
-  const flush = () => { statePending = false; stateSentAt = Date.now(); sendAll(snapshot()); };
+  const flush = () => { statePending = false; stateSentAt = Date.now(); sendState(); };
   if (wait > 0) setTimeout(flush, wait); else setImmediate(flush);
 }
 
@@ -222,10 +236,10 @@ function ranking() { return Object.keys(accounts).filter((id) => accounts[id].ra
 // 로그인한 사람의 코스별 최고 기록을 계정에 남김. 무한 부스터 모드에서는 안 남김.
 // 기록 = 출발선을 넘은 순간부터 다음에 넘는 순간까지의 한 바퀴 시간 (첫 바퀴도 같음). 편도 코스는 출발선을 넘은 순간부터 결승선까지.
 // (경기 순위에 쓰는 완주 시간은 출발 신호부터라서, 1바퀴 경기 · 편도 코스에서는 기록이 완주 시간보다 조금 짧음)
-// 기록에는 그 기록을 세운 카트 종류도 같이 남김 (a.bestK[코스] = 번호. 카트 종류가 생기기 전 기록은 없음). 순위는 카트와 상관없이 같이 매김
+// 기록에는 그 기록을 세운 카트 종류도 같이 남김 (a.bestK[코스] = 번호. 카트 종류가 생기기 전 기록은 없음). 순위는 카트와 상관없이 같이 매김. 종류는 본인 폰에만 보여 줌
 function trackTop(id, n) { // 그 코스의 기록 순위
   const out = [];
-  for (const k of Object.keys(accounts)) { const a = accounts[k], b = a.best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id], kt: a.bestK && typeof a.bestK === 'object' && Number.isInteger(a.bestK[id]) ? a.bestK[id] : null }); }
+  for (const k of Object.keys(accounts)) { const b = accounts[k].best; if (b && typeof b === 'object' && b[id] > 0) out.push({ id: k, ms: b[id] }); } // (기록을 낸 카트 종류는 숨김: 그 사람 폰에만 mine.pbK로 감)
   return out.sort((x, y) => x.ms - y.ms).slice(0, n);
 }
 function onRecord(p, ms) {
@@ -242,7 +256,7 @@ function onRecord(p, ms) {
   p.newPb = true; p.pbMs = ms; if (rec) p.newRec = true;
   console.log(`  ${rec ? '코스 신기록' : '개인 최고'}: ${p.acct} ${T.name} ${(ms / 1000).toFixed(2)}초 (${Kart.typeOf(p.rkt).name} 카트)`);
   send(p.ws, { t: 'pb', track: trackId, ms, prev, rec, kt: p.rkt | 0 });
-  if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms, kt: p.rkt | 0 });
+  if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms });
 }
 
 // 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠
@@ -439,7 +453,7 @@ function startRace() {
   if (settings.random) { // 코스 랜덤: 모든 코스가 한 번씩 나올 때까지 겹치지 않게 뽑음. 바퀴 수는 그 코스의 기본값
     trackId = nextRandomTrack(); T = Track.build(trackId); laps = T.laps;
     console.log(`코스 랜덤 → ${T.name}`);
-    sendAll(snapshot()); // 출발 자리를 알리기 전에 어느 코스인지 먼저 알림 (broadcast()는 모아서 나중에 보내므로 바로 보냄)
+    sendState(); // 출발 자리를 알리기 전에 어느 코스인지 먼저 알림 (broadcast()는 모아서 나중에 보내므로 바로 보냄)
   }
   T = Track.build(trackId);
   // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
@@ -473,7 +487,7 @@ function endRace() {
   const rest = rs.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
   const order = done.concat(rest);
   const holder = trackTop(trackId, 1)[0]; // (같은 경기에서 뒤에 더 빠른 사람이 나왔으면 앞사람은 '코스 신기록'이 아니라 '개인 최고')
-  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, kt: p.rkt | 0, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
+  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
   const rated = rateRace(order); // 로그인한 사람의 랭크 점수
   for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierC: x.tierC, tierUp: x.up, tierDown: x.down }); }
   lastOrder = order.map((p) => p.id);
