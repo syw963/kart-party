@@ -77,7 +77,7 @@ function packRace(id, kts, seed) {
       if (t > 2.5 && c.banT <= 0) Kart.tapBoost(c);
       c.ev = 0;
       // 끼면 4초 뒤 길 가운데로 (서버 봇과 같음)
-      if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }
+      if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }
       else if (t - q.sAt > 4) { const g = Track.posAt(T, c.s, 0), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; m.gauge = c.gauge; m.boosters = c.boosters; m.ghostT = 1.5; q.c = m; wakeL[cars.indexOf(q)] = m; q.sAt = t; q.stuck++; }
       const s = Track.progress(T, q.c.x, q.c.z, q.c.y, q.c.s, q.c.d);
       Track.advance(T, q.ps, s);
