@@ -56,7 +56,6 @@ function race(id, level, nBots, seed, mode) {
         if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
         if (c.ev & 2048) q.falls++;
         if (c.hit > 6 && !(q.hitT > t - 0.3)) { q.walls++; } if (c.hit > 6) q.hitT = t; // 벽에 세게 박음
-        if (q.cfg.tap && go && t > 2.5 && c.banT <= 0) Kart.tapBoost(c);
         Kart.botPace(c, q.inp, q.cfg, go);
         c.ev = 0;
       }

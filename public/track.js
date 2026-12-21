@@ -433,6 +433,49 @@
       //  (at: 출발 신호 때 첫 차가 출발선 62m 앞. 초읽기 동안 출발 줄 앞에서 멀어지고, 건널목 둘을 기차가 지나간 뒤 · 오기 전에 건넘)
       trucks: [{ n: 4, lap: 120, lane: -5.5, at: 62 }],
     },
+    // 붉은 절벽 협곡: 10m 높이의 절벽 길. 끊긴 길을 점프존으로 건너뛰고(못 건너면 추락), 계단처럼 세 번 뚝 떨어져 내려옴.
+    //  가속 지대 · 좌우로 오가는 드럼통 · 굽이 안쪽 모래(감속) · 마지막 굽이 빙판. 첫 굽이는 난간 없는 절벽 다리 지름길로 질러감
+    gorge: {
+      name: '붉은 절벽 협곡', width: 22, laps: 2,
+      theme: { sky: '#ffcf9e', ground: ['#c98a4b', '#bf8043'], road: ['#4d4650', '#564e59'], kerb: ['#ff7a2a', '#fff1d6'], wall: ['#b5532e', '#f3e2c4'], wallTop: ['#8f3f22', '#d9c6a4'], bank: ['#9a6a45', '#a87650'], dirt: ['#8f6a45', '#9b7550'],
+        tree: { leaf: '#6f9a3c', trunk: '#6b4a2f', r: 2.2, h: 5.5, seg: 5 } },
+      corners: [[0, 0, 0], [300, 0, 45], [380, 160, 40], [250, 300, 50], [60, 300, 35], [-60, 380, 40], [-220, 300, 45], [-220, 80, 50], [-120, 0, 40]],
+      // 출발 뒤 오르막으로 10m 절벽 위 → 첫 굽이 · 둘째 굽이 · 끊긴 길 → 셋째 굽이 뒤 계단 낙하 셋(3.3m씩, hills의 같은 s 두 점)
+      hills: [[0, 0], [50, 0], [220, 10], [640, 10], [700, 10], [700, 6.7], [745, 6.7], [745, 3.4], [790, 3.4], [790, 0], [1621, 0]],
+      pads: [[14, 0]],
+      // 둘째 점프대는 점프존(빨강/흰): 발판에서 40m/s로 날려 보내서 끊긴 곳(548~568)을 늘 건넘. 못 건너면 점프대 25m 앞에서 다시 출발
+      jumps: [[530, 542, 2.0, 40, 2], [1240, 1254, 2.6]],
+      gaps: [[548, 568]],
+      cliffs: [[440, 500, 'left'], [575, 628, 'left']],   // 둘째 굽이 바깥 · 끊긴 길을 건넌 뒤 바깥쪽은 난간 없음
+      zones: [[865, 935, 'boost'], [1350, 1400, 'slow', -11, -5], [1478, 1528, 'ice']], // 가속 지대 · 일곱째 굽이 안쪽 모래 · 마지막 굽이 빙판
+      wide: [[1020, 1120, 30]],
+      obstacles: [[1050, 0, 1.4, 'barrel', 7, 3.2, 0, 'side'], [1088, 0, 1.4, 'barrel', 7, 3.2, 1.6, 'side']], // 길을 가로질러 오가는 드럼통 둘
+      // 절벽 다리 지름길: 첫 굽이 안쪽을 곧장 가로지르는 난간 없는 좁은 다리. 가운데가 끊겨서 점프존으로 건넘
+      links: [{ pts: [[230, 0, 0], [338, 77, 0]], width: 8, road: true, label: '절벽 다리', hills: [[0, 10], [132, 10]], pads: [[30, 0]],
+        jumps: [[46, 56, 1.6, 36, 2]], gaps: [[60, 78]], cliffs: [[24, 112, 'both']] }],
+    },
+    // 강철 프레스 공장: 8m 높이 철골 2층을 달림. 번갈아 쿵쿵 내려오는 프레스 둘 사이를 지그재그로, 난간 없는 2층 가장자리,
+    //  계단 낙하 둘로 1층에 내려와 냉동 창고(지붕 + 빙판) → 바닥이 끊긴 곳을 점프존으로 넘고 → 컨베이어(가속 지대) · 자동 이동 레일 지름길
+    factory: {
+      name: '강철 프레스 공장', width: 24, laps: 3,
+      theme: { sky: '#3a3f4c', ground: ['#4a4f59', '#51565f'], road: ['#5a5e68', '#636771'], kerb: ['#ffd23a', '#22252e'], wall: ['#e0682a', '#3a3f4c'], wallTop: ['#b8521f', '#2b2e38'], bank: ['#6b7280', '#757c8a'], dirt: ['#6a6f7a', '#747985'],
+        tree: { leaf: '#8a93a3', trunk: '#3b3f48', r: 1.6, h: 6, seg: 4 } },
+      corners: [[0, 0, 0], [240, 0, 35], [240, 170, 30], [90, 170, 25], [90, 290, 30], [-150, 290, 40], [-150, 0, 35]],
+      // 출발 뒤 비탈로 2층(8m) → 프레스 · 2층 가장자리 → 셋째 굽이 뒤 계단 낙하 둘(3m씩)로 1층
+      hills: [[0, 0], [60, 0], [200, 8], [550, 8], [562, 8], [562, 5], [587, 5], [587, 2], [600, 2], [650, 0], [1276, 0]],
+      pads: [[14, 0]],
+      // 프레스 둘: 길 절반(폭 11m)씩 번갈아 덮음(첫 굽이를 바깥으로 빠져나온 줄은 비워 둠) → 내려오는 쪽을 피해 지그재그. 3초마다 0.9초 내려옴
+      presses: [[290, -6, 11, 3, 0.9, 0], [336, 6, 11, 3, 0.9, 1.5]],
+      cliffs: [[365, 412, 'right'], [420, 500, 'right']],    // 둘째 굽이 안쪽 · 2층 철골 가장자리 (셋째 굽이 앞까지)
+      obstacles: [[462, 5, 1.3, 'crate', 9, 4, 0, 'fwd'],    // 2층 왼쪽 줄을 앞뒤로 오가는 상자 (벽 쪽)
+        [1195, 0, 1.6, 'robot', 8, 3, 0, 'side']],           // 마지막 직선: 넓어진 길을 가로질러 오가는 로봇 카트
+      roof: [[668, 822]],
+      zones: [[680, 825, 'ice'], [990, 1080, 'boost', 1, 11]], // 냉동 창고 빙판 · 왼쪽 절반 컨베이어(가속 지대)
+      jumps: [[928, 938, 1.8, 38, 2]],                       // 점프존: 바닥이 끊긴 곳(944~964)을 건넘
+      gaps: [[944, 964]],
+      wide: [[1168, 1222, 32]],
+      links: [{ pts: [[-150, 71, 0], [-86, 0, 0]], width: 3.4, rail: true, door: true, board: 10 }], // 마지막 굽이 안쪽을 곧장 가는 컨베이어 레일
+    },
   };
 
   const WARN = 2.5;   // 건널목: 기차가 닿기 이만큼 전부터 경보등이 켜지고 차단기가 내려옴 (초)
@@ -510,6 +553,9 @@
   }
   function heights(C, def) {
     const N = C.N, ys = new Float32Array(N), cp = def.hills || [];
+    // 단차: hills에 같은 s가 두 번 나오면(두 번째가 더 낮게) 그 자리에서 길이 뚝 떨어짐. 단차를 사이에 둔 양쪽은 따로 둥글게 펴서 단차가 그대로 남음
+    const steps = []; for (let k = 0; k + 1 < cp.length; k++) if (Math.abs(cp[k + 1][0] - cp[k][0]) < 0.01) steps.push(cp[k][0]);
+    if (cp.length > 1 && steps.length) return stepHeights(C, def, cp, steps, ys);
     if (cp.length > 1) {
       for (let i = 0; i < N; i++) {
         const s = i * C.ds;
@@ -532,6 +578,34 @@
     return ys;
   }
 
+  // 단차가 있는 높이: 조절점 사이는 직선(같은 s의 두 점 사이는 건너뜀), 둥글게 펴는 것은 단차를 넘지 않게 (넘는 쪽은 단차 바로 앞 · 뒤 값을 씀)
+  function stepHeights(C, def, cp, steps, ys) {
+    const N = C.N;
+    for (let i = 0; i < N; i++) {
+      const s = i * C.ds;
+      if (s < cp[0][0]) ys[i] = cp[0][1]; else if (s >= cp[cp.length - 1][0]) ys[i] = cp[cp.length - 1][1];
+      else for (let k = 0; k < cp.length - 1; k++) if (s >= cp[k][0] && s < cp[k + 1][0]) { ys[i] = cp[k][1] + (cp[k + 1][1] - cp[k][1]) * (s - cp[k][0]) / (cp[k + 1][0] - cp[k][0]); break; }
+    }
+    // brk[j] = 1: j-1번과 j번 자리 사이에 단차가 있음 (둥글게 펼 때 그 사이를 넘지 않음)
+    const brk = new Uint8Array(N); for (const t of steps) { const j = Math.ceil(t / C.ds - 1e-9); if (j >= 0 && j < N) brk[j] = 1; else if (!C.open && j === N) brk[0] = 1; }
+    const R = def.smooth || 9, tmp = new Float32Array(N), at = (k) => (C.open ? Math.max(0, Math.min(N - 1, k)) : ((k % N) + N) % N);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < N; i++) {
+        let a = ys[i];
+        for (const dir of [1, -1]) { let last = ys[i], cur = i, stop = false; for (let k = 1; k <= R; k++) { const j = at(i + dir * k); if (!stop && j !== cur && brk[dir > 0 ? j : cur]) stop = true; if (!stop) { last = ys[j]; cur = j; } a += last; } }
+        tmp[i] = a / (2 * R + 1);
+      }
+      ys.set(tmp);
+    }
+    for (const [s0, s1, h] of def.jumps || []) for (let i = 0; i < N; i++) {
+      const s = i * C.ds;
+      if (s >= s0 && s <= s1) { const t = (s - s0) / (s1 - s0); ys[i] += h * t * (0.4 + 0.6 * t); } else if (s > s1 && s < s1 + 2.5) ys[i] += h * (1 - (s - s1) / 2.5);
+    }
+    C.steps = steps;
+    return ys;
+  }
+
+  const ZONE = { boost: 1, slow: 2, ice: 3 }; // 지대 종류 번호
   const cache = {};
   const LAYER = 3; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
   function build(id) {
@@ -700,7 +774,35 @@
     };
     cliffsOf(T, def.cliffs);
     T.links.forEach((L, k) => cliffsOf(L, def.links[k].cliffs));
+    // 끊긴 길(gaps): [[s0, s1, 다시 출발할 s]]. s0~s1에는 길이 없어서 뛰어서 건너야 함 (못 건너면 낭떠러지처럼 떨어짐).
+    //  C.gap[i] = 1인 자리는 길 바닥 · 벽이 없음(C.cl도 양쪽 열림). 다시 출발할 자리(back)를 안 주면: 끊긴 곳 40m 앞 안에서 끝나는 점프대가 있으면
+    //  그 점프대 25m 앞(달려서 다시 뛸 수 있게), 없으면 끊긴 곳 10m 앞
+    const gapsOf = (C, list) => {
+      C.gap = null; C.gaps = [];
+      for (const q of list || []) {
+        const s0 = +q[0], s1 = +q[1]; if (!(s1 > s0)) continue;
+        let back = Number.isFinite(q[2]) ? q[2] : s0 - 10;
+        if (!Number.isFinite(q[2])) for (const j of C.jumps) if (j[1] <= s0 + 1 && j[1] >= s0 - 40) back = Math.min(back, j[0] - 25);
+        if (!C.gap) C.gap = new Uint8Array(C.N);
+        if (!C.cl) C.cl = new Uint8Array(C.N);
+        C.gaps.push({ s0, s1, back: C.open ? Math.max(0, back) : back });
+        for (let i = Math.ceil(s0 / C.ds); i * C.ds < s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) { C.gap[k] = 1; C.cl[k] |= 3; } }
+      }
+    };
+    gapsOf(T, def.gaps);
+    T.links.forEach((L, k) => gapsOf(L, def.links[k].gaps));
     T.hasCliff = !!T.cl || T.links.some((L) => L.cl && !L.rail);
+    T.hasGap = !!T.gap || T.links.some((L) => L.gap);
+    // 지대(zones): [[s0, s1, 종류, d0, d1]] — 'boost'(가속 지대: 밟는 동안 부스터) · 'slow'(감속 지대: 진흙 · 모래) · 'ice'(빙판: 미끄러움).
+    //  d0~d1: 길 위의 옆 범위(왼쪽이 +). 빼면 길 폭 전체. 갈림길은 그 길 정의의 zones (s는 그 길 기준)
+    const zonesOf = (C, list) => { C.zones = (list || []).filter((q) => q[1] > q[0] && ZONE[q[2]]).map((q) => ({ s0: q[0], s1: q[1], kind: q[2], k: ZONE[q[2]], d0: Number.isFinite(q[3]) ? Math.min(q[3], q[4]) : -99, d1: Number.isFinite(q[3]) ? Math.max(q[3], q[4]) : 99 })); };
+    zonesOf(T, def.zones);
+    T.links.forEach((L, k) => zonesOf(L, def.links[k].zones));
+    T.hasZone = T.zones.length > 0 || T.links.some((L) => L.zones.length && !L.rail);
+    // 점프존(jumps의 4 · 5번째 값): [s0, s1, 높이, 속도, 띄움] — 발판 위에서 앞으로 가는 속도를 적어도 '속도'(m/s)로 올려서 늘 비슷한 자리까지 날려 보냄.
+    //  '띄움'(m/s)은 발판 끝에서 위로 더해 주는 속도 (큰 점프). T.launch: [{ C, k(-1 = 본 코스, 아니면 갈림길 번호), s0, s1, v, lift }]
+    T.launch = [];
+    [T, ...T.links].forEach((C, n) => { for (const j of C.jumps) if (j[3] > 0 || j[4] > 0) T.launch.push({ C, k: n - 1, s0: j[0], s1: j[1], v: Math.min(60, j[3] || 0), lift: Math.min(14, j[4] || 0) }); });
     // 자동 이동 구간(레일): 아주 좁은 길. 들어서면 차가 레일을 타고 저절로 끝까지 감 (조작 · 충돌 없음). T.rail[i] = 1인 구간
     T.roof =(def.roof || []).map((r) => r.slice()); // 천장이 덮인 구간 [s0, s1] (터널: 그림만, 주행에는 영향 없음)
     T.rails = (def.rails || []).map((r) => r.slice()); T.rail = null;
@@ -711,7 +813,7 @@
     T.obs = (def.obstacles || []).map((q) => {
       const k = ((Math.round(q[0] / T.ds) % T.N) + T.N) % T.N, x = T.xs[k] + T.nx[k] * q[1], z = T.zs[k] + T.nz[k] * q[1];
       return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0, bump: q[3] === 'top', // (팽이는 닿으면 튕겨 냄: kart.js TOP_BUMP)
-        mv: q.length > 5 ? { cx: x, cz: z, R: q[4], w: 2 * Math.PI / q[5], ph: q[6] || 0, nx: T.nx[k], nz: T.nz[k] } : null };
+        mv: q.length > 5 ? { cx: x, cz: z, R: q[4], w: 2 * Math.PI / q[5], ph: q[6] || 0, nx: T.nx[k], nz: T.nz[k], tx: T.tx[k], tz: T.tz[k], mode: q[7] === 'side' || q[7] === 'fwd' ? q[7] : '' } : null }; // mode: 'side' = 길을 가로질러 왕복, 'fwd' = 길을 따라 왕복 (빼면 원)
     });
     (def.links || []).forEach((ld, li) => { // 곁길 위의 지형지물: 그 길 기준 [s, d, 반지름, 종류]
       const L = T.links[li];
@@ -734,7 +836,14 @@
       return R;
     });
     T.gates = T.links.filter((L) => L.gate); // 셔터가 있는 지름길
-    T.timed = T.trains.length > 0 || T.gates.length > 0 || T.obs.some((o) => o.mv && o.mv.lap); // 경기 시계로 움직이는 장치가 있는 코스
+    // 프레스: [s, d, 폭, 주기, 내려와 있는 시간, 위상] — 본 코스 (s, d) 자리에서 길이 PRESS_LEN m × 폭 m의 무거운 판이 주기마다 쿵 내려옴.
+    //  내려오는 순간 밑에 있으면 납작(14m 앞에서 다시 출발), 내려와 있는 동안은 벽. 경기 시계로 움직임 (pressState)
+    T.presses = (def.presses || []).map((q) => {
+      const k = ((Math.round(q[0] / T.ds) % T.N) + T.N) % T.N, d = q[1] || 0;
+      return { s: q[0], d, w: q[2] || 8, len: PRESS_LEN, period: Math.max(2.5, q[3] || 4), down: Math.max(0.5, Math.min(q[4] || 1.2, (q[3] || 4) - 1.6)), ph: q[5] || 0, i: k,
+        x: T.xs[k] + T.nx[k] * d, z: T.zs[k] + T.nz[k] * d, y: T.ys[k], tx: T.tx[k], tz: T.tz[k], nx: T.nx[k], nz: T.nz[k] };
+    });
+    T.timed = T.trains.length > 0 || T.gates.length > 0 || T.presses.length > 0 || T.obs.some((o) => o.mv && o.mv.lap); // 경기 시계로 움직이는 장치가 있는 코스
     T.movers = T.obs.some((o) => o.mv); T._mt = NaN; T._m0 = NaN; T.now = 0; T.t0 = 0; // T.now: 서버 시각(ms), T.t0: 출발 신호의 서버 시각 (서버 · 폰이 넣어 줌)
     // 지형지물 묶음: 사이로 차가 못 지나가는(틈이 차 폭보다 좁은) 것끼리 한 묶음으로 보고, 그 묶음을 어느 쪽으로 비켜 갈 수 있는지 미리 구해 둠.
     // 박은 차를 그쪽으로 돌려 줘야 상자 둘 사이의 홈 · 벽과 지형지물 사이의 틈에 끼어서 못 나오는 일이 없음 (Kart.step)
@@ -896,8 +1005,44 @@
         o.vx = -az * m.v; o.vz = ax * m.v; o.s = s; // (앞 방향 = (-az, ax))
         continue;
       }
-      const a = m.ph + m.w * t; o.x = m.cx + Math.cos(a) * m.R; o.z = m.cz + Math.sin(a) * m.R; o.vx = -Math.sin(a) * m.R * m.w; o.vz = Math.cos(a) * m.R * m.w;
+      const a = m.ph + m.w * t;
+      if (m.mode) { // 왕복: 가운데 자리에서 ±R (길을 가로지르거나 길을 따라)
+        const ux = m.mode === 'side' ? m.nx : m.tx, uz = m.mode === 'side' ? m.nz : m.tz, f = Math.sin(a) * m.R, v = Math.cos(a) * m.R * m.w;
+        o.x = m.cx + ux * f; o.z = m.cz + uz * f; o.vx = ux * v; o.vz = uz * v;
+        continue;
+      }
+      o.x = m.cx + Math.cos(a) * m.R; o.z = m.cz + Math.sin(a) * m.R; o.vx = -Math.sin(a) * m.R * m.w; o.vz = Math.cos(a) * m.R * m.w;
     }
+  }
+  // 프레스 Pr의 경기 시계 t초 때 상태. o.h: 판 높이 비율(1 = 다 올라감, 0 = 다 내려옴), o.slam: 막 내려오는 중(밑에 있으면 납작),
+  //  o.solid: 내려와 있어서 벽처럼 막음, o.next: 다음에 내려오기 시작할 때까지 남은 시간(초). 출발 전에는 늘 올라가 있음
+  const PRESS_LEN = 6, PRESS_FALL = 0.22, PRESS_RISE = 0.8;
+  function pressState(Pr, t, o) {
+    o = o || {};
+    if (t < 0) { o.h = 1; o.slam = false; o.solid = false; o.next = -t + pmod(-Pr.ph, Pr.period); return o; }
+    const up = Pr.period - Pr.down - PRESS_FALL - PRESS_RISE, f = pmod(t - Pr.ph, Pr.period); // 한 주기: 올라가 있음 → 떨어짐 → 내려와 있음 → 올라감
+    if (f < up) { o.h = 1; o.slam = false; o.solid = false; o.next = up - f; }
+    else if (f < up + PRESS_FALL) { const u = (f - up) / PRESS_FALL; o.h = 1 - u * u; o.slam = true; o.solid = u > 0.6; o.next = 0; }
+    else if (f < up + PRESS_FALL + Pr.down) { o.h = 0; o.slam = f < up + PRESS_FALL + 0.08; o.solid = true; o.next = Pr.period - f + up; }
+    else { const u = (f - up - PRESS_FALL - Pr.down) / PRESS_RISE; o.h = u; o.slam = false; o.solid = u < 0.25; o.next = Pr.period - f + up; }
+    return o;
+  }
+  // 끊긴 길에서 떨어졌거나, 다시 출발할 자리가 끊긴 곳 안이면: 그 끊긴 곳의 다시 출발할 자리(s). 아니면 s 그대로
+  function gapBack(C, s, fell) {
+    if (!C.gaps || !C.gaps.length) return s;
+    for (const g of C.gaps) {
+      let a = s - (g.s0 - 1), b = g.s1 + 1 - s; if (!C.open && (a < 0 || b < 0)) { const w = C.len; if (s + w - (g.s0 - 1) >= 0 && g.s1 + 1 - (s + w) >= 0) { a = 0; b = 0; } else if (s - w - (g.s0 - 1) >= 0 && g.s1 + 1 - (s - w) >= 0) { a = 0; b = 0; } }
+      if (a >= 0 && b >= 0) return g.back;
+    }
+    return s;
+  }
+  // 지금 (s, d)의 지대 번호 (0 = 없음, 1 = 가속, 2 = 감속, 3 = 빙판)
+  function zoneAt(C, s, d) {
+    for (const z of C.zones) {
+      let u = s; if (!C.open) { if (u < z.s0) u += C.len; else if (u > z.s1 + C.len * 0.5) u -= C.len; }
+      if (u >= z.s0 && u <= z.s1 && d >= z.d0 && d <= z.d1) return z.k;
+    }
+    return 0;
   }
   // ---- 경기 시계로 움직이는 장치 (기차 · 셔터 · 화물차): 출발 신호부터 흐른 시간으로 정해져서, 서버와 모든 폰이 같은 자리를 계산하고 경기마다 같은 박자로 시작함 ----
   function pmod(a, n) { return ((a % n) + n) % n; }
@@ -1065,5 +1210,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
 });

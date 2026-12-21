@@ -382,7 +382,6 @@ function runBots(t) {
       T.now = t; // 빙빙 도는 지형지물의 자리
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
-      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
       Kart.botPace(c, p.inp, cfg, go); // 실력만큼 빠르기 · 게이지 (앞이 막혔으면 발을 뗌)
       c.ev = 0;
     }

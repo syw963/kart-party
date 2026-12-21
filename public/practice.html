@@ -261,7 +261,7 @@ function startRace() {
   if (on) game.stop();
   on = true; game.start(api);
   clearInterval(watchTimer);
-  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 연타 부스터 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
+  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
   api.auto = null;
   if (watch) {
     const cfg = botConfig(S.bots, S.level); let started = false, sx = 0, sz = 0, sAt = 0;
@@ -274,7 +274,6 @@ function startRace() {
       after(c, inp) {
         if (!inp.go) return;
         const t = now();
-        if (cfg.tap && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
         Kart.botPace(c, inp, cfg, true); // (카트 종류의 최고 속도 배율 포함)
         if (Math.hypot(c.x - sx, c.z - sz) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0) { sx = c.x; sz = c.z; sAt = t; } else if (t - sAt > 4000) { sAt = t; game.reset(); } // 4초 동안 못 나아가면 복귀
       },
@@ -316,7 +315,6 @@ function runBots(t) {
       T.now = t;
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);
-      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
       Kart.botPace(c, p.inp, cfg, go);
       c.ev = 0;
     }
