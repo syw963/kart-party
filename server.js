@@ -500,7 +500,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 4063; st.T = ts; // (4063: 깃발(낭떠러지 2048까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 8159; st.T = ts; // (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);
