@@ -48,7 +48,7 @@ function soloCourse(id) {
 }
 
 // ---------- 여럿이 부딪히며 달리기 ----------
-// 서버의 '보통' 봇처럼 줄을 나눠 달리고(절반은 지름길), 출발 부스터 · 연타 부스터를 씀. 차끼리 충돌은 원래 게임(사람끼리)처럼 켬
+// 서버의 '보통' 봇처럼 줄을 나눠 달리고(절반은 지름길), 출발 부스터를 씀. 차끼리 충돌은 원래 게임(사람끼리)처럼 켬
 const LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 function packRace(id, kts, seed) {
   const T = Track.build(id), laps = lapsOf(T), rnd = rng(seed), n = kts.length;
@@ -74,7 +74,6 @@ function packRace(id, kts, seed) {
       Kart.autoDrive(c, q.inp, T, q.o);
       Kart.step(c, q.inp, T);
       if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
-      if (t > 2.5 && c.banT <= 0) Kart.tapBoost(c);
       c.ev = 0;
       // 끼면 4초 뒤 길 가운데로 (서버 봇과 같음)
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }

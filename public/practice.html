@@ -173,16 +173,16 @@ const COUNT_MS = 4500, GRACE_MS = 30000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 *
 // (server.js와 같은 값)
 const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 const BOT_LEVELS = [
-  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5 },
-  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35 },
-  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2 },
-  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1 },
-  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0 },
-  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0 },
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, risk: 0.5 },
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, risk: 0.35 },
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, risk: 0.2 },
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, risk: 0.1 },
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, risk: 0 },
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, risk: 0 },
 ];
 function botConfig(slot, level) {
   const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } }; // risk: 기차 · 셔터 앞에서 무리하는 정도 (server.js와 같음)
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } }; // risk: 기차 · 셔터 앞에서 무리하는 정도 (server.js와 같음)
 }
 
 // ---------- 설정 (이 기기에 기억) ----------
@@ -274,7 +274,7 @@ function startRace() {
   if (on) game.stop();
   on = true; game.start(api);
   clearInterval(watchTimer);
-  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 연타 부스터 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
+  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
   api.auto = null;
   if (watch) {
     const cfg = botConfig(S.bots, S.level); let started = false, sx = 0, sz = 0, sAt = 0;
@@ -287,7 +287,6 @@ function startRace() {
       after(c, inp) {
         if (!inp.go) return;
         const t = now();
-        if (cfg.tap && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
         const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 배율 포함)
         if (c.rail) { /* 레일 위에서는 그대로 */ }
         else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
@@ -331,7 +330,6 @@ function runBots(t) {
       T.now = t;
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);
-      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c);
       const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 배율 포함)
       if (c.rail) { /* 레일 위에서는 그대로 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; }
