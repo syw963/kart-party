@@ -683,18 +683,18 @@
         }
       }
     }
-    // 낭떠러지(벽 없는 가장자리): cliffs = [[s0, s1, 'left' | 'right' | 'both', 아래]]. 그 구간의 그쪽 가장자리에는 벽이 없어서,
+    // 낭떠러지(벽 없는 가장자리): cliffs = [[s0, s1, 'left' | 'right' | 'both']]. 그 구간의 그쪽 가장자리에는 벽이 없어서,
     //  차가 길 밖으로 나가면 떨어졌다가 Kart.P.FALL_T초 뒤 떨어진 자리에서 조금 뒤쪽 길 가운데에서 다시 출발함 (Kart.step).
-    //  왼쪽 = d가 + 인 쪽(진행 방향의 왼쪽). 아래: 'void'(깊은 허공, 기본) · 'water'(물) · 'lava'(용암) — 그림과 소리만 다름.
+    //  왼쪽 = d가 + 인 쪽(진행 방향의 왼쪽). 길 밖은 바닥이 안 보이는 깊은 낭떠러지 (네 번째 값이 있어도 안 씀).
     //  본 코스는 코스 정의의 cliffs, 갈림길 · 지름길은 그 길 정의(links[k])의 cliffs(s는 그 길의 시작에서 잰 거리)
-    //  C.cl[i]: 그 자리의 열린 쪽 (1 = 왼쪽, 2 = 오른쪽, 3 = 양쪽), C.cliffs: [{ s0, s1, side, below }]
+    //  C.cl[i]: 그 자리의 열린 쪽 (1 = 왼쪽, 2 = 오른쪽, 3 = 양쪽), C.cliffs: [{ s0, s1, side }]
     const cliffsOf = (C, list) => {
       C.cl = null; C.cliffs = [];
       for (const q of list || []) {
         const side = q[2] === 'left' ? 1 : q[2] === 'right' ? 2 : q[2] === 'both' ? 3 : 0, s0 = +q[0], s1 = +q[1];
         if (!side || !(s1 > s0)) continue;
         if (!C.cl) C.cl = new Uint8Array(C.N);
-        C.cliffs.push({ s0, s1, side, below: q[3] === 'water' || q[3] === 'lava' ? q[3] : 'void' });
+        C.cliffs.push({ s0, s1, side });
         for (let i = Math.ceil(s0 / C.ds); i * C.ds <= s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) C.cl[k] |= side; }
       }
     };
