@@ -130,7 +130,7 @@ function simulate(id, drvKey, opt) {
     hist.push(sp); if (hist.length > 30) hist.shift();
     if (hist.length === 30 && hist[0] - sp > 8 && !(c.spinT > 0) && !inp.brake) { ev.dip.push(Object.assign({ from: +hist[0].toFixed(0), to: +sp.toFixed(0) }, at)); hist.length = 0; }
     // 코스 밖 (벽을 뚫음)
-    if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && !warped && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
+    if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && !warped && !(c.air && c.y > c.ly + Kart.P.WALL_CLEAR - 0.2) && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
     // 끼임 (마구잡이 말고): 3초 동안 5m도 못 감 → 서버 봇처럼 길 가운데로 복귀
     if (drv.kind !== 'chaos') {
       if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
