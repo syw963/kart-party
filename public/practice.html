@@ -333,7 +333,7 @@ function runBots(t) {
     const c = p.car;
     if (t >= goAt && p.finishT == null) { // 4초 동안 못 나아가면 길 가운데로 복귀
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
-      else if (t - p.stuckAt > 4000) { const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
+      else if (t - p.stuckAt > 4000) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
     }
     const k = p.car;
     onCar(p, [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], Kart.flagsOf(k), t - p.acc * 1000);
@@ -355,7 +355,8 @@ function onCar(p, a, f, ts) {
   p.hi = loc.i; st.hi = loc.i; st.s = loc.s; st.d = loc.d; // (st.s · st.d: 봇이 이 차를 비켜 갈 때 보는 길 위 자리)
   const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev;
   p.prev = { s, t: ts }; p.s = s;
-  if (Math.abs(loc.d) > T.hw[loc.i] + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return;
+  if (Track.strayed(T, st.x, st.z, loc, loc2)) return;
+  if (Track.linkPass(T, p.ps, st.x, st.z, st.y, loc.s, loc.d)) return;
   if (Track.sectorOf(T, s) !== p.ps.next) return;
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return;
   p.secAt = ts;

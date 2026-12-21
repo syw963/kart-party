@@ -396,7 +396,7 @@ function runBots(t) {
     if (t >= goAt && p.finishT == null) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
-        const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt);
+        const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt);
         n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
@@ -509,13 +509,14 @@ function onCarState(p, m) {
   const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev; // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
   p.prev = { s, t: ts, x: st.x, z: st.z, hazy };
   p.s = s;
-  if (Math.abs(loc.d) > T.hw[loc.i] + 4 && Track.linkAt(T, st.x, st.z, loc2) < 0) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
+  if (Track.strayed(T, st.x, st.z, loc, loc2)) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
   // 순간이동 막기: 마지막으로 인정한 위치에서 그동안 갈 수 있는 거리 안에 있어야 진행으로 침.
   // 넘으면 인정한 위치를 그대로 둠 → 결국 평균 속도가 한계를 못 넘음 (통신이 잠깐 밀린 정상적인 경우는 곧 다시 인정됨)
   const ok = p.ok, okDt = Math.max(0, ts - ok.t) / 1000;
   const warped = T.warp && Math.hypot(ok.x - T.warp.x0, ok.z - T.warp.z0) < 70 && Math.hypot(st.x - T.warp.x1, st.z - T.warp.z1) < 70; // 웜홀을 지나 옮겨진 것은 순간이동으로 안 봄
   if (!warped && Math.hypot(st.x - ok.x, st.z - ok.z) > SPEED_LIMIT * okDt + 3) return;
   ok.x = st.x; ok.z = st.z; ok.t = ts;
+  if (Track.linkPass(T, p.ps, st.x, st.z, st.y, loc.s, loc.d)) return; // 멀리 건너뛰는 갈림길 위: 길을 지나온 만큼 구간을 셈
   const sector = Track.sectorOf(T, s);
   if (sector !== p.ps.next) return;
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return; // 구간을 너무 빨리 지남 → 무시

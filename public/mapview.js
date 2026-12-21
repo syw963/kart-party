@@ -11,6 +11,7 @@
     for (i = 0; i < N; i++) if (vis(i)) ext(T.xs[i], T.zs[i], T.half);
     T.links.forEach(function (L) { for (var j = 0; j < L.N; j++) ext(L.xs[j], L.zs[j], L.half); });
     T.plazas.forEach(function (p) { ext(p.x, p.z, p.r); });
+    (T.areas || []).forEach(function (A) { ext(A.x0, A.z0, 0); ext(A.x1, A.z1, 0); });
     var pad = 10, sc = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (z1 - z0));
     var X = function (x) { return w / 2 - (x - (x0 + x1) / 2) * sc; }, Y = function (z) { return h / 2 - (z - (z0 + z1) / 2) * sc; }; // 주행 화면의 미니맵과 같은 방향
     c.lineJoin = 'round'; c.lineCap = 'round';
@@ -30,6 +31,7 @@
     T.links.forEach(function (L) { linkPath(L); c.strokeStyle = L.rail ? '#ffd23a' : L.road ? ROAD : '#b08d5c'; c.lineWidth = L.rail ? 2 : Math.max(1.5, L.width * sc); c.stroke(); });
     runs.forEach(function (r) { seg(r); if (r.k === 2) { c.strokeStyle = '#ffd23a'; c.lineWidth = 2.4; } else { c.strokeStyle = ROAD; c.lineWidth = Math.max(2.2, 2 * r.w * sc); } c.stroke(); });
     c.fillStyle = ROAD; T.plazas.forEach(function (p) { c.beginPath(); c.arc(X(p.x), Y(p.z), Math.max(2, p.r * sc), 0, 6.2832); c.fill(); });
+    if (root.Track && root.Track.mapShapes) root.Track.mapShapes(T, c, X, Y, sc, { edge: EDGE, road: ROAD, grass: (T.theme.ground && T.theme.ground[1]) || '#5fae58', bd: 3 }); // 좌우 폭이 다른 길 · 다각형 광장 · 섬
     // 3) 위로 지나가는 길(고가)을 맨 위에 다시
     T.bridges.forEach(function (b) {
       if (b[2] < 0 || kind(b[0]) === 2) return;
@@ -64,7 +66,7 @@
     var a = [(T.p2p ? Math.round(T.fin) + 'm 편도' : Math.round(T.len) + 'm')];
     if (hi - lo > 1.5) a.push('높낮이 ' + Math.round(hi - lo) + 'm');
     var cut = T.links.filter(function (L) { return !L.dead && !L.rail && !L.long && !L.gate; }).length; if (cut) a.push('지름길 ' + cut);
-    if (T.hasRail) a.push('자동 이동 레일'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장'); if (T.hasCliff) a.push('낭떠러지');
+    if (T.hasRail) a.push('자동 이동 레일'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장'); if (T.areas && T.areas.some(function (A) { return !A.C; })) a.push('각진 광장'); if (T.islands && T.islands.length) a.push('섬 갈래'); if (T.hasCliff) a.push('낭떠러지');
     if (T.jumps.length || T.links.some(function (L) { return L.jumps.length; })) a.push('점프'); if (T.bananas.length) a.push('바나나');
     if (T.hasGap) a.push('끊긴 길'); if (T.launch && T.launch.length) a.push('점프존'); if (T.steps && T.steps.length) a.push('단차');
     if (T.hasZone) { var zk = {}; [T].concat(T.links).forEach(function (C) { (C.zones || []).forEach(function (z) { zk[z.kind] = 1; }); }); if (zk.boost) a.push('가속 지대'); if (zk.slow) a.push('감속 지대'); if (zk.ice) a.push('빙판'); }

@@ -81,7 +81,7 @@ function packRace(id, kts, seed) {
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }
       else if (t - q.sAt > 4) { const g = Track.posAt(T, c.s, 0), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; m.gauge = c.gauge; m.boosters = c.boosters; m.ghostT = 1.5; q.c = m; wakeL[cars.indexOf(q)] = m; q.sAt = t; q.stuck++; }
       const s = Track.progress(T, q.c.x, q.c.z, q.c.y, q.c.s, q.c.d);
-      Track.advance(T, q.ps, s);
+      if (!Track.linkPass(T, q.ps, q.c.x, q.c.z, q.c.ly, q.c.s, q.c.d)) Track.advance(T, q.ps, s);
       if (Track.finished(T, q.ps, laps)) { q.fin = t; done++; }
     }
     // 차끼리 충돌: 한 쌍에 한 번씩 (원래 게임에서는 두 폰이 각자 자기 차를 계산하지만 결과는 같음)
