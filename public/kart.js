@@ -925,12 +925,12 @@
     if (c.dd) {
       if (!c.dk) c.dk = (o.drag || 0) > rnd01(Math.round(c.x * 3.1 + c.z * 7.3)) ? 1 : -1; // (드리프트마다 한 번 정함)
       const ed = e * c.dd; // 차 머리에서 잰 가려는 쪽 (−면 드리프트 쪽): 끌기 동안 차 머리는 거의 그대로이고 가는 방향이 차 머리 쪽으로 천천히 따라오므로, 머리가 가려는 쪽을 보고 있을 때
-      if (c.dk > 0 && straight && ed > -K.dragErr && ed < 0.25 && d * c.dd < half - 2.5 && !inp.brake) inp.steer = -c.dd;
-      if (c.ibArm) inp.boost = false; // 차가 펴지기 전에는 안 누름 (누르면 순간 부스터를 놓침)
+      if (c.dk > 0 && straight && ed > -K.dragErr && ed < 0.25 && d * c.dd < half - 2.5 && !inp.brake && c.boosters < P.BOOSTERS_MAX) inp.steer = -c.dd; // (부스터가 꽉 찼으면 게이지가 안 차니 안 함)
+      if (c.ibArm && (o.ib || 0) >= 0.5) inp.boost = false; // 순간 부스터를 잘 쓰는 봇: 차가 펴지기 전에는 안 누름 (누르면 놓침)
     } else c.dk = 0;
     if (c.ibT > 0) {
       if (!c.ibk) c.ibk = (o.ib || 0) > rnd01(Math.round(c.x * 5.7 + c.z * 2.9) + 11) ? 1 : -1;
-      inp.boost = c.ibk > 0 && c.ibT < P.IB_WIN - (o.ibLag != null ? o.ibLag : 0.12);
+      if (c.ibk > 0) inp.boost = c.ibT < P.IB_WIN - (o.ibLag != null ? o.ibLag : 0.12); // (안 하기로 했으면 부스터는 평소대로: 그때 누르면 그 한 번은 순간 부스터가 됨)
     } else c.ibk = 0;
   }
   // 건널목: 내가 지나갈 때 기차가 걸리겠으면 정지선 앞에 서서 기다림. o.risk: 기차보다 먼저 지나가려고 무리하는 정도 (0 = 늘 안전하게, 무리하다가 치일 수 있음)
