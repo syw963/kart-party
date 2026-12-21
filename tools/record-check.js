@@ -38,7 +38,7 @@ function one(sc, port) {
         else if (m.t === 'state') {
           goAt = m.goAt; const was = phase; phase = m.phase;
           if (phase === 'race' && was !== 'race' && !drive) drive = setInterval(tick, SEND_MS);
-          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.recKt = m.mine ? m.mine.pbK : null; res.otherKt = r ? r.kt : null; /* 기록 순위에는 카트 종류가 없어야 함 (본인 폰의 mine.pbK에만) */ res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
+          if (phase === 'result' && was === 'race') { const r = (m.records || [])[0]; res.record = r ? r.ms : null; res.recKt = m.mine ? m.mine.pbK : null; res.otherKt = r ? r.kt : undefined; /* 기록 순위에는 카트 종류가 없어야 함 (본인 폰의 mine.pbK에만) */ res.fin = m.results[0] && m.results[0].time; res.gridMs = -s0 / V * 1000; finish('끝'); }
         }
       });
       function tick() {
