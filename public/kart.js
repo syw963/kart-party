@@ -721,7 +721,10 @@
           if (!(Track.gateState(G, rt + eta - 0.15) && Track.gateState(G, rt + eta + (rash ? 0 : 0.3)))) wait = dist - 3 <= sp * sp / (2 * P.BRAKE) + 1 + sp * 0.06;
         }
         const j = Math.max(0, Math.min(L.N - 1, Math.round((lk.s + 9 + sp * 0.45) / L.ds)));
-        const e = wrap(Math.atan2(L.xs[j] - c.x, L.zs[j] - c.z) - c.yaw);
+        let ln = 0; // 지름길에서도 둘레의 차를 비켜 감 (지름길은 짧고 곧아서 내 차 기준 앞 · 옆 거리로 봄)
+        c.lk = 1; c.ln = NaN; c.cap = 0; // (lk: 지금 지름길 위. 이때 ln은 본 코스 기준이 아니라서 남에게 안 알림)
+        if (o.cars) { const lim = Math.max(0, L.half - 1.9); nTr = 0; nBlk = 0; trafficLocal(c, o.cars, sp, lk.d); if (nTr) { ln = pickLane(c, sp, 0, -lim, lim, lk.d); c.cap = capV; } else c.tl = NaN; }
+        const e = wrap(Math.atan2(L.xs[j] + L.nx[j] * ln - c.x, L.zs[j] + L.nz[j] * ln - c.z) - c.yaw);
         inp.steer = clamp(-e * gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
@@ -731,6 +734,7 @@
       }
     }
     let lane = o.lane || 0, hold = false;
+    nBlk = 0;
     if (T.obs.length) { // 앞에 놓인 지형지물: 지금 가려는 줄에 걸리면 옆줄로 (가까운 쪽, 길 안에서)
       const look = 16 + sp * 1.2, lim = T.hw[c.hi >= 0 ? c.hi : 0] - 1.7;
       for (let i = 0; i < T.obs.length; i++) {
@@ -738,18 +742,28 @@
         let ds = ob.s - c.s; if (ds < -T.len / 2) ds += T.len;
         if (ds < -3 || ds > look || Math.abs(ob.y - c.y) > 2.5) continue;
         const need = ob.r + 2.1 + (ob.mv ? ob.mv.R : 0); // 빙빙 도는 것은 도는 원 전체를 비켜 감 (한쪽에 늘 빈 줄이 있게 놓음)
+        if (nBlk < 16) { blk[nBlk++] = ob.d - need; blk[nBlk++] = ob.d + need; } // (둘레의 차를 비킬 때 이 줄로는 안 감)
         if (ob.mv) hold = true; if (Math.abs(ob.d - lane) >= need) continue;
         const l = ob.d + need, r = ob.d - need;
         lane = l <= lim && r >= -lim ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r;
       }
     }
+    let boxed = false;
     { // 좁아지는 구간: 가려는 줄이 길 밖이 되지 않게
       const N = T.N, ti = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % N) + N) % N, hl = Math.max(0, (hold ? T.hw[c.hi >= 0 ? c.hi : ti] : Math.min(T.hw[ti], T.hw[c.hi >= 0 ? c.hi : ti])) - 1.9); // (도는 지형지물을 비키는 동안은 지금 자리의 폭만 봄)
+      let lo = -hl, hi = hl;
       if (T.cl) { // 낭떠러지(벽 없는 쪽): 그쪽 가장자리에서 K.cliff만큼 더 떨어져서 달림 (지금 자리 · 보는 자리 · 그 사이 중 하나라도 열려 있으면)
         const ci = c.hi >= 0 ? c.hi : ti, mi = ((Math.round((c.s + (K.look0 + sp * K.look1) / 2) / T.ds) % N) + N) % N, a = T.cl[ci] | T.cl[ti] | T.cl[mi];
-        const lo = a & 2 ? -hl + K.cliff : -hl, hi = a & 1 ? hl - K.cliff : hl;
-        lane = lo <= hi ? clamp(lane, lo, hi) : (lo + hi) / 2;
-      } else lane = clamp(lane, -hl, hl);
+        if (a & 2) lo += K.cliff; if (a & 1) hi -= K.cliff;
+      }
+      lane = lo <= hi ? clamp(lane, lo, hi) : (lo + hi) / 2;
+      // 둘레의 차: 앞차에 곧 닿겠으면 옆줄로 비켜서 앞지르고, 바로 옆 차 쪽으로는 줄을 안 바꿈 (o.cars가 없으면 예전 그대로)
+      c.lk = 0; c.cap = 0;
+      if (o.cars && lo < hi && !c.air) {
+        nTr = 0; trafficTrack(c, T, o.cars, sp);
+        if (nTr) { lane = pickLane(c, sp, lane, lo, hi, c.d); boxed = boxedIn; c.cap = capV; } else c.tl = NaN;
+      }
+      c.ln = lane; // 지금 가려는 줄 (다른 봇이 비킬 때 봄)
     }
     const tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
     const err = wrap(Math.atan2(tgt.x - c.x, tgt.z - c.z) - c.yaw); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
@@ -768,7 +782,7 @@
       let ds = k.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
       if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
     }
-    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true;
+    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
     dodge(c, inp, T, sp, o.dodge, c.d, T.hw[c.hi >= 0 ? c.hi : 0]);
     if (T.trains.length) trainWait(c, inp, T, sp, o);
   }
@@ -824,7 +838,140 @@
     }
   }
   const near = new Float64Array(8), nearW = new Float64Array(8);
+
+  // ---------- 둘레의 차 비켜 가기 (봇) ----------
+  // 둘레의 차마다 '그 차가 있는 옆 자리 범위(trA~trB, 길 가운데에서 왼쪽 +) · 얼마나 신경 쓸지(trW, 0~1) · 어디 있는지(trK)'를 모은 뒤 pickLane이 갈 줄을 고름.
+  //  - 나란히(앞뒤로 겹침): 늘 신경 씀 → 그 차를 가로지르는 줄로는 안 가고, 옆으로 TR.side m보다 가까우면 벌어짐
+  //  - 앞차: 내가 더 빨라서 TR.ttc초 안에 닿겠을 때만, 가까울수록 더 → 옆줄로 비켜서 앞지름 (같은 빠르기로 앞서 가는 차는 그냥 따라감: 슬립스트림)
+  //  - 바로 뒤 옆(앞지른 차): 그 차 앞을 가로지르지만 않음 (끼어들지 않게). 그 밖의 뒤차는 신경 안 씀 (따라오는 차가 비킴)
+  // 그 차가 봇이면 그 차가 가려는 줄(q.ln)도 봐서, 거기까지를 그 차가 차지할 자리로 침 (둘이 같은 빈 줄로 몰리지 않게)
+  // cars: 같은 경기의 차들 (봇의 차 그대로, 또는 사람 차의 마지막 상태 { x, z, y, vx, vz, s, d, f }). 나 자신은 건너뜀
+  const TR = { len: 2.7, back: 5, need: 2.4, side: 2.8, ttc: 3.5, near: 1.5, look0: 12, look1: 1.3, tau: 0.35 }; // len: 차 길이, need · side: 앞차 · 옆 차와 가운데끼리 옆으로 이만큼 떨어지면 안 닿음(폭 1.6 + 틈)
+  const TR_MAX = 12, trA = new Float64Array(TR_MAX), trB = new Float64Array(TR_MAX), trW = new Float64Array(TR_MAX), trV = new Float64Array(TR_MAX), trG = new Float64Array(TR_MAX), trK = new Uint8Array(TR_MAX), blk = new Float64Array(16);
+  let nTr = 0, nBlk = 0, boxedIn = false, capV = 0;
+  // 비켜야 할 차인지 (떨어지는 중 · 레일 위는 안 비킴. 사람 차는 깃발로)
+  function solid(q) { return q.f !== undefined ? !(q.f & (F.FALL | F.RAIL)) : !(q.fallT > 0 || q.rail); }
+  // ds: 그 차가 나보다 앞선 거리, qd: 그 차의 옆 자리, ql: 그 차가 가려는 줄(모르면 NaN), vl: 그 차가 나에 비해 옆으로 움직이는 빠르기 (왼쪽 +)
+  function addCar(ds, qd, ql, vl, q, sp, d) {
+    if (ds < -TR.back || ds > TR.look0 + sp * TR.look1 || nTr >= TR_MAX) return;
+    const qv = Math.hypot(q.vx, q.vz);
+    let w = 1, k = 1, to = 0.5, tau = TR.tau; // k: 0 = 바로 뒤 옆, 1 = 나란히, 2 = 앞. to: 그 차가 가려는 줄 쪽으로 얼마나 옮겨 갔다고 볼지, tau: 옆으로 미끄러지는 것을 몇 초 앞까지 볼지
+    if (ds < -TR.len) { if (Math.abs(qd - d) < 1.2) return; k = 0; } // (바로 뒤에 붙은 차는 신경 안 씀)
+    else if (ds > TR.len) {
+      const gap = ds - TR.len, rel = sp - qv; // rel: 내가 얼마나 빨리 다가가는지
+      if (gap >= TR.near) w = rel > 0.05 ? clamp(1.4 * (1 - gap / rel / TR.ttc), 0, 1) : 0;
+      if (w <= 0) return;
+      k = 2; to = Math.min(1, gap / Math.max(rel, 0.5) / 0.8); tau = Math.min(0.8, gap / Math.max(rel, 0.5));
+    }
+    const ln = Number.isFinite(ql) ? qd + (ql - qd) * to : qd, sw = qd + clamp(vl * tau, -4, 4); // sw: 굽이에서 옆으로 쓸려 가는 차가 곧 닿을 자리
+    trA[nTr] = Math.min(qd, ln, sw); trB[nTr] = Math.max(qd, ln, sw); trW[nTr] = w; trK[nTr] = k; trV[nTr] = qv; trG[nTr] = ds - TR.len; nTr++;
+  }
+  // 본 코스 위: 길 기준 거리(s) · 옆 자리(d)로 봄 (굽이에서도 정확)
+  function trafficTrack(c, T, cars, sp) {
+    const ci = c.hi >= 0 ? c.hi : 0, half = T.hw[ci] + 1.5, myVl = c.vx * T.nx[ci] + c.vz * T.nz[ci];
+    for (let i = 0; i < cars.length; i++) {
+      const q = cars[i]; if (!q || q === c || !solid(q) || Math.abs((q.y || 0) - c.y) > 2.5 || !(Math.abs(q.d) <= half)) continue; // (지름길 위의 차는 본 코스에서 멀어서 빠짐)
+      let ds = q.s - c.s; if (!T.open) { if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len; }
+      const qi = q.hi >= 0 ? q.hi : ci;
+      addCar(ds, q.d, q.lk ? NaN : q.ln, q.vx * T.nx[qi] + q.vz * T.nz[qi] - myVl, q, sp, c.d);
+    }
+  }
+  // 지름길 위: 내 차 기준 앞 · 왼쪽 거리로 봄 (지름길은 짧고 곧음). d: 지름길 가운데에서 내 자리
+  function trafficLocal(c, cars, sp, d) {
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    for (let i = 0; i < cars.length; i++) {
+      const q = cars[i]; if (!q || q === c || !solid(q) || Math.abs((q.y || 0) - c.y) > 2.5) continue;
+      const dx = q.x - c.x, dz = q.z - c.z, left = dx * cy - dz * sy;
+      if (Math.abs(left) < 12) addCar(dx * sy + dz * cy, d + left, NaN, (q.vx - c.vx) * cy - (q.vz - c.vz) * sy, q, sp, d);
+    }
+  }
+  // 갈 줄 고르기: lo~hi를 0.4m 간격으로 훑어서 비용이 가장 작은 줄.
+  // 비용 = 원래 가려던 줄(want)에서 먼 정도 + 지금 자리(d)에서 먼 정도 + 방금 고른 줄(c.tl)에서 먼 정도(줄이 왔다 갔다 하지 않게) + 둘레의 차 · 지형지물에 막힌 정도
+  // 어느 줄로 가도 앞차에 막혀 있으면 boxedIn (부스터를 아낌), 곧 닿겠으면 capV (그 차보다 조금만 빠르게: 들이받지 않게 발을 뗌)
+  function pickLane(c, sp, want, lo, hi, d) {
+    const prev = c.tl, hasPrev = Number.isFinite(prev), n = Math.max(1, Math.round((hi - lo) / 0.4));
+    let best = want, bc = Infinity, bb = 0;
+    for (let k = 0; k <= n + 1; k++) {
+      const L = k <= n ? lo + (hi - lo) * k / n : want; // (원래 줄도 후보로)
+      let cost = 0.3 * Math.abs(L - want) + 0.15 * Math.abs(L - d) + (hasPrev ? 0.5 * Math.abs(L - prev) : 0), block = 0;
+      for (let i = 0; i < nTr; i++) {
+        const A = trA[i], B = trB[i], K = trK[i];
+        let ov = 0;
+        if ((d < A && L > A - 0.3) || (d > B && L < B + 0.3)) { if (K < 2) ov = 1; } // 옆 차를 가로질러야 가는 줄
+        if (K > 0 && ov < 1) { const gap = L < A ? A - L : L > B ? L - B : 0, need = K === 1 ? TR.side : TR.need; ov = Math.max(ov, 1 - gap / need); }
+        if (ov > 0) block += trW[i] * ov;
+      }
+      for (let i = 0; i < nBlk; i += 2) if (L > blk[i] && L < blk[i + 1]) cost += 3; // 지형지물에 걸리는 줄
+      cost += 4 * block;
+      if (cost < bc) { bc = cost; best = L; bb = block; }
+    }
+    c.tl = best; boxedIn = bb > 0.5;
+    capV = 0;
+    for (let i = 0; i < nTr; i++) { // 고른 줄에서도 바로 앞차에 닿겠으면: 그 차 빠르기 + 틈만큼만
+      if (trK[i] !== 2 || trG[i] > 6) continue;
+      const gap = best < trA[i] ? trA[i] - best : best > trB[i] ? best - trB[i] : 0, dd = Math.abs(d - (trA[i] + trB[i]) / 2);
+      if (gap < TR.need * 0.7 && dd < TR.need) { const v = trV[i] + Math.max(0, trG[i] - 0.5) * 0.8; if (!capV || v < capV) capV = v; }
+    }
+    return best;
+  }
   const AUTO = { look0: 10, look1: 0.5, gain: 2.4, on: 0.35, off: 0.22, hold: 0.2, vBrake: 99, bBrake: 2.2, cliff: 2.2 }; // cliff: 낭떠러지 쪽 가장자리에서 더 떨어지는 거리 (m)
 
-  return { P, F, AUTO, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };
+  // ---------- 봇 (서버 · 혼자 연습 · 검사 도구가 같이 씀) ----------
+  // 실력: 최고 속도 비율(1보다 크면 사람보다 빠름), 게이지가 차는 배율, 지름길 · 출발 부스터를 쓰는지.
+  // 봇마다 달리는 줄과 속도를 조금씩 다르게. 실력이 높을수록 가운데 줄(가장 빠른 줄)에 가깝게 달림
+  // risk: 기차 · 셔터 앞에서 '먼저 지나갈 수 있다'고 무리하는 정도 (무리하다가 깔려서 납작해질 수 있음. 실력이 높을수록 안 함)
+  const BOT = {
+    LANES: [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5],
+    LEVELS: [
+      { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5 },       // 쉬움: 바나나를 잘 못 피함
+      { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35 },  // 보통: 사람과 같은 차, 절반은 지름길
+      { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2 },    // 어려움: 조금 더 빠른 차, 모두 지름길
+      { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1 },    // 최강
+      { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0 },      // 지옥
+      { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0 },        // 신
+    ],
+    // slot: 봇 번호 (0부터). fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭. easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
+    config(slot, level) {
+      const base = BOT.LEVELS[level] || BOT.LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
+      return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT.LANES[slot % BOT.LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } };
+    },
+  };
+  // 봇의 실력만큼 빠르기 · 게이지 맞추기 (step 바로 뒤에 부름). go: 경기 중(출발 뒤 · 완주 전)
+  function botPace(c, inp, cfg, go) {
+    const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
+    if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
+    else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - 0.8 * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함)
+    else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
+    else if (cfg.speed > 1 && go && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
+    if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
+  }
+
+  // 한 기계가 둘 다 계산하는 두 차의 충돌 (서버 · 혼자 연습의 봇끼리). collide와 같은 식이지만 두 차를 모두 바로 옮기고 둘 다 살짝 돎.
+  // 레일 위 · 떨어지는 중 · 복귀 직후(깜빡임)인 차는 지나감 (폰 화면의 collide와 같음)
+  function collideCars(a, b, res) {
+    res.hit = false; res.jx = 0; res.jz = 0; res.ox = 0; res.oz = 0;
+    if (a.rail || b.rail || a.fallT > 0 || b.fallT > 0 || a.ghostT > 0 || b.ghostT > 0 || Math.abs(a.y - b.y) > 1.2) return res;
+    const dx0 = a.x - b.x, dz0 = a.z - b.z, far = 2 * (P.R + P.L);
+    if (dx0 * dx0 + dz0 * dz0 > far * far) return res;
+    const asy = Math.sin(a.yaw), acy = Math.cos(a.yaw), bsy = Math.sin(b.yaw), bcy = Math.cos(b.yaw), D = 2 * P.R;
+    const ma = (a.K || TYPES[0]).mass, mb = (b.K || TYPES[0]).mass, wa = mb / (ma + mb), wb = ma / (ma + mb);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const ka = i ? -P.L : P.L, kb = j ? -P.L : P.L;
+      const dx = a.x + asy * ka - (b.x + bsy * kb), dz = a.z + acy * ka - (b.z + bcy * kb), d2 = dx * dx + dz * dz;
+      if (d2 >= D * D || d2 < 1e-8) continue;
+      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = D - d;
+      a.x += nx * pen * wa; a.z += nz * pen * wa; b.x -= nx * pen * wb; b.z -= nz * pen * wb;
+      const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+      if (vn < 0) {
+        const J = -(1 + P.CAR_E) * vn, jx = J * wa * nx, jz = J * wa * nz, ox = -J * wb * nx, oz = -J * wb * nz;
+        a.vx += jx; a.vz += jz; b.vx += ox; b.vz += oz;
+        a.w += clamp(0.3 * (acy * ka * jx - asy * ka * jz), -1.2, 1.2);
+        b.w += clamp(0.3 * (bcy * kb * ox - bsy * kb * oz), -1.2, 1.2);
+        res.hit = true; res.jx += jx; res.jz += jz; res.ox += ox; res.oz += oz;
+      }
+    }
+    return res;
+  }
+
+  return { P, F, AUTO, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, wrap, clamp };
 });

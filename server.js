@@ -358,51 +358,43 @@ function syncBots() {
     players.set(key, b); bots.push(b);
   }
 }
-// 실력: 최고 속도 비율(1보다 크면 사람보다 빠름), 게이지가 차는 배율, 지름길 · 출발 부스터를 쓰는지.
-// 봇마다 달리는 줄과 속도를 조금씩 다르게. 실력이 높을수록 가운데 줄(가장 빠른 줄)에 가깝게 달림
-// risk: 기차 · 셔터 앞에서 '먼저 지나갈 수 있다'고 무리하는 정도 (무리하다가 깔려서 납작해질 수 있음. 실력이 높을수록 안 함)
-const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
-const BOT_LEVELS = [
-  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5 },       // 쉬움: 바나나를 잘 못 피함
-  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35 },  // 보통: 사람과 같은 차, 절반은 지름길
-  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2 },    // 어려움: 조금 더 빠른 차, 모두 지름길
-  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1 },    // 최강
-  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0 },      // 지옥
-  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0 },        // 신
-];
-function botConfig(slot, level) {
-  const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
-  // fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
-}
-const wakeAll = [];
+// 봇 실력 · 줄 · 설정은 kart.js의 Kart.BOT (혼자 연습 · 검사 도구와 같이 씀)
+const BOT_LEVELS = Kart.BOT.LEVELS, botConfig = Kart.BOT.config;
+const wakeAll = [], traffic = [], botList = [], hitRes = {};
 function runBots(t) {
   const P = Kart.P;
-  wakeAll.length = 0; // 슬립스트림: 달리는 차들의 지금 위치 · 속도 (사람은 마지막으로 받은 것)
-  for (const q of players.values()) if (q.racing && q.finishT == null) wakeAll.push(q.bot ? q.car : q.st);
-  for (const p of players.values()) {
-    if (!p.bot || !p.racing) continue;
+  wakeAll.length = 0; traffic.length = 0; botList.length = 0;
+  for (const q of players.values()) {
+    if (!q.racing) continue;
+    if (q.finishT == null) wakeAll.push(q.bot ? q.car : q.st); // 슬립스트림: 달리는 차들의 지금 위치 · 속도 (사람은 마지막으로 받은 것)
+    if (q.bot) { botList.push(q); traffic.push(q.car); } else if (q.finishT == null && q.connected) traffic.push(q.st); // 봇이 비켜 갈 차들 (사람 차는 onCarState가 길 위 자리 s · d를 붙여 둠)
+  }
+  for (const p of botList) {
     const c = p.car, cfg = p.cfg, go = t >= goAt && p.finishT == null;
     const dtb = Math.min(0.1, (t - p.botT) / 1000);
     if (go) Kart.wake(c, wakeAll, dtb);
-    p.acc += dtb; p.botT = t;
+    p.acc += dtb; p.botT = t; cfg.drive.cars = traffic;
     while (p.acc >= P.H) {
       p.acc -= P.H;
       p.inp.go = go; c.inf = settings.inf ? 1 : 0;
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
-      Kart.autoDrive(c, p.inp, T, cfg.drive);
+      Kart.autoDrive(c, p.inp, T, cfg.drive); // (둘레의 차를 보고 비켜 감: 앞차에 곧 닿겠으면 옆줄로 앞지르고, 나란히 가는 차 쪽으로는 안 감)
       T.now = t; // 빙빙 도는 지형지물의 자리
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
       if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
-      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
-      if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
-      else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
-      else if (cfg.speed > 1 && go && !c.air && sp > 8 && !p.inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
-      if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
+      Kart.botPace(c, p.inp, cfg, go); // 실력만큼 빠르기 · 게이지 (앞이 막혔으면 발을 뗌)
       c.ev = 0;
     }
-    if (go) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
+  }
+  // 봇끼리 부딪힘 ('차끼리 충돌'을 켰을 때. 사람과 봇은 사람 폰이 계산해서 'bump'로 알려 줌)
+  if (settings.bump && t >= goAt) for (let i = 0; i < botList.length; i++) for (let j = i + 1; j < botList.length; j++) {
+    const a = botList[i], b = botList[j];
+    if (a.finishT == null && b.finishT == null) Kart.collideCars(a.car, b.car, hitRes);
+  }
+  for (const p of botList) {
+    const c = p.car;
+    if (t >= goAt && p.finishT == null) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt);
@@ -514,7 +506,7 @@ function onCarState(p, m) {
 
   Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);
   if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc, st.y); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
-  p.hi = loc.i;
+  p.hi = loc.i; st.hi = loc.i; st.s = loc.s; st.d = loc.d; // (st.s · st.d: 봇이 이 차를 비켜 갈 때 보는 길 위 자리)
   const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev; // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
   p.prev = { s, t: ts, x: st.x, z: st.z, hazy };
   p.s = s;
