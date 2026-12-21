@@ -64,7 +64,7 @@ function race(id, level, nBots, seed, mode) {
         if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }
         else if (t - q.sAt > 4) { const g = Track.posAt(T, c.s, 0), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; m.gauge = c.gauge; m.boosters = c.boosters; m.ghostT = 1.5; q.c = c = m; q.sAt = t; q.stuck++; }
         const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);
-        Track.advance(T, q.ps, s);
+        if (!Track.linkPass(T, q.ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, q.ps, s);
         if (Track.finished(T, q.ps, laps)) { q.fin = t; done++; }
       }
     }
