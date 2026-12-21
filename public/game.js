@@ -39,7 +39,7 @@ let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw =
 let gw = 0, gh = 0, rotated = false, quality = 1, frameAvg = 16, qualityAt = 0;
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
-let bananas = [], taps = [], simT = NaN, lagMs = 0, rttMin = Infinity;
+let bananas = [], simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
 let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
@@ -78,9 +78,6 @@ const CSS = `
 #game .big.small { font-size: 44px; }
 #game .warn { left: 50%; top: 24%; transform: translateX(-50%); font-weight: 900; font-size: 22px; background: rgba(255,61,60,.9); padding: 6px 18px; border-radius: 999px; display: none; }
 #game .warn.on { display: block; }
-#game .tap { left: 50%; top: 34%; transform: translateX(-50%); font-weight: 900; font-size: 20px; background: rgba(53,214,255,.92); color: #10222b; text-shadow: none; padding: 6px 18px; border-radius: 999px; display: none; pointer-events: none; }
-#game .tap.on { display: block; animation: kpTap .32s ease-in-out infinite alternate; }
-@keyframes kpTap { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.14); } }
 #game .btn { position: absolute; display: grid; place-items: center; font-weight: 900; border: 3px solid rgba(255,255,255,.65); background: rgba(20,22,30,.3); border-radius: 24px; text-shadow: 0 1px 2px rgba(0,0,0,.5); pointer-events: auto; touch-action: none; }
 #game .btn.on { background: rgba(255,255,255,.4); border-color: #fff; }
 #game .rear { display: none; left: 50%; top: calc(48px + var(--st)); transform: translateX(-50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
@@ -93,7 +90,7 @@ const CSS = `
 #game .editbar b[data-e="done"] { background: #ff3d8b; }
 #game.edit { background: linear-gradient(#8fd3ff 0 46%, #747b8a 46% 100%); }
 #game.edit .editbar { display: flex; }
-#game.edit canvas.view, #game.edit .big, #game.edit .warn, #game.edit .tap, #game.edit .toast, #game.edit .result, #game.edit .keys, #game.edit .perf, #game.edit .time, #game.edit .lap, #game.edit .place { display: none !important; }
+#game.edit canvas.view, #game.edit .big, #game.edit .warn, #game.edit .toast, #game.edit .result, #game.edit .keys, #game.edit .perf, #game.edit .time, #game.edit .lap, #game.edit .place { display: none !important; }
 #game.edit .btn { display: grid !important; }
 #game.edit .btn.sel { outline: 3px dashed #ffd23a; outline-offset: 5px; }
 #game { --dir: min(136px, 17vmax); } /* 방향키 크기: 화면 긴 쪽의 17% (최대 136px) */
@@ -138,8 +135,8 @@ function buildDom() {
     '<div class="ui lap">1 / 3 바퀴</div><div class="ui time">0:00.0</div><div class="ui toast"></div>' +
     '<canvas class="ui map" width="' + MAP_W + '" height="' + MAP_H + '"></canvas><div class="ui perf"></div>' +
     '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
-    '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div><div class="ui tap">화면 연타!</div>' +
-    '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · C 연타 · R 복귀</div>' +
+    '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div>' +
+    '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀</div>' +
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
     '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost">부스터</div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
@@ -149,7 +146,7 @@ function buildDom() {
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), tap: q('.tap'), boost: q('.bBoost'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
   bindInput();
 }
@@ -1347,13 +1344,6 @@ function boostPress() {
   }
   inp.boost = true;
 }
-// 연타 부스터: 느릴 때(벽에 박았거나 바나나를 밟은 뒤) 화면의 빈 곳을 0.7초 안에 세 번 두드리면 잠깐 가속
-function tapScreen() {
-  const t = performance.now();
-  taps.push(t); while (taps.length && t - taps[0] > 700) taps.shift();
-  if (taps.length < 3 || !me || !inp.go || !(srvNow() - goAt > 2500)) return;
-  if (Kart.tapBoost(me)) { taps.length = 0; setText(els.toast, '연타 부스터!'); lapToastUntil = t + 900; }
-}
 function press(k, down) {
   if (k === 'L') btnL = down; else if (k === 'R') btnR = down;
   else if (k === 'drift') inp.drift = down;
@@ -1386,7 +1376,6 @@ function bindInput() {
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange', 'orientationchange', 'pagehide']) window.addEventListener(ev, releaseTouch);
   document.addEventListener('fullscreenchange', releaseTouch); document.addEventListener('webkitfullscreenchange', releaseTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
-  root.addEventListener('pointerdown', (e) => { if (editing || !running || (e.target.closest && e.target.closest('.btn, .editbar, .result'))) return; tapScreen(); });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   const inBox = (e) => e.target && e.target.closest && e.target.closest('.result .box'); // 결과 상자는 손가락으로 굴릴 수 있게 (나머지 게임 화면은 스크롤 · 확대를 막음)
   root.addEventListener('touchstart', (e) => { if (!inBox(e)) e.preventDefault(); }, { passive: false });
@@ -1400,7 +1389,6 @@ function bindInput() {
     else if (c === 'ArrowDown' || c === 'KeyS') inp.brake = down;
     else if (c === 'Space' || c === 'KeyX' || c === 'ControlLeft') { if (down && !e.repeat) boostPress(); }
     else if (c === 'KeyR') { if (down && !e.repeat) doReset(); }
-    else if (c === 'KeyC') { if (down && !e.repeat) tapScreen(); }
     else if (c === 'KeyF') { if (down && !e.repeat && window.__fs) window.__fs.toggle(); }
     else if (c === 'KeyM') { if (down && !e.repeat && Sfx) Sfx.setMuted(!Sfx.muted()); }
     else return;
@@ -1680,7 +1668,6 @@ function hud(t, now, sp) {
   const k = me.hi >= 0 ? me.hi : 0, along = me.vx * T.tx[k] + me.vz * T.tz[k];
   wrongT = along < -4 && inp.go ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
-  els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air && !(me.flatT > 0) && !(me.fallT > 0) && !(T.timed && inp.brake)); // 느려졌을 때: 연타 부스터 안내
 }
 // 미니맵: 코스 전체가 아니라 내 차 둘레만 크게. 내 차는 아래쪽 가운데에 두고, 보는 방향(카메라)이 늘 위쪽이 되게 지도를 돌려서 바로 앞길이 넓게 보임
 function drawMap(x, z, yaw) {
@@ -1752,7 +1739,7 @@ function applyGrid(m) {
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
   { const K = Kart.typeOf(myKt); setText(els.ktag, myKt ? K.name : ''); els.ktag.style.color = K.color; }
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
-  T.banGone.fill(m.nb ? 1 : 0); taps.length = 0; // nb: 바나나 끔
+  T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   els.result.classList.remove('on');
 }

@@ -54,10 +54,6 @@
     SPIN_KEEP: 0.7,      // 밟는 순간 남는 속도 비율 (그 뒤 도는 동안 계속 느려짐)
     BAN_R: 1.5,          // 바나나에 이만큼 가까이 가면 밟은 것 (m)
     BAN_SAFE: 0.6,       // 돌고 난 뒤 이 시간 동안은 다시 밟지 않음
-    TAP_V: 18,           // 연타 부스터: 이 속도보다 느릴 때만 쓸 수 있음 (벽에 박았거나 바나나를 밟은 뒤 다시 속도를 붙이는 용도)
-    TAP_T: 0.9,          // 연타 부스터 지속 시간
-    TAP_KICK: 4,         // 연타 부스터가 터지는 순간 붙는 속도
-    TAP_GAP: 1.5,        // 연타 부스터를 다시 쓸 수 있을 때까지
     SLIP_NEAR: 2.5,      // 슬립스트림: 앞차 뒤 이 거리부터
     SLIP_FAR: 16,        // 이 거리까지, 앞차가 지나간 자리(바람이 갈라진 곳)에 붙어 달리면 걸림
     SLIP_W: 1.5,         // 바람길의 반폭 (멀수록 조금 넓어짐)
@@ -92,7 +88,7 @@
   // 능력치는 막대 네 개 [최고 속도, 가속, 코너링, 무게] (1~5칸, 다섯 카트 모두 합이 12)로 정하고, 막대 한 칸이 주행 계산의 배율을 STEP만큼 바꿈.
   // 3칸이 '기본'(배율 1 = 카트 종류가 생기기 전의 차). 메인 화면의 '기본 카트만'을 켜면 모두 0번(기본)으로 달림.
   //  v 최고 속도(부스터 · 발판 · 드리프트 끝 순간 가속의 최고 속도도 같은 배율)
-  //  acc 가속(평소 엔진 힘과 연타 부스터의 힘). 3칸보다 적으면 한 칸에 accDown만큼만 줄어듦 (많으면 acc만큼 늚)
+  //  acc 가속(평소 엔진 힘). 3칸보다 적으면 한 칸에 accDown만큼만 줄어듦 (많으면 acc만큼 늚)
   //  코너링 막대 하나가 다섯 가지를 같이 바꿈: turn 평소 회전, drift 드리프트 회전, drag 미끄러질 때 잃는 속도(−면 덜 잃음),
   //    grip 접지력(드리프트를 놓은 뒤 빨리 바로잡힘), gauge 미끄러지는 동안 게이지가 차는 빠르기
   //  mass 무게: 차끼리 부딪히면 무거울수록 덜 밀리고 상대를 더 세게 밂 (같은 무게면 예전처럼 반씩).
@@ -103,7 +99,7 @@
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
     { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고 덜 미끄러지며, 드리프트로 게이지가 빨리 참' },
-    { name: '가속', short: '가속', color: '#ffd23a', bars: [3, 5, 2, 2], desc: '출발이 빠르고, 느려져도 금방 다시 빨라짐 (연타 부스터도 셈)' },
+    { name: '가속', short: '가속', color: '#ffd23a', bars: [3, 5, 2, 2], desc: '출발이 빠르고, 느려져도 금방 다시 빨라짐' },
     { name: '최고속도', short: '속도', color: '#ff5d6c', bars: [5, 2, 2, 3], desc: '직선에서 가장 빠르지만 크게 돌고 잘 미끄러짐' },
     { name: '몸싸움', short: '몸싸움', color: '#c583ff', bars: [4, 2, 2, 4], desc: '무거워서 잘 안 밀리고 상대를 밀어냄, 벽에 박아도 덜 느려짐' },
   ];
@@ -129,7 +125,7 @@
   //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가(떨어졌다가) 다시 출발하는 자리로 옮겨짐, 2048 낭떠러지에서 떨어지기 시작함
   function create(x, z, yaw, kt) {
     return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
-      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, tapT: 0, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
+      y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
       flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, gd: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
   }
   // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
@@ -141,7 +137,7 @@
   function railStep(c, inp, T, C) {
     const h = P.H, N = C.N, main = C === T;
     c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.slip = 0; c.spinT = 0; c.grip = P.GRIP; c.pad = 0; c.air = 0; c.vy = 0; c.hit *= 0.9; inp.boost = false;
-    if (c.banT > 0) c.banT -= h; if (c.tapT > 0) c.tapT -= h; if (c.slipT > 0) c.slipT -= h;
+    if (c.banT > 0) c.banT -= h; if (c.slipT > 0) c.slipT -= h;
     if (c.boostT > 0) c.boostT -= h; if (c.padT > 0) c.padT -= h; if (c.miniT > 0) c.miniT -= h; if (c.ghostT > 0) c.ghostT -= h;
     let v = Math.hypot(c.vx, c.vz);
     v += clamp((inp.go ? P.RAIL_V : 0) - v, -P.RAIL_ACC * h, P.RAIL_ACC * h);
@@ -331,7 +327,6 @@
     const h = P.H, go = !!inp.go && !(c.spinT > 0), air = !!c.air; // 바나나를 밟고 도는 동안은 출발 전처럼 아무것도 못 하고 느려짐
     if (c.spinT > 0) c.spinT -= h;
     if (c.banT > 0) c.banT -= h;
-    if (c.tapT > 0) c.tapT -= h;
     if (c.slipT > 0) c.slipT -= h;
     const K = c.K || TYPES[0]; // 카트 종류의 배율
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판)
@@ -649,15 +644,6 @@
     return inside;
   }
 
-  // 연타 부스터: 느릴 때 화면을 연달아 두드리면 잠깐 가속. 썼으면 true
-  function tapBoost(c) {
-    if (c.air || c.spinT > 0 || c.tapT > 0 || Math.hypot(c.vx, c.vz) >= P.TAP_V) return false;
-    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    c.vx += sy * P.TAP_KICK; c.vz += cy * P.TAP_KICK;
-    c.miniT = Math.max(c.miniT, P.TAP_T); c.tapT = P.TAP_GAP; c.ev |= 2;
-    return true;
-  }
-
   // 출발 부스터: 출발 신호에 맞춰 부스터 버튼을 누르면 받음. level 2 = 딱 맞춤, 1 = 조금 어긋남
   function startBoost(c, level) {
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), kick = level >= 2 ? 6 : 3;
@@ -935,5 +921,5 @@
   const near = new Float64Array(8), nearW = new Float64Array(8);
   const AUTO = { look0: 10, look1: 0.5, gain: 2.4, on: 0.35, off: 0.22, hold: 0.2, vBrake: 99, bBrake: 2.2, cliff: 2.2, jump: 2.6 }; // jump: 점프대 앞뒤에서 벽에서 더 떨어지는 거리 (m) // cliff: 낭떠러지 쪽 가장자리에서 더 떨어지는 거리 (m)
 
-  return { P, F, AUTO, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, tapBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };
+  return { P, F, AUTO, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, autoDrive, wrap, clamp };
 });
