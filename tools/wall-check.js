@@ -17,6 +17,9 @@ function inPage() {
     if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.05) continue;
     faces.push([a[0], a[2], b[0], b[2], Math.max(a[1], b[1]), hi]);
   }
+  // 섬의 옆면: 따로 만든 모델('islands')의 세로 판 (높이는 섬마다 다름)
+  g.scene.traverse((m) => { if (m.name !== 'islands') return; const p = m.geometry.attributes.position.array;
+    for (let q = 0; q + 17 < p.length; q += 9) { const v = [0, 1, 2].map((k) => [p[q + k * 3], p[q + k * 3 + 1], p[q + k * 3 + 2]]), lo = Math.min(v[0][1], v[1][1], v[2][1]), hi = Math.max(v[0][1], v[1][1], v[2][1]); if (hi - lo < 0.9) continue; const a = v[0], b = v.find((r) => Math.hypot(r[0] - a[0], r[2] - a[2]) > 0.05); if (b) faces.push([a[0], a[2], b[0], b[2], lo + 0.1, hi]); } });
   // 네거리(평면 교차)의 빛 울타리: 가로지르는 길 위에는 벽 대신 그 구간을 달리는 차에게만 보이는 띠를 세움 → '안 보이는 벽' 검사에서는 그려진 벽으로 침 (가짜 벽 검사에서는 뺌: 가로지르는 차는 지나가야 함)
   const walls = faces.length; let fences = 0;
   g.scene.traverse((m) => { if (m.name !== 'xfence') return; const w = m.geometry.parameters.width / 2, cx = Math.cos(m.rotation.y) * w, cz = -Math.sin(m.rotation.y) * w, y = m.position.y - 0.75;
@@ -39,9 +42,14 @@ function inPage() {
   };
   const o = {}, rolled = (x, z, y) => { if (!T.hasRoll) return false; Track.locate(T, x, z, null, 0, o, y); for (let k = -3; k <= 3; k++) if (T.wp[((o.i + k) % T.N + T.N) % T.N] && Math.abs(o.d) < T.hw[o.i] + 30) return true; return false; }; // 말린 길은 그림만 말아 놓은 것이라 자리가 다름 → 뺌
   for (let i = 0; i < T.N; i++) { if (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.wp && T.wp[i])) continue; if (T.warp && i * T.ds > T.warp.s0 - 2 && i * T.ds < T.warp.s1 + 2) continue;
-    for (const sg of [1, -1]) edge(T.xs[i] + T.nx[i] * sg * T.hw[i], T.zs[i] + T.nz[i] * sg * T.hw[i], -T.nx[i] * sg, -T.nz[i] * sg, T.tx[i], T.tz[i], T.ys[i], '본 코스 s=' + Math.round(i * T.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽'), nearX(i) ? i : null); }
+    for (const sg of [1, -1]) edge(T.xs[i] + T.nx[i] * sg * (sg > 0 ? T.hl : T.hr)[i], T.zs[i] + T.nz[i] * sg * (sg > 0 ? T.hl : T.hr)[i], -T.nx[i] * sg, -T.nz[i] * sg, T.tx[i], T.tz[i], T.ys[i], '본 코스 s=' + Math.round(i * T.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽'), nearX(i) ? i : null); }
   T.links.forEach((L, k) => { if (L.rail) return; for (let j = 0; j < L.N; j++) for (const sg of [1, -1]) { const h = L.hl ? (sg > 0 ? L.hl : L.hr)[j] : L.half; edge(L.xs[j] + L.nx[j] * sg * h, L.zs[j] + L.nz[j] * sg * h, -L.nx[j] * sg, -L.nz[j] * sg, L.tx[j], L.tz[j], L.ys[j], '갈림길' + k + ' s=' + Math.round(j * L.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽')); } });
   T.plazas.forEach((pl, k) => { for (let a = 0; a < 6.283; a += 1 / pl.r) { const cx = Math.cos(a), cz = Math.sin(a); edge(pl.x + cx * pl.r, pl.z + cz * pl.r, -cx, -cz, -cz, cx, pl.y, '광장' + k); } });
+  // 다각형 광장 · 폭이 뚝 바뀌는 자리의 둘레(안쪽에서) · 섬(바깥쪽에서). 꼭짓점 0.8m 안은 다른 변이 밀 수 있어서 뺌
+  const ring = (A, inward, tag) => { for (let e = 0; e < A.n; e++) { const p = A.pts[e], q = A.pts[(e + 1) % A.n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l, sg = A.sg * (inward ? -1 : 1);
+    for (let u = l > 2 ? 0.9 : l / 2; u < l; u += 0.7) edge(p[0] + tx * u, p[1] + tz * u, tz * sg, -tx * sg, tx, tz, A.C ? Track.groundAt(T, p[0], p[1], null, o) : A.y, tag); } };
+  (T.areas || []).forEach((A, k) => ring(A, true, (A.C ? '폭 바뀜 s=' + Math.round(A.s0) : '각진 광장' + k)));
+  (T.islands || []).forEach((A, k) => ring(A, false, '섬' + k));
   // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면(차 반지름 0.8m) 반드시 밀려나야 함
   for (const f of faces.slice(0, walls)) { const mx = (f[0] + f[2]) / 2, mz = (f[1] + f[3]) / 2; if (rolled(mx, mz, f[4])) continue;
     const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * 0.5, pz = ex / l * 0.5; // 판의 양쪽 0.5m 자리 (차 반지름 0.8m → 진짜 벽이면 길 쪽에 둔 차가 0.3m 밀림)

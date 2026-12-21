@@ -93,7 +93,7 @@ function simulate(id, drvKey, opt) {
     if (st.trace) st.trace.push({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, vx: c.vx, vz: c.vz, air: c.air, hi: c.hi, ly: c.ly, s: c.s, d: c.d, bt: c.boostT, pt: c.padT, mt: c.miniT, hit: c.hit, ev: evs, drift: c.drift, steer: c.steer, slip: c.slip });
     if (!Number.isFinite(c.x + c.z + c.y + c.yaw + c.vx + c.vz)) { ev.nan.push({ t, s: b.s }); break; }
     const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);
-    Track.advance(T, ps, s);
+    if (!Track.linkPass(T, ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, ps, s);
     if (drv.kind !== 'chaos' && Track.finished(T, ps, laps)) { st.finished = true; st.t = t; break; }
     if (n < 5) continue;
     const at = { s: Math.round(c.s), d: +c.d.toFixed(1), t: +t.toFixed(2) };
@@ -132,13 +132,15 @@ function simulate(id, drvKey, opt) {
     hist.push(sp); if (hist.length > 30) hist.shift();
     if (hist.length === 30 && hist[0] - sp > 8 && !(c.spinT > 0) && !inp.brake) { ev.dip.push(Object.assign({ from: +hist[0].toFixed(0), to: +sp.toFixed(0) }, at)); hist.length = 0; }
     // 코스 밖 (벽을 뚫음)
-    if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && !warped && !(c.air && c.y > c.ly + Kart.P.WALL_CLEAR - 0.2) && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
+    const side = (c.d > 0 ? T.hl : T.hr)[c.hi], flying = c.air && c.y > c.ly + Kart.P.WALL_CLEAR - 0.2;
+    if (Math.abs(c.d) > side + 0.6 && !onRail && !warped && !flying && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0 && !T.areas.some((A) => Track.nearPoly(A, c.x, c.z, 1) && Track.polyDist(A, c.x, c.z, tmp) < 0.1)) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - side).toFixed(2) }, at));
+    else if (T.islands.length && !warped && !c.air && Track.islandDist(T, c.x, c.z, c.y) < 0.2) ev.off.push(Object.assign({ island: 1 }, at)); // 섬 안으로 들어감
     // 끼임 (마구잡이 말고): 3초 동안 5m도 못 감 → 서버 봇처럼 길 가운데로 복귀
     if (drv.kind !== 'chaos') {
       if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
       else if (t - lastProg.t > 3) {
         ev.stuck.push(Object.assign({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), y: +c.y.toFixed(1), yaw: +c.yaw.toFixed(2) }, at));
-        const gg = Track.posAt(T, c.s, 0), k = Kart.create(gg.x, gg.z, gg.yaw, c.kt); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };
+        const gg = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), k = Kart.create(gg.x, gg.z, gg.yaw, c.kt); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };
       }
     }
   }

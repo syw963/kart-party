@@ -305,6 +305,7 @@
     var x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (var i = 0; i < T.N; i++) { if (Track.hidden(T, i * T.ds)) continue; x0 = Math.min(x0, T.xs[i]); x1 = Math.max(x1, T.xs[i]); z0 = Math.min(z0, T.zs[i]); z1 = Math.max(z1, T.zs[i]); }
     T.plazas.forEach(function (p) { x0 = Math.min(x0, p.x - p.r); x1 = Math.max(x1, p.x + p.r); z0 = Math.min(z0, p.z - p.r); z1 = Math.max(z1, p.z + p.r); }); // (둥근 방이 잘리지 않게)
+    T.areas.forEach(function (A) { x0 = Math.min(x0, A.x0); x1 = Math.max(x1, A.x1); z0 = Math.min(z0, A.z0); z1 = Math.max(z1, A.z1); });
     var pad = T.half + 8, sc = Math.min(cv.width / (x1 - x0 + 2 * pad), cv.height / (z1 - z0 + 2 * pad));
     // 위에서 내려다본 모습 (폰의 3D 화면과 방향이 맞도록 x를 뒤집음)
     fit = { sc: sc, ox: cv.width / 2 + (x0 + x1) / 2 * sc, oy: cv.height / 2 + (z0 + z1) / 2 * sc };
@@ -357,6 +358,7 @@
       else { ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = 2 * wmin * sc + 8; ctx.stroke(); ctx.strokeStyle = '#565b68'; ctx.lineWidth = 2 * wmin * sc; ctx.stroke(); }
       ctx.lineCap = 'round';
     }
+    Track.mapShapes(T, ctx, X, Y, sc, { edge: '#f4f4f4', road: '#565b68', grass: (T.theme.ground && T.theme.ground[1]) || '#5fae58', bd: 8 }); // 좌우 폭이 다른 길 · 다각형 광장 · 섬
     if (T.warp) [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]].forEach(function (q) { ctx.strokeStyle = '#c59bff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), Math.max(7, sc * 7), 0, 6.283); ctx.stroke(); }); // 웜홀 (들어가는 곳 · 나오는 곳)
     T.t0 = snap.goAt || 0; T.now = now; Track.moveObs(T, now); // (t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차의 자리)
     var rt = Track.raceT(T);
