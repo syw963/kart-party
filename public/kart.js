@@ -903,6 +903,13 @@
         const ci = c.hi >= 0 ? c.hi : ti, mi = ((Math.round((c.s + (K.look0 + sp * K.look1) / 2) / T.ds) % N) + N) % N, a = T.cl[ci] | T.cl[ti] | T.cl[mi];
         if (a & 2) mL = Math.max(mL, K.cliff); if (a & 1) mR = Math.max(mR, K.cliff);
       }
+      if (o.cars) for (let k = 0; k < T.links.length; k++) { // 안 가는 낭떠러지 · 끊긴 지름길의 입구 옆: 그쪽 가장자리에서 TR.mouth만큼 떨어져 달림 (다른 차에 밀려 그 길로 들어가 떨어지지 않게)
+        const L = T.links[k]; if (!(L.cl || L.gap) || L.dead || (!L.nobot && (L.long ? o.easy : o.cut) && (!L.split || o.fork))) continue;
+        let ds = L.sA - c.s; if (!T.open) { if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len; }
+        if (ds < -TR.mouthS || ds > TR.mouthS) continue;
+        if (L.bside === undefined) { const j = Math.min(L.N - 1, Math.round(20 / L.ds)); Track.locate(T, L.xs[j], L.zs[j], null, 0, lk); L.bside = Math.sign(lk.d); }
+        if (L.bside > 0) mL = Math.max(mL, TR.mouth); else mR = Math.max(mR, TR.mouth);
+      }
       const lo = -hl + mL, hi = hl - mR;
       lane = lo <= hi ? clamp(lane, lo, hi) : (lo + hi) / 2;
       // 둘레의 차: 앞차에 곧 닿겠으면 옆줄로 비켜서 앞지르고, 바로 옆 차 쪽으로는 줄을 안 바꿈 (o.cars가 없으면 예전 그대로)
@@ -1016,8 +1023,8 @@
   //  - 바로 뒤 옆(앞지른 차): 그 차 앞을 가로지르지만 않음 (끼어들지 않게). 그 밖의 뒤차는 신경 안 씀 (따라오는 차가 비킴)
   // 그 차가 봇이면 그 차가 가려는 줄(q.ln)도 봐서, 거기까지를 그 차가 차지할 자리로 침 (둘이 같은 빈 줄로 몰리지 않게)
   // cars: 같은 경기의 차들 (봇의 차 그대로, 또는 사람 차의 마지막 상태 { x, z, y, vx, vz, s, d, f }). 나 자신은 건너뜀
-  const TR = { len: 2.7, back: 5, need: 2.4, side: 2.8, ttc: 3.5, near: 1.5, look0: 12, look1: 1.3, tau: 0.35, yield: 2 }; // yield: 좁은 곳에서 조금 앞선 옆 차 뒤로 들어갈 때 그 차보다 이만큼 느리게 (m/s) // len: 차 길이, need · side: 앞차 · 옆 차와 가운데끼리 옆으로 이만큼 떨어지면 안 닿음(폭 1.6 + 틈)
-  const TR_MAX = 12, trA = new Float64Array(TR_MAX), trB = new Float64Array(TR_MAX), trW = new Float64Array(TR_MAX), trV = new Float64Array(TR_MAX), trG = new Float64Array(TR_MAX), trK = new Uint8Array(TR_MAX), blk = new Float64Array(16);
+  const TR = { len: 2.7, back: 5, need: 2.4, side: 2.8, ttc: 3.5, near: 1.5, look0: 12, look1: 1.3, tau: 0.35, yield: 2, yield1: 5, hit: 1.7, mouth: 4, mouthS: 35 }; // hit: 앞차와 가운데끼리 옆으로 이만큼보다 가까우면 지금 겹쳐 있는 것 (폭 1.6) // yield: 좁은 곳에서 조금 앞선 옆 차 뒤로 들어갈 때 그 차보다 이만큼 느리게 (m/s), yield1: 줄이 하나뿐인 곳에서 // len: 차 길이, need · side: 앞차 · 옆 차와 가운데끼리 옆으로 이만큼 떨어지면 안 닿음(폭 1.6 + 틈)
+  const TR_MAX = 12, trA = new Float64Array(TR_MAX), trB = new Float64Array(TR_MAX), trW = new Float64Array(TR_MAX), trV = new Float64Array(TR_MAX), trG = new Float64Array(TR_MAX), trQ = new Float64Array(TR_MAX), trK = new Uint8Array(TR_MAX), blk = new Float64Array(16);
   let nTr = 0, nBlk = 0, boxedIn = false, capV = 0;
   // 비켜야 할 차인지 (떨어지는 중 · 레일 위는 안 비킴. 사람 차는 깃발로)
   function solid(q) { return q.f !== undefined ? !(q.f & (F.FALL | F.RAIL)) : !(q.fallT > 0 || q.rail); }
@@ -1034,7 +1041,7 @@
       k = 2; to = Math.min(1, gap / Math.max(rel, 0.5) / 0.8); tau = Math.min(0.8, gap / Math.max(rel, 0.5));
     }
     const ln = Number.isFinite(ql) ? qd + (ql - qd) * to : qd, sw = qd + clamp(vl * tau, -4, 4); // sw: 굽이에서 옆으로 쓸려 가는 차가 곧 닿을 자리
-    trA[nTr] = Math.min(qd, ln, sw); trB[nTr] = Math.max(qd, ln, sw); trW[nTr] = w; trK[nTr] = k; trV[nTr] = qv; trG[nTr] = ds - TR.len; nTr++;
+    trA[nTr] = Math.min(qd, ln, sw); trB[nTr] = Math.max(qd, ln, sw); trW[nTr] = w; trK[nTr] = k; trV[nTr] = qv; trG[nTr] = ds - TR.len; trQ[nTr] = qd; nTr++;
   }
   // 본 코스 위: 길 기준 거리(s) · 옆 자리(d)로 봄 (굽이에서도 정확)
   function trafficTrack(c, T, cars, sp) {
@@ -1078,14 +1085,16 @@
     c.tl = best; boxedIn = bb > 0.5;
     capV = 0;
     for (let i = 0; i < nTr; i++) { // 고른 줄에서도 바로 앞차에 닿겠으면: 그 차 빠르기 + 틈만큼만
-      if (trK[i] !== 2 || trG[i] > 6) continue;
+      if (trK[i] === 0 || trG[i] > 6) continue;
       const gap = best < trA[i] ? trA[i] - best : best > trB[i] ? best - trB[i] : 0, dd = Math.abs(d - (trA[i] + trB[i]) / 2);
-      if (gap < TR.need * 0.7 && dd < TR.need) { const v = trV[i] + Math.max(0, trG[i] - 0.5) * 0.8; if (!capV || v < capV) capV = v; }
+      if (trK[i] === 2 && gap < TR.need * 0.7 && dd < TR.need) { const v = trV[i] + Math.max(0, trG[i] - 0.5) * 0.8; if (!capV || v < capV) capV = v; }
+      if (trG[i] + TR.len > 0.3 && trG[i] < 3 && Math.abs(d - trQ[i]) < TR.hit) { const v = trV[i] + (trG[i] - 0.5) * 0.8; if (!capV || v < capV) capV = Math.max(1, v); } // 지금 바로 앞에 겹쳐 있음 (줄을 바꾸는 중이라도): 떨어질 때까지 그 차보다 느리게
     }
-    if (boxedIn) for (let i = 0; i < nTr; i++) { // 어느 줄도 막혔는데 조금 앞서 나란히 가는 차가 내 줄에 걸치면 (좁아지는 곳 · 한 줄 다리 입구): 그 뒤로 들어가게 살짝 늦춤
-      if (trK[i] !== 1 || trG[i] + TR.len < 0.5) continue;
+    const one = hi - lo < 0.01; // 줄이 하나뿐 (한 줄로 지나가는 다리 · 점프대 앞뒤): 나란히 가다 조금이라도 뒤진 차가 확실히 물러나서 뒤로 들어감 (안 그러면 둘이 같은 줄로 모이다가 부딪혀 낭떠러지로 떨어짐)
+    if (boxedIn || one) for (let i = 0; i < nTr; i++) { // 어느 줄도 막혔는데 조금 앞서 나란히 가는 차가 내 줄에 걸치면 (좁아지는 곳 · 한 줄 다리 입구): 그 뒤로 들어가게 살짝 늦춤
+      if (trK[i] !== 1 || trG[i] + TR.len < (one ? 0 : 0.5)) continue;
       const gap = best < trA[i] ? trA[i] - best : best > trB[i] ? best - trB[i] : 0;
-      if (gap < TR.side * 0.6) { const v = trV[i] - TR.yield; if (!capV || v < capV) capV = v; }
+      if (gap < TR.side * (one ? 1 : 0.6)) { const v = trV[i] - (one ? TR.yield1 : TR.yield); if (!capV || v < capV) capV = v; }
     }
     return best;
   }
@@ -1116,7 +1125,7 @@
   function botPace(c, inp, cfg, go) {
     const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
     if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
-    else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - 0.8 * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함)
+    else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - (c.boostT > 0 || c.padT > 0 ? 2 : 0.8) * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함. 부스터 · 발판으로 빨라지는 중이면 브레이크까지)
     else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
     else if (cfg.speed > 1 && go && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
     if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참

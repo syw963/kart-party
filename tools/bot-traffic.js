@@ -8,6 +8,7 @@
 //       ghost : '차끼리 충돌' 끔 — 비켜 가기만 하고 부딪히지는 않음
 //       solo  : 견줄 기준 — 봇마다 혼자 달린 것처럼 (서로 슬립스트림도 없음. 바나나만 같이 씀)
 //   TR='{"ttc":4}'  비켜 가기 숫자(kart.js의 TR)를 잠깐 바꿔서 돌려 보기
+//   FALLS=1  낭떠러지로 떨어질 때마다 자리를 찍음
 //   LEVEL=봇 실력(0 쉬움 ~ 5 신, 기본 1, 쉼표로 여럿)  RACES=코스마다 판 수(기본 4)  BOTS=봇 수(기본 7)  LAPS=바퀴(기본: 코스 기본값)  JOBS=동시에 돌릴 수
 //   재는 것 (봇 한 대가 달린 시간 중):
 //     겹침  : 다른 차와 몸이 겹쳐 있던 시간 비율 (앞뒤 원 둘씩, 반지름 P.R)
@@ -54,7 +55,7 @@ function race(id, level, nBots, seed, mode) {
         Kart.autoDrive(c, q.inp, T, q.cfg.drive);
         Kart.step(c, q.inp, T);
         if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
-        if (c.ev & 2048) q.falls++;
+        if (c.ev & 2048) { q.falls++; if (process.env.FALLS) console.error('추락 ' + id + ' ' + mode + ':' + level + ' 판' + seed + ' 봇' + q.k + ' ' + t.toFixed(1) + '초 s=' + c.s.toFixed(0) + ' d=' + c.d.toFixed(1) + (c.lk ? ' (지름길)' : '') + ' 마지막 부딪힘 ' + (t - (q.bumpT != null ? q.bumpT : -99)).toFixed(1) + '초 전'); }
         if (c.hit > 6 && !(q.hitT > t - 0.3)) { q.walls++; } if (c.hit > 6) q.hitT = t; // 벽에 세게 박음
         Kart.botPace(c, q.inp, q.cfg, go);
         c.ev = 0;
@@ -73,7 +74,7 @@ function race(id, level, nBots, seed, mode) {
       const A = cars[i], B = cars[j];
       if (A.fin != null || B.fin != null) continue;
       Kart.collideCars(A.c, B.c, res);
-      if (res.hit) { if (t - touch[i * nBots + j] > 0.3) { A.hits++; B.hits++; if (Math.hypot(res.jx, res.jz) + Math.hypot(res.ox, res.oz) > 8) { A.hard++; B.hard++; } } touch[i * nBots + j] = t; }
+      if (res.hit) { if (t - touch[i * nBots + j] > 0.3) { A.hits++; B.hits++; if (Math.hypot(res.jx, res.jz) + Math.hypot(res.ox, res.oz) > 8) { A.hard++; B.hard++; } } touch[i * nBots + j] = t; A.bumpT = B.bumpT = t; }
     }
     // 재기: 아직 달리는 봇만 (출발 후 3초부터 — 출발 자리는 원래 다닥다닥 붙어 있음)
     if (t < 3) continue;
