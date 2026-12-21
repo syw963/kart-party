@@ -1157,6 +1157,9 @@
     if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
   }
 
+  // 예전 화면을 위한 빈 함수: 연타 부스터(PR #21에서 없앰)를 부르던 혼자 연습 · 게임 화면이 폰에 저장된 채로 열려 새 kart.js와 섞여도 오류로 봇이 멈추지 않게 (늘 '안 됨')
+  function tapBoost() { return false; }
+
   // 한 기계가 둘 다 계산하는 두 차의 충돌 (서버 · 혼자 연습의 봇끼리). collide와 같은 식이지만 두 차를 모두 바로 옮기고 둘 다 살짝 돎.
   // 레일 위 · 떨어지는 중 · 복귀 직후(깜빡임)인 차는 지나감 (폰 화면의 collide와 같음)
   function collideCars(a, b, res) {
@@ -1184,5 +1187,5 @@
     return res;
   }
 
-  return { P, F, AUTO, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, wrap, clamp };
+  return { P, F, AUTO, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });
