@@ -247,8 +247,8 @@ $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () =
 const now = () => performance.now(), loc = {}, loc2 = {};
 let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false;
-const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, kt: p.kt | 0, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
-const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results });
+const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
 const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, backlog: () => 0 };
 const tell = (m) => { if (on) game.onMessage(m); };
 
@@ -308,7 +308,7 @@ function endRace() {
   if (phase !== 'race') return;
   const done = players.filter((p) => p.finishT != null).sort((a, b) => a.finishT - b.finishT);
   const rest = players.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
-  results = done.concat(rest).map((p, k) => ({ id: p.id, name: p.name, color: p.color, kt: p.kt | 0, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: true }));
+  results = done.concat(rest).map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: true }));
   phase = 'result'; clearInterval(timer); clearInterval(watchTimer);
   tell(snapshot());
   $('quit').hidden = true; $('bar').hidden = false;
