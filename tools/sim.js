@@ -24,7 +24,9 @@ const DRIVERS = {
   nodrift: { name: '드리프트 안 씀', kind: 'bot', o: { lane: 0, drift: false } },
   god: { name: '봇 신(1.33배)', kind: 'bot', o: { lane: 0.6, cut: true, fork: 1 }, speed: 1.33, gauge: 5 },
   inf: { name: '무한 부스터', kind: 'bot', o: { lane: 0 }, inf: true },
+  tech: { name: '봇 끌기·순부', kind: 'bot', o: { lane: 0, ib: 1, drag: 1 } }, // 드리프트를 놓은 뒤 끌기 · 순간 부스터를 늘 함
   human: { name: '사람 흉내', kind: 'human', o: { lane: 0 }, lag: 0.05 },
+  humanTech: { name: '사람 끌기·순부', kind: 'human', o: { lane: 0, ib: 1, drag: 1 }, lag: 0.08 },
   humanLate: { name: '사람 흉내(늦음)', kind: 'human', o: { lane: 2.5 }, lag: 0.18 },
   hugL: { name: '왼쪽 벽 긁기', kind: 'hug', side: 1 },
   hugR: { name: '오른쪽 벽 긁기', kind: 'hug', side: -1 },
