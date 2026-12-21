@@ -41,7 +41,7 @@ let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer 
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = [], simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
-let lapToastUntil = 0, raceStart = 0, lastHud = 0, ibShown = false, mapBg = null, mapFit = null, bestLap = null;
+let lapToastUntil = 0, raceStart = 0, lastHud = 0, ibShown = false, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
@@ -105,6 +105,10 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
+#game .bL.tap, #game .bR.tap { border-color: #ffc21a; animation: kpTap .16s linear infinite alternate; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
+#game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
+@keyframes kpTap { from { box-shadow: 0 0 0 2px rgba(255,194,26,.45), 0 0 8px 2px rgba(255,194,26,.35); } to { box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); } }
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -150,7 +154,7 @@ function buildDom() {
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), bL: q('.bL'), bR: q('.bR'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
   bindInput();
 }
@@ -1705,6 +1709,8 @@ function hud(t, now, sp) {
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const ibOn = me.ibT > 0 && inp.go; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
+  const tapOn = inp.go && me.dd && !me.dragX && (me.drag || me.ddT < P.DRAG_START) ? me.dd : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
+  if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
   lastHud = t;
   setText(els.kmh, String(Math.round(sp * KMH)));
