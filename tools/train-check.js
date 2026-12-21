@@ -38,7 +38,7 @@ for (const id of ids) {
       const vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); if (kind === 'human' && inp.brake && vf < -0.3) back += -vf * H;
       Kart.step(c, inp, T);
       if (c.ev & 512) flat++; c.ev = 0;
-      if (Math.hypot(c.x - lastX, c.z - lastZ) > 5 || inp.hold || inp.brake || c.flatT > 0) { lastX = c.x; lastZ = c.z; lastT = t; } else if (t - lastT > 4) { stuck++; lastT = t; const q = Track.posAt(T, c.s, 0), n = Kart.create(q.x, q.z, q.yaw); n.hi = c.hi; c = n; }
+      if (Math.hypot(c.x - lastX, c.z - lastZ) > 5 || inp.hold || inp.brake || c.flatT > 0 || c.fallT > 0) { lastX = c.x; lastZ = c.z; lastT = t; } else if (t - lastT > 4) { stuck++; lastT = t; const q = Track.posAt(T, c.s, 0), n = Kart.create(q.x, q.z, q.yaw); n.hi = c.hi; c = n; }
       Track.advance(T, ps, Track.progress(T, c.x, c.z, c.y, c.s, c.d));
       if (Track.finished(T, ps, 3)) return { done: true, t: t - t0, flat, wait, back, stuck };
     }

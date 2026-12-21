@@ -403,7 +403,7 @@ function runBots(t) {
       c.ev = 0;
     }
     if (go) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
-      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
+      if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.posAt(T, c.s, 0), n = Kart.create(g.x, g.z, g.yaw, c.kt);
         n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
@@ -509,7 +509,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 2015; st.T = ts; // (2015: 깃발 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 4063; st.T = ts; // (4063: 깃발(낭떠러지 2048까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);

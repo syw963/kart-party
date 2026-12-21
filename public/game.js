@@ -21,6 +21,8 @@ const SLOW_FRAME_MS = 22, FAST_FRAME_MS = 17.5;
 const MAP_W = 264, MAP_H = 312, MAP_SC = 1.7, MAP_Y = 0.76; // 주행 중 미니맵: 캔버스 크기(px, 화면에는 절반 크기), 확대(px/m), 내 차가 놓이는 높이(위에서부터의 비율) → 앞 약 140m · 좌우 ±78m · 뒤 약 44m가 보임
 const KMH = 6.4;             // 화면에 보여 주는 속도 = m/s × 이 값 (실제보다 빠르게 느껴지도록)
 const SKY = '#a9dcff', GRASS = '#74c365';
+const PIT_W = 14;            // 낭떠러지 밖 구덩이의 폭 (m). 다른 길 · 광장 가까이에서는 좁아짐
+const FALL_MSG = { void: '추락!', water: '풍덩!', lava: '앗, 용암!' }; // 떨어질 때 뜨는 글 (코스 cliffs의 '아래' 종류별)
 
 let api = null, root = null, renderer = null, scene = null, camera = null, built = false, running = false, raf = 0;
 let T = null, world = null, worldTrack = '';
@@ -33,7 +35,7 @@ const others = new Map();    // 번호 → { p: Proxy, kart, lap, next, s }
 const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vector3(), wB = new THREE.Vector3(), wC = new THREE.Vector3(); let warpedNow = false; // 말린 길 그리기용
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
-let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0;
+let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, frameAvg = 16, qualityAt = 0;
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
@@ -401,7 +403,92 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
       k.bolts[0].visible = k.bolts[1].visible = on;
     }
   }
-  k.group.visible = !(flags & F.GHOST) || !!(flags & F.FLAT) || Math.floor(t / 110) % 2 === 0; // 복귀 직후 · 연결 끊김은 깜빡임 (납작해진 동안은 그대로 보임)
+  k.group.visible = !(flags & F.GHOST) || !!(flags & (F.FLAT | F.FALL)) || Math.floor(t / 110) % 2 === 0; // 복귀 직후 · 연결 끊김은 깜빡임 (납작해진 · 떨어지는 동안은 그대로 보임)
+}
+
+// ---------- 낭떠러지 (코스의 cliffs) ----------
+// 내 차가 떨어진 곳 아래의 종류 ('void' · 'water' · 'lava'): 그 자리를 덮는 cliffs 항목
+function fallBelow() {
+  const o = {};
+  for (const q of T.cliffs || []) { let a = me.s - q.s0, b = q.s1 - me.s; if (a > -3 && b > -3) return q.below; a += T.len; b -= T.len; if (a > -3 && b > -3) return q.below; }
+  for (const L of T.links) for (const q of L.cliffs || []) { Track.locate(L, me.x, me.z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + 8 && o.s > q.s0 - 3 && o.s < q.s1 + 3) return q.below; }
+  return 'void';
+}
+// (x, z)가 낭떠러지 밖 구덩이(+ gap) 안인지: 나무 · 집을 거기 안 세움
+function inPit(T, x, z, gap) {
+  if (!T.hasCliff) return false;
+  const o = {};
+  for (const C of [T, ...T.links]) {
+    if (!C.cl || C.rail) continue;
+    Track.locate(C, x, z, null, 0, o); if (o.end) continue;
+    if ((C.cl[o.i] & (o.d > 0 ? 1 : 2)) && Math.abs(o.d) < Track.halfAt(C, o) + PIT_W + gap) return true;
+  }
+  return false;
+}
+// 절벽 면 + 구덩이: 벽이 없는 가장자리마다 길 끝에서 아래로 내려가는 바위 면, 그 밖으로 땅에 판 구덩이(바닥이 깊은 어둠 · 물 · 용암).
+// 잔디는 깊이를 남기지 않고 맨 먼저 그려서(sunk) 땅속 구덩이가 그대로 보임. 구덩이를 건너편에서 볼 때는 바깥 면(잔디색)이 안쪽을 가림.
+// 말린 길이 있는 코스(잔디가 깊이를 남김)는 구덩이를 땅 위에 판처럼 덮어 그림
+function buildCliffs(T, th, sunk, P3) {
+  const pp = [], pc = [], o = {}, gc = th.ground || [GRASS, '#6ab85c'], grassC = col(gc[0]).lerp(col(gc[1]), 0.5);
+  const rock = col((th.bank && th.bank[0]) || '#8d94a3'), rock2 = col((th.bank && th.bank[1]) || '#9aa1b0');
+  const BEL = {
+    void: { y: -40, top: [rock, rock2], bot: col('#07080c'), floor: [col('#05060a'), col('#090b11')] },
+    water: { y: -1.4, top: [rock, rock2], bot: rock.clone().multiplyScalar(0.6), floor: [col('#2b86d2'), col('#3b97e0')] },
+    lava: { y: -1.4, top: [col('#5b3226'), col('#4a2a20')], bot: col('#2a120c'), floor: [col('#ff5a1f'), col('#ff8f2c')] },
+  };
+  // 면 하나 (네 점 a b c d, 색은 위 · 아래 두 가지): want 쪽을 보는 면만 그려짐(뒷면은 안 그림)
+  const face = (a, b, c, d, ct, cb, want) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, flip = nx * want[0] + ny * want[1] + nz * want[2] < 0;
+    const tri = flip ? [a, c, b, b, c, d] : [a, b, c, b, d, c];
+    for (const q of tri) { pp.push(q[0], q[1], q[2]); const k = q === a || q === b ? ct : cb; pc.push(k.r, k.g, k.b); }
+  };
+  const far = (C, a, b) => { let d = Math.abs(a - b); if (!C.open) d = Math.min(d, C.N - d); return d > 3; };
+  const blocked = (C, k, x, z) => { // 다른 길 · 광장 가까이 (구덩이를 거기까지 파면 안 됨). 내 길은 다른 구간(가장 가까운 점이 k 근처가 아닌 곳)일 때만
+    for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + 2) return true;
+    Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + 2 && (C !== T || far(T, o.i, k))) return true;
+    for (const L of T.links) { if (L.rail) continue; Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) + 2 && (C !== L || far(L, o.i, k))) return true; }
+    return false;
+  };
+  for (const C of [T, ...T.links]) {
+    if (!C.cl || C.rail) continue;
+    const n = C.open ? C.N - 1 : C.N, main = C === T;
+    for (const q of C.cliffs) for (const sg of [1, -1]) {
+      if (!(q.side & (sg > 0 ? 1 : 2))) continue;
+      const B = BEL[q.below] || BEL.void, fy = sunk ? B.y : 0.02;
+      const i0 = Math.ceil(q.s0 / C.ds), i1 = Math.floor(q.s1 / C.ds) + 1, idx = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N);
+      if (C.open && i0 >= n) continue;
+      const hOf = (i) => (main ? T.hw[idx(i)] : (sg > 0 ? C.hl : C.hr)[idx(i)]) + 0.3; // 길 끝(연석 바깥)
+      const W = [];
+      for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지
+        const k = idx(i), h = hOf(i); let w = PIT_W;
+        for (let a = 1; a <= PIT_W + 1.5; a++) { const x = C.xs[k] + C.nx[k] * sg * (h + a), z = C.zs[k] + C.nz[k] * sg * (h + a); if (blocked(C, k, x, z)) { w = Math.max(0.5, a - 1.5); break; } }
+        W.push(w);
+      }
+      const ws = W.map((_, j) => { let m = W[j]; for (let k = Math.max(0, j - 3); k <= Math.min(W.length - 1, j + 3); k++) m = Math.min(m, W[k]); return m; });
+      for (let i = i0; i < i1; i++) {
+        if (C.open && i >= n) break;
+        if (main && Track.hidden(T, i * T.ds)) continue;
+        const j = i - i0, k0 = idx(i), k1 = idx(i + 1), up = [C.nx[k0] * sg, 0, C.nz[k0] * sg], down = [-up[0], 0, -up[2]], tc = B.top[(i >> 2) & 1];
+        const e0 = P3(C, i, sg * hOf(i), 0), e1 = P3(C, i + 1, sg * hOf(i + 1), 0); // 길 끝 (위)
+        const at = (k, i2, w, y) => { const p = P3(C, i2, sg * (hOf(i2) + w), 0); return [p[0], y, p[2]]; };
+        const lo0 = [e0[0], fy, e0[2]], lo1 = [e1[0], fy, e1[2]];
+        face(e0, e1, lo0, lo1, tc, B.bot, up); // 절벽 면 (길 끝에서 아래로)
+        const g0 = at(k0, i, ws[j], -0.03), g1 = at(k1, i + 1, ws[j + 1], -0.03), b0 = [g0[0], fy, g0[2]], b1 = [g1[0], fy, g1[2]];
+        if (sunk) { face(g0, g1, b0, b1, tc, B.bot, down); face(g0, g1, b0, b1, grassC, grassC, up); } // 구덩이 바깥 면 (안쪽은 바위, 바깥쪽은 잔디색)
+        face(lo0, lo1, b0, b1, B.floor[(i >> 1) & 1], B.floor[(i >> 1) & 1], [0, 1, 0]); // 바닥 (물 · 용암은 수면)
+        for (const [end, ii, w, dir] of [[i === i0, i, ws[j], 1], [i === i1 - 1, i + 1, ws[j + 1], -1]]) { // 구덩이 앞뒤 끝 막음
+          if (!end || !sunk) continue;
+          const k = idx(ii), t = [C.tx[k] * dir, 0, C.tz[k] * dir], e = P3(C, ii, sg * hOf(ii), 0), g = at(k, ii, w, -0.03);
+          face([e[0], Math.min(e[1], 0), e[2]], g, [e[0], fy, e[2]], [g[0], fy, g[2]], tc, B.bot, t);
+          face([e[0], Math.min(e[1], 0), e[2]], g, [e[0], fy, e[2]], [g[0], fy, g[2]], grassC, grassC, [-t[0], 0, -t[2]]);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide })); m.name = 'cliffs'; world.add(m);
 }
 
 // ---------- 코스 그리기 ----------
@@ -613,6 +700,7 @@ function buildWorld(id) {
     const n = C.open ? C.N - 1 : C.N;
     for (let i = 0; i < n; i++) for (const sg of [1, -1]) {
       if (C === T && (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]))) continue; // (레일 구간에는 벽이 없음)
+      if (C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) continue; // 낭떠러지: 벽 대신 절벽 면 (아래 cliffMesh)
       const hA = C === T ? T.hw[i] : (sg > 0 ? C.hl : C.hr)[i], hB = C === T ? T.hw[(i + 1) % N] : (sg > 0 ? C.hl : C.hr)[Math.min(C.N - 1, i + 1)]; // (갈림길 끝의 좁아지는 폭도 그대로 따라감)
       const a = P3(C, i, sg * (hA + 0.05), 0), b = P3(C, i + 1, sg * (hB + 0.05), 0);
       if (inOther(C, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2)) continue;
@@ -653,6 +741,7 @@ function buildWorld(id) {
   wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
   wallGeo.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3));
   const wallMesh = new THREE.Mesh(wallGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); wallMesh.name = 'walls'; world.add(wallMesh); // (이름: tools/wall-check.js가 그려진 벽을 찾을 때 씀)
+  if (T.hasCliff) buildCliffs(T, th, sunk, P3);
 
   // 굽이 표지판: ㄱ자 · U턴 바깥쪽 벽 위에 화살표
   const arrow = (flip) => canvasTex(128, 64, (c) => {
@@ -913,7 +1002,7 @@ function buildWorld(id) {
 
   // 나무: 길가에 줄지어 + 떨어진 곳에 흩뿌림 (같은 코스는 언제나 같은 자리). 길가 나무가 빨리 지나가야 속도가 느껴짐
   let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + (L.rail && L.door ? 6 : L.gate ? 7 : 2)) return false; }
+  const spots = [], free = (x, z, gap) => { for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + gap) return false; if (inPit(T, x, z, gap)) return false; Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < T.hw[o.i] + gap) return false; for (const L of T.links) { Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < L.half + (L.rail && L.door ? 6 : L.gate ? 7 : 2)) return false; }
     for (const R of T.trains) { const ax = x - R.x0, az = z - R.z0, u = ax * R.tx + az * R.tz; if (u > -R.L - 14 && u < R.len + R.L + 14 && Math.abs(ax * R.tz - az * R.tx) < 7 + gap * 0.5) return false; } // (철길 · 굴 옆)
     return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
   for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
@@ -1031,6 +1120,10 @@ function buildWorld(id) {
     const seg = () => { c.beginPath(); for (let i = i0 - 7; i <= i1 + 7; i++) { const k = ((i % T.N) + T.N) % T.N, X = mapFit.ox - T.xs[k] * sc, Y = mapFit.oz - T.zs[k] * sc; if (i === i0 - 7) c.moveTo(X, Y); else c.lineTo(X, Y); } };
     c.lineCap = 'butt'; seg(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = (T.width * sc + bd); c.stroke();
     c.lineCap = 'round'; seg(); c.strokeStyle = '#4b505c'; c.lineWidth = T.width * sc; c.stroke();
+  }
+  for (const C of [T, ...T.links]) for (const run of Track.cliffEdges(C, 0.6)) { // 낭떠러지(벽 없는 가장자리): 빨간 점선
+    c.beginPath(); run.forEach((q, k) => { const X = mapFit.ox - q[0] * sc, Y = mapFit.oz - q[1] * sc; if (k) c.lineTo(X, Y); else c.moveTo(X, Y); });
+    c.lineCap = 'butt'; c.strokeStyle = '#ff4d5e'; c.lineWidth = Math.max(3, bd * 0.8); c.setLineDash([7, 5]); c.stroke(); c.setLineDash([]); c.lineCap = 'round';
   }
   { const X = mapFit.ox - T.xs[0] * sc, Y = mapFit.oz - T.zs[0] * sc, nx = T.tz[0] * T.hw[0] * sc, ny = -T.tx[0] * T.hw[0] * sc; c.lineCap = 'butt'; c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(X - nx, Y - ny); c.lineTo(X + nx, Y + ny); c.stroke(); c.lineCap = 'round'; } // 출발선: 길을 가로지르는 흰 줄
   if (T.p2p) { const k = Math.round(T.fin / T.ds); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(mapFit.ox - T.xs[k] * sc, mapFit.oz - T.zs[k] * sc, 11, 0, 6.283); c.fill(); c.lineWidth = 3; c.strokeStyle = '#20222b'; c.stroke(); } // 결승점
@@ -1303,7 +1396,7 @@ const myS = () => Track.progress(T, me.x, me.z, me.ly, me.s, me.d);
 // 복귀: 코스 가운데 쪽으로 돌아가 정면을 보고 다시 출발 (벽에 끼었을 때). 1.5초 동안은 다른 차와 부딪히지 않음.
 function doReset() {
   const now = performance.now();
-  if (!me || !inp.go || now - resetAt < 3000) return;
+  if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
   resetAt = now;
   const rh = Math.max(0, T.hw[me.hi >= 0 ? me.hi : 0] - 2.5);
   let p = Track.posAt(T, me.s, Kart.clamp(me.d, -rh, rh) * 0.5), onLink = false;
@@ -1418,7 +1511,8 @@ function frame() {
   if (me.ev) { // 부스터 · 점프 · 착지 · 발판: 소리가 나고 화면이 한 번 흔들림
     if (me.ev & 256) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; shake = Math.max(shake, 0.25); sfx('pad'); setText(els.toast, '웜홀!'); lapToastUntil = t + 1100; } // 웜홀: 화면도 바로 옮김
     if (me.ev & 512) { shake = Math.max(shake, 0.5); sfx('squash'); setText(els.toast, '납작!'); lapToastUntil = t + 1300; } // 기차 · 셔터에 깔림
-    if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
+    if (me.ev & 2048) { fallCam = camera.position.clone(); shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, FALL_MSG[fallBelow()] || '추락!'); lapToastUntil = t + 1500; } // 낭떠러지에서 떨어짐: 카메라는 그 자리에 멈추고 떨어지는 차를 내려다봄
+    if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
     if (me.ev & 2) sfx('mini');
     if (me.ev & 4) sfx('gain');
@@ -1479,6 +1573,8 @@ function frame() {
     camera.up.set(wS.ux * k, wS.uy * k + k0, wS.uz * k).normalize();
     camera.position.set((wS.x - fx * dist + wS.ux * 2.3) * k + (x - cs * dist) * k0 + sx, (wS.y - fy * dist + wS.uy * 2.3) * k + (camY + 2.3) * k0 + sy, (wS.z - fz * dist + wS.uz * 2.3) * k + (z - cc * dist) * k0);
     camera.lookAt((wS.x + fx * 9 + wS.ux * 1.25) * k + (x + cs * 9) * k0, (wS.y + fy * 9 + wS.uy * 1.25) * k + (camY * 0.5 + y * 0.5 + 1.25 + Math.sin(myKart.pitch) * 4) * k0, (wS.z + fz * 9 + wS.uz * 1.25) * k + (z + cc * 9) * k0);
+  } else if (fallCam && me.fallT > 0) { // 떨어지는 중: 카메라는 떨어진 자리에 두고 차를 내려다봄
+    camera.up.set(0, 1, 0); camera.position.copy(fallCam); camera.lookAt(x, y + 0.6, z);
   } else {
     camera.up.set(0, 1, 0);
     camera.position.set(x - cs * dist + sx, camY + 2.3 + sy, z - cc * dist);
@@ -1531,7 +1627,7 @@ function hud(t, now, sp) {
   const k = me.hi >= 0 ? me.hi : 0, along = me.vx * T.tx[k] + me.vz * T.tz[k];
   wrongT = along < -4 && inp.go ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
-  els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air && !(me.flatT > 0) && !(T.timed && inp.brake)); // 느려졌을 때: 연타 부스터 안내
+  els.tap.classList.toggle('on', inp.go && now - goAt > 2500 && sp < P.TAP_V && me.tapT <= 0 && me.spinT <= 0 && !me.air && !(me.flatT > 0) && !(me.fallT > 0) && !(T.timed && inp.brake)); // 느려졌을 때: 연타 부스터 안내
 }
 // 미니맵: 코스 전체가 아니라 내 차 둘레만 크게. 내 차는 아래쪽 가운데에 두고, 보는 방향(카메라)이 늘 위쪽이 되게 지도를 돌려서 바로 앞길이 넓게 보임
 function drawMap(x, z, yaw) {

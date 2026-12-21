@@ -683,8 +683,26 @@
         }
       }
     }
+    // 낭떠러지(벽 없는 가장자리): cliffs = [[s0, s1, 'left' | 'right' | 'both', 아래]]. 그 구간의 그쪽 가장자리에는 벽이 없어서,
+    //  차가 길 밖으로 나가면 떨어졌다가 Kart.P.FALL_T초 뒤 떨어진 자리에서 조금 뒤쪽 길 가운데에서 다시 출발함 (Kart.step).
+    //  왼쪽 = d가 + 인 쪽(진행 방향의 왼쪽). 아래: 'void'(깊은 허공, 기본) · 'water'(물) · 'lava'(용암) — 그림과 소리만 다름.
+    //  본 코스는 코스 정의의 cliffs, 갈림길 · 지름길은 그 길 정의(links[k])의 cliffs(s는 그 길의 시작에서 잰 거리)
+    //  C.cl[i]: 그 자리의 열린 쪽 (1 = 왼쪽, 2 = 오른쪽, 3 = 양쪽), C.cliffs: [{ s0, s1, side, below }]
+    const cliffsOf = (C, list) => {
+      C.cl = null; C.cliffs = [];
+      for (const q of list || []) {
+        const side = q[2] === 'left' ? 1 : q[2] === 'right' ? 2 : q[2] === 'both' ? 3 : 0, s0 = +q[0], s1 = +q[1];
+        if (!side || !(s1 > s0)) continue;
+        if (!C.cl) C.cl = new Uint8Array(C.N);
+        C.cliffs.push({ s0, s1, side, below: q[3] === 'water' || q[3] === 'lava' ? q[3] : 'void' });
+        for (let i = Math.ceil(s0 / C.ds); i * C.ds <= s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) C.cl[k] |= side; }
+      }
+    };
+    cliffsOf(T, def.cliffs);
+    T.links.forEach((L, k) => cliffsOf(L, def.links[k].cliffs));
+    T.hasCliff = !!T.cl || T.links.some((L) => L.cl && !L.rail);
     // 자동 이동 구간(레일): 아주 좁은 길. 들어서면 차가 레일을 타고 저절로 끝까지 감 (조작 · 충돌 없음). T.rail[i] = 1인 구간
-    T.roof = (def.roof || []).map((r) => r.slice()); // 천장이 덮인 구간 [s0, s1] (터널: 그림만, 주행에는 영향 없음)
+    T.roof =(def.roof || []).map((r) => r.slice()); // 천장이 덮인 구간 [s0, s1] (터널: 그림만, 주행에는 영향 없음)
     T.rails = (def.rails || []).map((r) => r.slice()); T.rail = null;
     T.hasRail = T.rails.length > 0 || T.links.some((L) => L.rail);
     if (T.rails.length) { T.rail = new Uint8Array(T.N); for (const r of T.rails) for (let i = Math.ceil(r[0] / T.ds); i * T.ds <= r[1]; i++) T.rail[((i % T.N) + T.N) % T.N] = 1; }
@@ -1006,6 +1024,20 @@
     return lap * T.len + s;
   }
 
+  // 낭떠러지 가장자리의 선 (지도에 그릴 때): 길 C(본 코스 · 갈림길)의 벽 없는 쪽마다 점 목록 [[x, z], ...]. off: 길 끝에서 바깥으로 더 뗄 거리 (m)
+  function cliffEdges(C, off) {
+    const out = []; if (!C.cl || C.rail) return out;
+    const n = C.open ? C.N : C.N + 1;
+    for (const [bit, sg] of [[1, 1], [2, -1]]) {
+      let run = null;
+      for (let i = 0; i < n; i++) {
+        const k = i % C.N;
+        if ((C.cl[k] & bit) && !(C.hide && hidden(C, k * C.ds))) { const h = (sg > 0 ? C.hl : C.hr)[k] + off; if (!run) out.push(run = []); run.push([C.xs[k] + C.nx[k] * sg * h, C.zs[k] + C.nz[k] * sg * h]); }
+        else run = null;
+      }
+    }
+    return out;
+  }
   function list() { return Object.keys(DEFS).map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt })); }
 
   // 펼친 길 위의 자리(점 번호 k, 가운데에서 옆으로 d, 면에서 뜬 높이 h) → 화면에 그릴 3D 자리(o.x, o.y, o.z)와 그 면의 축(위 o.ux.., 왼쪽 o.lx.., 앞 o.tx..)
@@ -1033,5 +1065,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, WARN, plazaAt, posAt, grid, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
 });

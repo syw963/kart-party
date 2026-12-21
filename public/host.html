@@ -397,6 +397,9 @@
       if (T.banGone[i] || (snap && !snap.settings.ban)) return;
       ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = '#6b4a1f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(b.x), Y(b.z), Math.max(3, sc * 1.6), 0, 6.283); ctx.fill(); ctx.stroke();
     });
+    [T].concat(T.links).forEach(function (C) { Track.cliffEdges(C, 0.8).forEach(function (run) { // 낭떠러지(벽 없는 가장자리): 빨간 점선
+      ctx.beginPath(); run.forEach(function (q, k) { if (k) ctx.lineTo(X(q[0]), Y(q[1])); else ctx.moveTo(X(q[0]), Y(q[1])); }); ctx.lineCap = 'butt'; ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = Math.max(2.5, sc * 1.4); ctx.setLineDash([8, 6]); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'round';
+    }); });
     T.jumps.forEach(function (j) { // 점프대
       var a = Track.posAt(T, j[0], 0), b = Track.posAt(T, j[1], 0);
       ctx.beginPath(); ctx.moveTo(X(a.x), Y(a.z)); ctx.lineTo(X(b.x), Y(b.z)); ctx.strokeStyle = '#ff9d2e'; ctx.lineWidth = T.width * sc * 0.9; ctx.lineCap = 'butt'; ctx.stroke();

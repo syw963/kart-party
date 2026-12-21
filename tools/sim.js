@@ -41,7 +41,7 @@ function simulate(id, drvKey, opt) {
   const g = Track.grid(T, opt.grid || 0);
   let c = Kart.create(g.x, g.z, g.yaw, opt.kt); const inp = Kart.newInput();
   const ps = Track.newProgress(), rnd = rng(drv.seed || 1);
-  const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [], flat: [] };
+  const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [], flat: [], fall: [] };
   const st = { id, drv: drv.name, finished: false, t: 0, dist: 0, ev, maxSp: 0, avgSp: 0, trace: opt.trace ? [] : null };
   const maxT = opt.sec || (drv.kind === 'chaos' ? 240 : T.len * laps / 12 + 40);
   const lagN = Math.round((drv.lag || 0) / H), queue = [];
@@ -97,8 +97,9 @@ function simulate(id, drvKey, opt) {
     const at = { s: Math.round(c.s), d: +c.d.toFixed(1), t: +t.toFixed(2) };
     const mv = Math.hypot(c.x - b.x, c.z - b.z);
     st.dist += mv < 3 ? mv : 0;
-    const warped = !!(evs & (256 | 1024)) || c.flatT > 0, onRail = b.rail || c.rail; // (납작해졌다가 다시 출발하는 자리로 옮겨지는 것도 순간이동으로 안 침)
+    const warped = !!(evs & (256 | 1024 | 2048)) || c.flatT > 0 || c.fallT > 0, onRail = b.rail || c.rail; // (납작해졌다가 · 떨어졌다가 다시 출발하는 자리로 옮겨지는 것도 순간이동으로 안 침)
     if (evs & 512) ev.flat.push(Object.assign({ x: +c.x.toFixed(0), z: +c.z.toFixed(0) }, at)); // 기차 · 셔터에 깔림
+    if (evs & 2048) ev.fall.push(Object.assign({ x: +c.x.toFixed(0), z: +c.z.toFixed(0), sp: +b.sp.toFixed(0) }, at)); // 낭떠러지에서 떨어짐
     // 옆으로 툭 밀림: 속도로 설명되지 않는 이동 (벽 · 지형지물이 한 스텝에 밀어낸 거리)
     const ex = c.x - b.x - b.vx * H, ez = c.z - b.z - b.vz * H, pop = Math.hypot(ex, ez);
     if (!warped && !onRail && pop > 0.12) ev.pop.push(Object.assign({ m: +pop.toFixed(2), sp: +b.sp.toFixed(0) }, at));
@@ -113,7 +114,8 @@ function simulate(id, drvKey, opt) {
     if (ground && Math.abs(dy) > 1) ev.level.push(Object.assign({ dy: +dy.toFixed(2) }, at));
     prevDy = dy; wasGround = ground;
     // 공중
-    if (c.air && !b.air) airStart = { t, s: c.s, d: c.d, y: c.y, top: 0, sp };
+    if (c.fallT > 0) { airStart = null; wasGround = false; } // (떨어지는 중은 점프 · 코스 밖으로 안 침)
+    else if (c.air && !b.air) airStart = { t, s: c.s, d: c.d, y: c.y, top: 0, sp };
     if (c.air && airStart) airStart.top = Math.max(airStart.top, c.y - c.ly);
     if (!c.air && b.air) { landT = t; if (airStart) {
       const dur = t - airStart.t, rec = { s: Math.round(airStart.s), d: +airStart.d.toFixed(1), dur: +dur.toFixed(2), top: +airStart.top.toFixed(2), sp: +airStart.sp.toFixed(0), land: +b.vy.toFixed(1), ls: Math.round(c.s), ld: +c.d.toFixed(1), t: +t.toFixed(2) };
@@ -128,10 +130,10 @@ function simulate(id, drvKey, opt) {
     hist.push(sp); if (hist.length > 30) hist.shift();
     if (hist.length === 30 && hist[0] - sp > 8 && !(c.spinT > 0) && !inp.brake) { ev.dip.push(Object.assign({ from: +hist[0].toFixed(0), to: +sp.toFixed(0) }, at)); hist.length = 0; }
     // 코스 밖 (벽을 뚫음)
-    if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
+    if (Math.abs(c.d) > T.hw[c.hi] + 0.6 && !onRail && !warped && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - T.hw[c.hi]).toFixed(2) }, at));
     // 끼임 (마구잡이 말고): 3초 동안 5m도 못 감 → 서버 봇처럼 길 가운데로 복귀
     if (drv.kind !== 'chaos') {
-      if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
+      if (Math.hypot(c.x - lastProg.x, c.z - lastProg.z) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0 || (inp.brake && T.timed)) lastProg = { x: c.x, z: c.z, t }; // (건널목 · 셔터 앞에서 기다리는 것은 끼임이 아님)
       else if (t - lastProg.t > 3) {
         ev.stuck.push(Object.assign({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), y: +c.y.toFixed(1), yaw: +c.yaw.toFixed(2) }, at));
         const gg = Track.posAt(T, c.s, 0), k = Kart.create(gg.x, gg.z, gg.yaw, c.kt); k.hi = c.hi; k.boosters = c.boosters; c = k; lastProg = { x: c.x, z: c.z, t };
