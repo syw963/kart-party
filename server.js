@@ -364,17 +364,17 @@ function syncBots() {
 // ib · drag: 드리프트를 놓은 뒤 순간 부스터 · 끌기를 하는 확률 (드리프트마다 정함. 실력이 높을수록 자주)
 const BOT_LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 const BOT_LEVELS = [
-  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, tap: 0, risk: 0.5, ib: 0.15, drag: 0 },       // 쉬움: 바나나를 잘 못 피함
-  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, tap: 1, risk: 0.35, ib: 0.5, drag: 0.3 },  // 보통: 사람과 같은 차, 절반은 지름길
-  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, tap: 1, risk: 0.2, ib: 0.8, drag: 0.6 },    // 어려움: 조금 더 빠른 차, 모두 지름길
-  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, tap: 1, risk: 0.1, ib: 0.9, drag: 0.8 },    // 최강
-  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, tap: 1, risk: 0, ib: 0.95, drag: 0.9 },      // 지옥
-  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, tap: 1, risk: 0, ib: 1, drag: 1 },        // 신
+  { speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, risk: 0.5, ib: 0.15, drag: 0 },       // 쉬움: 바나나를 잘 못 피함
+  { speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, risk: 0.35, ib: 0.5, drag: 0.3 },  // 보통: 사람과 같은 차, 절반은 지름길
+  { speed: 1.08, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, risk: 0.2, ib: 0.8, drag: 0.6 },    // 어려움: 조금 더 빠른 차, 모두 지름길
+  { speed: 1.16, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, risk: 0.1, ib: 0.9, drag: 0.8 },    // 최강
+  { speed: 1.24, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, risk: 0, ib: 0.95, drag: 0.9 },      // 지옥
+  { speed: 1.33, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, risk: 0, ib: 1, drag: 1 },        // 신
 ];
 function botConfig(slot, level) {
   const base = BOT_LEVELS[level] || BOT_LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
   // fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭
-  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, tap: base.tap, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk, ib: base.ib, drag: base.drag } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
+  return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, drive: { lane: BOT_LANES[slot % BOT_LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk, ib: base.ib, drag: base.drag } }; // easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
 }
 const wakeAll = [];
 function runBots(t) {
@@ -395,7 +395,6 @@ function runBots(t) {
       T.now = t; // 빙빙 도는 지형지물의 자리
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
-      if (cfg.tap && go && t - goAt > 2500 && c.banT <= 0) Kart.tapBoost(c); // 느려졌으면 연타 부스터 (느릴 때만 먹힘)
       const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
       if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
       else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
