@@ -1709,7 +1709,7 @@ function hud(t, now, sp) {
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const ibOn = me.ibT > 0 && inp.go; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
-  const tapOn = inp.go && me.dd && !me.dragX && (me.drag || me.ddT < P.DRAG_START) ? me.dd : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
+  const tapOn = !inp.go ? 0 : me.drag ? me.dd : me.tw > 0 ? me.td : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
   lastHud = t;
