@@ -646,7 +646,7 @@
 
     // --- 낭떠러지: 벽 없는 가장자리 밖으로 나가면 떨어짐. 점프 중이면 길 높이보다 낮아질 때까지는 그대로 날아감 (그 전에 길 위로 돌아오면 그냥 착지)
     const over = T.hasCliff && !c.snap && overCliff(T, c.x, c.z, c.hi, c.ly);
-    if (over && (!c.air || c.y < fo.y - 0.6)) { fallStart(c, T); return; } // (fo.y: 떨어진 길의 높이)
+    if (over && (!c.air || c.y < fo.y - 0.6)) { fallStart(c, T, T.lv && c.hi >= 0 && (T.lv[c.hi] & 1) ? 0 : undefined); return; } // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
     // 점프해서 벽을 넘어 코스 밖으로 나감: 벽 꼭대기 높이 밑으로 내려오면 떨어진 것 (땅에 떨어졌다가 복귀)
     if (c.air && !over && !c.snap && overWall(T, c.x, c.z, c.hi, c.ly) && c.y < fo.y + 1.15) { fallStart(c, T, 0); return; }
 
