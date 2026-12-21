@@ -81,6 +81,7 @@
     FALL_BACK: 8,        // 다시 출발하는 자리: 떨어진 자리에서 이만큼 뒤쪽의 길 가운데 (m)
     FALL_OUT: 0,         // 차 가운데가 길 가장자리에서 이만큼 넘어가면 떨어짐 (m)
     FALL_DRAG: 1.2,      // 떨어지는 동안 앞으로 가던 속도가 줄어드는 빠르기 (1/초)
+    FALL_G: 1.6,         // 떨어지는 동안의 중력 배율 (보이는 모습만: 1.5초에 약 50m 떨어져 어둠 속으로 사라짐)
   };
   // ---------- 카트 종류 (성능) ----------
   // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
@@ -223,13 +224,13 @@
     if (L) { const k = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))); c.fx = L.xs[k]; c.fz = L.zs[k]; c.fy = L.ys[k]; c.fyaw = Math.atan2(L.tx[k], L.tz[k]); c.fl = fo.k; }
     else { const g = Track.posAt(T, s, 0); c.fx = g.x; c.fz = g.z; c.fy = g.y; c.fyaw = g.yaw; c.fl = -1; }
     c.fallT = P.FALL_T; c.ghostT = P.FALL_T + P.FLAT_GHOST; c.ev |= 2048;
-    c.air = 1; c.airT = 0; c.vy = Math.min(c.vy, 0); c.rail = 0;
+    c.air = 1; c.airT = 0; c.vy = Math.max(-6, Math.min(c.vy, 0)); c.rail = 0; // (vy: 땅을 따라가던 위아래 속도가 턱에서 튀었어도 천천히 떨어지기 시작)
     c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.slipT = 0; c.slipC = 0;
   }
   function fallStep(c, inp, T) {
     const h = P.H, k = Math.exp(-P.FALL_DRAG * h);
     inp.boost = false; c.hit *= 0.9;
-    c.vy -= P.G * (T.grav || 1) * h; c.y += c.vy * h;
+    c.vy -= P.G * P.FALL_G * (T.grav || 1) * h; c.y += c.vy * h;
     c.vx *= k; c.vz *= k; c.x += c.vx * h; c.z += c.vz * h;
     c.w *= Math.exp(-2 * h); c.yaw += c.w * h;
     if (c.ghostT > 0) c.ghostT -= h;
