@@ -207,11 +207,12 @@ function writeAccounts() {
 function saveAccounts() { clearTimeout(saveTimer); saveTimer = setTimeout(writeAccounts, 200); } // (잇달아 바뀌면 0.2초 뒤에 한 번만 씀)
 // 끌 때(Ctrl + C, 허브가 끌 때): 아직 파일에 못 쓴 것(방금 세운 기록 · 점수)이 있으면 쓰고 꺼짐
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (saveTimer) { clearTimeout(saveTimer); writeAccounts(); } process.exit(0); });
-// [시작 점수, 이름, 색, 배지에 쓰는 줄임말, 꾸미기]. 티어 사이 간격이 50점씩 넓어져요 (100 · 150 · 200 … 450). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
+// [시작 점수, 이름, 색, 배지에 쓰는 줄임말, 꾸미기]. 티어 사이 간격이 300점씩 넓어져요 (300 · 600 · 900 … 2400). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
+// (2026-12-21에 올라가기 어렵게 바꿈. 예전 간격은 100 · 150 … 450, 레전드 2200. 점수는 그대로 두고 티어만 새 기준으로 다시 매김)
 // 색은 화면의 티어 이름과 그 사람 카트의 부스터 · 드리프트 불꽃 색으로 써요. 꾸미기는 겉모습만 바꾸고 주행에는 영향이 없어요:
 //  'aura' = 차 밑 빛 고리 + 출발선 빛기둥, 'bolt' = 거기에 번개, 'rainbow' = 거기에 무지개색
-const TIERS = [[0, '브론즈', '#d08a52', '브', ''], [100, '실버', '#c9d1dc', '실', ''], [250, '골드', '#ffd23a', '골', ''], [450, '플래티넘', '#4fe3c1', '플', ''], [700, '다이아', '#62b8ff', '다', ''], [1000, '마스터', '#c583ff', '마', ''],
-  [1350, '그랜드마스터', '#ff5d6c', '그마', 'aura'], [1750, '챌린저', '#ff9a3d', '챌', 'bolt'], [2200, '레전드', '#fff1a8', '레', 'rainbow']];
+const TIERS = [[0, '브론즈', '#d08a52', '브', ''], [300, '실버', '#c9d1dc', '실', ''], [900, '골드', '#ffd23a', '골', ''], [1800, '플래티넘', '#4fe3c1', '플', ''], [3000, '다이아', '#62b8ff', '다', ''], [4500, '마스터', '#c583ff', '마', ''],
+  [6300, '그랜드마스터', '#ff5d6c', '그마', 'aura'], [8400, '챌린저', '#ff9a3d', '챌', 'bolt'], [10800, '레전드', '#fff1a8', '레', 'rainbow']];
 function tierOf(rp) { let k = 0; for (let i = 0; i < TIERS.length; i++) if (rp >= TIERS[i][0]) k = i; return { k, name: TIERS[k][1], color: TIERS[k][2], short: TIERS[k][3], fx: TIERS[k][4], next: TIERS[k + 1] ? TIERS[k + 1][0] : null }; }
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 24).toString('hex');
 function getAcc(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(accounts, id) ? accounts[id] : null; }
