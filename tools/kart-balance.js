@@ -35,6 +35,8 @@ const SOLO_DRV = [
   { name: '지름길 2', kind: 'bot', o: { lane: 1.2, cut: true, fork: 0 } },
   { name: '사람 흉내', kind: 'human', o: { lane: 0 }, lag: 0.08 },
   { name: '사람(늦음)', kind: 'human', o: { lane: -1.2 }, lag: 0.18 },
+  { name: '끌기·순부', kind: 'bot', o: { lane: 0, ib: 1, drag: 1 } },
+  { name: '사람 끌기·순부', kind: 'human', o: { lane: 0.6, ib: 1, drag: 1 }, lag: 0.08 },
 ];
 function soloCourse(id) {
   const T = Track.build(id), laps = lapsOf(T), rows = [];
@@ -57,7 +59,7 @@ function packRace(id, kts, seed) {
   const cars = order.map((slot, k) => {
     const g = Track.grid(T, k), c = Kart.create(g.x, g.z, g.yaw, kts[slot]);
     const lane = LANES[(slot + seed) % LANES.length] * 0.8 + (rnd() - 0.5) * 1.2;
-    return { slot, kt: kts[slot], c, inp: Kart.newInput(), ps: Track.newProgress(), o: { lane, cut: (slot + seed) % 2 === 0, fork: slot % 2, easy: (slot + seed) % 2 === 1, dodge: 1.6, risk: 0.2 },
+    return { slot, kt: kts[slot], c, inp: Kart.newInput(), ps: Track.newProgress(), o: { lane, cut: (slot + seed) % 2 === 0, fork: slot % 2, easy: (slot + seed) % 2 === 1, dodge: 1.6, risk: 0.2, ib: 0.5, drag: 0.3 }, // (ib · drag: '보통' 봇처럼 끌기 · 순간 부스터를 가끔)
       start: rnd() < 0.7 ? 2 : rnd() < 0.5 ? 1 : 0, fin: null, hits: 0, lost: 0, stuck: 0, sx: g.x, sz: g.z, sAt: 0 };
   });
   const prox = Kart.proxyNew(), res = {}, wakeL = cars.map((q) => q.c), maxT = T.len * laps / 12 + 90, touch = new Float64Array(n * n).fill(-9); // touch: 그 두 차가 마지막으로 닿아 있던 때
