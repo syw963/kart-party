@@ -7,6 +7,7 @@ const P = Kart.P, H = P.H;
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id);
 // 부딪힌 뒤의 조작: none 아무것도 안 누름, away 지형지물 반대쪽으로 꺾음, toward 지형지물 쪽으로 꺾음, left · right 한쪽으로만 꺾음, bot 자동 운전 (steer +1 = 화면 오른쪽 = d가 줄어드는 쪽)
 const POLICY = { none: () => 0, away: (c, ob) => (c.d > ob.d ? -1 : 1), toward: (c, ob) => (c.d > ob.d ? 1 : -1), left: () => -1, right: () => 1, bot: null };
+const onFloor = (T, c, s) => { if (!T.selfX) return; const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N; c.hi = i; c.s = i * T.ds; c.y = c.ly = T.ys[i]; c.snap = 0; }; // (위아래로 겹친 코스: 그 층에서 시작)
 let worstAll = 0, bad = 0, runs = 0;
 for (const id of ids) {
   const T = Track.build(id); if (!T.obs.some((o) => Number.isFinite(o.s) && !o.mv)) continue;
@@ -17,7 +18,7 @@ for (const id of ids) {
     for (const pol of Object.keys(POLICY)) for (let off = -2.6; off <= 2.6 + 1e-9; off += 0.2) {
       const lane = Math.max(-lim, Math.min(lim, ob.d + off));
       const p = Track.posAt(T, ob.s - 40, lane), c = Kart.create(p.x, p.z, p.yaw), inp = Kart.newInput();
-      c.vx = Math.sin(p.yaw) * 30; c.vz = Math.cos(p.yaw) * 30; T.banGone.fill(1);
+      c.vx = Math.sin(p.yaw) * 30; c.vz = Math.cos(p.yaw) * 30; T.banGone.fill(1); onFloor(T, c, ob.s - 40);
       let t = 0, hitT = -1, passed = -1;
       for (let n = 0; n < 10 / H; n++) {
         t = n * H; T.now = 0; inp.go = true;
