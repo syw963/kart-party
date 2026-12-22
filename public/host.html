@@ -67,13 +67,15 @@
   .main { flex: 1; display: flex; min-height: 0; }
   .mapwrap { flex: 1; position: relative; min-width: 0; background: #5fae58; }
   #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  /* 3D 중계(cast.js)가 나오는 동안: 지도는 오른쪽 위에 작게, 경기가 끝나면 왼쪽은 다시 보기 · 오른쪽은 결과 */
+  /* 3D 중계(cast.js)가 나오는 동안: 지도는 오른쪽 위에 작게. 경기가 끝나면 다시 보기가 화면 가득, 결과는 그 위에 투명하게 */
   .on3d #map { inset: auto; right: 1vw; top: 1.8vh; width: 15vw; height: 15vw; border-radius: 1vw; border: .15vw solid rgba(255,255,255,.55); opacity: .92; }
-  .on3d #result { background: none; place-items: stretch end; pointer-events: none; }
-  .on3d #result .rbox { width: 38vw; max-height: none; border-radius: 0; pointer-events: auto; }
-  .on3d.res .side { display: none; }
+  .on3d #result { background: linear-gradient(90deg, rgba(10,12,18,0) 45%, rgba(10,12,18,.4)); place-items: center end; padding: 0 1.2vw; pointer-events: none; }
+  .on3d #result .rbox { width: 37vw; background: rgba(20,22,30,.5); border: 1px solid rgba(255,255,255,.16); text-shadow: 0 .1vw .3vw rgba(0,0,0,.75); pointer-events: auto; }
+  .on3d #result .rbox small, .on3d #rready { color: #e6e8f0; }
+  .on3d #result .rbtns button { background: rgba(38,41,54,.8); }
+  .on3d #result .rbtns #again { background: rgba(255,61,139,.9); }
+  .on3d.res .side, .on3d.res .bar { display: none; }
   .on3d #rready { word-break: keep-all; text-wrap: balance; }
-  .on3d.res .main { margin-right: 38vw; }
   .on3d.res #map { display: none; }
   #count { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 16vw; font-weight: 900; font-style: italic; text-shadow: 0 .4vw 1.6vw rgba(0,0,0,.5); pointer-events: none; }
   #feed { position: absolute; left: 1vw; bottom: calc(1.4vh + 46px); display: flex; flex-direction: column; gap: .5vh; pointer-events: none; } /* 아이템전: 누가 누구를 맞혔는지 */
@@ -103,6 +105,8 @@
   .rrow i { width: 1.3vw; height: 1.3vw; border-radius: 50%; flex: none; }
   .rrow span { flex: 1; }
   .rrow em { font-style: normal; font-variant-numeric: tabular-nums; }
+  .rrow em.out { color: #ff8a8a; font-size: 1.35vw; }
+  .bar #clock.hurry { color: #ff6b6b; }
   .rrow small { color: #a9adbd; font-size: 1.05vw; width: 9vw; text-align: right; }
   .rrow .rdy { padding: .2vh .6vw; border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: .95vw; font-weight: 900; margin-left: .6vw; }
   #rready { margin-top: 1.6vh; text-align: center; font-size: 1.25vw; font-weight: 800; color: #c9ccd8; }
@@ -275,7 +279,7 @@
         var b = document.createElement('b'); b.textContent = r.place;
         var c = document.createElement('i'); c.style.background = r.color;
         var s = document.createElement('span'); s.textContent = r.name; if (snap.players.some(function (q) { return q.id === r.id && q.ready; })) { var rd = document.createElement('u'); rd.className = 'rdy'; rd.style.textDecoration = 'none'; rd.textContent = '준비'; s.appendChild(rd); }
-        var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
+        var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '리타이어'; if (!r.time) e.className = 'out';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
         else sm.appendChild(document.createTextNode(r.best && !r.pb ? '최고 ' + fmt(r.best) : ''));
@@ -558,8 +562,8 @@
     var left = snap.goAt - now, big = '';
     if (snap.phase === 'race' && Number.isFinite(left)) { if (left > 0) big = left > 3000 ? '' : String(Math.ceil(left / 1000)); else if (left > -900) big = 'GO!'; }
     if ($('count').textContent !== big) { $('count').textContent = big; if (window.Sfx) { if (big === 'GO!') { window.Sfx.play('go'); window.Sfx.musicStart(); } else if (/^[123]$/.test(big)) window.Sfx.play('count'); } }
-    var clock = snap.phase === 'race' && Number.isFinite(now) ? (endLeft >= 0 ? '종료까지 ' + endLeft + '초' : fmt(Math.max(0, now - snap.goAt))) : '';
-    if ($('clock').textContent !== clock) $('clock').textContent = clock;
+    var clock = snap.phase === 'race' && Number.isFinite(now) ? (endLeft >= 0 ? '리타이어까지 ' + endLeft + '초' : fmt(Math.max(0, now - snap.goAt))) : '';
+    if ($('clock').textContent !== clock) { $('clock').textContent = clock; $('clock').classList.toggle('hurry', endLeft >= 0); }
     if (t - lastRank > (mini ? 240 : 400)) { lastRank = t; renderRank(); }
   }
   window.addEventListener('resize', function () { fit = null; });
@@ -568,8 +572,8 @@
 
   // ---------- 3D 중계 ----------
   // 그림 · 카메라 · 다시 보기는 cast.js. 3D를 못 쓰는 컴퓨터(WebGL 없음)나 끈 경우에는 예전처럼 지도가 크게 나옴
-  import('/cast.js').then(function (mod) {
-    mod.open({ el: $('cast'), snap: function () { return snap; }, now: srvNow, changed: function () {
+  Promise.all([import('/cast.js'), import('/game.js')]).then(function (got) {
+    var mod = got[0]; mod.open({ game: got[1], el: $('cast'), cover: function () { return (document.querySelector('.rbox').offsetWidth + innerWidth * 0.012) / innerWidth; }, snap: function () { return snap; }, now: srvNow, changed: function () {
       var s = mod.state(), b = $('castbtn'); b.hidden = false; b.textContent = s.on ? '3D 중계 켜짐 (V)' : s.lost ? '3D 중계 꺼짐: 컴퓨터가 느려요 (V)' : '3D 중계 꺼짐 (V)';
       if (mini !== s.shown) { mini = s.shown; fit = null; lastMap = 0; }
     } });

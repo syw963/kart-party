@@ -61,7 +61,9 @@ let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibSh
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
-const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+let cast = null, watching = false, castOn = false, finAt = 0, myMs = 0; // 폰의 중계 · 다시 보기(cast.js): 지금 그 화면인지 · 중계 그림을 그리는 중인지 · 내가 결승선을 넘은 때(화면 시계) · 내 기록
+const WATCH_MS = 1700; // 내가 들어온 뒤 이만큼은 '2등!'을 보여 주고, 그다음 아직 달리는 사람들의 중계로 넘어감
+const setText = (el, s) => el.textContent !== s && ((el.textContent = s), true); // (바뀌었으면 true)
 const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
 
 // ---------- 화면 틀 ----------
@@ -133,26 +135,40 @@ const CSS = `
 #game.pc .btn { opacity: .5; }
 #game .keys { left: 50%; bottom: calc(86px + var(--sb)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
 #game.pc .keys { display: block; }
-#game .result { inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: calc(10px + var(--st)) calc(10px + var(--sr)) calc(10px + var(--sb) + var(--result-bottom, 0px)) calc(10px + var(--sl)); background: rgba(15,17,24,.72); pointer-events: auto; text-shadow: none; }
+#game .time.hurry { top: calc(8px + var(--st)); font-size: 23px; background: rgba(255,61,60,.92); } /* 1등이 들어온 뒤: 이 안에 못 들어오면 리타이어 */
+/* 중계 · 다시 보기 · 결과가 나오는 동안에는 주행 화면의 버튼과 계기를 치움 */
+#game.watch .btn, #game.watch .ui:not(.result), #game.res .btn, #game.res .ui:not(.result) { display: none !important; }
+/* 결과: 뒤의 다시 보기가 비치게 투명하게, 오른쪽에. 순위가 길면 순위만 굴리고 준비 버튼은 늘 보임 */
+#game .result { inset: 0; display: none; align-items: center; justify-content: flex-end; padding: calc(8px + var(--st)) calc(12px + var(--sr)) calc(8px + var(--sb)) 0; background: linear-gradient(90deg, rgba(10,12,18,0) 38%, rgba(10,12,18,.42)); pointer-events: auto; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 #game .result.on { display: flex; }
-#game .result .box { width: min(440px, 86%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; background: #20222b; border-radius: 20px; padding: 18px 20px; } /* 길면 상자 안에서 손가락으로 굴림 (pan-x도 허락: 세로로 든 폰은 화면이 돌아가 있어 손가락이 옆으로 움직임) */
-#game .result h3 { margin: 0 0 4px; font-size: 26px; font-style: italic; }
-#game .result p { margin: 0 0 10px; font-size: 13px; opacity: .75; }
-#game .result .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid rgba(255,255,255,.08); font-weight: 700; font-size: 15px; }
-#game .result .row.me { background: rgba(255,255,255,.08); border-radius: 8px; }
+#game .result .box { box-sizing: border-box; display: flex; flex-direction: column; width: clamp(290px, 46%, 470px); max-height: 100%; background: rgba(20,22,30,.5); border: 1px solid rgba(255,255,255,.16); border-radius: 20px; padding: 14px 16px; }
+#game .result h3 { margin: 0 0 2px; font-size: 28px; line-height: 1.1; font-style: italic; }
+#game .result h3 small { margin-left: 8px; font-size: 17px; font-style: normal; font-variant-numeric: tabular-nums; }
+#game .result h3 small.out { color: #ff8a8a; }
+#game .result p { margin: 0 0 8px; font-size: 13px; color: #e6e8f0; }
+#game .result .rows { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; } /* (pan-x도 허락: 세로로 든 폰은 화면이 돌아가 있어 손가락이 옆으로 움직임) */
+#game .result .row { display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-top: 1px solid rgba(255,255,255,.12); font-weight: 700; font-size: 15px; }
+#game .result .row.me { background: rgba(255,255,255,.2); border-radius: 8px; }
 #game .result .row i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-#game .result .row b { width: 26px; }
-#game .result .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#game .result .rdy { margin-top: 10px; padding: 11px 8px; border-radius: 12px; background: #ff3d8b; text-align: center; font-size: 17px; font-weight: 900; }
-#game .result .rdy.on { background: #2fae4c; }
-#game .result .rinfo { margin-top: 6px; text-align: center; font-size: 12px; font-weight: 700; opacity: .75; }
+#game .result .row b { width: 18px; }
+#game .result .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#game .result .row small { flex: none; font-size: 11px; opacity: .85; font-variant-numeric: tabular-nums; }
+#game.slim .result .row small:not(.pb):not(.rec) { display: none; } /* (좁은 폰: 이름이 잘리지 않게) */
+#game .result .row small.pb { color: #6fe3ff; opacity: 1; font-weight: 900; }
+#game .result .row small.rec { color: #ffd23a; opacity: 1; font-weight: 900; }
+#game .result .rdy { flex: none; margin-top: 9px; padding: 11px 8px; border-radius: 12px; background: rgba(255,61,139,.9); text-align: center; font-size: 17px; font-weight: 900; }
+#game .result .rdy.on { background: rgba(47,174,76,.9); }
+#game .result .rinfo { flex: none; margin-top: 5px; text-align: center; font-size: 12px; font-weight: 700; opacity: .9; }
 #game .result .row u.ok { text-decoration: none; margin-left: 6px; font-size: 12px; font-weight: 900; color: #5be37d; }
-#game .result .row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .9; }
-@media (max-height: 440px), (max-width: 440px) { /* 폰(가로로 쓰면 높이가 낮음): 결과 줄을 촘촘하게 해서 한 화면에 더 많이 */
-  #game .result .box { padding: 12px 16px; }
-  #game .result h3 { font-size: 22px; }
-  #game .result p { margin-bottom: 6px; }
-  #game .result .row { padding: 4px; font-size: 14px; }
+#game .result .row em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; }
+#game .result .row em.out { color: #ff8a8a; font-size: 13px; }
+@media (max-height: 440px), (max-width: 440px) { /* 폰(가로로 쓰면 높이가 낮음): 여덟 명이 한 화면에 들어오게 촘촘하게 */
+  #game .result .box { padding: 9px 13px; border-radius: 16px; }
+  #game .result h3 { font-size: 23px; }
+  #game .result p { margin-bottom: 4px; font-size: 12px; }
+  #game .result .row { padding: 3px 5px; font-size: 14px; }
+  #game .result .rdy { margin-top: 6px; padding: 8px; font-size: 16px; }
+  #game .result .rinfo { margin-top: 3px; font-size: 11px; }
 }
 `;
 
@@ -188,9 +204,9 @@ function layout() {
   rotated = vh > vw; // 세로로 들고 있으면 화면을 돌려서 가로로 씀
   gw = rotated ? vh : vw; gh = rotated ? vw : vh;
   root.style.width = gw + 'px'; root.style.height = gh + 'px';
-  root.style.transform = rotated ? 'rotate(90deg) translateY(-100%)' : ''; root.classList.toggle('rot', rotated);
+  root.style.transform = rotated ? 'rotate(90deg) translateY(-100%)' : ''; root.classList.toggle('rot', rotated); root.classList.toggle('slim', gw < 760);
   if (renderer) { applyQuality(); camera.aspect = gw / gh; camera.updateProjectionMatrix(); }
-  applyLayout();
+  applyLayout(); if (cast) cast.resize(gw);
 }
 function applyQuality() {
   const dpr = window.devicePixelRatio || 1, cap = Math.sqrt((lite ? LITE_PIXELS : maxPixels || MAX_PIXELS) / Math.max(1, gw * gh)), ratio = Math.max(0.35, Math.min(dpr, 2, cap) * quality);
@@ -1640,7 +1656,7 @@ function initRenderer() {
   scene.traverse((o) => { if (o.isLight) o.layers.enable(WARM); }); // (미리 그려 볼 때도 같은 빛이라야 같은 셰이더가 만들어짐)
   sharedMats();
   makeSpeedFx(); makeFleet();
-  if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
+  if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, watch: () => watching, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
     send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto });
 }
 const itemOn = () => !!(items && items.on);
@@ -1769,7 +1785,7 @@ function bindInput() {
   document.addEventListener('fullscreenchange', releaseTouch); document.addEventListener('webkitfullscreenchange', releaseTouch);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
-  const inBox = (e) => e.target && e.target.closest && e.target.closest('.result .box'); // 결과 상자는 손가락으로 굴릴 수 있게 (나머지 게임 화면은 스크롤 · 확대를 막음)
+  const inBox = (e) => e.target && e.target.closest && e.target.closest('.result .box'); // 결과 상자는 손가락으로 굴리고 누를 수 있게 (나머지 게임 화면은 스크롤 · 확대를 막음)
   root.addEventListener('touchstart', (e) => { if (!inBox(e)) e.preventDefault(); }, { passive: false });
   root.addEventListener('touchmove', (e) => { if (!inBox(e)) e.preventDefault(); }, { passive: false });
   const key = (e, down) => {
@@ -1840,7 +1856,7 @@ function doReset() {
 // ---------- 시계 ----------
 // 지금의 서버 시각(추정). 출발 신호와 다른 차 위치 계산에 씀. lagMs = 서버에서 나까지 오는 데 걸리는 시간(핑의 절반):
 // clockOff는 '가장 빨리 도착한 소식' 기준이라 그만큼 늦게 잡히므로 더해 줌 (폰마다 통신 지연이 달라도 같은 시계를 보게)
-const srvNow = () => (castEl ? castAt : performance.now() - clockOff + lagMs); // (중계 화면: 보고 있는 장면의 시각. 다시 보기에서는 지난 시각)
+const srvNow = () => (castEl || castOn ? castAt : performance.now() - clockOff + lagMs); // (중계 화면: 보고 있는 장면의 시각. 다시 보기에서는 지난 시각)
 // 지금 내 화면의 계산(물리)이 가리키는 시각. 계산은 1/120초 단위로 나아가서 실제 시각보다 조금 뒤에 있음.
 // 다른 차의 위치를 이 시각에 맞추고, 내 위치를 알릴 때도 이 시각을 붙여야 서로의 화면에서 차 사이 거리가 같게 보임
 const simNow = () => (Number.isFinite(simT) ? simT : srvNow());
@@ -1859,7 +1875,7 @@ function moveDevices(dt, t) {
     for (const a of d.arms) a.rotation.z = d.k * 1.35;
     const bl = busy ? Math.floor(t / 240) % 2 : -1;
     d.lampM[0].color.setHex(bl === 0 ? 0xff2a1f : 0x4a1512); d.lampM[1].color.setHex(bl === 1 ? 0xff2a1f : 0x4a1512);
-    if (busy && me && t - devs.bellAt > 480 && Math.hypot(me.x - d.X.x, me.z - d.X.z) < 130) { devs.bellAt = t; sfx('bell'); } // 가까운 건널목의 종소리
+    if (busy && me && !castOn && t - devs.bellAt > 480 && Math.hypot(me.x - d.X.x, me.z - d.X.z) < 130) { devs.bellAt = t; sfx('bell'); } // 가까운 건널목의 종소리
   }
   for (const d of devs.gates) {
     const G = d.G; Track.gateState(G, rt, gSt);
@@ -1869,9 +1885,9 @@ function moveDevices(dt, t) {
   }
   for (const d of devs.presses) { // 프레스: 경기 시계로 오르내림. 내 가까이에서 쿵 내려오면 소리
     Track.pressState(d.Pr, rt, pSt); d.block.position.y = d.y + pSt.h * 6.5;
-    const hit = pSt.h === 0; if (hit && !d.was && me && Math.hypot(me.x - d.Pr.x, me.z - d.Pr.z) < 70) sfx('wall'); d.was = hit;
+    const hit = pSt.h === 0; if (hit && !d.was && me && !castOn && Math.hypot(me.x - d.Pr.x, me.z - d.Pr.z) < 70) sfx('wall'); d.was = hit;
   }
-  const eye = me || castEye; // (중계 화면: 보고 있는 차)
+  const eye = castEl || castOn ? castEye : me; // (중계 화면: 보고 있는 차)
   for (const f of devs.fences) { // 내가 그 구간으로 네거리에 다가가는 동안(150m 앞 ~ 지나서 30m)만 보임
     let di = f.i - (eye && eye.hi >= 0 ? eye.hi : 0); if (di > T.N / 2) di -= T.N; else if (di < -T.N / 2) di += T.N;
     const on = !!eye && di > -30 && di < 150;
@@ -1918,6 +1934,7 @@ function frame() {
   const now = srvNow(), synced = Number.isFinite(now);
   clockOff += dt * 0.3;
   inp.go = phase === 'race' && synced && now >= goAt && !finished;
+  if (watching && phase === 'result') { if (cast.frame(t, ms)) return; setWatch(false); } // 다시 보기: 주행 계산은 쉼
   if (inp.go && startLevel > 0) { // 출발 부스터 적용
     Kart.startBoost(me, startLevel);
     setText(els.toast, startLevel >= 2 ? '출발 부스터!' : '출발 가속 (조금 어긋남)'); lapToastUntil = t + 1500;
@@ -1937,6 +1954,7 @@ function frame() {
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     Kart.step(me, inp, T);
     if (api.auto) api.auto.after(me, inp, T);
+    if (watching) continue; // (중계를 보는 동안 다른 차의 자리는 cast.js가 정함)
     if (itemOn()) items.step();
     for (const [id, o] of others) {
       Kart.proxyStep(o.p, P.H, now, T);
@@ -1953,6 +1971,7 @@ function frame() {
     if (inp.go && !Track.linkPass(T, ps, me.x, me.z, me.ly, me.s, me.d) && Track.advance(T, ps, myS())) { /* 출발선 통과: 표시는 서버의 lap 소식으로 */ }
   }
   if (acc > P.H) acc = 0; // 너무 밀렸으면 버림 (아주 느린 순간)
+  if (watching) { me.hit = 0; me.ev = 0; }
   if (me.hit > 6 && me.hit * 0.02 > shake) shake = Math.min(0.4, me.hit * 0.02);
   if (me.hit > 5) sfx('wall');
   if (me.ev) { // 부스터 · 점프 · 착지 · 발판: 소리가 나고 화면이 한 번 흔들림
@@ -1982,13 +2001,16 @@ function frame() {
     me.ev = 0;
   }
   simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
-  if (Sfx && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
+  if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
 
   if (t - lastSend >= sendMs - 2 && synced && phase === 'race' && !(api.backlog && api.backlog() > 2048)) {
     lastSend = t;
     const r = (v) => Math.round(v * 1000) / 1000;
     api.send({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
   }
+
+  // 내가 들어왔으면 남은 사람들의 중계를, 모두 끝났으면 명장면을 보여 줌
+  if (watching || (cast && cast.ready() && (phase === 'result' || (phase === 'race' && finished && t - finAt > WATCH_MS)))) { setWatch(true); if (cast.frame(t, ms)) return; setWatch(false); }
 
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
@@ -2051,6 +2073,23 @@ function frame() {
   drawRear(x, y, z, yaw, t);
 }
 
+// 주행 화면 ↔ 중계 · 다시 보기 (그림은 아래 stage, 무엇을 볼지는 cast.js). 보는 동안에는 내 차도 다른 차들과 똑같이 받은 소식으로 그림
+function setWatch(v) {
+  if (watching === v) return; watching = v; root.classList.toggle('watch', v);
+  if (v) { releaseAll(); rearOn = false; rearUntil = 0; els.rear.classList.remove('on'); speedFx.obj.visible = false; if (Sfx) Sfx.engineStop(); }
+  else {
+    cast.leave(); camera.clearViewOffset(); camera.near = 0.3; camera.up.set(0, 1, 0); camera.fov = camFov; camera.updateProjectionMatrix();
+    for (const o of others.values()) o.p = newProxy(o.m); if (Sfx && running) Sfx.engineStart();
+  }
+  if (myKart) myKart.group.visible = !v;
+  if (running) syncOthers(api.snap()); // (내 차를 넣거나 뺌)
+}
+export function useCast(c) { // 폰: cast.js를 넘겨받음 (없으면 예전처럼 내 차 뒤에서만 봄)
+  if (!root) buildDom(); cast = c;
+  c.open({ stage, prepare, phone: true, el: root, snap: () => api.snap(), me: () => (api ? api.me() : null), now: srvNow, changed() {}, cover: () => els.result.lastChild.offsetWidth / Math.max(1, gw),
+    waiting: () => (myPlace ? myPlace + '등 ' + fmt(myMs) : '완주!') + (endLeft >= 0 ? ' · 결과까지 ' + endLeft + '초' : '') });
+}
+
 // ---------- 화면 위 표시 ----------
 function fmt(ms) { const cs = Math.floor(Math.max(0, ms) / 10), m = Math.floor(cs / 6000); return m + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0'); } // 0.01초 단위 (반올림하지 않고 버림)
 function myRank() {
@@ -2081,7 +2120,10 @@ function hud(t, now, sp) {
   setText(els.pn, String(myRank())); setText(els.pt, '/' + n);
   if (T.p2p) setText(els.lap, '결승까지 ' + (finished ? 0 : ps.lap < 0 ? Math.round(T.fin) : Math.max(0, Math.round(T.fin - me.s))) + 'm'); // 편도 코스: 남은 거리
   else setText(els.lap, Math.min(lapsTotal, Math.max(1, ps.lap + 1)) + ' / ' + lapsTotal + ' 바퀴');
-  if (!finished) setText(els.time, endLeft >= 0 ? '종료까지 ' + endLeft + '초' : fmt(Math.max(0, now - goAt)));
+  if (!finished) {
+    const hurry = endLeft >= 0 && phase === 'race'; els.time.classList.toggle('hurry', hurry);
+    if (setText(els.time, hurry ? '리타이어까지 ' + endLeft + '초' : fmt(Math.max(0, now - goAt))) && hurry && endLeft <= 5) sfx('count');
+  } else els.time.classList.remove('hurry');
   if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요'); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
   else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
@@ -2119,7 +2161,8 @@ function drawMap(x, z, yaw) {
 }
 function showResult(snap) {
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id), mineKt = snap.mine && snap.mine.kt != null ? snap.mine.kt | 0 : myKt; // mine.kt: 서버가 이 폰에만 알려 주는 내 카트 종류
-  els.rTitle.textContent = mine ? mine.place + '등' + (mine.time ? '' : ' (완주 못함)') : '경기 끝';
+  els.rTitle.textContent = mine ? mine.place + '등' : '경기 끝';
+  if (mine) { const u = document.createElement('small'); u.textContent = mine.time ? fmt(mine.time) : '리타이어'; u.classList.toggle('out', !mine.time); els.rTitle.append(u); }
   if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
     const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
     els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
@@ -2131,9 +2174,10 @@ function showResult(snap) {
     const i = document.createElement('i'); i.style.background = r.color;
     const s = document.createElement('span'); s.textContent = r.name;
     if (r === mine && mineKt) { const k = Kart.typeOf(mineKt), u = document.createElement('u'); u.className = 'kt'; u.textContent = k.short; u.style.color = k.color; s.append(' ', u); } // 내가 탄 카트 종류만 (기본은 안 붙임. 다른 사람 것은 숨김)
-    const e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
+    const e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '리타이어'; e.classList.toggle('out', !r.time);
+    const q = document.createElement('small'), tag = r.rec ? '신기록 ' : r.pb ? '개인 최고 ' : '최고 '; q.textContent = r.rec || r.pb ? tag + fmt(r.pbMs || r.best || r.time) : r.best && lapsTotal > 1 ? tag + fmt(r.best) : ''; q.className = r.rec ? 'rec' : r.pb ? 'pb' : ''; // 가장 빠른 한 바퀴 (한 바퀴짜리 경기는 기록과 같아서 안 씀)
     if (snap.players.some((p) => p.id === r.id && p.ready)) { const u = document.createElement('u'); u.className = 'ok'; u.textContent = '준비'; s.append(u); }
-    row.append(b, i, s, e); els.rRows.appendChild(row);
+    row.append(b, i, s, q, e); els.rRows.appendChild(row);
   }
   // 다음 판 준비 (서버로 하는 게임에서만: 혼자 연습은 ready가 없음)
   const mp = snap.players.find((p) => my && p.id === my.id), can = !!mp && typeof mp.ready === 'boolean', hs = snap.players.filter((p) => !p.bot && p.connected);
@@ -2142,7 +2186,7 @@ function showResult(snap) {
     els.rReady.classList.toggle('on', mp.ready); els.rReady.textContent = mp.ready ? '준비 완료 ✓' : '다음 판 준비';
     els.rInfo.textContent = snap.autoAt ? '모두 준비했어요. 곧 시작해요!' : `준비 ${hs.filter((p) => p.ready).length}/${hs.length} · ` + (mp.ready ? '다른 사람을 기다려요 (누르면 취소)' : '모두 누르면 다음 판이 저절로 시작돼요');
   }
-  els.result.classList.add('on');
+  els.result.classList.add('on'); root.classList.add('res');
 }
 
 // ---------- 서버 소식 ----------
@@ -2152,7 +2196,7 @@ function newProxy(m) { const p = Kart.proxyNew(); p.m = m || 1; return p; }
 function syncOthers(snap) {
   const my = api.me(), keep = new Set();
   for (const pl of snap.players) {
-    if (!pl.racing || (my && pl.id === my.id)) continue;
+    if (!pl.racing || (my && pl.id === my.id && !watching)) continue; // (중계 · 다시 보기에는 내 차도 나옴)
     keep.add(pl.id);
     const old = others.get(pl.id);
     const m = massOf(pl);
@@ -2163,6 +2207,7 @@ function syncOthers(snap) {
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
 function applyGrid(m) {
+  setWatch(false);
   me = Kart.create(m.x, m.z, m.yaw, m.kt); ps = { lap: m.lap, next: m.next }; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
@@ -2172,10 +2217,11 @@ function applyGrid(m) {
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
-  els.result.classList.remove('on');
+  els.result.classList.remove('on'); root.classList.remove('res');
 }
 export function onMessage(m) {
   if (!built) return;
+  if (cast && running) cast.message(m); // (적어 두기)
   if (m.t === 'grid') { if (running) applyGrid(m); return; }
   if (!running) return;
   const my = api.me();
@@ -2185,7 +2231,7 @@ export function onMessage(m) {
     if (off < clockOff) { clockOff = off; lateRun = 0; } else if (off - clockOff > 1500) { if (++lateRun > 20) { clockOff = off; lateRun = 0; } } else lateRun = 0;
     const now = simNow(); // 다른 차를 내 계산 시각에 맞춤 (실제 시각에 맞추면 내 차보다 조금 앞서 보임)
     endLeft = m.left; if (items) items.world(m);
-    for (const a of m.c) {
+    if (!watching) for (const a of m.c) {
       if (my && a[0] === my.id) continue;
       const o = others.get(a[0]); if (!o) continue;
       o.lap = a[9]; o.next = a[10]; o.s = a[11];
@@ -2209,7 +2255,7 @@ export function onMessage(m) {
     setText(els.toast, (m.rec ? '코스 신기록! ' : '개인 최고 기록! ') + fmt(m.ms) + (m.prev ? ' (' + ((m.ms - m.prev) / 1000).toFixed(2) + '초)' : ''));
     lapToastUntil = performance.now() + 3400; sfx('gain');
   } else if (m.t === 'fin') {
-    if (my && m.id === my.id) { finished = true; myPlace = m.place; setText(els.time, fmt(m.ms)); sfx('finish'); }
+    if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); }
   } else if (m.t === 'state') {
     applyState(m);
   } else if (m.t === 'pong') {
@@ -2225,8 +2271,13 @@ function applyState(snap) {
   sendMs = Math.max(SEND_MS, Math.min(100, Number(snap.net) || SEND_MS));
   phase = snap.phase; goAt = snap.goAt; lapsTotal = snap.laps; bumpOn = !!snap.settings.bump; infOn = !!snap.settings.inf; basicOn = !!snap.settings.basic;
   syncOthers(snap);
-  if (phase === 'result') showResult(snap); else els.result.classList.remove('on');
+  finishedBefore(snap);
+  if (phase === 'result') showResult(snap); else { els.result.classList.remove('on'); root.classList.remove('res'); }
 }
+function finishedBefore(snap) { // 들어온 뒤에 새로 고침했거나 다시 접속했을 때
+  const my = api.me(), mine = my && snap.players.find((p) => p.id === my.id); if (phase === 'race' && me && !finished && mine && mine.fin != null) { finish(mine.place, mine.fin); finAt = -1e9; }
+}
+function finish(place, ms) { finished = true; myPlace = place; myMs = ms; finAt = performance.now(); setText(els.time, fmt(ms)); }
 function sendPing() {
   if (!running) return;
   if (api && api.send) api.send({ t: 'ping', c: Math.round(performance.now() * 10) / 10 });
@@ -2247,7 +2298,7 @@ export function prepare(track, light) {
   if (!built) { initRenderer(); built = true; }
   job = { key, it: jobSteps(track, !!light) }; jobTimer = setTimeout(pump, 0);
 }
-function* jobSteps(track, light) { const key = keyOf(track, light); lite = light; if (worldKey !== key) yield* worldSteps(track); yield* warmSteps(); warmed = key; }
+function* jobSteps(track, light) { const key = keyOf(track, light); lite = light; if (worldKey !== key) yield* worldSteps(track); yield* warmSteps(); warmed = key; if (cast) yield* cast.prepare(); }
 function pump() {
   if (!job || running) return;
   const until = performance.now() + SLICE_MS; let r;
@@ -2301,31 +2352,32 @@ export function start(a) {
   applyState(snap);
   const g = api.grid();
   if (g) applyGrid(g); else { const p = Track.grid(T, 0); applyGrid({ x: p.x, z: p.z, yaw: p.yaw, lap: -1, next: 0 }); }
+  finishedBefore(snap); if (phase === 'result') showResult(snap);
   clearTimeout(pingTimer); pingTimer = setTimeout(sendPing, 300);
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   if (Sfx) { Sfx.unlock(); Sfx.engineStart(); }
 }
 export function stop() {
-  if (Sfx) Sfx.engineStop();
-  running = false; clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
+  running = false; setWatch(false); if (Sfx) Sfx.engineStop();
+  clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null;
   if (root) root.hidden = true;
 }
-// ---------- 중계 화면 (메인 화면 host.html의 cast.js가 씀) ----------
+// ---------- 중계 화면 (cast.js가 씀. 메인 화면은 늘, 폰은 watching일 때) ----------
 // 메인 화면에는 '내 차'가 없음. 코스 · 차 · 장치 · 아이템 그림은 폰과 똑같은 것을 쓰고, 어느 시각을 어디서 볼지는 cast.js가 정함.
 // 코스는 폰처럼 prepare로 대기실에서 조금씩 지어 둠. stage.ready가 참일 때만 draw를 부를 것
 export const stage = {
   open(el, pixels) { castEl = el; maxPixels = pixels; api = { me: () => null, send() {} }; }, // prepare보다 먼저 한 번
   ready: (track, light) => built && !job && worldKey === keyOf(track, light) && warmed === worldKey,
-  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, others,
+  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey; }, get size() { return gw + 'x' + gh + 'x' + quality; }, get itemview() { return items; }, others,
   sync(snap) { phase = snap.phase; syncOthers(snap); }, // 이번 판에 달리는 차들
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
   // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓음
   draw({ now, go, dt, t, eye, aim }) {
-    castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
+    castOn = true; castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
     moveDevices(dt, t); moveScenery(t);
     for (const o of others.values()) {
@@ -2336,7 +2388,7 @@ export const stage = {
     aim(camera); camera.updateMatrixWorld();
     if (townView) townView(camera);
     skidFlush(); if (itemOn()) items.frame(t, dt, camera);
-    drawFleet(); renderer.render(scene, camera);
+    drawFleet(); renderer.render(scene, camera); castOn = false;
   },
 };
 // 테스트용

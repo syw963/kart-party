@@ -1,17 +1,19 @@
-// Kart Party — 큰 화면 3D 중계 (메인 화면 host.html이 씀)
+// Kart Party — 3D 중계와 명장면 다시 보기 (메인 화면 host.html과, 폰의 주행 화면 game.js가 씀)
 //
 // 하는 일
 //  1) 적어 두기: 서버가 보내는 차들의 자리를 그 판이 끝날 때까지 모두 적어 둠 (rec)
 //  2) 보여 주기: 적어 둔 것에서 '보고 있는 시각'의 자리를 꺼내 3D로 그림. 경기 중에는 0.17초 전(LAG)을 봄 → 소식 두 개 사이를 이어 그리니 미끄러지듯 부드러움
-//     그림은 폰과 똑같은 것(game.js의 stage). 폰에는 아무것도 더 보내지 않고, 서버도 하는 일이 그대로임
+//     그림은 폰과 똑같은 것(game.js의 stage). 서버는 하는 일도 보내는 양도 그대로임
 //  3) 감독(director): 무엇을 어느 카메라로 볼지 고름. 1등 다툼 · 붙어 달리는 차 · 추락 · 로켓 · 결승, 사람이 모는 차를 봇보다 먼저, 오래 안 나온 사람도 한 번씩
-//  4) 다시 보기(reel): 경기가 끝나면 적어 둔 것에서 명장면을 골라 느린 화면으로 다시 보여 줌
+//  4) 다시 보기(reel): 경기가 끝나면 적어 둔 것에서 명장면을 골라 느린 화면으로 다시 보여 줌. 그 위에 순위 · 기록이 투명하게 나옴 (가려지는 만큼 카메라를 옆으로 돌려 차가 안 가린 쪽에 오게 함)
+// 메인 화면에서는 스스로 매 화면을 그리고(loop), 폰(phone)에서는 game.js가 '내가 들어온 뒤'와 '모두 끝난 뒤'에만 frame을 부름.
+// 폰도 원래 받던 소식(폰이 많으면 0.05초마다)을 적어 두었다가 스스로 골라 보여 주므로 와이파이로 오는 것은 그대로임
 //
 // 카메라가 벽 · 집 · 나무에 가리지 않는지는 Sight(코스의 세모를 8m 칸으로 나눠 담은 것)로 바로바로 확인하고, 가리면 다른 카메라로 바꿈
 import * as THREE from './vendor/three.module.min.js';
-import * as game from './game.js';
 
-const Track = window.Track, Kart = window.Kart, F = Kart.F, stage = game.stage, { clamp, wrap } = Kart;
+const Track = window.Track, Kart = window.Kart, F = Kart.F, { clamp, wrap } = Kart;
+let stage = null, phone = false; // stage: game.js의 stage (game.js를 여기서 직접 부르지 않음: 혼자 연습은 주소 뒤에 ?v=…가 붙어서 다른 것이 하나 더 생김)
 
 // ---------- 숫자 (맛을 바꾸려면 여기) ----------
 const LAG = 170;             // 경기 중에 보여 주는 시각 = 지금 - 이만큼(ms). 폰이 많으면 소식이 0.05초마다 오므로 그보다 넉넉히
@@ -22,12 +24,13 @@ const LIKE = { chase: 0.9, front: 1.1, heli: 0.75, spot: 1.05 }; // 카메라를
 const AGAIN = 0.45;          // 방금 쓴 카메라를 또 고를 때 깎는 배율
 const FIGHT = 26;            // 두 차의 거리(m)가 이보다 가까우면 '다툼'
 const CLIPS = 3;             // 다시 보기 장면 수
-const LOOPS = 3;             // 다시 보기를 되풀이하는 횟수 (그 뒤에는 멈춰서 컴퓨터를 쉬게 함)
+const LOOPS = 5;             // 다시 보기를 되풀이하는 횟수 (그 뒤에는 이긴 차에서 멈춰 컴퓨터와 폰을 쉬게 함)
+const MINE = 16;             // 폰: 내가 나온 장면에 더 주는 점수
 const SLOW_RATE = 0.4;       // 다시 보기에서 결정적인 순간의 빠르기
-const TOO_SLOW = 60, SLOW_FOR = 9; // 한 장에 60ms보다 오래 걸리는 것이 9초쯤 이어지면 → 가벼운 그래픽 → 그래도 느리면 지도
+const TOO_SLOW = 60, SLOW_FOR = 9; // 한 장에 60ms보다 오래 걸리는 것이 9초쯤 이어지면 → 가벼운 그래픽 → 그래도 느리면 지도 (폰: 다시 보기를 그 자리에서 멈춤)
 
 let api = null, ui = null, on = true, light = false, shown = false, rec = null, director = null, reel = null, sight = null, items = null;
-let lastT = 0, viewT = -Infinity, prepKey = '', prepAt = 0, slowSec = 0, eye = null, lost = '';
+let lastT = 0, viewT = -Infinity, prepKey = '', prepAt = 0, slowSec = 0, eye = null, lost = '', cover = 0, drawn = ''; // cover: 화면 오른쪽에서 결과에 가려지는 비율, drawn: 마지막으로 그린 화면의 크기
 const T_ = () => stage.T, mix = (a, b, k) => a + (b - a) * k, ease = (dt, k) => 1 - Math.exp(-dt * k);
 const loc = {}, tmp = {}, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 
@@ -233,7 +236,7 @@ const CAM = {
       if (!first && s.who !== s.a) { s.q0 = cam.quaternion.clone(); s.u = 0; s.look = null; } s.who = s.a; // (결승선: 다음 차로 눈을 돌림)
       if (first || !s.look) s.look = v2.clone(); else { s.look.x += p.vx * dt; s.look.z += p.vz * dt; s.look.lerp(v2, ease(dt, 10)); }
       cam.position.copy(s.pos); cam.lookAt(s.look); if (s.q0) { if (!s.u) s.pan = clamp(s.q0.angleTo(cam.quaternion) / 3.4, 0.35, 0.85); s.u = Math.min(1, s.u + dt / s.pan); cam.quaternion.slerpQuaternions(s.q0, cam.quaternion.clone(), s.u * s.u * (3 - 2 * s.u)); if (s.u >= 1) s.q0 = null; }
-      const D = s.pos.distanceTo(s.look), tall = Math.atan((4 + D * 0.03) / Math.max(4, D)), wide = half ? Math.atan(Math.tan(Math.min(1, half + 2.5 / Math.max(6, D))) / cam.aspect) : 0; zoom(cam, clamp(2 * Math.max(tall, wide) * 57.3, 15, 66), dt, first, 6); s.near = Math.min(s.near == null ? D : s.near, D); s.D = D;
+      const D = s.pos.distanceTo(s.look), tall = Math.atan((4 + D * 0.03) / Math.max(4, D)), wide = half ? Math.atan(Math.tan(Math.min(1, half + 2.5 / Math.max(6, D))) / (cam.aspect * (1 - cover))) : 0; zoom(cam, clamp(2 * Math.max(tall, wide) * 57.3, 15, 66), dt, first, 6); s.near = Math.min(s.near == null ? D : s.near, D); s.D = D;
     },
     ok: (s, t) => !(car(s.a).p.flags & F.FALL) && !car(s.a).rolled && !(s.D > s.near + 34) && !(s.D > 170) && !(t - s.at > 1500 && s.near > 120),
   },
@@ -375,29 +378,30 @@ function aimShot(s, cam, dt, first, t) { cam.near = 0.3; CAM[s.type].aim(s, cam,
 // ========== 3. 다시 보기 ==========
 // 적어 둔 것을 0.1초마다 훑어서 추월 · 추락 · 명중 · 결승을 찾고 점수를 매김
 const NAME = (id) => { const q = (api.snap().results || []).find((r) => r.id === id) || api.snap().players.find((p) => p.id === id); return q ? q.name : '?'; };
-function highlights() {
+function* highlights() { // (yield = 쉬는 자리: 결과가 뜨는 순간 폰이 멈칫하지 않게 조금씩)
   const T = T_(), ids = [...rec.cars.keys()].filter((id) => rec.cars.get(id).n > 10 && stage.others.has(id)), out = [], end = finishAt(), STEP = 100, n = Math.floor(rec.end / STEP), tot = new Map(), pt = {};
   const fin = [...rec.fin].filter(([id]) => ids.includes(id)).sort((a, b) => a[1].ms - b[1].ms), finMs = (id) => (rec.fin.get(id) ? rec.fin.get(id).ms : Infinity), won = fin.length ? fin[0][1].ms : rec.end, man = (id) => (person(id) ? 1 : 0);
   const at = (id, t) => { const c = rec.cars.get(id), i = seek(c, t) * W, j = Math.min(i + W, (c.n - 1) * W), u = j > i ? clamp((t - c.d[i]) / (c.d[j] - c.d[i]), 0, 1) : 0; pt.x = mix(c.d[i + 1], c.d[j + 1], u); pt.z = mix(c.d[i + 3], c.d[j + 3], u); pt.f = c.d[i + 8]; pt.total = mix(c.d[i + 9], c.d[j + 9], u); return pt; };
   for (const id of ids) { const a = new Float32Array(n + 1), c = rec.cars.get(id); for (let k = 0; k <= n; k++) a[k] = at(id, k * STEP).total; tot.set(id, a); // 깃발: 추락 · 납작 · 미끄러짐
     for (let i = 1; i < c.n; i++) { const f = c.d[i * W + 8], g = c.d[(i - 1) * W + 8], t = c.d[i * W], up = (q) => f & q && !(g & q); if (t < 500 || t > finMs(id)) continue; const lead = ids.every((o) => o === id || finMs(o) > t && tot.has(o) ? !(tot.get(o) && tot.get(o)[Math.floor(t / STEP)] > c.d[i * W + 9]) : true);
-      if (up(F.FALL)) out.push({ kind: 'fall', key: t + 250, a: id, b: null, score: 36 + 16 * man(id) + (lead ? 10 : 0), title: '추락!' }); if (up(F.FLAT)) out.push({ kind: 'flat', key: t, a: id, b: null, score: 46 + 14 * man(id), title: '납작!' }); if (up(F.SPIN) && !rec.item) out.push({ kind: 'spin', key: t, a: id, b: null, score: 22 + 12 * man(id), title: '미끄덩!' }); } }
+      if (up(F.FALL)) out.push({ kind: 'fall', key: t + 250, a: id, b: null, score: 36 + 16 * man(id) + (lead ? 10 : 0), title: '추락!' }); if (up(F.FLAT)) out.push({ kind: 'flat', key: t, a: id, b: null, score: 46 + 14 * man(id), title: '납작!' }); if (up(F.SPIN) && !rec.item) out.push({ kind: 'spin', key: t, a: id, b: null, score: 22 + 12 * man(id), title: '미끄덩!' }); if (i % 200 === 0) yield; } yield; }
   for (const h of rec.hits) if (!h.blocked && ids.includes(h.who)) { const pass = ids.includes(h.by) && h.by !== h.who; out.push({ kind: 'hit', key: h.t, a: h.who, b: pass ? h.by : null, score: (h.kind === 'rocket' ? 38 : 24) + 14 * man(h.who) + (pass ? 6 * man(h.by) : 0), title: h.kind === 'rocket' ? '로켓 명중!' : '바나나!' }); }
   const placeOf = (id, k) => { let r = 1; for (const o of ids) if (o !== id && (finMs(o) <= k * STEP || tot.get(o)[k] > tot.get(id)[k])) r++; return r; };
   for (const a of ids) for (const b of ids) { // a가 b를 앞지른 순간 (1.2초 앞뒤로 확실한 것만)
-    if (a === b) continue; const A = tot.get(a), B = tot.get(b);
+    if (a === b) continue; yield; const A = tot.get(a), B = tot.get(b);
     for (let k = 40; k < n; k++) { if (!(A[k] > B[k] && A[k - 1] <= B[k - 1])) continue; const t = k * STEP; if (t >= finMs(a) || t >= finMs(b)) break; const k0 = Math.max(0, k - 12), k1 = Math.min(n, k + 10); if (!(A[k0] < B[k0]) || !(A[k1] > B[k1])) continue;
       const p = at(a, t), x = p.x, z = p.z, q = at(b, t), gap = Math.hypot(q.x - x, q.z - z); if (gap > 14) continue; const late = clamp(A[k] / end, 0, 1), place = placeOf(a, Math.min(n, k + 3)), bad = at(b, t - 400).f & (F.FALL | F.FLAT | F.SPIN);
       let again = 0; for (let m = Math.max(1, k - 60); m < Math.min(n, k + 40); m++) if ((A[m] > B[m]) !== (A[m - 1] > B[m - 1])) again++;
       out.push({ kind: 'pass', key: t, a, b, place, score: 24 + (place === 1 ? 34 : place <= 3 ? 12 : 4) + late * late * 26 + Math.min(4, again) * 5 + 12 * man(a) + 8 * man(b) + (gap < 6 ? 6 : 0) - (bad ? 14 : 0), title: place === 1 ? (late > 0.8 ? '막판 역전!' : '1등을 빼앗다!') : place + '등으로 추월!' }); } }
   fin.forEach(([id, f], i) => { const n2 = fin[i + 1], d = n2 ? n2[1].ms - f.ms : Infinity; if (i === 0) out.push({ kind: 'finish', key: f.ms, a: id, b: d < 1500 ? n2[0] : null, score: 200, title: d < 400 ? '간발의 차!' : '1등 골인!', gap: d }); else if (d < 450) out.push({ kind: 'finish', key: f.ms, a: id, b: n2[0], score: 44 - i * 2 + (450 - d) / 18 + 14 * (man(id) + man(n2[0])), title: i + 1 + '등을 가린 결승!', gap: d }); });
+  const my = phone && api.me(); if (my) for (const q of out) if (q.kind !== 'finish' || q.score < 200) q.score += q.a === my.id ? MINE : q.b === my.id ? MINE * 0.6 : 0; // 폰: 내가 나온 장면을 조금 더 좋아함
   // 겹치는 것은 하나만, 같은 종류가 이어지면 조금 깎음
   const got = []; while (got.length < CLIPS && out.length) { let bi = -1, bv = 20; out.forEach((q, i) => { if (got.some((g) => Math.abs(g.key - q.key) < 4200)) return; const v = q.score - 11 * got.filter((g) => g.kind === q.kind).length - 6 * got.filter((g) => g.a === q.a).length; if (v > bv) { bv = v; bi = i; } }); if (bi < 0) break; got.push(out.splice(bi, 1)[0]); }
   for (const q of got) { const pre = q.kind === 'finish' ? 2600 : q.kind === 'pass' ? 2700 : 2000, post = q.kind === 'finish' ? (q.b != null ? Math.min(1500, q.gap) + 700 : 900) : q.kind === 'fall' ? 1300 : 1500; q.t0 = Math.max(0, q.key - pre); q.t1 = Math.min(rec.end, q.key + post); }
   return got.sort((a, b) => a.key - b.key).map((q) => Object.assign(q, { won: q.key >= won - 1 }));
 }
 class Reel {
-  constructor() { this.list = null; this.i = -1; this.t = rec.end; this.loop = 0; this.left = 2600; this.shot = null; this.stop = false; const r = api.snap().results || []; this.win = (r.find((q) => stage.others.has(q.id)) || {}).id; this.cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700); this.lastType = ''; }
+  constructor() { this.list = null; this.find = highlights(); this.i = -1; this.t = rec.end; this.loop = 0; this.left = 2600; this.shot = null; this.stop = false; const r = api.snap().results || []; this.win = (r.find((q) => stage.others.has(q.id)) || {}).id; this.cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700); this.lastType = ''; }
   // 고른 장면을 어느 카메라로 볼지: 후보마다 그 장면을 미리 한 번 돌려 보고(그리지는 않음) 차가 잘 보이는 비율로 고름
   *plan(q) {
     const T = T_(), pa = car(q.a).p, tries = [], at = (t, id) => { const o = car(id); pose(rec.cars.get(id), t, o.p); if (!T.hasRoll || !T.wp[o.p.hi]) { o.rolled = null; o.kart.group.position.set(o.p.dx, o.p.y, o.p.dz); } };
@@ -415,8 +419,8 @@ class Reel {
         set(t); if (car(q.a).rolled !== null && T.hasRoll && T.wp[car(q.a).p.hi]) { if (s.type !== 'chase') bad++; n++; good += s.type === 'chase' ? 1 : 0; continue; }
         if (!first && s.type !== 'chase' && s.type !== 'finish' && s.type !== 'spot' && !CAM[s.type].ok(s, t)) { bad++; n++; continue; }
         aimShot(s, cam, first ? 0 : 0.1, first, t); first = false; cam.updateMatrixWorld(); n++;
-        const near = Math.abs(t - q.key) < 700 ? 2 : 1, A = P(q.a); v1.copy(A).setY(A.y + 0.6).project(cam); let v = see(cam.position, A.x, A.y + 0.9, A.z) && Math.abs(v1.x) < 0.95 && Math.abs(v1.y) < 0.95 && v1.z < 1 ? 1 : 0;
-        if (v && t < vis) vis = t; if (q.b != null) { const B = P(q.b); v2.copy(B).setY(B.y + 0.6).project(cam); v = v * 0.7 + (Math.abs(v2.x) < 0.95 && Math.abs(v2.y) < 0.95 && v2.z < 1 && see(cam.position, B.x, B.y + 0.9, B.z) ? 0.3 : 0); } good += v * near; n += near - 1;
+        const near = Math.abs(t - q.key) < 700 ? 2 : 1, A = P(q.a); v1.copy(A).setY(A.y + 0.6).project(cam); let v = see(cam.position, A.x, A.y + 0.9, A.z) && Math.abs(v1.x) < 0.95 * (1 - cover) && Math.abs(v1.y) < 0.95 && v1.z < 1 ? 1 : 0;
+        if (v && t < vis) vis = t; if (q.b != null) { const B = P(q.b); v2.copy(B).setY(B.y + 0.6).project(cam); v = v * 0.7 + (Math.abs(v2.x) < 0.95 * (1 - cover) && Math.abs(v2.y) < 0.95 && v2.z < 1 && see(cam.position, B.x, B.y + 0.9, B.z) ? 0.3 : 0); } good += v * near; n += near - 1;
       }
       const v = w * Math.pow(Math.max(0, good) / Math.max(1, n), 2) * (bad ? 0.35 : 1) * (s.type === this.lastType && s.type !== 'finish' ? 0.75 : 1); if (!best || v > best.v) best = { v, vis, s: { type: s.type, a: s.a, b: s.b, pos: s.pos, side: s.side } };
       yield;
@@ -425,13 +429,14 @@ class Reel {
     this.lastType = best.s.type;
   }
   update(ms) { // 이번 화면에 보여 줄 시각을 정함. 돌려주는 것: 흐른 경기 시간(초)
-    if (!this.list) { this.list = highlights(); this.job = 0; }
+    if (!this.list) { const until = performance.now() + 4; let r; do r = this.find.next(); while (!r.done && performance.now() < until); if (!r.done) return ms / 1000; this.list = r.value; this.job = 0; }
     if (this.job < this.list.length) { if (!this.it) this.it = this.plan(this.list[this.job]); this.planning = true; if (this.it.next().done) { this.it = null; this.job++; } }
     this.left -= ms; let rate = 1; const q = this.list[this.i];
     if (this.i >= 0) { const e = this.t - q.key; rate = e > -450 && e < (q.kind === 'finish' && q.b != null ? Math.min(1500, q.gap) + 200 : 550) ? SLOW_RATE : 1; if (this.t < q.t1) this.t = Math.min(q.t1, this.t + ms * rate); else if (this.left > 350) this.left = 350; }
     if (this.left > 0 || (this.job < Math.min(this.list.length, this.i + 2))) return this.i < 0 ? ms / 1000 : this.t < q.t1 ? ms / 1000 * rate : 0;
-    this.i++; if (this.i >= this.list.length) { this.i = -1; this.loop++; if (this.loop >= LOOPS || !this.list.length) this.stop = true; }
-    this.shot = null; wipe(); if (this.i < 0) { this.t = rec.end; this.left = this.list.length ? 2600 : 1e9; } else { const c = this.list[this.i]; this.t = c.t0; this.left = 1e9; } return 0;
+    if (this.i < 0 && (this.loop >= LOOPS || !this.list.length)) { this.stop = true; return 0; } // 다 되풀이했으면 이긴 차를 한 번 더 보여 주고 쉼
+    this.i++; if (this.i >= this.list.length) { this.i = -1; this.loop++; }
+    this.shot = null; wipe(); if (this.i < 0) { this.t = rec.end; this.left = 2600; } else { const c = this.list[this.i]; this.t = c.t0; this.left = 1e9; } return 0;
   }
   aim(cam, dt, t) {
     const q = this.list && this.list[this.i], first = !this.shot;
@@ -443,22 +448,27 @@ class Reel {
 }
 
 // ========== 화면 위 글자 ==========
+// --u: 글자 크기의 기준 (화면 너비의 1%. 폰은 조금 크게)
 const CSS = `
-#cast { position: absolute; inset: 0; overflow: hidden; display: none; background: #14151c; }
+#cast { --u: 1vw; position: absolute; inset: 0; overflow: hidden; display: none; background: #14151c; }
 .on3d #cast { display: block; }
+#game #cast { background: none; pointer-events: none; color: #fff; }
+#game.watch #cast { display: block; }
 #cast canvas.cast { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#cast .cap { position: absolute; left: 1.2vw; top: 1.8vh; display: flex; align-items: center; gap: .8vw; height: 5.4vh; padding: 0 1.2vw 0 0; border-radius: .7vw; overflow: hidden; background: rgba(20,22,30,.82); font-weight: 900; font-size: 1.5vw; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+#cast .cap { position: absolute; left: calc(1.2 * var(--u) + var(--sl, 0px)); top: calc(1 * var(--u) + var(--st, 0px)); display: flex; align-items: center; gap: calc(.8 * var(--u)); height: calc(3 * var(--u)); padding: 0 calc(1.2 * var(--u)) 0 0; border-radius: calc(.7 * var(--u)); overflow: hidden; background: rgba(20,22,30,.82); font-weight: 900; font-size: calc(1.5 * var(--u)); white-space: nowrap; opacity: 0; transition: opacity .2s; }
 #cast .cap.on { opacity: 1; }
-#cast .cap b { align-self: stretch; display: flex; align-items: center; padding: 0 1vw; background: #ff3d8b; font-style: italic; }
-#cast .cap span { display: flex; align-items: center; gap: .5vw; }
-#cast .cap span i { width: 1.1vw; height: 1.1vw; border-radius: 50%; }
-#cast .cap small { font-size: 1.2vw; color: #c9ccd8; font-variant-numeric: tabular-nums; min-width: 4.4vw; }
+#cast .cap b { align-self: stretch; display: flex; align-items: center; padding: 0 calc(1 * var(--u)); background: #ff3d8b; font-style: italic; }
+#cast .cap span { display: flex; align-items: center; gap: calc(.5 * var(--u)); }
+#cast .cap span i { width: calc(1.1 * var(--u)); height: calc(1.1 * var(--u)); border-radius: 50%; }
+#cast .cap small { font-size: calc(1.2 * var(--u)); color: #c9ccd8; font-variant-numeric: tabular-nums; min-width: calc(4.4 * var(--u)); }
 #cast .cap [hidden] { display: none; }
-#cast .last { position: absolute; left: 1.2vw; top: 8.6vh; padding: .7vh 1vw; border-radius: .6vw; background: #ffd23a; color: #20222b; font-weight: 900; font-size: 1.15vw; display: none; }
+#cast .last, #cast .rep { position: absolute; left: calc(1.2 * var(--u) + var(--sl, 0px)); top: calc(4.8 * var(--u) + var(--st, 0px)); padding: calc(.4 * var(--u)) calc(1 * var(--u)); border-radius: calc(.6 * var(--u)); font-weight: 900; font-size: calc(1.15 * var(--u)); }
+#cast .last { background: #ffd23a; color: #20222b; display: none; }
 #cast .last.on { display: block; }
-#cast .rep { position: absolute; left: 1.2vw; top: 8.6vh; padding: .7vh 1vw; border-radius: .6vw; background: rgba(20,22,30,.82); color: #ffd23a; font-weight: 900; font-size: 1.15vw; }
-#cast .rep:empty { display: none; }
-#cast .flash { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); padding: .8vh 2vw; font-size: 3vw; font-weight: 900; font-style: italic; white-space: nowrap; text-shadow: 0 .25vw .9vw rgba(0,0,0,.65), 0 0 .3vw rgba(0,0,0,.8); opacity: 0; transition: opacity .25s; }
+#cast .rep { background: rgba(20,22,30,.82); color: #ffd23a; }
+#cast .rep:empty, #cast .wait:empty { display: none; }
+#cast .wait { position: absolute; right: calc(1.2 * var(--u) + var(--sr, 0px)); top: calc(1 * var(--u) + var(--st, 0px)); padding: calc(.55 * var(--u)) calc(1.2 * var(--u)); border-radius: 999px; background: rgba(20,22,30,.82); font-weight: 900; font-size: calc(1.4 * var(--u)); font-variant-numeric: tabular-nums; }
+#cast .flash { position: absolute; left: 50%; bottom: calc(7 * var(--u)); transform: translateX(-50%); padding: calc(.5 * var(--u)) calc(2 * var(--u)); font-size: calc(3 * var(--u)); font-weight: 900; font-style: italic; white-space: nowrap; text-shadow: 0 .08em .3em rgba(0,0,0,.65), 0 0 .1em rgba(0,0,0,.8); opacity: 0; transition: opacity .25s; }
 #cast .flash.on { opacity: 1; transition: none; }
 #cast .wipe { position: absolute; top: -10%; bottom: -10%; left: -60%; width: 45%; transform: skewX(-14deg); background: linear-gradient(90deg, #ff3d8b, #ffd23a); display: none; }
 #cast .wipe.go { display: block; animation: castWipe .5s linear forwards; }
@@ -466,8 +476,9 @@ const CSS = `
 `;
 function makeUi(el) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-  el.innerHTML = '<div class="cap"><b></b><span class="a"><i></i><em></em></span><span class="b"><i></i><em></em></span><small></small></div><div class="last">마지막 바퀴</div><div class="rep"></div><div class="flash"></div><div class="wipe"></div>';
-  const q = (s) => el.querySelector(s); ui = { cap: q('.cap'), kind: q('.cap b'), a: q('.cap .a'), b: q('.cap .b'), gap: q('.cap small'), last: q('.last'), rep: q('.rep'), flash: q('.flash'), wipe: q('.wipe') };
+  if (phone) { const box = document.createElement('div'); box.id = 'cast'; el.insertBefore(box, el.querySelector('.result')); el = box; } // (폰: 주행 화면 안, 결과 상자 뒤에)
+  el.innerHTML = '<div class="cap"><b></b><span class="a"><i></i><em></em></span><span class="b"><i></i><em></em></span><small></small></div><div class="last">마지막 바퀴</div><div class="rep"></div><div class="wait"></div><div class="flash"></div><div class="wipe"></div>';
+  const q = (s) => el.querySelector(s); ui = { el, wait: q('.wait'), cap: q('.cap'), kind: q('.cap b'), a: q('.cap .a'), b: q('.cap .b'), gap: q('.cap small'), last: q('.last'), rep: q('.rep'), flash: q('.flash'), wipe: q('.wipe') };
   for (const e of [ui.a, ui.b]) e.lastChild.style.fontStyle = 'normal';
 }
 const set = (el, s) => { if (el.textContent !== s) el.textContent = s; };
@@ -480,55 +491,74 @@ function flash(text) { set(ui.flash, text); ui.flash.classList.add('on'); clearT
 function wipe() { ui.wipe.classList.remove('go'); void ui.wipe.offsetWidth; ui.wipe.classList.add('go'); }
 
 // ========== 매 화면 ==========
-function show(v) { if (shown === v) return; shown = v; document.body.classList.toggle('on3d', v); if (!v && ui) { caption(null); ui.last.classList.remove('on'); ui.rep.textContent = ''; } api.changed(); }
+function show(v) { if (shown === v) return; shown = v; if (!phone) document.body.classList.toggle('on3d', v); if (!v && ui) { caption(null); ui.last.classList.remove('on'); ui.rep.textContent = ui.wait.textContent = ''; ui.flash.classList.remove('on'); } api.changed(); }
 function loop() {
   requestAnimationFrame(loop); const t = performance.now(), ms = t - lastT; lastT = t; frame(t, ms);
 }
-function frame(t, ms) {
-  const snap = api.snap(); if (!snap || !on) { show(false); return; }
-  if (snap.phase === 'lobby' || snap.phase === 'pick') { show(false); // 대기실 · 맵 밴: 다음 코스를 조금씩 지어 둠 (맵 밴은 맵이 빠질 때마다 바뀌므로 0.7초 그대로일 때)
-    rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) prepare(key); return; }
-  if (!stage.ready(snap.track, light)) { show(false); prepare(snap.track); prepKey = snap.track; return; } // 아직 못 지었으면 그동안은 지도
-  if (!rec || !rec.cars.size || rec.go !== snap.goAt) { show(false); return; }
-  const T = T_(), key = snap.track + light; if (!sight || sight.key !== key) { sight = new Sight(key); spots.clear(); } sight.step(shown ? 3 : 8);
-  if (!shown) { stage.sync(snap); show(true); slowSec = 0; }
-  if (snap !== frame.snap) { frame.snap = snap; stage.sync(snap); }
-  if (rec.itemsOn !== true) { rec.itemsOn = true; items = stage.items(rec.item); }
-  const el = api.el, w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; stage.resize(w, h); if (ms > 0 && !window.__castForce) { stage.slow(ms, t); tooSlow(ms); } // (__castForce: 시험용)
+export const ready = () => { const snap = api && api.snap(); return !!(snap && on && rec && rec.cars.size && rec.go === snap.goAt); }; // 이번 판을 적어 둔 것이 있는지
+function useSight() { if (!sight || sight.key !== stage.key) { sight = new Sight(stage.key); spots.clear(); } return sight; }
+export function frame(t, ms) { // 한 장 그리기. 보여 줄 것이 없으면 false
+  const snap = api.snap(); if (!snap || !on) { show(false); return false; }
+  if (!phone) {
+    if (snap.phase === 'lobby' || snap.phase === 'pick') { show(false); // 대기실 · 맵 밴: 다음 코스를 조금씩 지어 둠 (맵 밴은 맵이 빠질 때마다 바뀌므로 0.7초 그대로일 때)
+      rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) build(key); return false; }
+    if (!stage.ready(snap.track, light)) { show(false); build(snap.track); prepKey = snap.track; return false; } // 아직 못 지었으면 그동안은 지도
+  }
+  if (!ready()) { show(false); return false; }
+  const T = T_(); useSight().step(shown && !phone ? 3 : phone ? 5 : 8);
+  if (!shown) { if (!phone) stage.sync(snap); show(true); slowSec = 0; drawn = ''; }
+  if (!phone && snap !== frame.snap) { frame.snap = snap; stage.sync(snap); }
+  if (rec.itemsOn !== true) { rec.itemsOn = true; items = phone ? stage.itemview : stage.items(rec.item); }
+  if (!phone) { const w = api.el.clientWidth, h = api.el.clientHeight; if (!w || !h) return true; stage.resize(w, h); if (ms > 0 && !window.__castForce) stage.slow(ms, t); } // (__castForce: 시험용)
+  if (ms > 0 && !window.__castForce) tooSlow(ms);
   let now, dt = clamp(ms / 1000, 0, 0.1);
   if (snap.phase === 'result') {
-    if (!reel) { reel = new Reel(); wipe(); ui.flash.classList.remove('on'); } if (reel.stop) return; dt = reel.update(Math.min(ms, 100)); now = reel.t; T.banGone.fill(rec.ban ? 0 : 1); for (const b of rec.bans) if (b[0] <= now) T.banGone[b[1]] = b[2];
+    if (!cover || (reel && !reel.shot)) cover = clamp(api.cover(), 0, 0.6); // (장면이 바뀔 때마다)
+    if (!reel) { reel = new Reel(); wipe(); ui.flash.classList.remove('on'); ui.wait.textContent = ''; }
+    if (reel.stop) { if (drawn === stage.size) return true; cover = clamp(api.cover(), 0, 0.6); dt = 0; } else dt = reel.update(Math.min(ms, 100)); // (다 보여 준 뒤에는 그림을 그대로 두고 쉼. 화면 크기가 바뀌면 지워지므로 한 번 더 그림)
+    now = reel.t; T.banGone.fill(rec.ban ? 0 : 1); for (const b of rec.bans) if (b[0] <= now) T.banGone[b[1]] = b[2];
     for (const h of rec.hits) if (!h.blocked && h.kind === 'rocket' && h.t <= now && h.t > now - dt * 1000 && reel.i >= 0) items.boom(h.who);
-  } else { const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); }
+  } else { cover = 0; const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return true; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); if (phone) set(ui.wait, api.waiting()); }
   for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p);
-  if (rec.item) items.set(itemsAt(now));
-  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); } });
+  if (rec.item) items.set(itemsAt(now)); drawn = stage.size;
+  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); } });
+  return true;
 }
+// 결과가 오른쪽을 가리는 동안: 그림의 가운데를 왼쪽으로 옮김 (화면은 가득 채운 채로)
+function shift(cam) { const V = cam.view, x = cover / 2; if (!x) { if (V && V.enabled) cam.clearViewOffset(); } else if (!V || !V.enabled || V.offsetX !== x) { const a = cam.aspect; cam.setViewOffset(1, 1, x, 0, 1, 1); cam.aspect = a; cam.updateProjectionMatrix(); } }
 // 이름표: 멀리서 당겨 찍어도(좁은 화각) 글자 크기가 같게, 멀면 차 위로 더 띄움. 카메라 코앞의 차와 이긴 차 혼자 나올 때는 숨김
 function labels(cam) {
   const k = Math.tan(cam.fov * Math.PI / 360), only = reel && reel.i < 0;
-  for (const o of stage.others.values()) { const L = o.kart.label, d = o.kart.group.position.distanceTo(cam.position); L.visible = !only && d > 5 && d < 190; const s = 0.3 * k; L.scale.set(s, s / 4, 1); L.position.y = 1.75 + d * s * 0.13; }
+  for (const o of stage.others.values()) { const L = o.kart.label, d = o.kart.group.position.distanceTo(cam.position); L.visible = !only && d > 5 && d < 190; const s = (phone ? 0.5 : 0.3) * k; L.scale.set(s, s / 4, 1); L.position.y = 1.75 + d * s * 0.13; }
 }
 // 선명도를 낮춰도(stage.slow, 앞의 몇 초) 계속 느린 컴퓨터: 가벼운 그래픽으로 다시 짓고, 그래도 느리면 지도로
 function tooSlow(ms) {
-  if (ms > 1000) return; slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < SLOW_FOR) return; slowSec = 0; // (1초 넘게 멈춘 것은 다른 창에 갔다 온 것)
+  if (ms > 1000) return; slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < SLOW_FOR) return; slowSec = 0; if (phone) { if (reel) reel.stop = true; return; } // (1초 넘게 멈춘 것은 다른 창에 갔다 온 것)
   if (!light) light = true; else { lost = 'slow'; setOn(false, true); }
 }
-function prepare(track) { game.prepare(track, light); }
+function build(track) { api.game.prepare(track, light); }
 
 // ========== 밖에서 부르는 것 ==========
-// a = { el: 그림을 넣을 칸, snap(): 서버의 마지막 상태, now(): 지금 서버 시각, send(소식), changed(): 켜짐 · 꺼짐이 바뀜 }
+// a = { el: 그림을 넣을 칸, snap(): 서버의 마지막 상태, now(): 지금 서버 시각, changed(): 켜짐 · 꺼짐이 바뀜, cover(): 결과가 오른쪽을 가리는 비율,
+//       메인 화면: game(game.js), 폰: phone: true, stage, me(), waiting(): 기다리는 동안 오른쪽 위에 쓸 글 }
 export function open(a) {
-  api = a; try { on = localStorage.getItem('kp_cast') !== '0'; } catch (e) { /* 저장 공간을 못 쓰는 브라우저 */ }
+  api = a; phone = !!a.phone; stage = a.stage || a.game.stage;
+  document.addEventListener('visibilitychange', () => { drawn = ''; }); // (다른 앱에 갔다 오면 멈춰 둔 그림이 지워져 있을 수 있음)
+  if (phone) { makeUi(a.el); return; }
+  try { on = localStorage.getItem('kp_cast') !== '0'; } catch (e) { /* 저장 공간을 못 쓰는 브라우저 */ }
   makeUi(a.el); stage.open(a.el, PIXELS); lastT = performance.now(); requestAnimationFrame(loop); api.changed();
 }
+export function* prepare() { const s = useSight(); while (!s.done) { s.it.next(); yield; } } // 폰: 대기실에서 코스를 다 지은 뒤 이어서 시야도 조금씩 준비 (못 끝냈으면 중계를 보는 동안 마저)
+export function leave() { show(false); director = null; reel = null; cover = 0; } // 폰: 주행 화면으로 돌아감
+export function resize(w) { ui.el.style.setProperty('--u', Math.max(8, w * 0.0118) + 'px'); } // 폰: 게임 화면의 너비 (세로로 들어도 가로로 눕혀 그린 너비)
 export function message(m) { // 서버 소식
   const snap = api.snap(); if (!snap || snap.phase !== 'race' || !(snap.goAt > 0)) return;
   if (!rec || rec.go !== snap.goAt) { rec = newRec(snap); director = null; reel = null; viewT = -Infinity; } // 새 판
   if (m.t === 'w') onWorld(m);
   else if (m.t === 'items') onItems(m.e, rec.end); else if (m.t === 'ban') rec.bans.push([rec.end, m.i, m.on ? 0 : 1]);
   else if (m.t === 'fin') rec.fin.set(m.id, { place: m.place, ms: m.ms });
+  else if (m.t === 'state') for (const p of m.players) if (p.fin != null && !rec.fin.has(p.id)) rec.fin.set(p.id, { place: p.place, ms: p.fin }); // (경기 중에 새로 고침해서 놓친 것)
 }
 export function setOn(v, quiet) { on = !!v; if (on) lost = ''; if (!quiet) try { localStorage.setItem('kp_cast', on ? '1' : '0'); } catch (e) { /* */ } if (!on) show(false); api.changed(); }
 export const state = () => ({ on, shown, lost, eye: shown && director && director.shot ? director.shot.a : null, order: shown && director ? director.order : null }); // eye: 보고 있는 차, order: 중계에서 말하는 순위
-export function debug() { return { rec, director, reel, sight, stage, light, game, spots, highlights, Reel, Sight, frame, get viewT() { return viewT; } }; } // 시험용
+export function debug() { return { rec, director, reel, sight, stage, light, get game() { return api.game; }, spots, cover, highlights, Reel, Sight, frame, get viewT() { return viewT; } }; } // 시험용

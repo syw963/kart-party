@@ -2,7 +2,7 @@
 //   node tools/cast-check.js [코스 ...]        (없으면 모든 코스)
 //   ITEM=1 아이템전   LEVEL=3 봇 실력   LAPS=1   MEN=3 (봇 가운데 이만큼을 사람인 척)   NET=0 (사람인 척하는 차의 소식을 폰처럼 초당 20번 · 늦게 받는 흉내를 끔)
 //   REC=폴더 (받아 적은 경기를 두는 곳. 있으면 다시 달리지 않음)   PICS=폴더 (장면마다 사진 한 장씩)   VERBOSE=1 (장면 목록)
-// 표: 가림 = 카메라와 보는 차 사이가 막힌 화면의 비율, 벗어남 = 보는 차가 화면 밖, 묻힘 = 카메라가 벽 · 집에 붙음, 부딪힘 = 카메라 2m 안으로 차가 지나감,
+// 표: 가림 = 카메라와 보는 차 사이가 막힌 화면의 비율, 벗어남 = 보는 차가 화면 밖(다시 보기에서는 결과에 덮인 쪽도), 묻힘 = 카메라가 벽 · 집에 붙음, 부딪힘 = 카메라 2m 안으로 차가 지나감,
 //     떨림 = 차가 한 화면 사이에 앞뒤로 튀는 정도(cm, 95%), 돌기 = 카메라가 도는 빠르기(도/초, 95%)
 'use strict';
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), http = require('http'), WebSocket = require('ws'), { chromium } = require('playwright'), { initScript, MIME, ROOT } = require('./browser.js'), Track = require('../public/track.js');
@@ -66,7 +66,7 @@ async function check(browser, id) {
         const s = res ? d.reel && d.reel.shot : d.director && d.director.shot; if (!s) continue; const stop = res && (d.reel.stop || d.reel.loop > 0 && d.reel.i >= 0), cam = d.stage.camera, o = d.stage.others.get(s.a), g = o && o.kart.group.position; if (stop) { out.push('stop'); break; } if (!g) continue;
         const q = g.clone().setY(g.y + 0.6).project(cam), f = cam.getWorldDirection(g.clone()); let near = 1e9; for (const x of d.stage.others.values()) if (x.p.t >= 0) near = Math.min(near, x.kart.group.position.distanceTo(cam.position));
         const key = s.type + ':' + (s.type === 'finish' ? '' : s.a) + ':' + Math.round(s.at) + (res ? 'r' + d.reel.i : ''), cars = [...d.stage.others].filter(([, x]) => x.p.t >= 0 && !(x.p.flags & (2048 | 1024))).map(([id, x]) => [id, x.p.dx, x.p.dz, x.p.vx, x.p.vz]);
-        out.push({ res, key, type: s.type, a: s.a, b: s.b, clip: res ? d.reel.i : -1, t: res ? d.reel.t : d.viewT, block: s.type !== 'grid' && d.sight && d.sight.done ? +d.sight.blocked(cam.position.x, cam.position.y, cam.position.z, g.x, g.y + 0.9, g.z) : 0, off: s.type !== 'grid' && (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || q.z > 1) ? 1 : 0, bury: d.sight && d.sight.done && d.sight.tight(cam.position.x, cam.position.y, cam.position.z, 0.35) ? 1 : 0, near, fx: f.x, fy: f.y, fz: f.z, cars, cap: document.querySelector('#cast .cap').innerText.replace(/\s+/g, ' '), dist: g.distanceTo(cam.position), fov: cam.fov, px: cam.position.x, py: cam.position.y, pz: cam.position.z });
+        out.push({ res, key, type: s.type, a: s.a, b: s.b, clip: res ? d.reel.i : -1, t: res ? d.reel.t : d.viewT, block: s.type !== 'grid' && d.sight && d.sight.done ? +d.sight.blocked(cam.position.x, cam.position.y, cam.position.z, g.x, g.y + 0.9, g.z) : 0, off: s.type !== 'grid' && (q.x < -1 || q.x > 1 - 2 * (res ? d.cover : 0) || Math.abs(q.y) > 1 || q.z > 1) ? 1 : 0, bury: d.sight && d.sight.done && d.sight.tight(cam.position.x, cam.position.y, cam.position.z, 0.35) ? 1 : 0, near, fx: f.x, fy: f.y, fz: f.z, cars, cap: document.querySelector('#cast .cap').innerText.replace(/\s+/g, ' '), dist: g.distanceTo(cam.position), fov: cam.fov, px: cam.position.x, py: cam.position.y, pz: cam.position.z });
         if (window.__stopAtNew && out.length > 1 && out[out.length - 2] && out[out.length - 2].key !== key) break;
       }
       return { out, cost };

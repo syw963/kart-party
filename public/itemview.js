@@ -82,7 +82,7 @@ function make(K) {
     aimS.visible = false;
   }
   const name = (id) => { const o = others.get(id); return id === K.myId() ? '나' : o ? o.name : '누군가'; };
-  function where(id) { if (id === K.myId()) { const m = K.me(); return m && { x: m.x, y: m.y, z: m.z }; } const o = others.get(id); return o && o.p.t >= 0 ? { x: o.p.dx, y: o.p.y, z: o.p.dz } : null; }
+  function where(id) { if (id === K.myId() && !K.watch()) { const m = K.me(); return m && { x: m.x, y: m.y, z: m.z }; } const o = others.get(id); return o && o.p.t >= 0 ? { x: o.p.dx, y: o.p.y, z: o.p.dz } : null; }
   function boom(id) { const w = where(id); if (w) { booms.push({ ...w, t: performance.now() }); if (booms.length > 5) booms.shift(); } }
   function hitMe() { // 로켓에 맞음 (공중이면 땅에 닿은 뒤)
     const me = K.me(); if (!me || me.fallT > 0 || me.flatT > 0) return;
@@ -200,7 +200,7 @@ function make(K) {
     for (const r of rockets.values()) { if (n >= 8) break; const a = Math.min(0.12, Math.max(0, (now - r.t) / 1000)); r.dx = mix(r.dx + r.vx * dt, r.x + r.vx * a, f); r.dy = mix(r.dy + r.vy * dt, r.y + r.vy * a, f); r.dz = mix(r.dz + r.vz * dt, r.z + r.vz * a, f); if (Math.hypot(r.dx - r.x, r.dz - r.z) > 14) { r.dx = r.x; r.dy = r.y; r.dz = r.z; } put(rockM, n++, r.dx, r.dy + 0.15, r.dz, r.yaw, 1.15); }
     show(rockM, n);
     n = 0; const pulse = 1 + 0.05 * Math.sin(t * 0.02); // 방패
-    if (shUntil > now) put(bubM, n++, me.x, me.y + 0.75, me.z, 0, pulse);
+    if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75, me.z, 0, pulse);
     for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75, o.p.dz, 0, pulse);
     show(bubM, n);
     n = 0; booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0.6 : 0.8), q.z, t * 0.01, (q.small ? 1.1 : 2.6) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
