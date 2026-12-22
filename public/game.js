@@ -636,7 +636,7 @@ function buildCliffs(T, th, sunk, P3, land) {
     for (let i = Math.ceil(q.s0 / C.ds); i <= Math.floor(q.s1 / C.ds) && i < C.N - 1; i++) {
       if ((C.gap && C.gap[i]) || (C.shown && !C.shown[i])) continue;
       const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.3), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
-      if (land) { const sk = land.bank(C, i * C.ds); face(a, b, [a[0], Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
+      if (land) { const sk = land.bank(C, i * C.ds), thin = land.thin(C, i * C.ds); face(a, b, [a[0], thin ? a[1] - 0.9 : Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], thin ? b[1] - 0.9 : Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
       face(a, b, [a[0], a[1] - 0.9, a[2]], [b[0], b[1] - 0.9, b[2]], tc, dark, up);
     }
   }
@@ -697,7 +697,7 @@ function buildCliffs(T, th, sunk, P3, land) {
     const a = Math.ceil(gp.s0 / C.ds), b = Math.ceil(gp.s1 / C.ds), main = C === T, fy = sunk ? -DEEP : 0.02, my = sunk ? -MID : 0.02;
     const k = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N), e = (i, sg) => (sg > 0 ? C.hl : C.hr)[k(i)] + 0.7;
     if (land) { // 땅 모양이 따로 있는 코스: 골짜기는 땅이 이미 파여 있음 → 길판이 끊긴 면만
-      for (const [i, dir] of [[a, 1], [b, -1]]) { const L0 = P3(C, i, e(i, 1), 0), R0 = P3(C, i, -e(i, -1), 0), y = Math.max(land.foot(L0), land.foot(R0)), sk = land.bank(C, i * C.ds); face(L0, R0, [L0[0], Math.min(L0[1] - 1, y), L0[2]], [R0[0], Math.min(R0[1] - 1, y), R0[2]], sk[0], sk[1], [C.tx[k(i)] * dir, 0, C.tz[k(i)] * dir]); }
+      for (const [i, dir] of [[a, 1], [b, -1]]) { const L0 = P3(C, i, e(i, 1), 0), R0 = P3(C, i, -e(i, -1), 0), y = land.thin(C, i * C.ds) ? 1e9 : Math.max(land.foot(L0), land.foot(R0)), sk = land.bank(C, i * C.ds); face(L0, R0, [L0[0], Math.min(L0[1] - 1, y), L0[2]], [R0[0], Math.min(R0[1] - 1, y), R0[2]], sk[0], sk[1], [C.tx[k(i)] * dir, 0, C.tz[k(i)] * dir]); }
       continue;
     }
     const tA = [C.tx[k(a)], 0, C.tz[k(a)]], tB = [-C.tx[k(b)], 0, -C.tz[k(b)]];
@@ -865,6 +865,7 @@ function* worldSteps(id) {
   const shade = town ? town.shades(T, th.town) : null;
   // 바닥 그림 한 칸: 네 점 + 그 점들의 (왼쪽으로 간 거리, 앞으로 간 거리). 그림은 floor마다 한 덩어리
   const tile4 = (style, a, b, c, d, da, db, dc, dd, s0, s1, v = 1) => {
+    if (!town.FLOORS[style]) return quad(a, b, c, d, road[Math.floor(s0 / 6) & 1]); // 그 그림이 든 장식 파일(…deco.js)을 못 받았을 때: 보통 길바닥
     const f = floors[style] || (floors[style] = { p: [], u: [], c: [], def: town.FLOORS[style] }), w = f.def.w, l = f.def.l;
     for (const [q, e, t] of [[a, da, s0], [b, db, s0], [c, dc, s1], [b, db, s0], [d, dd, s1], [c, dc, s1]]) { f.p.push(q[0], q[1], q[2]); if (f.def.world) f.u.push(0.5 - q[0] / w, q[2] / l); else f.u.push(0.5 - e / w, t / l); f.c.push(v, v, v); } // (world: 길이 아니라 땅에 맞춘 무늬 → 광장과 길의 무늬가 이어짐)
   };
@@ -985,7 +986,7 @@ function* worldSteps(id) {
     yield;
     // (본 코스와 위아래로 겹친 곳 — 다리 밑 · 다리 위 — 은 '본 코스 밖'으로 침: 만나는 게 아니라 따로 지나가는 길)
     const out = []; for (let i = 0; i < L.N; i++) { Track.locate(T, L.xs[i], L.zs[i], null, 0, o, atY(L.ys[i])); out.push(Math.abs(o.d) > sideOf(T, o) - 1 || !Track.sameLevel(T, o.s, L.ys[i])); } // (본 코스가 좁아진 곳에서는 그 좁은 폭 기준으로 이어 붙임)
-    if (!L.rail && !L.dead && L.label) for (let i = 1; i < L.N; i++) if (out[i] && !out[i - 1]) mouths.push([L, i]); // (레일 · 막다른 길에는 이름표를 안 세움)
+    if (!L.rail && !L.dead && L.label) for (let i = 1; i < L.N; i++) if (out[i] && !out[i - 1]) { mouths.push([L, i]); if (L.mainLabel) break; } // (레일 · 막다른 길에는 이름표를 안 세움. 갈림길이 본 코스를 가로질러 다시 나오는 곳은 어귀가 아님)
     L.shown = out.map((v, i) => { for (let k = 0; k <= 22; k++) if (out[Math.min(L.N - 1, i + k)]) return true; for (let k = 1; k <= 8; k++) if (out[Math.max(0, i - k)]) return true; return v; }); // 입구 22m 앞부터 흙길을 겹쳐 그려서 어디로 들어가는지 보이게
     if (L.road) L.shown = out.map((v, i) => { // 갈림길(포장길): 길 가장자리가 본 코스 밖으로 나온 곳만 그림
       for (const sg of [1, -1]) { const hs = (sg > 0 ? L.hl : L.hr)[i]; Track.locate(T, L.xs[i] + L.nx[i] * sg * hs, L.zs[i] + L.nz[i] * sg * hs, null, 0, o, atY(L.ys[i])); if (Math.abs(o.d) > sideOf(T, o) - 1.2 || !Track.sameLevel(T, o.s, L.ys[i])) return true; }
@@ -1056,6 +1057,7 @@ function* worldSteps(id) {
   };
   const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const tiles = (pts, y, up, colors, P = pos, K = cols) => { // 다각형을 6m 바둑판 칸으로 잘라 그림
+    if (typeof colors === 'string' && !town.FLOORS[colors]) colors = road; // (그림이 없으면 보통 길바닥)
     const v = pts.map((p) => new THREE.Vector2(p[0], p[1]));
     for (const f of THREE.ShapeUtils.triangulateShape(v, [])) {
       const t = f.map((k) => pts[k]), a0 = Math.floor(Math.min(t[0][0], t[1][0], t[2][0]) / 6), a1 = Math.floor(Math.max(t[0][0], t[1][0], t[2][0]) / 6), b0 = Math.floor(Math.min(t[0][1], t[1][1], t[2][1]) / 6), b1 = Math.floor(Math.max(t[0][1], t[1][1], t[2][1]) / 6);
@@ -1082,8 +1084,9 @@ function* worldSteps(id) {
     for (let e = 0; e < A.n; e++) { const n = (e + 1) % A.n, l = Math.hypot(a[n][0] - a[e][0], a[n][1] - a[e][1]), m = Math.max(1, Math.round(l / 1.5)); for (let k = 0; k < m; k++) { const p = [lerp2(b[e], b[n], k / m), lerp2(b[e], b[n], (k + 1) / m), lerp2(a[e], a[n], k / m), lerp2(a[e], a[n], (k + 1) / m)]; quad(...p.map((q) => [q[0], A.y + 0.05, q[1]]), (skinFor(A) ? skinFor(A).kerb : kerb)[k % 2]); } } }
   { const put = [], ar = col('#ffe9a3'); // 섬 사이로 난 갈래마다 노란 화살표 (어디로 갈 수 있는지 보이게)
     for (const G of T.routes) for (const R of G.list) for (let i = 16; i < R.N - 12; i += 11) {
-      const x = R.xs[i], z = R.zs[i]; if (put.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; put.push([x, z]);
-      const y = gy(x, z) + 0.05, at = (f, d) => [x + R.tx[i] * f + R.nx[i] * d, y, z + R.tz[i] * f + R.nz[i] * d];
+      const C = G.k < 0 ? T : T.links[G.k], x = R.xs[i], z = R.zs[i]; if (put.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; put.push([x, z]);
+      Track.locate(C, x, z, C.open ? null : ((Math.round((G.sA + (G.sB - G.sA) * i / R.N) / C.ds) % N) + N) % N, 40, o); // 이 갈래가 놓인 층의 높이 (층층이 겹친 코스에서 아래층 길에 그려지지 않게)
+      const y0 = Track.yAt(C, o.s), y = gy(x, z, y0) + 0.05, at = (f, d) => { const X = x + R.tx[i] * f + R.nx[i] * d, Z = z + R.tz[i] * f + R.nz[i] * d; return [X, T.ledge ? gy(X, Z, y0) + 0.05 : y, Z]; };
       for (const sg of [1, -1]) quad(at(1.6, 0), at(0.5, 0), at(0, sg * 1.5), at(-1.1, sg * 1.5), ar);
     } }
   yield; yield* addCut('road', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), { position: [pos, 3], color: [cols, 3] });
@@ -1120,8 +1123,9 @@ function* worldSteps(id) {
     return false;
   };
   const nearRail = (x, z, gap) => { for (const L of T.links) if (L.rail && L.door) { Track.locate(L, x, z, null, 0, od); if (!od.end && Math.abs(od.d) < L.half + gap) return true; } return false; };
+  const bars = new Map([T, ...T.links].map((C) => [C, new Uint8Array(C.N)])); // 벽이 그려진 자리 (1 = 왼쪽, 2 = 오른쪽): 벽 위에 붙이는 화살표 판이 씀
   const walls = function* (C) {
-    const n = C.open ? C.N - 1 : C.N;
+    const n = C.open ? C.N - 1 : C.N, bar = bars.get(C);
     for (let i = 0; i < n; i++) for (const sg of [1, -1]) {
       if (!(i & 15) && sg > 0) yield;
       if (C === T && (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.belt && T.belt[i]))) continue; // (레일 · 컨베이어 구간에는 벽이 없음)
@@ -1132,6 +1136,7 @@ function* worldSteps(id) {
       if (inOther(C, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2)) continue;
       if (inPl((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, T.areas.length ? 0.03 : 0.4)) continue; // 둥근 마당 · 다각형 광장 안에는 길 벽이 없음
       if (C === T && hasX && inCross(i, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.3)) continue; // 네거리 안: 가로지르는 길 위에는 벽을 안 세움 (내가 달리는 쪽에만 빛 울타리를 보여 줌)
+      bar[i] |= sg > 0 ? 1 : 2;
       const a2 = P3(C, i, sg * (hA + 0.6), 0), b2 = P3(C, i + 1, sg * (hB + 0.6), 0), k = Math.floor(i * C.ds / 4) % 2, sk = skinOf(C, i * C.ds), wallC = sk ? sk.wall : wall, topC = sk ? sk.top : top, bankC = sk ? sk.bank : bank;
       const up = (q, h) => [q[0], q[1] + h, q[2]], low = (q) => [q[0], land ? land.foot(q) : -0.1, q[2]];
       if (C === T && T.hasRoll && (T.wp[i] || T.wp[(i + 1) % N])) { // 말린 길의 벽: 면에 수직으로 세움 (안팎 두 면)
@@ -1148,11 +1153,20 @@ function* worldSteps(id) {
     }
   };
   yield* walls(T); for (const L of T.links) if (!L.rail) yield* walls(L);
-  if (T.ledge) for (const C of [T, ...T.links]) for (let i = 0, n = C.open ? C.N - 1 : C.N; i < n; i += 2) { // 떠 있는 길의 밑면 (아래층에서 올려다보면 천장). 2m마다 한 칸, 색이 번갈아 바뀌는 들보 무늬
-    if (!(i & 15)) yield;
-    const j = C.open ? Math.min(n, i + 2) : (i + 2) % C.N; if (C.ys[i] < 2.5 || (C === T ? Track.hidden(T, i * T.ds) || (T.gap && T.gap[i]) : !L_shown(C, i))) continue;
-    const e = (k, sg) => { const q = P3(C, k, sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.6), 0); return [q[0], C.ys[k] - DECK, q[2]]; }, sk = skinOf(C, i * C.ds), bc = (sk ? sk.bank : bank)[(i >> 2) & 1];
-    quad(e(i, 1), e(i, -1), e(j, 1), e(j, -1), bc.clone().multiplyScalar(0.72), wp, wc);
+  if (T.ledge) for (const C of [T, ...T.links]) { // 떠 있는 길의 밑면 (아래층에서 올려다보면 천장). 2m마다 한 칸, 색이 번갈아 바뀌는 들보 무늬
+    const n = C.open ? C.N - 1 : C.N, on = (i) => i < n && !(C === T ? Track.hidden(T, i * T.ds) || (T.gap && T.gap[i]) : !L_shown(C, i)); // 길바닥이 그려진 1m 칸
+    const e = (k, d) => { k %= C.N; const q = P3(C, k, d, 0); return [q[0], C.ys[k] - DECK, q[2]]; }, W = (k, sg) => sg * ((sg > 0 ? C.hl : C.hr)[k % C.N] + 0.6);
+    const free = (k, d) => { const q = e(k, d); Track.locate(T, q[0], q[2], null, 0, o, q[1]); return Math.abs(o.d) >= sideOf(T, o) || Math.abs(Track.yAt(T, o.s) - q[1]) >= 1.6; }, memo = [];
+    const span = (k) => memo[k] || (memo[k] = (() => { const l = W(k, 1), r = W(k, -1); if (C === T) return [l, r, 1]; const fl = free(k, l), fr = free(k, r); if (fl && fr) return [l, r, 1]; if (!fl && !fr) return [0, 0, 0]; // 본 길과 만나는 자리: 갈림길의 밑면이 본 길 위로 올라오지 않게, 본 길 밖으로 나온 쪽만 [왼 끝, 오른 끝, 1이면 통째]
+      let p = fl ? l : r, q = fl ? r : l; for (let n = 0; n < 5; n++) { const m = (p + q) / 2; if (free(k, m)) p = m; else q = m; } return fl ? [l, p, 0] : [p, r, 0]; })());
+    const bent = (i) => [1, -1].some((sg) => { const a = e(i, W(i, sg)), b = e(i + 1, W(i + 1, sg)), c = e(i + 2, W(i + 2, sg)); return Math.hypot(b[0] - (a[0] + c[0]) / 2, b[1] - (a[1] + c[1]) / 2, b[2] - (a[2] + c[2]) / 2) > 0.06; }); // 2m 안에서 꺾임 (점프대 끝처럼)
+    for (let i = 0, j; i < n; i = j) {
+      if (!(i & 15)) yield;
+      j = i + 1; if (!on(i) || C.ys[i] < 2.5) continue;
+      if (!(i & 1) && on(j) && !bent(i) && span(i)[2] && span(i + 2)[2]) j = i + 2; // (끊긴 곳의 끝 · 꺾인 곳 · 본 길과 만나는 곳만 길바닥처럼 1m로 나눔)
+      const A = span(i), Z = span(j); if (A[0] === A[1] || Z[0] === Z[1]) continue;
+      const sk = skinOf(C, i * C.ds), bc = (sk ? sk.bank : bank)[(i >> 2) & 1]; quad(e(i, A[0]), e(i, A[1]), e(j, Z[0]), e(j, Z[1]), bc.clone().multiplyScalar(0.72), wp, wc);
+    }
   }
   for (const pl of T.plazas) { // 광장 둘레의 벽: 길이 드나드는 자리는 비워 둠
     const SEG = 72, at = (k, rr) => [pl.x + Math.cos(k / SEG * 6.2832) * rr, pl.y, pl.z + Math.sin(k / SEG * 6.2832) * rr];
@@ -1208,7 +1222,8 @@ function* worldSteps(id) {
   }
   yield; yield* addCut('walls', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), { position: [wp, 3], color: [wc, 3] }); // (이름: tools/wall-check.js가 그려진 벽을 찾을 때 씀)
   yield;
-  if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; };
+  if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; }; // (thin: 얇은 길판 옷을 입은 자리는 끊긴 끝 · 벽 없는 쪽의 옆면도 땅까지 안 내려감 → 아래층 길을 안 막음)
+  if (land && !land.slim) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
   if (T.hasCliff) buildCliffs(T, th, sunk, P3, land);
   yield;
 
@@ -1223,16 +1238,31 @@ function* worldSteps(id) {
     c.fillStyle = '#f5c81e'; c.beginPath(); for (const [x, y] of [[34, 110], [34, 52], [74, 52], [74, 34], [108, 63], [74, 92], [74, 74], [56, 74], [56, 110]]) c.lineTo(x, y); c.fill();
   });
   const boards = [], SIGN_Y = 3.9, posts = []; // [x, y, z, 보는 방향, 좌우(1 그대로, -1 뒤집음)]
+  const taken = (list, x, y, z, sg, w) => list.some((b) => b[4] === sg && Math.abs(b[1] - y) < 2 && Math.hypot(b[0] - x, b[2] - z) < w), BW = turn ? 2.3 : 3.4; // 잇단 굽이의 판이 겹치는 자리: 같은 쪽에 판 하나 길이보다 가까이 이미 서 있으면 안 세움
+  // 원본 캠퍼스 코스: 건물이 길벽 바로 밖 0.75m까지만 치워져 있음 → 기둥으로 세우지 않고, 길벽 위에 벽을 따라 붙임. 벽이 끊긴 자리 · 다른 길이 지나는 자리에는 안 붙임
+  const rails = [], RY = WH + 0.12, railAt = (C, s, sg) => { // [x, y, z, , 좌우, 뒤 끝, 앞 끝]
+    const HW = sg > 0 ? C.hl : C.hr, ix = (i) => (C.open ? Math.max(0, Math.min(C.N - 2, i)) : ((i % C.N) + C.N) % C.N), hw = (u) => { const i = Math.floor(u / C.ds), t = u / C.ds - i; return HW[ix(i)] * (1 - t) + HW[ix(i + 1)] * t; };
+    const i0 = Math.round(s / C.ds), at = (u, e) => Track.posAt(C, u, sg * (hw(u) + e)), a = at(s - 1, 0.21), b = at(s + 1, 0.21), l = Math.hypot(b.x - a.x, b.z - a.z), tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, p = at(s, 0.21), ox = p.nx * sg, oz = p.nz * sg; if (taken(rails, p.x, p.y, p.z, sg, 4.4)) return;
+    const out = (x, z) => { let m = 1e9; for (let k = -4; k < 4; k++) { const A = at(s + k, 0), B = at(s + k + 1, 0), dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / L2)), qx = x - A.x - dx * t, qz = z - A.z - dz * t, d = Math.hypot(qx, qz); if (d < Math.abs(m)) m = d * (qx * ox + qz * oz < 0 ? -1 : 1); } return m; }; // 길 가장자리 선에서 밖으로 나간 거리
+    for (const w of [3.4, 2.6, 1.8]) for (const th of [0.07, 0.04, 0]) { // 달려오는 쪽으로 조금 돌림: 판 전체가 가장자리에서 0.36m 안에 드는 만큼만 (건물 안에서 본 창문은 벽보다 0.32m 안쪽으로 당겨 그려져서, 더 나가면 판을 덮음)
+      const c = Math.cos(th), q = Math.sin(th), ux = tx * c - ox * q, uz = tz * c - oz * q, P = (f, e) => [p.x + ux * w * f + ox * e, 0, p.z + uz * w * f + oz * e], es = [-0.5, -0.25, 0, 0.25, 0.5].map((f) => out(P(f, 0)[0], P(f, 0)[2])), lo = Math.min(...es), hi = Math.max(...es); if (hi - lo > 0.3) continue;
+      const e = 0.21 - (lo + hi) / 2, A = P(-0.5, e), B = P(0.5, e), du = w / l, bar = bars.get(C); A[1] = Track.yAt(C, s - du); B[1] = Track.yAt(C, s + du);
+      for (let i = Math.floor((s - du) / C.ds); i <= (s + du) / C.ds; i++) if ((C.open && (i < 0 || i > C.N - 2)) || !(bar[ix(i)] & (sg > 0 ? 1 : 2))) return;
+      for (const M of [T, ...T.links]) for (let k = 0; k < M.N; k += 2) { const up = M.ys[k] - p.y; if (up < -3.2 || up > 4) continue; if (M === C) { const g = Math.abs(k - i0); if (Math.min(g, C.open ? g : C.N - g) < 24) continue; } const r = Math.max(M.hl[k], M.hr[k]) + 0.7; if ([A, B].some((v) => Math.hypot(M.xs[k] - v[0], M.zs[k] - v[2]) < r)) return; }
+      rails.push([p.x, p.y, p.z, 0, sg, A, B]); return;
+    }
+  };
   for (const L of T.links) if (L.signs) for (const c of L.corners) { // 갈림길도 links[k].signs: true 면 굽이마다 (벽 없는 길은 기둥이 구덩이 바닥에서 올라옴)
     if (c.r > 32 || Math.abs(c.turn) < 1.2) continue; const sg = c.turn > 0 ? 1 : -1;
-    for (let s = c.s0 + 3; s < c.s1 + 5; s += 9) { const i = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))), p = Track.posAt(L, s, sg * ((sg > 0 ? L.hl : L.hr)[i] + 1.8)), q = Track.posAt(L, Math.max(0, s - 16), 0); if (inOther(L, p.x, p.z, L.ys[i])) continue; boards.push([p.x, L.ys[i] + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg, L.cl && L.cl[i] && th.pit ? L.ys[i] + th.pit.deep : 0]); }
+    for (let s = c.s0 + 3; s < c.s1 + 5; s += 9) { const i = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))), p = Track.posAt(L, s, sg * ((sg > 0 ? L.hl : L.hr)[i] + 1.8)), q = Track.posAt(L, Math.max(0, s - 16), 0); if (th.campus) { railAt(L, s, sg); yield; continue; } if (inOther(L, p.x, p.z, L.ys[i]) || taken(boards, p.x, L.ys[i] + SIGN_Y, p.z, sg, BW)) continue; boards.push([p.x, L.ys[i] + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg, L.cl && L.cl[i] && th.pit ? L.ys[i] + th.pit.deep : 0]); }
   }
   for (const c of T.corners) {
     if (noSign || c.r > 32 || Math.abs(c.turn) < 1.2 || Track.hidden(T, c.s0)) continue;
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
     for (let s = c.s0 + 2; s < c.s1 + 5; s += turn ? 21 : 6.5) {
+      if (th.campus) { railAt(T, s, sg); yield; continue; }
       const p = Track.posAt(T, s, sg * ((sg > 0 ? T.hl : T.hr)[((Math.round(s / T.ds) % N) + N) % N] + (turn ? 0.35 : 1.4))), q = Track.posAt(T, s - 16, 0);
-      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2) || nearRail(p.x, p.z, 3.4)) continue; // (레일이 지나가는 문 앞에는 안 세움)
+      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2) || nearRail(p.x, p.z, 3.4) || taken(boards, p.x, p.y + SIGN_Y, p.z, sg, BW)) continue; // (레일이 지나가는 문 앞에는 안 세움)
       boards.push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg]); if (th.pit && T.cl && T.cl[((Math.round(s / T.ds) % N) + N) % N] & (sg > 0 ? 1 : 2)) boards[boards.length - 1].push(p.y + th.pit.deep); // (벽 없는 굽이: 기둥이 구덩이 바닥에서 올라옴)
     }
   }
@@ -1244,6 +1274,17 @@ function* worldSteps(id) {
     const backs = boards.filter((b) => b.length > 5); // 갈림길 표지판은 뒷면을 막음: 굽이가 이어진 곳에서 다른 굽이의 화살표가 거꾸로 비쳐 보이지 않게
     if (backs.length) { const bm = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.6), new THREE.MeshBasicMaterial({ color: '#4a5563' }), backs.length); backs.forEach(([x, y, z, ry], i) => bm.setMatrixAt(i, m.compose(new THREE.Vector3(x - Math.sin(ry) * 0.05, y, z - Math.cos(ry) * 0.05), qt.setFromEuler(ev.set(0, ry + Math.PI, 0)), one))); bm.name = 'signs'; world.add(bm); }
     for (const [x, y, z, ry, , down] of boards) for (const e of turn ? [-0.95, 0.95] : [-1.45, 1.45]) posts.push([x + Math.cos(ry) * e, y - SIGN_Y, z - Math.sin(ry) * e, down || 0]);
+  }
+  if (rails.length) { // 길벽 위의 화살표 판: 앞면(그림) + 뒷면과 받침(짙은 색)
+    const nearFade = (s) => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() {\n  float nz = 1. / gl_FragCoord.w; if (nz < 6. && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) > (nz - 4.) * .5) discard;'); }; // 벽을 긁으며 돌 때 카메라 바로 옆을 스치는 판은 6m부터 옅어져 4m에서 사라짐 (화면을 덮지 않게)
+    const fp = [], fu = [], bp = [];
+    for (const [, , , , sg, A, B] of rails) {
+      const [l, r] = sg > 0 ? [A, B] : [B, A], w = Math.hypot(r[0] - l[0], r[2] - l[2]), ox = (r[2] - l[2]) / w, oz = (l[0] - r[0]) / w; // 길에서 볼 때의 왼 끝 · 오른 끝, 길 밖 방향
+      const put = (P, f0, f1, y0, y1, e, back) => { const v = (f, y) => [l[0] + (r[0] - l[0]) * f + ox * e, l[1] + (r[1] - l[1]) * f + y, l[2] + (r[2] - l[2]) * f + oz * e], a = v(f0, y0), b = v(f1, y0), c = v(f1, y1), d = v(f0, y1); for (const q of back ? [b, a, d, b, d, c] : [a, b, c, a, c, d]) P.push(...q); };
+      put(fp, 0, 1, RY, RY + 1.6, 0); const u0 = sg > 0 ? 0 : 1, u1 = 1 - u0; fu.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+      put(bp, 0, 1, RY, RY + 1.6, 0.04, true); for (const f of [0.14, 0.86]) for (const back of [false, true]) put(bp, f - 0.03, f + 0.03, WH - 0.05, RY, 0.02, back);
+    }
+    for (const [p, mt] of [[fp, { map: arrow() }], [bp, { color: '#4a5563' }]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (mt.map) g.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); const M = new THREE.MeshBasicMaterial(mt); M.onBeforeCompile = nearFade; const rm = new THREE.Mesh(g, M); rm.name = 'signs'; world.add(rm); }
   }
   if (posts.length) { // 표지판 기둥
     const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, SIGN_Y - 0.6, 0.16), new THREE.MeshBasicMaterial({ color: 0x3a3d48 }), posts.length);
@@ -1259,25 +1300,45 @@ function* worldSteps(id) {
       let px = 56; do { c.font = '900 ' + px + 'px sans-serif'; px -= 2; } while (c.measureText(text).width > 226 && px > 20);
       c.fillText(text, 128, 52);
     }));
-    const board = (text, x, y, z, ry, k) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.6 * k, 1.75 * k), new THREE.MeshBasicMaterial({ map: signTex(text), side: THREE.DoubleSide })); b.position.set(x, y, z); b.rotation.y = ry; world.add(b); };
+    const names = []; // 이름판 [판, 크기, 그 자리의 길 높이, 길 밖 방향 x · z, 길 가장자리에서 판 가운데까지]
+    const board = (text, x, y, z, ry, k, ox, oz, c) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.6 * k, 1.75 * k), new THREE.MeshBasicMaterial({ map: signTex(text) })); b.position.set(x, y + 1.2 + 0.9 * k, z); b.rotation.y = ry; world.add(b); names.push([b, k, y, ox, oz, c]); };
     for (const [L, i] of mouths) {
       const j = Math.min(L.N - 1, i + 3), back = Math.atan2(-L.tx[j], -L.tz[j]), k = L.road ? 1.7 : 1; // 달려오는 쪽을 보게. 갈림길 이름표는 크게
       const overMain = (x, y, z) => { Track.locate(T, x, z, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(T, o) + 0.3 && Track.sameLevel(T, o.s, y); };
       for (const sg of [1, -1]) { // 이름판이 본 코스 위에 걸치면(비스듬히 갈라지는 어귀) 두 길이 벌어지는 데까지 안쪽으로 물림
         const off = sg * (L.half + 1.6 + 1.2 * k), w = 2.3 * k * sg, at = (q, f) => [L.xs[q] + L.nx[q] * f, L.ys[q], L.zs[q] + L.nz[q] * f];
         let q = j; while (q < Math.min(L.N - 1, j + 40) && [off - w, off, off + w].some((f) => overMain(...at(q, f)))) q++;
-        const [x, y, z] = at(q, off); board(L.label, x, y + 1.2 + 0.9 * k, z, q === j ? back : Math.atan2(-L.tx[q], -L.tz[q]), k);
+        const [x, y, z] = at(q, off); board(L.label, x, y, z, q === j ? back : Math.atan2(-L.tx[q], -L.tz[q]), k, L.nx[q] * sg, L.nz[q] * sg, Math.abs(off) - (sg > 0 ? L.hl : L.hr)[q]);
       }
       if (!L.mainLabel) continue;
       Track.locate(T, L.xs[i], L.zs[i], null, 0, o, atY(L.ys[i])); // 본 코스 쪽 이름표: 갈림길 반대편 벽 위
-      const side = o.d > 0 ? 1 : -1, q = Track.posAt(T, o.s + 6, -side * (H + 1.6 + 1.2 * k));
-      board(L.mainLabel, q.x, q.y + 1.2 + 0.9 * k, q.z, q.yaw + Math.PI, k);
+      const side = o.d > 0 ? 1 : -1, qi = Math.round((o.s + 6) / T.ds) % N, hq = (side > 0 ? T.hr : T.hl)[qi], off = Math.max(H, hq) + 1.6 + 1.2 * k, q = Track.posAt(T, o.s + 6, -side * off); // (넓어진 곳에서는 그 폭만큼 밖으로)
+      board(L.mainLabel, q.x, q.y, q.z, q.yaw + Math.PI, k, -side * q.nx, -side * q.nz, off - hq);
       // 두 길 사이(섬의 앞머리)에 양쪽 화살표 판
       const jj = Math.min(L.N - 1, i + 16); Track.locate(T, L.xs[jj], L.zs[jj], null, 0, o, atY(L.ys[jj]));
       const mp = Track.posAt(T, o.s, 0), f = (L.half + 1.5) / Math.max(1, Math.hypot(mp.x - L.xs[jj], mp.z - L.zs[jj]));
+      const at = [L.xs[jj] + (mp.x - L.xs[jj]) * f, L.ys[jj], L.zs[jj] + (mp.z - L.zs[jj]) * f];
+      const onRoad = ([x, y, z]) => [-2.6, 0, 2.6].some((e) => { const px = x + Math.cos(back) * e, pz = z - Math.sin(back) * e; if (overMain(px, y, pz)) return true; Track.locate(L, px, pz, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(L, o) + 0.3; });
+      if (onRoad(at)) continue; // 비스듬히 갈라져서 그 자리가 아직 길 위: 안 세움 (두 길 사이에는 이름판이 이미 서 있음)
       const tip = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.9), new THREE.MeshBasicMaterial({ map: signTex('◀    ▶'), side: THREE.DoubleSide }));
-      tip.position.set(L.xs[jj] + (mp.x - L.xs[jj]) * f, L.ys[jj] + 1.6, L.zs[jj] + (mp.z - L.zs[jj]) * f); tip.rotation.y = back; world.add(tip);
+      tip.position.set(at[0], at[1] + 1.6, at[2]); tip.rotation.y = back; world.add(tip);
     }
+    const box = (geo, color, n) => { const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color }), n); im.name = 'signs'; world.add(im); return im; }, sc = new THREE.Vector3(), at = new THREE.Vector3(), done = (im) => { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.visible = true; };
+    const bm = box(new THREE.PlaneGeometry(1, 1), '#4a5563', names.length), backs = () => { names.forEach(([b, k], i) => bm.setMatrixAt(i, m.compose(at.set(-Math.sin(b.rotation.y), 0, -Math.cos(b.rotation.y)).multiplyScalar(0.05).add(b.position), qt.setFromEuler(ev.set(0, b.rotation.y + Math.PI, 0)), sc.set(4.6 * k, 1.75 * k, 1)))); done(bm); }; backs(); // 뒷면을 막음: 뒤에서 글자가 거꾸로 비쳐 보이지 않게
+    // 원본 캠퍼스 코스: 땅을 다 받은 뒤 이름판을 벽과 비탈 위로 올리고 기둥을 세움. gnd(x, z) = 원본 땅 높이
+    if (th.campus) world.userData.fit = function* (gnd) {
+      const pm = box(new THREE.BoxGeometry(1, 1, 1), '#3a3d48', names.length * 2), rm = box(new THREE.PlaneGeometry(1, 1), '#2b2e38', names.length * 4); pm.visible = rm.visible = false; // 기둥, 뒷면에 덧댄 살대 (뒤에서만 보임). 자리를 다 정한 뒤에 켬
+      for (let n = 0; n < names.length; n++) {
+        yield; let [b, k, y0, ox, oz, c] = names[n]; const W = 4.6 * k, HT = 1.75 * k, cx = b.position.x - ox * c, cz = b.position.z - oz * c, g = (e) => gnd(cx + ox * e, cz + oz * e), prof = []; Track.locate(T, b.position.x, b.position.z, null, 0, o, y0); if (Track.sameLevel(T, o.s, y0)) y0 = Math.max(y0, Track.yAt(T, o.s)); // (cx, cz: 길 가장자리)
+        for (let e = 0.8; e < c + W / 2 + 0.9; e += 1) { prof.push([e, g(e)]); yield; }
+        let best = null; for (let u = 0; u <= 4; u += 0.5) { const low = Math.max(y0 + (c - u - W / 2 < -0.4 ? 4.6 : 1.7), ...prof.map(([e, h]) => (e < c - u + W / 2 + 0.9 ? h + 0.4 : -1e9))); if (!best || low < best[0] - 0.2) best = [low, u]; } // 비탈이 높으면 길 위로 조금 물려서(차 위 4.6m 넘게) 덜 올려도 되게
+        const [low, u] = best, C = c - u; b.position.set(cx + ox * C, low + HT / 2, cz + oz * C); b.updateMatrix(); b.updateMatrixWorld(true); const ry = b.rotation.y, bar = (i, e, y, w, h) => { rm.setMatrixAt(n * 4 + i, m.compose(at.set(cx + ox * e - Math.sin(ry) * 0.07, y, cz + oz * e - Math.cos(ry) * 0.07), qt.setFromEuler(ev.set(0, ry + Math.PI, 0)), sc.set(w, h, 1))); };
+        [Math.max(0.33, C - W / 2 + 0.3), C + W / 2 - 0.5].forEach((e, i) => { const h = g(e), far = !(h > y0 - 12), foot = far ? y0 - DECK : Math.min(h, low) - 0.3, off = far && i ? 0 : 1; // 땅이 까마득히 아래면(하늘 길) 안쪽 기둥 하나만 길판에 세움
+          pm.setMatrixAt(n * 2 + i, m.compose(at.set(cx + ox * e, (low + foot) / 2, cz + oz * e), qt.setFromEuler(ev.set(0, ry, 0)), sc.set(0.26, low - foot, 0.18).multiplyScalar(off))); bar(i, e, low + HT * 0.46, 0.26 * off, HT * 0.92); });
+        for (const i of [2, 3]) bar(i, C, low + HT * (i - 2 ? 0.8 : 0.2), W - 0.5, 0.14);
+      }
+      done(pm); done(rm); backs();
+    };
   }
 
   yield;
@@ -1672,7 +1733,9 @@ function* worldSteps(id) {
 function* joinCampus(q) {
   const mine = world, light = lite; let pack = null, bad = false, late = false;
   const put = function* () { const v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light }); if (world !== mine) { v.dispose(); return; } v.dress(mine); v.group.traverse((o) => o.updateMatrix()); mine.add(v.group); v.group.updateMatrixWorld(true); yield; v.shadows(); campus = v;
-    scene.background = new THREE.Color().setRGB(...v.fogC, THREE.SRGBColorSpace); scene.fog.color.copy(scene.background); [scene.fog.near, scene.fog.far] = [420, light ? 1400 : 2600]; camera.far = v.far; camera.updateProjectionMatrix(); };
+    scene.background = new THREE.Color().setRGB(...v.fogC, THREE.SRGBColorSpace); scene.fog.color.copy(scene.background); [scene.fog.near, scene.fog.far] = [420, light ? 1400 : 2600]; camera.far = v.far; camera.updateProjectionMatrix();
+    if (mine.userData.fit) { yield; const gs = v.list.filter((q) => q && q.name === 'campus-ground'), ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), p = new THREE.Vector3(); yield* mine.userData.fit((x, z) => { ray.set(p.set(x, 1e3, z), dn); const h = ray.intersectObjects(gs, false); return h.length ? h[0].point.y : -1e9; }); } // 갈림길 이름판을 땅 높이에 맞춤
+  };
   window.Campus.load(q.set).then((p) => { pack = p; if (late && world === mine) for (const it = put(); !it.next().done;); }, (e) => { bad = true; console.warn('캠퍼스를 못 받음', e); });
   while (!pack && !bad && !rushing) yield 40;
   if (pack) yield* put(); else late = true;
@@ -2128,7 +2191,7 @@ function frame() {
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
-  if (townView) townView(camera);
+  if (townView) townView(camera, myKart.group.position);
   moveScenery(t);
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
@@ -2486,7 +2549,7 @@ export const stage = {
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
-  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓음
+  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌
   draw({ now, go, dt, t, eye, aim }) {
     castOn = true; castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
@@ -2496,8 +2559,8 @@ export const stage = {
       o.rolled = showOther(o, 0, t, dt) ? Object.assign(o.rolled || {}, wS0) : null;
       if (!o.rolled && T.bk && o.p.hi >= 0 && o.p.y - o.p.gy < 0.3) o.kart.group.rotation.z += Math.atan(Track.bankAt(T, o.p.hi * T.ds)); // 기울어진 굽이: 차도 길을 따라 기울어짐
     }
-    aim(camera); camera.updateMatrixWorld();
-    if (townView) townView(camera);
+    const who = aim(camera); camera.updateMatrixWorld();
+    if (townView) townView(camera, who);
     skidFlush(); if (itemOn()) items.frame(t, dt, camera);
     drawFleet(); if (campus) campus.tick(camera, true); renderer.render(scene, camera); castOn = false;
   },
