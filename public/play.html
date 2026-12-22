@@ -9,10 +9,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kart Party">
 <title>Kart Party</title>
-<!-- 참가한 뒤에 부르는 3D 화면 파일(아래 loadGame): 미리 받아 둠. 안 하면 game.js를 다 받은 뒤에야 three.js를 받기 시작해서, 경기 중에 새로 고친 폰이 그만큼 늦게 돌아옴 -->
-<link rel="modulepreload" href="/game.js">
-<link rel="modulepreload" href="/cast.js">
-<link rel="modulepreload" href="/vendor/three.module.min.js">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #14151c; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
@@ -252,6 +248,7 @@ window.__fs = (function () {
       me = m.id ? m : null;
       shareLayout();
       if (me) { send({ t: 'skin', v: Number(store.get(SKIN_NAME)) || 0 }); send({ t: 'kt', v: myKt() }); } // 이 폰에서 골라 둔 카트 모양과 종류
+      if (!me) preload();
       if (!me && joinLater) join();
       if (!me && m.reason === 'kicked') joinMsg = '메인 화면에서 내보냈어요';
       if (!me && HUB && HUB.name && !hubJoined && m.reason !== 'kicked') { hubJoined = true; $('name').value = HUB.name; join(); } // 허브에서 넘어오면 바로 참가
@@ -265,6 +262,13 @@ window.__fs = (function () {
     }
   }
 
+  // 아직 참가하지 않은 폰: 닉네임을 넣는 동안 3D 화면 파일을 미리 받아 둠. 안 하면 참가한 뒤에야 game.js를 받고, 그것을 다 받은 뒤에야 three.js를 받기 시작함
+  var preloaded = false;
+  function preload() {
+    if (preloaded || game || loading) return;
+    preloaded = true;
+    ['/game.js', '/cast.js', '/vendor/three.module.min.js'].forEach(function (u) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = u; document.head.appendChild(l); }); // (game.js가 부르는 주소와 글자까지 같아야 두 번 안 받음)
+  }
   function loadGame() {
     if (game || loading) return;
     loading = true;
