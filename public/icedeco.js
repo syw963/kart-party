@@ -10,6 +10,7 @@
   // theme.terrain = {
   //   cell: 땅 그물의 한 칸(m), slope: 길에서 멀어질수록 낮아지는 가파르기(1m에 몇 m), plain: 들판의 높이,
   //   sea: [[x, z], ...] 바다의 둘레(코스 밖까지 넉넉히 두른 다각형). 바다 위의 길은 땅이 받치지 않고 떠 있음, shore: 둘레의 앞에서부터 몇 점까지가 물가(흰 선)인지,
+  //   air: [[길 번호(-1 = 본 코스), s0, s1]] 땅이 받쳐 올리지 않는 구간(높이 떠서 지나가는 길 · 다리: 그 밑은 들판),
   //   cuts: [[s0, s1, 바닥 높이, 반폭]] 본 코스 아래로 파인 골짜기(다리 밑 · 발사대 밑), peaks: [[x, z, 높이, 반지름]] 따로 솟은 봉우리 }
   // 땅의 높이 = 길이 받쳐 올린 산비탈과 들판 가운데 높은 쪽. 다만 어느 길이든 그 둘레에서는 길바닥보다 늘 낮게 눌러서, 땅이 길을 뚫고 나오는 일이 없음
   TD.land = function* ({ THREE, T, th, world, addCut, canvasTex, box }) {
@@ -28,13 +29,13 @@
     const lift = (x, z, y, w, sl = k2) => around(x, z, w + y / (sl * 0.7) + 4, (k, d) => { const e = Math.max(0, d - w), h = y - e * sl * (0.72 + rough[k] * 0.62) + Math.min(5, e * 0.12) * (rough[k] - 0.5) * 2 + Math.min(0, wet[k]) * 2.4; if (h > H[k]) H[k] = h; });
     const under = cell * 1.5 + 1, press = (x, z, y, w) => around(x, z, w + 95, (k, d) => { const c = y - 0.7 + Math.max(0, d - w - under) * 0.62; if (c < cap[k]) cap[k] = c; });
     for (const [x, z, y, r] of q.peaks || []) { yield; lift(x, z, y, r * 0.06, y / r); }
-    const cutAt = (s) => (q.cuts || []).find((c) => s >= c[0] && s < c[1]);
+    const cutAt = (s) => (q.cuts || []).find((c) => s >= c[0] && s < c[1]), inAir = (C, s) => { const k = C === T ? -1 : T.links.indexOf(C); return (q.air || []).some((a) => a[0] === k && s >= a[1] && s < a[2]); };
     for (const C of [T, ...T.links]) for (let i = 0, m = 0; i < C.N; i += 3, m++) {
       if (!(m & 15)) yield;
       const x = C.xs[i], z = C.zs[i], w = Math.max(C.hl[i], C.hr[i]), y = Math.min(C.ys[i], C.ys[Math.min(C.N - 1, i + 3)]), c = C === T && cutAt(i * C.ds);
       if (c) { around(x, z, c[3] + 90, (k, d, dx, dz) => { const e = Math.hypot(dx * C.tx[i] + dz * C.tz[i], Math.max(0, Math.abs(dx * C.nx[i] + dz * C.nz[i]) - c[3])), h = c[2] + rough[k] * 5 + e * 3.2; if (h < cap[k]) cap[k] = h; }); continue; }
       if (C.gap && C.gap[i]) continue;
-      press(x, z, y, w); if (Track.polyDist(sea, x, z, pd) > 0 && !(m & 1)) lift(x, z, y - 0.9, w + 1.5);
+      press(x, z, y, w); if (Track.polyDist(sea, x, z, pd) > 0 && !(m & 1) && !inAir(C, i * C.ds)) lift(x, z, y - 0.9, w + 1.5);
     }
     for (const A of T.areas) for (const p of A.pts) press(p[0], p[1], A.C ? Track.stripY(A, p[0], p[1]) : A.y, 3); // 옆으로 난 홈
     for (let k = 0; k < n; k++) if (cap[k] < H[k]) H[k] = cap[k];

@@ -70,7 +70,7 @@
     if (T.rails.length || T.links.some(function (L) { return L.rail; })) a.push('자동 이동 레일'); if (T.belts && T.belts.length) a.push('자동 이동 다리'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장'); if (T.areas && T.areas.some(function (A) { return !A.C; })) a.push('각진 광장'); if (T.islands && T.islands.length) a.push('섬 갈래'); if (T.hasCliff) a.push('낭떠러지');
     if (T.jumps.length || T.links.some(function (L) { return L.jumps.length; })) a.push('점프'); if (T.bananas.length) a.push('바나나');
     if (T.hasGap) a.push('끊긴 길'); if (T.launch && T.launch.length) a.push('점프존'); if (T.steps && T.steps.length) a.push('단차');
-    if (T.hasZone) { var zk = {}; [T].concat(T.links).forEach(function (C) { (C.zones || []).forEach(function (z) { zk[z.kind] = 1; }); }); if (zk.boost) a.push('가속 지대'); if (zk.slow) a.push('감속 지대'); if (zk.ice) a.push('빙판'); }
+    if (T.hasZone) { var zk = {}; [T].concat(T.links).forEach(function (C) { (C.zones || []).forEach(function (z) { zk[z.kind] = 1; }); }); if (zk.boost) a.push('가속 지대'); if (zk.slow) a.push('감속 지대'); if (zk.ice) a.push('빙판'); if (zk.grass) a.push('풀밭 지름길'); }
     if (T.presses && T.presses.length) a.push('프레스'); if (T.obs.some(function (o) { return o.kind === 'hole'; })) a.push('구멍 난 바닥');
     if (T.trains && T.trains.length) a.push('기차 건널목'); if (T.gates && T.gates.length) a.push('셔터 지름길'); if (T.xings && T.xings.length) a.push('네거리');
     var trucks = T.obs.filter(function (o) { return o.mv && o.mv.lap && o.kind !== 'tail'; }).length, rest = T.obs.filter(function (o) { return !(o.mv && o.mv.lap) && o.kind !== 'hole'; });

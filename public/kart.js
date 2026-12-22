@@ -108,6 +108,8 @@
     WALL_CLEAR: 1.25,    // 점프 중 차가 그 자리 길 높이보다 이만큼 넘게 떠 있으면 벽(높이 1.1m)이 안 막음 → 벽을 넘어 코스 밖에 떨어지면 복귀 (m)
     SLOW_V: 0.55,        // 감속 지대(zones 'slow')의 최고 속도 배율
     SLOW_DEC: 22,        // 감속 지대에서 그보다 빠르면 줄어드는 빠르기 (m/s²)
+    GRASS_V: 0.82,       // 풀밭(zones 'grass')의 최고 속도 배율: 짧지만 느림 (쌍룡 사원 대나무 숲은 안쪽으로 깊이 질러야 흙길보다 조금 빠름)
+    GRASS_DEC: 14,       // 풀밭에서 그보다 빠르면 줄어드는 빠르기 (m/s²)
     ICE_GRIP: 0.12,      // 빙판 지대(zones 'ice')의 접지력 배율 (0.3에서 내림: 2026-12-22 정우 "얼음 있는 맵들 미끄러움 훨씬 심하게"). 작을수록 가던 쪽으로 오래 밀려 감
     // 미끄러운 길(빙판 · 눈길: 접지력 배율이 1보다 작은 곳)에서 함께 약해지는 것들. 접지력이 0일 때 남는 비율이고, 배율이 1이면 그대로
     ICE_IN: 12,          // 미끄러운 곳에 올라선 뒤 접지력이 빠지는 빠르기 (1/초). 예전에는 GRIP_BACK을 같이 써서 0.5초쯤은 보통 길처럼 잡혔고, 짧은 빙판은 다 지나갈 때까지 안 미끄러웠음
@@ -430,7 +432,7 @@
     guard = c.guardT > 0; if (guard) c.guardT -= h;
     if (c.slipT > 0) c.slipT -= h;
     const K = c.K || TYPES[0]; // 카트 종류의 배율
-    const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판)
+    const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판 · 풀밭)
     if (zk === 1 && go) { if (c.zk !== 1) c.ev |= 32; c.padT = Math.max(c.padT, 0.25); } // 가속 지대: 밟고 있는 동안 발판 부스터
     c.zk = zk;
     const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip, icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
@@ -545,7 +547,7 @@
     // --- 엔진 / 브레이크 (공중에서는 아무것도 못 함)
     vf = c.vx * sy + c.vz * cy;
     const stacked = c.boostT > 0 && c.padT > 0, boosting = c.boostT > 0 || c.padT > 0, mini = c.miniT > 0, ib = c.ibs > 0; // 부스터와 발판이 겹치면 더 빠름. ib: 순간 부스터
-    const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : ib ? P.IB_V : mini ? P.VMINI : P.VMAX) * K.v + (slip ? P.SLIP_V : 0)) * (zk === 2 ? P.SLOW_V : 1); // 슬립스트림: 최고 속도가 올라감. 감속 지대는 낮아짐
+    const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : ib ? P.IB_V : mini ? P.VMINI : P.VMAX) * K.v + (slip ? P.SLIP_V : 0)) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
     const vref = vf > 0 ? Math.max(vf, sp) : vf; // 미끄러지는 중에도 '전체 속도'가 한계를 넘지 않게
     let a;
     if (!go) { // 출발 전 · 결승 후: 서서히 멈춤
@@ -558,7 +560,7 @@
       a = vf > 0.5 ? -(c.drift ? P.BRAKE_DRIFT_DEC : P.BRAKE) * icy(P.ICE_BRAKE) : (vf > -P.VREV ? -P.ACC * 0.6 : 0); // (드리프트 중 브레이크는 약하게: 브레이크 드리프트)
     } else if (vref < vmax) {
       a = (boosting ? P.ACC_BOOST : ib ? P.ACC_BOOST * 0.85 * K.acc : mini ? P.ACC_BOOST * 0.7 * K.acc : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : c.drag ? P.DRAG_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
-    } else a = -(zk === 2 ? P.SLOW_DEC : 8) * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
+    } else a = -(zk === 2 ? P.SLOW_DEC : zk === 4 ? P.GRASS_DEC : 8) * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
     c.vx += sy * a * h; c.vz += cy * a * h;
     if (c.boostT > 0) c.boostT -= h;
     if (c.padT > 0) c.padT -= h;
@@ -1015,9 +1017,9 @@
         if (z.k === 3) continue;
         let ds = z.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
         if (ds > 16 + sp * 1.2 || ds < -(z.s1 - z.s0)) continue;
-        if (z.k === 2 && nBlk < 16) { blk[nBlk++] = z.d0 - 2; blk[nBlk++] = z.d1 + 2; } // (둘레의 차를 비킬 때 감속 지대로는 안 감)
+        const mud = z.k === 2 || z.k === 4; if (mud && nBlk < 16) { blk[nBlk++] = z.d0 - 2; blk[nBlk++] = z.d1 + 2; } // (둘레의 차를 비킬 때 감속 지대 · 풀밭으로는 안 감)
         if (R && (z.k === 1 || Math.abs(clamp(lineAt(R, clamp(c.s, z.s0, z.s1)) + own, z.d0 - 1.5, z.d1 + 1.5) - lineAt(R, clamp(c.s, z.s0, z.s1)) - own) > 0)) continue; // (라인이 이미 비켜 감 · 이미 밟고 감)
-        if (z.k === 2 && lane > z.d0 - 2 && lane < z.d1 + 2) { const l = z.d1 + 2, r = z.d0 - 2; if (l <= lim || r >= -limR) { lane = l <= lim && r >= -limR ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r; hold = true; } }
+        if (mud && lane > z.d0 - 2 && lane < z.d1 + 2) { const l = z.d1 + 2, r = z.d0 - 2; if (l <= lim || r >= -limR) { lane = l <= lim && r >= -limR ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r; hold = true; } }
         else if (z.k === 1 && z.d1 - z.d0 < lim + limR && z.d1 - z.d0 > 3) lane = clamp(lane, Math.max(-limR, z.d0 + 1.5), Math.min(lim, z.d1 - 1.5));
       }
     }
@@ -1334,7 +1336,7 @@
       const main = C === T, bad = [], add = (x, z, y, r) => { Track.locate(C, x, z, null, 0, lnr, main ? y : undefined); if (!lnr.end && Math.abs(lnr.d) < C.half + 4) bad.push([lnr.s - 3, lnr.s + 3, lnr.d - r, lnr.d + r]); };
       for (const b of T.bananas) if (!b.fly) add(b.x, b.z, b.y, LINE.ban);
       for (const o of T.obs) { const r = o.r + (o.mv ? o.mv.R : 0), on = main ? !o.off && Number.isFinite(o.s) : T.links[o.lk] === C, s = main ? o.s : o.ls, e = main ? o.d : o.ld; if (o.mv && o.mv.lap) continue; if (on) bad.push([s - r - 3, s + r + 3, e - r - 2.4, e + r + 2.4]); else if (!main && !o.mv) add(o.x, o.z, o.y, r + 2.4); }
-      for (const z of C.zones || []) if (z.k === 2) bad.push([z.s0 - 3, z.s1, z.d0 - 2, z.d1 + 2]);
+      for (const z of C.zones || []) if (z.k === 2 || z.k === 4) bad.push([z.s0 - 3, z.s1, z.d0 - 2, z.d1 + 2]);
       for (const q of T.presses) if (q.C === C) bad.push([q.s - q.len / 2 - 4, q.s + q.len / 2 + 2, q.d - q.w / 2 - 2.6, q.d + q.w / 2 + 2.6]);
       return bad;
     };
