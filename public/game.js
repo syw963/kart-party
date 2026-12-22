@@ -834,7 +834,7 @@ function canvasTex(w, h, draw) {
 function* worldSteps(id) {
   worldKey = ''; if (campus) { campus.dispose(); campus = null; }
   if (world) { world.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && !o.material.userData.keep) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); scene.remove(world); }
-  T = Track.build(id); yield;
+  T = yield* Track.buildSteps(id); yield;
   world = new THREE.Group();
   const N = T.N, H = T.half, o = {}, th = T.theme || {}; // 코스마다 색(하늘 · 땅 · 길 · 벽 · 나무)이 다름
   const pair = (v, a, b) => (v || [a, b]).map(col);
@@ -1098,6 +1098,7 @@ function* worldSteps(id) {
   }
   for (const A of T.islands) { const a = Track.polyOffset(A, 0), b = Track.polyOffset(A, 0.9);
     for (let e = 0; e < A.n; e++) { const n = (e + 1) % A.n, l = Math.hypot(a[n][0] - a[e][0], a[n][1] - a[e][1]), m = Math.max(1, Math.round(l / 1.5)); for (let k = 0; k < m; k++) { const p = [lerp2(b[e], b[n], k / m), lerp2(b[e], b[n], (k + 1) / m), lerp2(a[e], a[n], k / m), lerp2(a[e], a[n], (k + 1) / m)]; quad(...p.map((q) => [q[0], A.y + 0.05, q[1]]), (skinFor(A) ? skinFor(A).kerb : kerb)[k % 2]); } } }
+  yield* Track.routeSteps(T); // (T.routes는 처음 읽을 때 계산함: 오래 걸려서 여기서 나눠서 해 둠)
   { const put = [], ar = col('#ffe9a3'); // 섬 사이로 난 갈래마다 노란 화살표 (어디로 갈 수 있는지 보이게)
     for (const G of T.routes) for (const R of G.list) for (let i = 16; i < R.N - 12; i += 11) {
       const C = G.k < 0 ? T : T.links[G.k], x = R.xs[i], z = R.zs[i]; if (put.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; put.push([x, z]);

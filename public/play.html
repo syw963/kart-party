@@ -9,11 +9,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kart Party">
 <title>Kart Party</title>
+<!-- 참가한 뒤에 부르는 3D 화면 파일(아래 loadGame): 미리 받아 둠. 안 하면 game.js를 다 받은 뒤에야 three.js를 받기 시작해서, 경기 중에 새로 고친 폰이 그만큼 늦게 돌아옴 -->
+<link rel="modulepreload" href="/game.js">
+<link rel="modulepreload" href="/cast.js">
+<link rel="modulepreload" href="/vendor/three.module.min.js">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #14151c; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
   .scr { display: none; min-height: 100%; padding: calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom)); flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
   .scr.on { display: flex; }
+  body.play #scr-wait { display: none; } /* 주행 화면이 덮고 있는 동안: 안 보이는 대기 화면의 자리를 계산하지 않게 (syncGame) */
   h1 { margin: 0; font-size: 40px; font-style: italic; font-weight: 900; letter-spacing: .01em; }
   h1 span { color: #ff3d8b; }
   h2 { margin: 0; font-size: 24px; font-weight: 900; }
@@ -274,8 +279,8 @@ window.__fs = (function () {
     var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
     if (racing && !gameOn) {
       if (!game) { loadGame(); return; }
-      gameOn = true; onTrack = snap.track; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
-    } else if (!racing && gameOn) { gameOn = false; game.stop(); held = true; }
+      gameOn = true; onTrack = snap.track; window.scrollTo(0, 0); game.start(api); document.body.classList.add('play'); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
+    } else if (!racing && gameOn) { gameOn = false; game.stop(); document.body.classList.remove('play'); held = true; }
     else if (racing && snap.phase === 'race' && snap.track !== onTrack) { onTrack = snap.track; game.stop(); game.start(api); } // 코스 랜덤: 결과 화면에서 바로 다른 코스로 넘어감 → 새 코스로 다시 켬 (안 하면 앞 코스가 그대로 보임)
     if (!snap || snap.phase !== 'pick') held = false;
     renderReady();
@@ -288,11 +293,32 @@ window.__fs = (function () {
     if (prepTimer || !game || !game.prepare) return;
     prepTimer = setTimeout(function () {
       prepTimer = 0; if (!me || !snap || snap.phase === 'race') return;
-      if (snap.phase === 'result') { if (snap.next) Track.build(snap.next); return; } // 결과 화면(3D가 켜져 있음): 코스 모양만 미리 계산해 둠
+      prefetch();
+      if (snap.phase === 'result') { if (!aheadTimer) buildAhead(); return; } // 결과 화면(3D가 켜져 있음): 코스 모양만 미리 계산해 둠
       if (gameOn) return;
       if (snap.phase === 'pick' && snap.pick.win == null) { if (prepPick === snap.pick.at) return; prepPick = snap.pick.at; }
       game.prepare(snap.next || snap.track, !!snap.settings.lite || myLite());
     }, snap && snap.phase === 'pick' ? 60 : 500);
+  }
+  // 결과 화면에서는 명장면 다시 보기가 돌고 있어서, 다음 코스의 모양을 한 번에 4ms씩만 계산함. 결과 화면이 끝나면 그만두고, 남은 것은 game.prepare(또는 start)가 이어서 함
+  var ahead = null, aheadTimer = 0;
+  function buildAhead() {
+    aheadTimer = 0; if (!snap || snap.phase !== 'result' || !snap.next) return;
+    if (!ahead || ahead.id !== snap.next) ahead = { id: snap.next, it: Track.buildSteps(snap.next), T: null };
+    for (var until = performance.now() + 4; performance.now() < until;) {
+      var r = ahead.it.next(); if (!r.done) continue;
+      if (ahead.T || !r.value) return; // 다 함
+      ahead.T = r.value; ahead.it = Track.routeSteps(ahead.T); // 모양 다음은 섬 사이 길 (노란 화살표를 그릴 때 씀)
+    }
+    aheadTimer = setTimeout(buildAhead, 12);
+  }
+  // 원본 캠퍼스를 얹는 코스는 받을 파일이 10MB가 넘어서, 후보에 있으면 경기가 없는 동안(대기실 · 결과 · 맵 밴) 조용히 미리 받아 둠. 이미 받았으면 아무 일도 없음 (campus.js)
+  function prefetch() {
+    if (!window.Campus || typeof window.Campus.prefetch !== 'function') return;
+    [snap.next || snap.track].concat(snap.cand || []).forEach(function (id) {
+      var D = Track.DEFS[id], q = D && D.theme && D.theme.campus, p = q && window.Campus.prefetch(q.set);
+      if (p && p.catch) p.catch(function () { /* 못 받아도 코스를 지을 때 다시 받음 */ });
+    });
   }
   var candGrid = PickView.grid($('cands'));
   var pickScreen = PickView.screen($('scr-pick'), {
@@ -387,6 +413,7 @@ window.__fs = (function () {
   }
   function render() {
     syncGame();
+    if (gameOn && snap.phase === 'race' && !stopped) { joinMsg = ''; return show('scr-wait'); } // 달리는 중: 주행 화면이 다 덮고 있으니 대기 화면은 고치지 않음 (누가 선을 지날 때마다 고치면 멈칫함). 경기가 끝나면 그 소식으로 한 번에 다 고침
     renderAcct(); renderSkins(); renderKts();
     if (stopped) return show('scr-stop');
     if (!me) {
