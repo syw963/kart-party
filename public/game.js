@@ -1152,6 +1152,7 @@ function* worldSteps(id) {
     if (!(i & 15)) yield;
     const j = C.open ? Math.min(n, i + 2) : (i + 2) % C.N; if (C.ys[i] < 2.5 || (C === T ? Track.hidden(T, i * T.ds) || (T.gap && T.gap[i]) : !L_shown(C, i))) continue;
     const e = (k, sg) => { const q = P3(C, k, sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.6), 0); return [q[0], C.ys[k] - DECK, q[2]]; }, sk = skinOf(C, i * C.ds), bc = (sk ? sk.bank : bank)[(i >> 2) & 1];
+    if (C !== T && [i, j].some((k) => [1, -1].some((sg) => { const q = e(k, sg); Track.locate(T, q[0], q[2], null, 0, o, q[1]); return Math.abs(o.d) < sideOf(T, o) && Math.abs(Track.yAt(T, o.s) - q[1]) < 1.6; }))) continue; // 본 길과 만나는 자리: 갈림길의 밑면이 본 길 위로 올라오지 않게
     quad(e(i, 1), e(i, -1), e(j, 1), e(j, -1), bc.clone().multiplyScalar(0.72), wp, wc);
   }
   for (const pl of T.plazas) { // 광장 둘레의 벽: 길이 드나드는 자리는 비워 둠

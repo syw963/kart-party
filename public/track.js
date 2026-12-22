@@ -1441,7 +1441,7 @@
     kmla2: {
       name: '민사고 케이블카', width: 20, laps: 2, sectors: 8, ledge: true,
       theme: {
-        sky: '#dbe9f3', road: ['#5b5f69', '#646974'], kerb: ['#d8483a', '#f4f4f4'], wall: ['#f3f1ea', '#27496b'], wallTop: ['#27496b', '#f3f1ea'], bank: ['#d9d6cc', '#c9c6bc'], stand: false, gate: '#27496b', line: ['#ffffff', '#27496b', 2.6, 3], tree: { max: 0 }, campus: { set: 'cable' },
+        sky: '#dbe9f3', road: ['#5b5f69', '#646974'], kerb: ['#d8483a', '#f4f4f4'], wall: ['#f3f1ea', '#27496b'], wallTop: ['#27496b', '#f3f1ea'], bank: ['#d9d6cc', '#c9c6bc'], stand: false, gate: '#27496b', line: ['#ffffff', '#27496b', 2.6, 3], tree: { max: 0 }, campus: { set: 'cable', widen: [{ b: 'deokgo', floors: [1, 9], src: [-19.6, 25.6], x: [-40.7, 40.7], z: [-1.45, 0.1, 1.75], by: 6.3 }, { b: 'deokgo', floors: [1, 1], dy: -3.9, src: [-19.6, 25.6], x: [20.5, 40.7], z: [-1.45, 0.1, 1.75], by: 6.3 }] },
         skins: {
           cable: { floor: 'cbfloor', kerb: ['#24365f', '#f4f5f3'], wall: ['#f4f5f3', '#f4f5f3'], top: ['#24365f', '#24365f'], bank: ['#c9cdd1', '#b9bdc2'], thin: true },
         },
