@@ -53,6 +53,7 @@ function open(onMsg) {
   }
   await sleep(400);
   if (process.env.ITEM === '1') host.sendJ({ t: 'set', k: 'item', v: true });
+  host.sendJ({ t: 'set', k: 'veto', v: false }); // 맵 밴 없이 바로 시작
   host.sendJ({ t: 'start' });
   await sleep(1200); // 출발 신호까지
   // 폰처럼: 내 차 상태를 정해진 간격으로, 지연 재기를 0.17~0.29초마다

@@ -216,7 +216,7 @@ const CAM = {
       const A = P(s.a), B = pack(s); v2.copy(A).setY(A.y + 0.8); if (B) v2.lerp(v3.copy(B).setY(B.y + 0.8), 0.4); if (first) s.look = v2.clone(); else { const p = car(s.a).p; s.look.x += p.vx * dt; s.look.z += p.vz * dt; s.look.lerp(v2, ease(dt, 10)); }
       const D = s.pos.distanceTo(s.look), wide = 8 + D * 0.06 + (B ? Math.min(14, A.distanceTo(B) * 0.7) : 0); cam.up.set(0, 1, 0); cam.position.copy(s.pos); cam.lookAt(s.look); zoom(cam, clamp(2 * Math.atan(wide / 2 / Math.max(4, D)) * 57.3, 15, 66), dt, first, 6); s.near = Math.min(s.near == null ? D : s.near, D); s.D = D;
     },
-    ok: (s, t) => !(car(s.a).p.flags & F.FALL) && !car(s.a).rolled && !(s.D > s.near + 34) && s.D < 170 && !(t - s.at > 1500 && s.near > 120),
+    ok: (s, t) => !(car(s.a).p.flags & F.FALL) && !car(s.a).rolled && !(s.D > s.near + 34) && !(s.D > 170) && !(t - s.at > 1500 && s.near > 120),
   },
   // 출발 줄을 훑기
   grid: {
@@ -229,8 +229,8 @@ const CAM = {
   // 출발: 줄 앞에 낮게 서서 달려 나오는 차들을 봄
   launch: {
     aim(s, cam, dt, first, t) {
-      const T = T_(), q = Track.posAt(T, 26, s.side * (T.half - 1.2)), l = Track.posAt(T, -16, 0), A = P(s.a); cam.up.set(0, 1, 0); cam.position.set(q.x, q.y + 1.9, q.z); v2.set(l.x, l.y + 1, l.z); if (t > 0 && A) v2.lerp(v3.copy(A).setY(A.y + 0.8), clamp(t / 900, 0, 1));
-      if (first) s.look = v2.clone(); else s.look.lerp(v2, ease(dt, 7)); cam.lookAt(s.look); zoom(cam, 40 + clamp(t / 1500, 0, 1) * 22, dt, first);
+      const T = T_(), q = Track.posAt(T, 15, s.side * (T.half - 1.2)), l = Track.posAt(T, -13, 0), A = P(s.a); cam.up.set(0, 1, 0); cam.position.set(q.x, q.y + 1.9, q.z); v2.set(l.x, l.y + 1, l.z); if (t > 0 && A) v2.lerp(v3.copy(A).setY(A.y + 0.8), clamp(t / 900, 0, 1));
+      if (first) s.look = v2.clone(); else s.look.lerp(v2, ease(dt, 7)); cam.lookAt(s.look); zoom(cam, 42 + clamp(t / 1200, 0, 1) * 20, dt, first);
     },
     ok: () => true,
   },
@@ -239,7 +239,8 @@ const CAM = {
   // 이긴 차 둘레를 천천히 돎
   orbit: {
     aim(s, cam, dt, first) {
-      const A = P(s.a); if (first) { s.w = car(s.a).p.dyaw + Math.PI * 0.8; let best = -1; for (let k = 0; k < 8; k++) { const a = s.w + k * 0.785; let n = 0; for (let j = 0; j < 5; j++) if (see(A.clone().setY(A.y + 0.9), A.x + Math.sin(a + j * 0.2) * 6, A.y + 2.4, A.z + Math.cos(a + j * 0.2) * 6)) n++; if (n > best) { best = n; s.a0 = a; } } s.w = s.a0; }
+      const A = P(s.a); if (first) { s.w = car(s.a).p.dyaw - 0.9; // (앞모습부터)
+        let best = -1; for (let k = 0; k < 8; k++) { const a = s.w + k * 0.785; let n = 0; for (let j = 0; j < 5; j++) if (see(A.clone().setY(A.y + 0.9), A.x + Math.sin(a + j * 0.2) * 6, A.y + 2.4, A.z + Math.cos(a + j * 0.2) * 6)) n++; if (n > best) { best = n; s.a0 = a; } } s.w = s.a0; }
       s.w += dt * 0.42; cam.up.set(0, 1, 0); cam.position.set(A.x + Math.sin(s.w) * 5.6, A.y + 2.2, A.z + Math.cos(s.w) * 5.6); cam.lookAt(A.x, A.y + 0.75, A.z); zoom(cam, 46, dt, first);
     },
     ok: () => true,
@@ -268,7 +269,7 @@ function finishSpot() { // 결승선 너머
 const total = (id) => car(id).p.total, finishAt = () => (T_().p2p ? T_().fin : rec.laps * T_().len);
 const person = (id) => { const q = api.snap().players.find((p) => p.id === id); return !!q && !q.bot; };
 class Director {
-  constructor() { this.shot = null; this.order = []; this.swap = new Map(); this.was = new Map(); this.seen = new Map(); this.news = null; this.lastType = ''; this.hidden = 0; this.capAt = 0; this.hitAt = 0; this.shotAt = 0; this.moved = new Map(); }
+  constructor() { this.shot = null; this.order = []; this.swap = new Map(); this.was = new Map(); this.seen = new Map(); this.news = null; this.lastType = ''; this.hidden = 0; this.capAt = 0; this.hitAt = 0; this.shotAt = 0; this.moved = new Map(); this.said = new Map(); this.saidAt = -1e9; }
   done(id, t) { const f = rec.fin.get(id); return !!f && f.ms <= t; }
   // 순위 (엎치락뒤치락할 때 깜빡이지 않게, 1.2m 넘게 0.25초 앞서야 바뀐 것으로 침)
   rank(t) {
@@ -280,8 +281,11 @@ class Director {
     }
   }
   tell(t, kind, a, b, place) { // 방금 일어난 일
-    const s = this.shot, here = s && (s.a === a || s.b === a || s.a === b), text = { pass: place === 1 ? '1등이 바뀌었어요!' : place + '등으로 추월!', fall: '추락!', flat: '납작!', spin: '미끄덩!', rocket: '로켓 명중!', block: '막았어요!', fin: '골인!' }[kind];
-    if (here) flash(text, a); const big = (person(a) ? 1.4 : 0.6) * (this.order.indexOf(a) < 3 ? 1.3 : 1) * ({ fall: 1.2, flat: 1.4, rocket: 1.2, spin: 0.7, pass: place === 1 ? 1.5 : 0.7 }[kind] || 0); if (!here && big >= 1 && (!this.news || big > this.news.big)) this.news = { t, kind, a, b, big, text };
+    const s = this.shot, here = s && (s.a === a || s.b === a || s.a === b), text = car(a).name + ' ' + { pass: place + '등!', fall: '추락!', flat: '납작!', spin: '미끄덩!', rocket: '로켓 맞음!', block: '막음!', fin: this.order.indexOf(a) + 1 + '등 골인!' }[kind];
+    // 추월은 자주 일어나니 1등이 바뀔 때와 사람이 3등 안에 들 때만, 같은 두 차가 엎치락뒤치락할 때는 6초에 한 번만 큰 글자로
+    if (kind === 'pass') { const pair = Math.min(a, b) + ',' + Math.max(a, b), ago = t - (this.said.has(pair) ? this.said.get(pair) : -1e9); if (ago < 6000) return; if (here && (place === 1 || (place <= 3 && person(a))) && t - this.saidAt > 3000) { this.said.set(pair, this.saidAt = t); flash(text); } }
+    else if (here) flash(text);
+    const big = (person(a) ? 1.4 : 0.6) * (this.order.indexOf(a) < 3 ? 1.3 : 1) * ({ fall: 1.2, flat: 1.4, rocket: 1.2, spin: 0.7, pass: place === 1 ? 1.5 : 0.7 }[kind] || 0); if (!here && big >= 1 && (!this.news || big > this.news.big)) this.news = { t, kind, a, b, big, text };
   }
   watch(t) { // 깃발이 바뀌는 순간 · 아이템 소식
     for (const [id, o] of stage.others) { if (!alive(id)) continue; if (o.p.sp > 3 || o.p.flags & (F.FALL | F.FLAT)) this.moved.set(id, t); const w = this.was.get(id) || 0, up = (q) => o.p.flags & q && !(w & q); if (t > 0) { if (up(F.FALL)) this.tell(t, 'fall', id); if (up(F.FLAT)) this.tell(t, 'flat', id); if (up(F.SPIN) && !rec.item) this.tell(t, 'spin', id); if (this.done(id, t) && !this.done(id, this.prevT)) this.tell(t, 'fin', id); } this.was.set(id, o.p.flags); }
@@ -324,7 +328,7 @@ class Director {
       else if (!S || age > LEN[S.type] || !S.type || (S.type !== 'chase' && !CAM[S.type].ok(S, t) && age > 300) || (S.type === 'launch') || (this.done(S.a, t) && next != null && t - rec.fin.get(S.a).ms > 900) || this.hidden > 0.4) this.pick(t);
       else if (this.rocket) { const h = this.rocket; this.rocket = null; if (age > MIN_MS && alive(h.to) && alive(h.by) && S.a !== h.to) { const q = { type: 'front', a: h.to, b: h.by }; this.cut(t, CAM.front.ok(q, t) ? q : { type: 'chase', a: h.to, b: null }); } }
       else if (this.news && t - this.news.t > 500) this.news = null;
-      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; this.cut(t, { type: n.kind === 'pass' ? (car(n.a).rolled ? 'chase' : 'heli') : 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text, n.a); }
+      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; this.cut(t, { type: n.kind === 'pass' ? (car(n.a).rolled ? 'chase' : 'heli') : 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text); if (n.kind === 'pass') this.said.set(Math.min(n.a, n.b) + ',' + Math.max(n.a, n.b), this.saidAt = t); }
       else if (S.b != null && total(S.a) !== undefined && alive(S.b) && Math.abs(total(S.a) - total(S.b)) > FIGHT * 1.8 && age > MIN_MS) this.pick(t); // 다툼이 끝남
     }
     const s = this.shot; if (!s) return; aimShot(s, cam, dt, this.fresh, t); this.fresh = false; eye = car(s.a).p; if (s.type !== 'grid' && s.type !== 'launch') this.seen.set(s.a, (this.seen.get(s.a) || 0) + dt * 1000);
@@ -334,9 +338,9 @@ class Director {
   caption(t, s) {
     const lead = this.order[0], T = T_(); ui.last.classList.toggle('on', !T.p2p && rec.laps > 1 && lead != null && !this.done(lead, t) && total(lead) >= (rec.laps - 1) * T.len);
     if (s.type === 'grid' || s.type === 'launch') return caption(null); const i = this.order.indexOf(s.a), place = (k) => (k === 0 ? '선두' : k + 1 + '등');
-    if (this.done(s.a, t)) return caption(rec.fin.get(s.a).place + '등 골인', s.a);
+    if (this.done(s.a, t)) return caption(i + 1 + '등 골인', s.a);
     if (s.b == null || !pack(s)) return caption(s.type === 'finish' ? '결승선 앞' : place(i), s.a);
-    const j = this.order.indexOf(s.b), up = Math.min(i, j), g = Math.abs(total(s.a) - total(s.b)), v = Math.max(12, car(s.a).p.sp); caption(Math.abs(i - j) === 1 ? up + 1 + '등 다툼' : place(i), i < j ? s.a : s.b, i < j ? s.b : s.a, (g / v).toFixed(1) + '초 차');
+    const j = this.order.indexOf(s.b), up = Math.min(i, j), g = Math.abs(total(s.a) - total(s.b)), v = Math.max(12, car(s.a).p.sp); caption(Math.abs(i - j) === 1 ? up + 1 + '등 다툼' : place(i), i < j ? s.a : s.b, i < j ? s.b : s.a, g / v < 0.1 ? '나란히' : (g / v).toFixed(1) + '초 차');
   }
 }
 function aimShot(s, cam, dt, first, t) { cam.near = 0.3; CAM[s.type].aim(s, cam, dt, first, t); }
@@ -453,17 +457,18 @@ function loop() {
 }
 function frame(t, ms) {
   const snap = api.snap(); if (!snap || !on) { show(false); return; }
-  if (snap.phase === 'lobby') { show(false); rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) prepare(key); return; }
+  if (snap.phase === 'lobby' || snap.phase === 'pick') { show(false); // 대기실 · 맵 밴: 다음 코스를 조금씩 지어 둠 (맵 밴은 맵이 빠질 때마다 바뀌므로 0.7초 그대로일 때)
+    rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) prepare(key); return; }
   if (!stage.ready(snap.track, light)) { show(false); prepare(snap.track); prepKey = snap.track; return; } // 아직 못 지었으면 그동안은 지도
   if (!rec || !rec.cars.size || rec.go !== snap.goAt) { show(false); return; }
   const T = T_(), key = snap.track + light; if (!sight || sight.key !== key) { sight = new Sight(key); spots.clear(); } sight.step(shown ? 3 : 8);
   if (!shown) { stage.sync(snap); show(true); slowSec = 0; }
   if (snap !== frame.snap) { frame.snap = snap; stage.sync(snap); }
   if (rec.itemsOn !== true) { rec.itemsOn = true; items = stage.items(rec.item); }
-  const el = api.el, w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; stage.resize(w, h); if (ms > 0) { stage.slow(ms, t); tooSlow(ms); }
+  const el = api.el, w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; stage.resize(w, h); if (ms > 0 && !window.__castForce) { stage.slow(ms, t); tooSlow(ms); } // (__castForce: 시험용)
   let now, dt = clamp(ms / 1000, 0, 0.1);
   if (snap.phase === 'result') {
-    if (!reel) { reel = new Reel(); wipe(); } if (reel.stop) return; dt = reel.update(Math.min(ms, 100)); now = reel.t; T.banGone.fill(rec.ban ? 0 : 1); for (const b of rec.bans) if (b[0] <= now) T.banGone[b[1]] = b[2];
+    if (!reel) { reel = new Reel(); wipe(); ui.flash.classList.remove('on'); } if (reel.stop) return; dt = reel.update(Math.min(ms, 100)); now = reel.t; T.banGone.fill(rec.ban ? 0 : 1); for (const b of rec.bans) if (b[0] <= now) T.banGone[b[1]] = b[2];
     for (const h of rec.hits) if (!h.blocked && h.kind === 'rocket' && h.t <= now && h.t > now - dt * 1000 && reel.i >= 0) items.boom(h.who);
   } else { const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); }
   for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p);
@@ -477,7 +482,7 @@ function labels(cam) {
 }
 // 선명도를 바닥까지 낮췄는데도 느린 컴퓨터: 가벼운 그래픽으로 다시 짓고, 그래도 느리면 지도로
 function tooSlow(ms) {
-  if (ms > 1000 || stage.quality > 0.45) { slowSec = 0; return; } slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < 5 || window.__castForce) return; slowSec = 0;
+  if (ms > 1000 || stage.quality > 0.45) { slowSec = 0; return; } slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < 5) return; slowSec = 0;
   if (!light) { light = true; try { localStorage.setItem('kp_cast_lite', '1'); } catch (e) { /* */ } } else { lost = 'slow'; setOn(false, true); }
 }
 function prepare(track) { game.prepare(track, light); }
@@ -496,5 +501,5 @@ export function message(m) { // 서버 소식
   else if (m.t === 'fin') rec.fin.set(m.id, { place: m.place, ms: m.ms });
 }
 export function setOn(v, quiet) { on = !!v; if (on) lost = ''; if (!quiet) try { localStorage.setItem('kp_cast', on ? '1' : '0'); } catch (e) { /* */ } if (!on) show(false); api.changed(); }
-export const state = () => ({ on, shown, lost, eye: shown && director && director.shot ? director.shot.a : null });
+export const state = () => ({ on, shown, lost, eye: shown && director && director.shot ? director.shot.a : null, order: shown && director ? director.order : null }); // eye: 보고 있는 차, order: 중계에서 말하는 순위
 export function debug() { return { rec, director, reel, sight, stage, light, game, spots, highlights, Reel, Sight, frame, get viewT() { return viewT; } }; } // 시험용
