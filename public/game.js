@@ -1234,7 +1234,12 @@ function* worldSteps(id) {
     const board = (text, x, y, z, ry, k) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.6 * k, 1.75 * k), new THREE.MeshBasicMaterial({ map: signTex(text), side: THREE.DoubleSide })); b.position.set(x, y, z); b.rotation.y = ry; world.add(b); };
     for (const [L, i] of mouths) {
       const j = Math.min(L.N - 1, i + 3), back = Math.atan2(-L.tx[j], -L.tz[j]), k = L.road ? 1.7 : 1; // 달려오는 쪽을 보게. 갈림길 이름표는 크게
-      for (const sg of [1, -1]) board(L.label, L.xs[j] + L.nx[j] * sg * (L.half + 1.6 + 1.2 * k), L.ys[j] + 1.2 + 0.9 * k, L.zs[j] + L.nz[j] * sg * (L.half + 1.6 + 1.2 * k), back, k);
+      const overMain = (x, y, z) => { Track.locate(T, x, z, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(T, o) + 0.3 && Track.sameLevel(T, o.s, y); };
+      for (const sg of [1, -1]) { // 이름판이 본 코스 위에 걸치면(비스듬히 갈라지는 어귀) 두 길이 벌어지는 데까지 안쪽으로 물림
+        const off = sg * (L.half + 1.6 + 1.2 * k), w = 2.3 * k * sg, at = (q, f) => [L.xs[q] + L.nx[q] * f, L.ys[q], L.zs[q] + L.nz[q] * f];
+        let q = j; while (q < Math.min(L.N - 1, j + 40) && [off - w, off, off + w].some((f) => overMain(...at(q, f)))) q++;
+        const [x, y, z] = at(q, off); board(L.label, x, y + 1.2 + 0.9 * k, z, q === j ? back : Math.atan2(-L.tx[q], -L.tz[q]), k);
+      }
       if (!L.mainLabel) continue;
       Track.locate(T, L.xs[i], L.zs[i], null, 0, o, atY(L.ys[i])); // 본 코스 쪽 이름표: 갈림길 반대편 벽 위
       const side = o.d > 0 ? 1 : -1, q = Track.posAt(T, o.s + 6, -side * (H + 1.6 + 1.2 * k));
