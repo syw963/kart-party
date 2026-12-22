@@ -59,6 +59,7 @@ let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
 let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
+let items = null; // 아이템전 화면 (itemview.js)
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
 
@@ -151,7 +152,7 @@ const CSS = `
 `;
 
 function buildDom() {
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = CSS + (window.ItemView ? window.ItemView.CSS : ''); document.head.appendChild(st);
   root = document.createElement('div'); root.id = 'game'; root.hidden = true;
   if (PC) root.classList.add('pc');
   root.innerHTML =
@@ -162,7 +163,7 @@ function buildDom() {
     '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div>' +
     '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀</div>' +
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
-    '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost">부스터</div>' +
+    '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost"><span class="lb">부스터</span><div class="ic"></div><b class="cnt"></b><small class="sub"></small><div class="btn bItem2" data-k="item2"></div></div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
     '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div></div></div>' +
     '<div class="ui rear"><span>뒤</span></div><div class="safe"></div>' +
@@ -170,7 +171,7 @@ function buildDom() {
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), bL: q('.bL'), bR: q('.bR'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
   bindInput();
 }
@@ -706,6 +707,15 @@ function roundGeo(tr) {
     const v = H * 0.38 * r / R; ring(x, y, z, 0, -v, r * 0.85, -v * 0.4, 6, lo, lo); ring(x, y, z, r * 0.85, -v * 0.4, r * 0.8, v * 0.45, 6, lo, hi); ring(x, y, z, r * 0.8, v * 0.45, 0, v, 6, hi, hi); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); return g;
 }
+function bananaGeo() { // 바나나 껍질 (코스의 것 · 아이템전에서 떨어뜨린 것)
+  const flap = () => { const g = new THREE.BoxGeometry(0.26, 0.07, 0.62); g.translate(0, 0, 0.4); g.rotateX(0.36); return g; };
+  const bparts = [
+    { geo: new THREE.SphereGeometry(0.27, 8, 6), color: '#ffe65a', m: mat4(0, 0.3, 0, 0, 1, 0.85, 1) },
+    { geo: new THREE.CylinderGeometry(0.05, 0.09, 0.24, 6), color: '#6b4a1f', m: mat4(0, 0.6, 0) },
+  ];
+  for (let k = 0; k < 4; k++) bparts.push({ geo: flap(), color: k % 2 ? '#ffd21a' : '#ffdc3c', m: mat4(0, 0.3, 0, k * Math.PI / 2) });
+  const g = merge(bparts); for (const q of bparts) q.geo.dispose(); return g;
+}
 // 밟혀서 사라진 바나나는 빼고 남은 것만 앞에서부터 담음 (바뀌었을 때만)
 function drawBananas() {
   const { im, at, gone } = bananas; let ch = false; for (let i = 0; i < gone.length; i++) { const q = T.banGone[i] ? 1 : 0; if (gone[i] !== q) { gone[i] = q; ch = true; } }
@@ -1155,13 +1165,7 @@ function* worldSteps(id) {
   // 바나나 껍질
   bananas = null;
   if (T.bananas.length) {
-    const flap = () => { const g = new THREE.BoxGeometry(0.26, 0.07, 0.62); g.translate(0, 0, 0.4); g.rotateX(0.36); return g; };
-    const bparts = [
-      { geo: new THREE.SphereGeometry(0.27, 8, 6), color: '#ffe65a', m: mat4(0, 0.3, 0, 0, 1, 0.85, 1) },
-      { geo: new THREE.CylinderGeometry(0.05, 0.09, 0.24, 6), color: '#6b4a1f', m: mat4(0, 0.6, 0) },
-    ];
-    for (let k = 0; k < 4; k++) bparts.push({ geo: flap(), color: k % 2 ? '#ffd21a' : '#ffdc3c', m: mat4(0, 0.3, 0, k * Math.PI / 2) });
-    const bgeo = merge(bparts); for (const q of bparts) q.geo.dispose();
+    const bgeo = bananaGeo();
     const im = new THREE.InstancedMesh(bgeo, instMat, T.bananas.length), at = T.bananas.map((b, i) => mat4(b.x, b.y + 0.03, b.z, i * 1.3, 2.1, 2.1, 2.1));
     at.forEach((q, i) => im.setMatrixAt(i, q)); im.computeBoundingSphere(); im.name = 'bananas'; world.add(im); bananas = { im, at, gone: new Uint8Array(at.length) };
   }
@@ -1581,6 +1585,7 @@ function drawRear(x, y, z, yaw, t) {
       if (back > 2 && back < 30 && Math.abs(side) < 13 && Math.abs(o.p.y - y) < 6) { near = true; break; }
     }
   }
+  if (itemOn() && items.threat) near = true; // 뒤에서 로켓이 옴
   if (near) rearUntil = t + 900; // 잠깐 떨어져도 0.9초는 유지 (깜빡임 방지)
   const on = t < rearUntil && !!me;
   if (on !== rearOn) { rearOn = on; els.rear.classList.toggle('on', on); }
@@ -1613,7 +1618,10 @@ function initRenderer() {
   scene.traverse((o) => { if (o.isLight) o.layers.enable(WARM); }); // (미리 그려 볼 때도 같은 빛이라야 같은 셰이더가 만들어짐)
   sharedMats();
   makeSpeedFx(); makeFleet();
+  if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
+    send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto });
 }
+const itemOn = () => !!(items && items.on);
 
 // ---------- 조작 ----------
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
@@ -1702,6 +1710,7 @@ function boostPress() {
     if (startLevel < 0) { setText(els.toast, '너무 빨리 눌렀어요'); lapToastUntil = performance.now() + 1400; }
     return;
   }
+  if (itemOn()) { items.press(0); return; }
   inp.boost = true;
 }
 function press(k, down) {
@@ -1709,6 +1718,7 @@ function press(k, down) {
   else if (k === 'drift') inp.drift = down;
   else if (k === 'brake') inp.brake = down;
   else if (k === 'boost') { if (down) boostPress(); }
+  else if (k === 'item2') { if (down && itemOn()) items.press(1); }
   else if (k === 'reset') { if (down) doReset(); }
   inp.steer = ((btnR || keyR) ? 1 : 0) - ((btnL || keyL) ? 1 : 0);
 }
@@ -1722,7 +1732,7 @@ function bindInput() {
     if (el.classList.contains('on')) { el.classList.remove('on'); press(el.dataset.k, false); }
   };
   for (const el of root.querySelectorAll('.btn[data-k]')) {
-    el.addEventListener('pointerdown', (e) => { if (editing) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ } held.set(e.pointerId, el); el.classList.add('on'); press(el.dataset.k, true); });
+    el.addEventListener('pointerdown', (e) => { if (editing) return; e.preventDefault(); if (el.dataset.k === 'item2') e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* 일부 브라우저 */ } held.set(e.pointerId, el); el.classList.add('on'); press(el.dataset.k, true); });
     el.addEventListener('lostpointercapture', (e) => release(e.pointerId));
   }
   const lift = (e) => {
@@ -1748,6 +1758,7 @@ function bindInput() {
     else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyZ') inp.drift = down;
     else if (c === 'ArrowDown' || c === 'KeyS') inp.brake = down;
     else if (c === 'Space' || c === 'KeyX' || c === 'ControlLeft') { if (down && !e.repeat) boostPress(); }
+    else if (c === 'KeyC') { if (down && !e.repeat && itemOn()) items.press(1); }
     else if (c === 'KeyR') { if (down && !e.repeat) doReset(); }
     else if (c === 'KeyF') { if (down && !e.repeat && window.__fs) window.__fs.toggle(); }
     else if (c === 'KeyM') { if (down && !e.repeat && Sfx) Sfx.setMuted(!Sfx.muted()); }
@@ -1874,7 +1885,7 @@ function frame() {
     setText(els.toast, startLevel >= 2 ? '출발 부스터!' : '출발 가속 (조금 어긋남)'); lapToastUntil = t + 1500;
     startLevel = 0;
   }
-  me.inf = infOn ? 1 : 0; if (infOn) me.boosters = P.BOOSTERS_MAX; // 무한 부스터 모드
+  { const inf = infOn && !itemOn(); me.inf = inf ? 1 : 0; if (inf) me.boosters = P.BOOSTERS_MAX; } // 무한 부스터 모드 (아이템전에서는 안 씀)
   // 슬립스트림: 앞차 바로 뒤에 붙어 달리고 있는지
   wakeList.length = 0;
   if (inp.go) for (const o of others.values()) { if (o.p.t < 0 || (o.p.flags & F.DONE)) continue; const q = o.wake || (o.wake = { x: 0, z: 0, vx: 0, vz: 0, y: 0 }); q.x = o.p.dx; q.z = o.p.dz; q.vx = o.p.vx; q.vz = o.p.vz; q.y = o.p.y; wakeList.push(q); }
@@ -1888,6 +1899,7 @@ function frame() {
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     Kart.step(me, inp, T);
     if (api.auto) api.auto.after(me, inp, T);
+    if (itemOn()) items.step();
     for (const [id, o] of others) {
       Kart.proxyStep(o.p, P.H, now, T);
       if (!bumpOn || !inp.go || me.ghostT > 0 || o.p.t < 0 || (o.p.flags & (F.GHOST | F.DONE))) continue;
@@ -1998,6 +2010,7 @@ function frame() {
   }
 
   hud(t, now, sp);
+  if (itemOn()) items.frame(t, dt, camera);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
   drawFleet();
   renderer.render(scene, camera);
@@ -2028,7 +2041,7 @@ function hud(t, now, sp) {
   const gs = 'scaleX(' + (me.boosters >= P.BOOSTERS_MAX ? 1 : Math.round(me.gauge * 50) / 50) + ')';
   if (els.gauge.style.transform !== gs) els.gauge.style.transform = gs;
   for (let i = 0; i < els.pips.length; i++) els.pips[i].classList.toggle('on', me.boosters > i);
-  els.boost.classList.toggle('ready', me.boosters > 0);
+  els.boost.classList.toggle('ready', me.boosters > 0 && !itemOn());
   els.gauge.parentNode.classList.toggle('drag', !!me.drag && me.boosters < P.BOOSTERS_MAX);
   const n = 1 + [...others.values()].filter((o) => o.p.t >= 0).length;
   setText(els.pn, String(myRank())); setText(els.pt, '/' + n);
@@ -2036,7 +2049,7 @@ function hud(t, now, sp) {
   else setText(els.lap, Math.min(lapsTotal, Math.max(1, ps.lap + 1)) + ' / ' + lapsTotal + ' 바퀴');
   if (!finished) setText(els.time, endLeft >= 0 ? '종료까지 ' + endLeft + '초' : fmt(Math.max(0, now - goAt)));
   if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요'); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
-  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 부스터를 누르면 출발 부스터!'); els.toast.classList.add('on'); }
+  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
   const k = me.hi >= 0 ? me.hi : 0, along = me.vx * T.tx[k] + me.vz * T.tz[k];
@@ -2057,6 +2070,7 @@ function drawMap(x, z, yaw) {
     for (const ob of T.obs) if (ob.kind === 'truck') { const a = at(ob.x - ob.vx * 0.14, ob.z - ob.vz * 0.14); c.beginPath(); c.arc(a[0], a[1], 5.5, 0, 6.283); c.fillStyle = '#ff9d2e'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#20222b'; c.stroke(); }
     for (const L of T.gates) { const G = L.gate, a = at(G.x + G.tz * L.half, G.z - G.tx * L.half), b = at(G.x - G.tz * L.half, G.z + G.tx * L.half); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.strokeStyle = Track.gateState(G, rt) ? '#3bf07a' : '#ff2a1f'; c.lineWidth = 5; c.stroke(); }
   }
+  if (itemOn()) items.map(c, (wx, wz) => { const X = (x - wx) * MAP_SC, Y = (z - wz) * MAP_SC; return [cx + X * cs - Y * sn, cy + X * sn + Y * cs]; }, W, H);
   for (const o of others.values()) {
     if (o.p.t < 0) continue;
     const X = (x - o.p.dx) * MAP_SC, Y = (z - o.p.dz) * MAP_SC, ox = cx + X * cs - Y * sn, oy = cy + X * sn + Y * cs;
@@ -2075,7 +2089,7 @@ function showResult(snap) {
   if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
     const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
     els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
-  } else els.rSub.textContent = snap.note ? snap.note : '메인 화면에서 다음 경기를 시작해요';
+  } else els.rSub.textContent = snap.note ? snap.note : snap.settings.item ? '아이템전 · 티어 점수와 코스 기록은 안 바뀌어요' : '메인 화면에서 다음 경기를 시작해요';
   els.rRows.textContent = '';
   for (const r of rs) {
     const row = document.createElement('div'); row.className = 'row' + (my && r.id === my.id ? ' me' : '');
@@ -2102,7 +2116,7 @@ function syncOthers(snap) {
     const m = massOf(pl);
     if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl))) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); } // 스킨 · 티어가 바뀌었으면 다시 만듦
     if (old) { old.m = m; old.p.m = m; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
-    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
+    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, name: pl.name, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
   }
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
@@ -2115,6 +2129,7 @@ function applyGrid(m) {
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
+  T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
   els.result.classList.remove('on');
 }
 export function onMessage(m) {
@@ -2127,7 +2142,7 @@ export function onMessage(m) {
     // 가장 빨리 도착한 소식을 기준으로 서버 시계와 내 시계의 차이를 잡음
     if (off < clockOff) { clockOff = off; lateRun = 0; } else if (off - clockOff > 1500) { if (++lateRun > 20) { clockOff = off; lateRun = 0; } } else lateRun = 0;
     const now = simNow(); // 다른 차를 내 계산 시각에 맞춤 (실제 시각에 맞추면 내 차보다 조금 앞서 보임)
-    endLeft = m.left;
+    endLeft = m.left; if (items) items.world(m);
     for (const a of m.c) {
       if (my && a[0] === my.id) continue;
       const o = others.get(a[0]); if (!o) continue;
@@ -2281,4 +2296,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }

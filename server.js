@@ -20,6 +20,7 @@ const { WebSocketServer } = require('ws');
 const qrcode = require('qrcode-generator');
 const Track = require('./public/track.js');
 const Kart = require('./public/kart.js'); // 봇은 서버가 폰과 같은 계산으로 직접 몰아요
+const Items = require('./public/items.js'); // 아이템전 규칙
 
 // ---------- 설정 (환경 변수로 바꿀 수 있음) ----------
 let port = Number(process.env.PORT) || 3000;
@@ -108,7 +109,7 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → race → result
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, lite: false, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
 // random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
@@ -199,7 +200,7 @@ function netMs() {
 
 function removePlayer(p, reason) {
   clearTimeout(p.dropTimer);
-  players.delete(p.key);
+  players.delete(p.key); if (IG) IG.cars.delete(p.id);
   if (p.ws) { send(p.ws, { t: 'you', id: null, reason: reason || null }); p.ws.player = null; }
   syncBots();
 }
@@ -247,7 +248,7 @@ function trackTop(id, n) { // 그 코스의 기록 순위
 function onRecord(p, ms) {
   const a = p.bot ? null : getAcc(p.acct);
   ms = Math.round(ms);
-  if (!a || settings.inf || (!settings.ban && T.bananas.length) || !(ms > 3000)) return; // (바나나를 끈 바나나 코스는 더 쉬워서 기록으로 안 침)
+  if (!a || IG || settings.inf || (!settings.ban && T.bananas.length) || !(ms > 3000)) return; // (바나나를 끈 바나나 코스는 더 쉬워서 기록으로 안 침. 아이템전도 운이 섞여서 안 침)
   if (!a.best || typeof a.best !== 'object') a.best = {};
   const prev = a.best[trackId] > 0 ? a.best[trackId] : null, top = trackTop(trackId, 1)[0];
   if (prev != null && ms >= prev) return;
@@ -329,7 +330,7 @@ function onAccountMessage(ws, m) {
 const BOT_RP = [0.3, 0.6, 1, 1.3, 1.6, 2, 2.5, 3];
 function rateRace(order) {
   const n = order.length, people = order.filter((p) => !p.bot).length, out = new Map();
-  if (n < 2) return out;
+  if (n < 2 || IG) return out; // (아이템전은 운이 섞여서 티어 점수가 안 바뀜)
   order.forEach((p, k) => {
     const a = p.bot ? null : getAcc(p.acct); if (!a) return;
     let d = 25 - 40 * k / (n - 1);
@@ -378,7 +379,7 @@ function runBots(t) {
     p.acc += dtb; p.botT = t; cfg.drive.cars = traffic;
     while (p.acc >= P.H) {
       p.acc -= P.H;
-      p.inp.go = go; c.inf = settings.inf ? 1 : 0;
+      p.inp.go = go; c.inf = settings.inf && !IG ? 1 : 0;
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
       Kart.autoDrive(c, p.inp, T, cfg.drive); // (둘레의 차를 보고 비켜 감: 앞차에 곧 닿겠으면 옆줄로 앞지르고, 나란히 가는 차 쪽으로는 안 감)
       T.now = t; // 빙빙 도는 지형지물의 자리
@@ -430,6 +431,25 @@ function onBanana(p, m) {
 // ---------- 코스 랜덤 ----------
 // 주머니에 모든 코스를 섞어 넣고 하나씩 꺼냄. 다 꺼내면 다시 채움 (방금 한 코스가 바로 또 나오지 않게)
 let trackBag = [], nextTrack = null; // nextTrack: 대기실에서 미리 뽑아 둔 다음 코스
+// ---------- 아이템전 ----------
+// IG: 이번 판이 아이템전이면 그 판의 아이템 상태(items.js), 아니면 null. 일어난 일은 폰마다 · 메인 화면마다 모아 두었다가 다음 위치 소식('w')의 e에 얹어 보냄
+// (폰마다 위치 소식을 받는 간격이 다르고 밀리면 건너뛰기도 해서, 폰마다 따로 모아 두어야 빠지지 않음)
+let IG = null, hostEv = [];
+function itemEvent(e, id) {
+  if (id == null) hostEv.push(e);
+  for (const p of players.values()) if (p.ws && p.racing && (id == null || p.id === id)) p.itemEv.push(e);
+}
+function startItems(list) {
+  hostEv = []; for (const p of list) p.itemEv = [];
+  if (!settings.item) { IG = null; Items.off(T); return; }
+  IG = Items.create(T, laps, itemEvent);
+  for (const p of list) Items.join(IG, p.id, p.bot ? settings.botLevel : null);
+}
+function itemTick(t) {
+  for (const p of players.values()) if (p.racing) Items.move(IG, p.id, p.st, p.s, p.finishT != null ? laps * T.len : Track.total(T, p.ps, p.s), t >= goAt && p.finishT == null && p.connected, p.bot ? p.car : null);
+  if (t >= goAt) Items.tick(IG, t);
+}
+
 function nextRandomTrack() {
   if (!trackBag.length) {
     trackBag = Track.list().map((x) => x.id);
@@ -465,11 +485,12 @@ function startRace() {
     p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
     p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt });
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); if (settings.item) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, item: settings.item ? 1 : 0 });
   });
+  startItems(list);
   phase = 'race';
-  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
+  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
 
@@ -584,7 +605,7 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) send(ws, { t: 'grid', x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) });
+  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
 }
 
 function onPlayerMessage(ws, m) {
@@ -593,6 +614,9 @@ function onPlayerMessage(ws, m) {
   if (m.t === 'ping') return send(ws, { t: 'pong', c: Number(m.c) || 0 });
   if (m.t === 'bump') { if (p) onBump(p, m); return; }
   if (m.t === 'ban') { if (p) onBanana(p, m); return; }
+  if (m.t === 'use') { if (p && IG && phase === 'race' && p.racing && p.finishT == null && now() >= goAt) Items.use(IG, p.id, m.i, m.k, m.u, now(), m.to); return; } // 아이템 쓰기
+  if (m.t === 'items') { if (p && IG && phase === 'race' && p.racing) p.itemEv = Items.full(IG, p.id, now()); return; } // 주행 화면을 막 열었음: 지금 상자 · 바나나 · 내 칸을 통째로
+  if (m.t === 'touch') { if (p && IG && phase === 'race' && p.racing && p.finishT == null) Items.touch(IG, p.id, m.id, m.b, now()); return; } // 떨어뜨린 바나나를 밟음
   if (m.t === 'kt') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < Kart.TYPES.length && p.kt !== m.v) { p.kt = m.v; broadcast(); } return; } // 카트 종류 (경기 중에 바꾸면 다음 판부터)
   if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
   if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
@@ -654,6 +678,7 @@ function tick() {
   const t = now(), tm = Math.round(t), list = [];
   runBots(t);
   if (T.bananas.length) banTick(t);
+  if (IG) itemTick(t);
   const r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
   let allDone = true, any = false, people = 0;
   for (const p of players.values()) if (p.racing && !p.bot && p.connected) people++;
@@ -664,14 +689,15 @@ function tick() {
     if (!done && p.connected && (!p.bot || people === 0)) allDone = false; // 사람이 모두 들어오면 봇은 기다리지 않음 (봇만 달리는 경기는 봇을 기다림)
     // [번호, x, z, 방향, 속도x, 속도z, 회전 속도, 깃발, 묵은 시간(ms), 바퀴, 구간 진행 next, 코스 위 거리, 높이, 위아래 속도]
     list.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w),
-      st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
+      st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST) | (IG ? Items.flags(IG, p.id, t) : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
   }
-  const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
-  for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
+  const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined }); // r: 날아가는 로켓
+  const withEv = (q) => (q && q.length ? data.slice(0, -1) + ',"e":' + JSON.stringify(q) + '}' : data); // e: 그 화면에 아직 안 알려 준 아이템 소식
+  if (hosts.size) { const h = withEv(hostEv); for (const ws of hosts) if (ws.readyState === 1) ws.send(h); } hostEv.length = 0;
   const real = Date.now();
   if (real - phoneSentAt >= netMs() - 4) { // 폰에는 폰 수에 맞는 간격으로만 (틱은 그대로 초당 60번: 봇 · 바나나 · 끝 판정)
     phoneSentAt = real;
-    for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) p.ws.send(data);
+    for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) { p.ws.send(withEv(p.itemEv)); if (p.itemEv) p.itemEv.length = 0; }
   }
 
   if (t < goAt) return;
@@ -741,8 +767,9 @@ wss.on('connection', (ws, req) => {
     try {
       if (m.t === 'host') {
         if (!ws.local) return send(ws, { t: 'error', code: 'host_local_only' });
-        ws.isHost = true; hosts.add(ws);
-        return send(ws, snapshot());
+        ws.isHost = true; hosts.add(ws); send(ws, snapshot());
+        if (IG && phase === 'race') send(ws, { t: 'items', e: Items.full(IG, null, now()) }); // 경기 중에 메인 화면을 새로 고침
+        return;
       }
       if (ws.isHost) onHostMessage(m); else onPlayerMessage(ws, m);
     } catch (e) { console.error('메시지 처리 오류:', e && e.message); } // 메시지 하나가 잘못돼도 서버는 계속

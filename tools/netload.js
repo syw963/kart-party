@@ -1,5 +1,5 @@
 // 와이파이 부담 재기: 서버를 켜고 가짜 폰 N대를 붙여 경기를 돌리면서, 폰 한 대가 1초에 주고받는 메시지 수와 바이트를 잼
-//  node tools/netload.js [폰 수=8] [잴 초=6]
+//  node tools/netload.js [폰 수=8] [잴 초=6]   (ITEM=1: 아이템전으로)
 // 메인 화면은 서버와 같은 컴퓨터라 와이파이를 안 타므로 따로 적음. '와이파이 합계'는 폰들이 주고받는 것을 모두 더한 것
 // (메시지 하나가 대개 와이파이 패킷 하나. 사람이 많을 때 끊기는 건 바이트보다 패킷 수가 많아서인 경우가 많음)
 'use strict';
@@ -52,6 +52,7 @@ function open(onMsg) {
     phones.push(ws);
   }
   await sleep(400);
+  if (process.env.ITEM === '1') host.sendJ({ t: 'set', k: 'item', v: true });
   host.sendJ({ t: 'start' });
   await sleep(1200); // 출발 신호까지
   // 폰처럼: 내 차 상태를 정해진 간격으로, 지연 재기를 0.17~0.29초마다
@@ -82,7 +83,7 @@ function open(onMsg) {
   const kinds = {}; for (const c of ph) for (const k in c.kinds) kinds[k] = (kinds[k] || 0) + c.kinds[k];
   const kindStr = Object.keys(kinds).map((k) => `${k} ${(kinds[k] / ph.length / SECS).toFixed(0)}`).join(', ');
   const totN = ph.reduce((a, c) => a + c.inN + c.outN, 0) / SECS, totB = ph.reduce((a, c) => a + c.inB + c.outB, 0) / SECS;
-  console.log(`카트 · 폰 ${N}대 · ${SECS}초`);
+  console.log(`카트${process.env.ITEM === '1' ? ' 아이템전' : ''} · 폰 ${N}대 · ${SECS}초`);
   console.log(`  폰 한 대가 받음  : ${avg('inN').toFixed(0)}개/초, ${(avg('inB') / 1024).toFixed(1)} KB/초  (${kindStr})`);
   console.log(`  폰 한 대가 보냄  : ${avg('outN').toFixed(0)}개/초, ${(avg('outB') / 1024).toFixed(1)} KB/초`);
   console.log(`  메인 화면이 받음 : ${per(host.c.inN).toFixed(0)}개/초, ${(per(host.c.inB) / 1024).toFixed(1)} KB/초 (같은 컴퓨터, 와이파이 아님)`);

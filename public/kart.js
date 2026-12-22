@@ -137,7 +137,7 @@
   function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.ibs > 0 ? P.IB_V : c.miniT > 0 ? P.VMINI : P.VMAX) * K.v; }
 
   // 깃발 (다른 폰에 알려 주는 상태)
-  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024, FALL: 2048, DRAG: 4096 }; // DRAG: 끌기 중
+  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024, FALL: 2048, DRAG: 4096, SHIELD: 8192, SAFE: 16384 }; // DRAG: 끌기 중. SHIELD · SAFE: 아이템전에서 방패를 켠 동안 · 맞은 뒤 한동안 안 맞는 동안 (서버가 붙임)
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -149,7 +149,7 @@
   function create(x, z, yaw, kt) {
     return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dragL: 끌기가 이어지는 남은 시간(톡 누를 때마다 다시 참), dragH: 방향키를 지금까지 누르고 있은 시간. tw: 끌기를 시작할 수 있는 남은 시간, td: 그 방향, tn: 그동안 톡 누른 횟수. pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
@@ -186,6 +186,7 @@
 
   // 벽 후보: 원이 그 길 밖으로 나간 거리 o와 벽의 바깥쪽 방향 (x, z). 가장 가까운 것 둘만 남김
   const W = { o1: 1e9, x1: 0, z1: 0, a1: null, o2: 1e9, x2: 0, z2: 0, op: 1e9 }; // op: 벽이 없는 가장자리(낭떠러지) 가운데 가장 가까운 것까지 나간 거리
+  let guard = false; // 지금 계산하는 차가 아이템에 맞아 도는 중 (spinOut의 guard)
   function addWall(o, x, z, A) { // A: 다각형 광장의 벽이면 그 광장 (W.a1 = 가장 가까운 벽의 것)
     if (o < W.o1) { W.o2 = W.o1; W.x2 = W.x1; W.z2 = W.z1; W.o1 = o; W.x1 = x; W.z1 = z; W.a1 = A || null; }
     else if (o < W.o2) { W.o2 = o; W.x2 = x; W.z2 = z; }
@@ -198,7 +199,7 @@
     const t = clamp(o.s / C.ds - i, 0, 1), half = A[i] + (A[j] - A[i]) * t, sl = (A[j] - A[i]) / C.ds, sg = o.d > 0 ? 1 : -1;
     let ov = Math.abs(o.d) - (half - P.R), nx = o.nx * sg, nz = o.nz * sg;
     if (sl) { const kk = 1 / Math.hypot(1, sl); nx = (nx + sl * o.nz) * kk; nz = (nz - sl * o.nx) * kk; ov *= kk; } // (길의 진행 방향 = (-o.nz, o.nx))
-    if (C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음
+    if (!guard && C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음 (guard: 아이템에 맞아 도는 동안은 벽이 있는 셈)
     addWall(ov, nx, nz);
   }
 
@@ -363,6 +364,7 @@
     const h = P.H, go = !!inp.go && !(c.spinT > 0), air = !!c.air; // 바나나를 밟고 도는 동안은 출발 전처럼 아무것도 못 하고 느려짐
     if (c.spinT > 0) c.spinT -= h;
     if (c.banT > 0) c.banT -= h;
+    guard = c.guardT > 0; if (guard) c.guardT -= h;
     if (c.slipT > 0) c.slipT -= h;
     const K = c.K || TYPES[0]; // 카트 종류의 배율
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판)
@@ -471,7 +473,7 @@
       c.vx = Math.sin(angH + sl) * sp; c.vz = Math.cos(angH + sl) * sp;
       c.slip = sl;
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
-      if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX) {
+      if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
         c.gauge += P.GAUGE_RATE * K.gauge * (drag ? P.DRAG_GAUGE : 1) * Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)) * h;
         if (c.gauge >= 1) { c.gauge = 0; c.boosters++; c.ev |= 4; }
       }
@@ -727,11 +729,17 @@
         if (gone[i]) continue;
         const b = B[i], dx = b.x - c.x, dz = b.z - c.z;
         if (dx * dx + dz * dz > r2 || Math.abs(b.y - c.y) > 1) continue;
-        c.spinT = P.SPIN_T; c.banT = P.SPIN_T + P.BAN_SAFE; c.ban = i; c.ev |= 64;
-        const keep = K.sturdy === 1 ? P.SPIN_KEEP : 1 - (1 - P.SPIN_KEEP) * K.sturdy; c.vx *= keep; c.vz *= keep; c.boostT = 0; c.padT = 0; c.miniT = 0; c.ibs = 0; c.drift = 0; c.driftT = 0; afterDriftOff(c);
+        c.ban = i; c.ev |= 64; spinOut(c);
         break;
       }
     }
+  }
+
+  // 뱅글 돌면서 느려짐 (바나나를 밟음 · 아이템전에서 로켓에 맞음: items.js). guard: 도는 동안과 그 뒤 이만큼(초)은 낭떠러지 쪽에도 벽이 있는 셈 쳐서, 맞았다고 떨어지는 일은 없게 함
+  function spinOut(c, guard) {
+    const K = c.K || TYPES[0];
+    c.spinT = P.SPIN_T; c.banT = P.SPIN_T + P.BAN_SAFE; if (guard) c.guardT = P.SPIN_T + guard;
+    const keep = K.sturdy === 1 ? P.SPIN_KEEP : 1 - (1 - P.SPIN_KEEP) * K.sturdy; c.vx *= keep; c.vz *= keep; c.boostT = 0; c.padT = 0; c.miniT = 0; c.ibs = 0; c.drift = 0; c.driftT = 0; afterDriftOff(c);
   }
 
   // 슬립스트림: 앞차 바로 뒤(바람이 갈라진 자리)에 붙어 달리면 잠시 뒤 최고 속도 · 가속이 올라감. 프레임마다(또는 서버 틱마다) 부름.
@@ -1132,18 +1140,18 @@
   // 가장 조금 비키는 쪽으로 꺾음. w가 클수록 넉넉하게 피함 (0이면 안 피함). d, half: 지금 달리는 길에서 내 옆 위치와 길의 반폭
   const SHIFT = [0, 1.6, -1.6, 3.2, -3.2, 4.8, -4.8, 6.4, -6.4];
   function dodge(c, inp, T, sp, w, d, half) {
-    const nB = w === 0 ? 0 : T.bananas.length, O = T.obs, nO = O.length; // 지형지물은 바나나를 안 피하는 봇도 피함
-    if ((!nB && !nO) || c.air || aimed) return; // (aimed: 레이싱 라인이 앞의 바나나 · 지형지물을 이미 비켜 감)
+    const D = T.drops || NONE, nD = w === 0 ? 0 : D.length, nB = w === 0 || aimed ? 0 : T.bananas.length, O = T.obs, nO = (aimed ? 0 : O.length) + nD; // 지형지물은 바나나를 안 피하는 봇도 피함. D: 아이템전에서 차들이 떨어뜨린 바나나 (aimed: 레이싱 라인이 앞의 바나나 · 지형지물을 이미 비켜 감)
+    if ((!nB && !nO) || c.air) return;
     const W = w || 2.2, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), look = 9 + sp * 0.75, B = T.bananas, gone = T.banGone;
     let n = 0, first = look; // 가장 가까운 줄(앞뒤 6m 안에 나란히 놓인 것들)만 봄 — 엇갈려 놓인 바나나는 하나씩 차례로 피함
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < nB + nO && n < 8; i++) {
-      const b = i < nB ? B[i] : O[i - nB];
+      const b = i < nB ? B[i] : i < nB + nD ? D[i - nB] : O[i - nB - nD];
       if (i < nB && (gone[i] || (b.fly && sp > 20))) continue;
       const dx = b.x - c.x, dz = b.z - c.z, f = dx * sy + dz * cy;
       if (f < 0.5 || f > look || Math.abs(b.y - c.y) > 2) continue;
       const side = dz * sy - dx * cy; // + 면 바나나가 화면 오른쪽
       if (Math.abs(side) > 11) continue;
-      if (!pass) { if (f < first) first = f; } else if (f < first + 6) { nearW[n] = i < nB ? W : b.r + 1.7; near[n++] = side; }
+      if (!pass) { if (f < first) first = f; } else if (f < first + 6) { nearW[n] = i < nB + nD ? W : b.r + 1.7; near[n++] = side; }
     }
     if (!n) return;
     for (let k = 0; k < SHIFT.length; k++) {
@@ -1156,7 +1164,7 @@
       return;
     }
   }
-  const near = new Float64Array(8), nearW = new Float64Array(8);
+  const near = new Float64Array(8), nearW = new Float64Array(8), NONE = [];
 
   // ---------- 레이싱 라인 (초월 · 종말 봇) ----------
   // 코스마다 한 바퀴를 가장 빠르게 도는 줄(굽이는 바깥에서 들어가 안쪽을 스치고 바깥으로 나옴)을 한 번만 계산해 두고 따라 달림. 새 코스도 저절로 됨.
@@ -1446,5 +1454,5 @@
     return res;
   }
 
-  return { P, F, AUTO, AUTO_LINE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, AUTO, AUTO_LINE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });
