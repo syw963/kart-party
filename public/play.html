@@ -266,13 +266,15 @@ window.__fs = (function () {
   }
   // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔
   var joinLater = false;
+  var onTrack = ''; // 주행 화면을 켠 코스
   var held = false; // 경기 결과에서 바로 맵 밴으로 넘어옴 = 폰을 가로로 쥐고 있음 (화면 회전을 잠근 폰은 맵 밴 화면도 주행 화면처럼 돌려서 그림)
   function syncGame() {
     var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
     if (racing && !gameOn) {
       if (!game) { loadGame(); return; }
-      gameOn = true; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
+      gameOn = true; onTrack = snap.track; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
     } else if (!racing && gameOn) { gameOn = false; game.stop(); held = true; }
+    else if (racing && snap.phase === 'race' && snap.track !== onTrack) { onTrack = snap.track; game.stop(); game.start(api); } // 코스 랜덤: 결과 화면에서 바로 다른 코스로 넘어감 → 새 코스로 다시 켬 (안 하면 앞 코스가 그대로 보임)
     if (!snap || snap.phase !== 'pick') held = false;
     renderReady();
   }
