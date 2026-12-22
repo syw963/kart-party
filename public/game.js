@@ -606,7 +606,7 @@ function inPit(T, x, z, gap) {
 // 말린 길이 있는 코스(잔디가 깊이를 남김)는 구덩이를 땅 위에 판처럼 덮어 그림
 // 코스 테마의 pit: { deep, floor, side } = 바닥이 보이는 얕은 구덩이 (흙 발굴장): 깊이 deep(m), 바닥 색, 벽 색. 맞닿은 구덩이끼리는 사이의 벽을 빼서 하나로 이어지고, 파인 자리(1m 칸)를 pit.cells에 적어 장식이 그 안에 섬
 //  pit.rects: [[x0, x1, z0, z1]] = 길 벽 너머에 그림으로만 파 두는 네모 구덩이 (낭떠러지가 아님)
-function buildCliffs(T, th, sunk, P3, land) {
+function* buildCliffs(T, th, sunk, P3, land) {
   const pit = (sunk && th.pit) || null; if (pit) pit.cells = new Set();
   const pp = [], pc = [], mp = [], o = {};
   const rock = col((th.bank && th.bank[0]) || '#8d94a3'), rock2 = col((th.bank && th.bank[1]) || '#9aa1b0');
@@ -724,12 +724,8 @@ function buildCliffs(T, th, sunk, P3, land) {
       if (sg > 0) { const q0 = P3(C, i, -e(i, -1), 0), q1 = P3(C, i + 1, -e(i + 1, -1), 0); face([p0[0], fy, p0[2]], [p1[0], fy, p1[2]], [q0[0], fy, q0[2]], [q1[0], fy, q1[2]], black, black, [0, 1, 0]); }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide })); m.name = 'cliffs'; world.add(m);
-  if (!mp.length) return;
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
-  const mm = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.FrontSide })); mm.renderOrder = -9; mm.name = 'cliffMask'; world.add(mm); // 잔디(-10) 다음, 나머지보다 먼저
+  yield* addCut('cliffs', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide }), { position: [pp, 3], color: [pc, 3] }, 4000); // (낭떠러지는 코스 곳곳에 흩어져 있음: 화면 밖의 것은 안 그리게 나눠 담음. 더 잘게 나누면 줄어드는 세모보다 늘어나는 그리기 횟수가 더 비쌈)
+  for (const m of yield* addCut('cliffMask', new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.FrontSide }), { position: [mp, 3] }, 4000)) m.renderOrder = -9; // 잔디(-10) 다음, 나머지보다 먼저
 }
 
 // ---------- 야자수 · 구르는 항아리 (사막 도시. 집과 장식은 towndeco.js) ----------
@@ -844,7 +840,9 @@ function* worldSteps(id) {
   // 땅 모양이 따로 있는 코스 (theme.terrain, icedeco.js): 평평한 잔디 대신 길 높이를 따라 솟은 땅과 바다. land.h(x, z) = 땅 높이, land.foot([x, y, z]) = 그 자리 길 옆면이 내려갈 높이
   // 원본 캠퍼스를 얹는 코스 (theme.campus, campus.js): 땅 · 건물 · 나무는 다 지은 뒤 joinCampus가 붙임
   const land = th.campus && window.Campus ? window.Campus.land(T) : th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, lite, box: [x0, x1, z0, z1] }) : null;
-  const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
+  // 땅은 어디나 위를 봐서 빛 계산의 답이 늘 같음 → 점마다 계산하지 않고, 화면의 빛(initRenderer)으로 한 번만 구해 색에 곱해 둠
+  const flatLit = scene.children.reduce((c, l) => (l.isHemisphereLight ? c.add(l.color.clone().multiplyScalar(l.intensity / Math.PI)) : l.isDirectionalLight ? c.add(l.color.clone().multiplyScalar(l.intensity / Math.PI * Math.max(0, l.position.clone().sub(l.target.position).normalize().y))) : c), new THREE.Color(0, 0, 0));
+  const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshBasicMaterial({ map: grass, color: flatLit, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
   if (ground) { ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); } // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
@@ -1263,7 +1261,7 @@ function* worldSteps(id) {
   yield;
   if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; }; // (thin: 얇은 길판 옷을 입은 자리는 끊긴 끝 · 벽 없는 쪽의 옆면도 땅까지 안 내려감 → 아래층 길을 안 막음)
   if (land && !land.slim) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
-  if (T.hasCliff) buildCliffs(T, th, sunk, S3, land);
+  if (T.hasCliff) yield* buildCliffs(T, th, sunk, S3, land);
   yield;
 
   // 굽이 표지판: ㄱ자 · U턴 바깥쪽 벽 위에 화살표
@@ -1671,7 +1669,7 @@ function* worldSteps(id) {
   if (th.river) { // 강: 코스를 가로지르는 물길 (길은 그 위를 다리처럼 건넘)
     const rp = [], rc = [], blue = col(th.river.color || '#3aa7e8'), x = th.river.x, hw2 = th.river.w / 2;
     quad([x + hw2, 0.004, z0 - 200], [x - hw2, 0.004, z0 - 200], [x + hw2, 0.004, z1 + 200], [x - hw2, 0.004, z1 + 200], blue, rp, rc);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); g.computeVertexNormals(); const rm = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !sunk })); if (sunk) rm.renderOrder = -9; rm.name = 'river'; world.add(rm); // (강도 잔디와 같은 땅바닥)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); const rm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, color: flatLit, depthWrite: !sunk })); if (sunk) rm.renderOrder = -9; rm.name = 'river'; world.add(rm); // (강도 잔디와 같은 땅바닥)
   }
   if (th.houses) { // 길가의 집들 (나무 몇 그루 자리에)
     const hp = [], wallsC = ['#f3e2c0', '#f6d6c8', '#dfe9f2', '#f1efe6'], roofs = ['#d9534a', '#3f7fd6', '#e8963a', '#6aa84f'];

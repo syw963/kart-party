@@ -431,8 +431,8 @@
     yield;
     // ----- 하늘: 위는 짙은 파랑, 지평선은 모랫빛. 해 · 엷은 구름 · 먼 바위산과 먼 도시의 그림자. 카메라를 따라다녀서 아무리 달려도 멀어지거나 가까워지지 않음 -----
     if (tw.sky) {
-      const p = [], c = [], R = 600, tri = (a, b, d, ca, cb, cd) => { p.push(...a, ...b, ...d); c.push(...ca, ...cb, ...cd); }, S = (a, h) => [Math.sin(a) * R, h, Math.cos(a) * R], rows = [[-120, tw.sky[0]], [0, tw.sky[0]], [70, tw.sky[1]], [210, tw.sky[2]], [520, tw.sky[3]]].map(([h, q]) => [h, C(q)]), N = 28;
-      for (let k = 0; k + 1 < rows.length; k++) for (let j = 0; j < N; j++) { const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, [h0, c0] = rows[k], [h1, c1] = rows[k + 1]; tri(S(a0, h0), S(a1, h0), S(a1, h1), c0, c0, c1); tri(S(a0, h0), S(a1, h1), S(a0, h1), c0, c1, c1); }
+      const p = [], c = [], R = 600, tri = (a, b, d, ca, cb, cd) => { p.push(...a, ...b, ...d); c.push(...ca, ...cb, ...cd); }, S = (a, h) => [Math.sin(a) * R, h, Math.cos(a) * R], rows = [[-120, tw.sky[0]], [0, tw.sky[0]], [70, tw.sky[1]], [210, tw.sky[2]], [520, tw.sky[3]]].map(([h, q]) => [h, C(q)]), N = 28; // (지평선 아래 첫 띠는 바탕색과 같은 코스에서는 안 그림: 어차피 땅이 덮을 자리)
+      for (let k = tw.sky[0] === th.sky ? 1 : 0; k + 1 < rows.length; k++) for (let j = 0; j < N; j++) { const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, [h0, c0] = rows[k], [h1, c1] = rows[k + 1]; tri(S(a0, h0), S(a1, h0), S(a1, h1), c0, c0, c1); tri(S(a0, h0), S(a1, h1), S(a0, h1), c0, c1, c1); }
       for (let j = 0; j < N; j++) tri(S(j / N * TAU, 520), S((j + 1) / N * TAU, 520), [0, 700, 0], rows[4][1], rows[4][1], C(tw.sky[4]));
       const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), hz = C(tw.sky[0]), disc = (a, h, r, q, t) => { const e = C(q); for (let k = 0; k < 20; k++) { const g = (n) => S(a + Math.cos(n / 20 * TAU) * r / R, h + Math.sin(n / 20 * TAU) * r); const bg = (y) => { let i = 0; while (i < 3 && y > rows[i + 1][0]) i++; return mix(rows[i][1], rows[i + 1][1], Math.max(0, Math.min(1, (y - rows[i][0]) / (rows[i + 1][0] - rows[i][0])))); }, p0 = g(k), p1 = g(k + 1); tri(S(a, h), p0, p1, mix(bg(h), e, t), t < 1 ? bg(p0[1]) : e, t < 1 ? bg(p1[1]) : e); } };
       const [sa, sh] = tw.sun || [0.9, 170], [cl0, cl1] = tw.clouds || ['#fffaf0', '#fffaf0']; // 해 [방향, 높이] · 구름 [밝은 쪽, 어두운 쪽]
@@ -449,6 +449,8 @@
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false })); m.renderOrder = -11; m.frustumCulled = false; m.name = 'sky';
+      // 땅 모양이 있는 코스: 산과 집이 하늘을 거의 다 가리므로 맨 나중에, 아무것도 안 그려진 점에만 칠함 (가장 먼 깊이 z = w로 밀어 두고 깊이를 견줌). 평평한 코스는 잔디가 깊이를 안 남겨서 이렇게 하면 하늘이 잔디를 덮음
+      if (th.terrain && land) { m.renderOrder = 2; m.material.depthTest = true; m.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z = gl_Position.w;'); }; }
       m.onBeforeRender = (r, sc, cam) => { const k = (cam.far - 5) / 930; m.scale.setScalar(k); m.position.set(cam.position.x, cam.position.y * (1 - 0.4 * k), cam.position.z); m.updateMatrixWorld(); }; world.add(m); // (k: 카메라가 보는 거리 안에 다 들어오게 줄임. 카메라를 따라다녀서 크기는 똑같이 보임)
     }
 
