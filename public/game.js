@@ -40,7 +40,7 @@ const keyOf = (id, light) => id + (light ? '|lite' : '');
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let myKt = 0, basicOn = false; // 이번 판에 내가 탄 카트 종류 (서버가 grid 소식으로 알려 줌), 메인 화면의 '기본 카트만'
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
-let campus = null, rushing = false, late = null; // 원본 캠퍼스 (theme.campus, campus.js) · 기다릴 틈 없이 지금 다 지어야 하는지 · 달리는 동안 마저 붙이는 중인 캠퍼스 { it, at }
+let campus = null, rushing = false, late = null; // 원본 캠퍼스 (theme.campus, campus.js) · 이미 출발하려는 중이라 캠퍼스를 기다리지 않는지 · 달리는 동안 마저 붙이는 중인 캠퍼스 { it, at }
 let townView = null;         // 사막 도시: 카메라에서 먼 자잘한 장식을 끄는 함수
 let spinners = [];           // 제자리에서 도는 장식 (바람개비)
 let flows = [];              // 흐르는 바닥 그림 (물길)
@@ -2124,7 +2124,7 @@ function frame(v) {
   const t = performance.now();
   const ms = t - lastT; lastT = t;
   let dt = ms / 1000; if (!(dt > 0)) dt = 0; if (dt > 0.25) dt = 0.25;
-  if (job || late) { chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
+  if (job || late) { if (!laying(t)) chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
   if (ms > 0) tuneQuality(ms, t);
   if (ms > gapMax && ms < 3000) gapMax = ms;
   frames++;
@@ -2140,6 +2140,7 @@ function frame(v) {
 
   const now = srvNow(), synced = Number.isFinite(now);
   clockOff += dt * 0.3;
+  if (job && worldKey !== job.key) { hud(t, now, 0); return; } // 아직 짓는 중: 출발 숫자만
   inp.go = phase === 'race' && synced && now >= goAt && !finished;
   if (watching && phase === 'result') { if (cast.frame(t, ms)) return; setWatch(false); } // 다시 보기: 주행 계산은 쉼
   if (inp.go && startLevel > 0) { // 출발 부스터 적용
@@ -2507,7 +2508,7 @@ export function prepare(track, light) {
   dropJob();
   if (!root) buildDom();
   if (!built) { initRenderer(); built = true; }
-  job = { key, it: jobSteps(track, !!light), at: 0 }; jobTimer = setTimeout(pump, 0);
+  rushing = false; job = { key, it: jobSteps(track, !!light), at: 0 }; jobTimer = setTimeout(pump, 0);
 }
 function* jobSteps(track, light) {
   const key = keyOf(track, light), th = (Track.DEFS[track] || {}).theme; lite = light;
@@ -2567,12 +2568,24 @@ function makeSamples() {
   scene.add(g); return g;
 }
 
-// 지금 달려야 하는 코스: 대기실에서 다 못 지었으면 길까지는 한 번에 짓고, 미리 그려 보기 · 캠퍼스는 달리는 동안 조금씩 마저 함 (frame의 chores)
+// 지금 달려야 하는 코스를 대기실에서 다 못 지었을 때: 주행 계산에 쓰는 코스 모양(T)까지만 바로 하고, 나머지는 출발 숫자를 세는 동안 laying이 이어서 지음
+//  미리 그려 보기 · 캠퍼스 붙이기는 달리는 동안에도 조금씩 마저 함 (frame의 chores)
+let layAt = 0;
 function need(id, light) {
-  const key = keyOf(id, light); clearTimeout(jobTimer);
+  const key = keyOf(id, light); clearTimeout(jobTimer); layAt = performance.now(); rushing = true;
   if (!job && (worldKey !== key || warmed !== key)) job = { key, it: jobSteps(id, light), at: 0 };
-  lite = light; if (worldKey === key) return;
-  rushing = true; try { while (worldKey !== key && !job.it.next().done); } finally { rushing = false; } job.at = 0;
+  lite = light; if (job) job.at = 0; if (worldKey === key) return;
+  do if (job.it.next().done) break; while (!T || T.id !== id);
+  if (window.__real) finishWorld(); else if (renderer) { renderer.setClearColor((worldKey !== key && scene.background) || SKY); renderer.clear(); } // (__real: 시험 도구의 가짜 시계에서는 예전처럼 한 번에)
+}
+function finishWorld() { while (job && worldKey !== job.key && !job.it.next().done); }
+// 짓는 중이면 참: 한 장에 50ms씩 짓고, 출발 1초 전까지 못 끝냈으면(또는 이미 달리는 경기에 들어왔으면) 남은 것을 한 번에
+function laying(t) {
+  if (!job || worldKey === job.key) return false;
+  const left = goAt - srvNow(), key = job.key, id = T.id;
+  if (phase === 'race' && (left > 1000 || (!Number.isFinite(left) && t - layAt < 800))) chores(50); else finishWorld();
+  if (worldKey !== key && !job) { need(id, lite); finishWorld(); } // (짓다가 오류가 났으면 처음부터 한 번 더)
+  return true;
 }
 
 // ---------- 시작 / 끝 ----------
