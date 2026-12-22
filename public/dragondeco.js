@@ -37,7 +37,7 @@
 
   // ---------- 짓기 ----------
   parts.push(function* (kit) { // (yield: 여기서 쉬었다 가도 됨)
-    const { THREE, T, tw, world, Track, C, dim, frame, at, half, look, clear, plate, built, land, lite, bake, swaps, spinners, flows, canvasTex } = kit, q = tw.dragon; if (!q || !land) return;
+    const { THREE, T, tw, world, Track, C, dim, frame, at, half, look, clear, plate, built, land, lite, bake, swaps, before, spinners, flows, canvasTex } = kit, q = tw.dragon; if (!q || !land) return;
     const rnd = seeded(8123), o = {}, W0 = frame(0, 0, 0, 0), G0 = W0.glow(), roads = [T, ...T.links], SLAB = land.SLAB;
     const RED = '#c8402f', TEAL = '#2f8f80', TEAL2 = '#45ad9b', CREAM = '#f7efdc', GOLD = '#f2c14a', WOOD = '#9a6437', DARK = '#3a3860', STONE = '#dcd6c8';
     const gap = (x, z) => { let g = 1e9; for (const R of roads) { Track.locate(R, x, z, null, 0, o); if (!o.end && !(R === T && Track.hidden(T, o.s))) g = Math.min(g, Math.abs(o.d) - Math.max(R.hl[o.i], R.hr[o.i])); } for (const A of T.areas) if (Track.nearPoly(A, x, z, 30)) g = Math.min(g, Track.polyDist(A, x, z, {})); return g; }; // 가장 가까운 길 끝까지
@@ -233,9 +233,22 @@
     const shape = (make) => { const p = [], n = [], c = [], F = { tri(a, b, d, k) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; for (const v of [a, b, d]) { p.push(...v); n.push(nx / l, ny / l, nz / l); c.push(...C(k)); } }, ring(x, z, r0, y0, r1, y1, m, k) { for (let j = 0; j < m; j++) { const a = j / m * TAU, b = (j + 1) / m * TAU, P = (t, r, y) => [x + Math.sin(t) * r, y, z + Math.cos(t) * r]; if (r0 > 0.01) F.tri(P(a, r0, y0), P(b, r0, y0), P(b, r1, y1), k); if (r1 > 0.01) F.tri(P(a, r0, y0), P(b, r1, y1), P(a, r1, y1), k); } } }; make(F); bake(n, c);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
     const leaf = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), mx = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    const plant = (name, make, far, spots) => { if (!spots.length) return; const g = shape(make), g2 = shape(far), groups = new Map(); // 90m 칸마다 한 덩어리 (안 보이는 칸은 안 그림, 먼 칸은 단순한 모양 far로)
+    // 90m 칸마다 한 덩어리 (안 보이는 칸은 안 그림). 먼 칸은 단순한 모양 far로: 칸마다 따로 그리면 몇 그루씩 스무 번 넘게 그리게 되므로, 종류마다 한 덩어리에 '지금 보이는 먼 칸'의 나무만 앞에 몰아 담아 한 번에 그림
+    //  담는 통은 둘(앞 화면 · 뒤를 비추는 작은 화면). 새 칸이 화면에 들거나 가까워질 때만 둘레 40m까지 넉넉히 다시 담음
+    const woods = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
+    const plant = (name, make, far, spots) => { if (!spots.length) return; const g = shape(make), g2 = shape(far), groups = new Map(), cells = [], all = new Float32Array(spots.length * 16), order = [];
       for (const s of spots) { const k = Math.floor(s[0] / 90) + ',' + Math.floor(s[2] / 90); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
-      for (const v of groups.values()) swaps.push([g, g2].map((geo, e) => { const im = new THREE.InstancedMesh(geo, leaf, v.length); v.forEach(([x, y, z, s, a], i) => im.setMatrixAt(i, mx.compose(new THREE.Vector3(x, y, z), qt.setFromAxisAngle(up, a), new THREE.Vector3(s, s, s)))); im.computeBoundingSphere(); im.name = name; im.visible = !e; world.add(im); return im; })); };
+      for (const v of groups.values()) { const im = new THREE.InstancedMesh(g, leaf, v.length), c = { near: im, close: true, o: order.length, n: v.length }; v.forEach(([x, y, z, s, a], i) => { im.setMatrixAt(i, mx.compose(new THREE.Vector3(x, y, z), qt.setFromAxisAngle(up, a), new THREE.Vector3(s, s, s))); mx.toArray(all, (c.o + i) * 16); }); order.push(...v); im.computeBoundingSphere(); im.name = name; world.add(im); swaps.push(c); cells.push(c); }
+      woods.push({ cells, all, bins: [0, 1].map((r) => { const im = new THREE.InstancedMesh(g2, leaf, order.length); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = name; im.frustumCulled = false; im.visible = false; im.count = 0; world.add(im);
+        im.userData.sight = r ? null : () => { const p = g2.attributes.position.array, out = new Float32Array(order.length * p.length); let o = 0; for (const [x, y, z, s, a] of order) { const c = Math.cos(a) * s, d = Math.sin(a) * s; for (let i = 0; i < p.length; i += 3) { out[o++] = x + p[i] * c + p[i + 2] * d; out[o++] = y + p[i + 1] * s; out[o++] = z - p[i] * d + p[i + 2] * c; } } return out; }; // 중계 카메라가 나무에 가리는지 볼 때 (cast.js의 Sight): 담긴 것과 상관없이 모든 나무
+        return { im, on: new Uint8Array(cells.length), n: 0 }; }) }); };
+    const seen = (c, pad) => { sp.copy(c.near.boundingSphere); sp.radius += pad; return !c.close && fr.intersectsSphere(sp); };
+    before.push((cam) => { if (!cam.layers.isEnabled(0)) return; // (미리 그려 볼 때는 그대로 둠: game.js의 warmSteps)
+      const r = cam.projectionMatrix.elements[0] < 0 ? 1 : 0; fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); // (좌우가 뒤집힌 카메라 = 뒤를 비추는 작은 화면)
+      for (const { cells, all, bins } of woods) { const b = bins[r], q = b.im.instanceMatrix; bins[1 - r].im.visible = false;
+        let stale = false; for (let k = 0; k < cells.length && !stale; k++) stale = b.on[k] ? cells[k].close : seen(cells[k], 2);
+        if (stale) { b.n = 0; cells.forEach((c, k) => { if (!(b.on[k] = seen(c, 40) ? 1 : 0)) return; q.array.set(all.subarray(c.o * 16, (c.o + c.n) * 16), b.n * 16); b.n += c.n; }); q.clearUpdateRanges(); q.addUpdateRange(0, b.n * 16); q.needsUpdate = true; }
+        b.im.count = b.n; b.im.visible = b.n > 0; } });
     const row = (s0, s1, step, offs, tall, keep) => { const v = []; for (let s = s0; s < s1; s += step) for (const sg of [1, -1]) for (const off of offs) { const big = 0.8 + rnd() * 0.45; let d = half(-1, s, sg) + off + rnd() * 2.6, w, y, deep, sc, ok = false;
       for (let e = 0; e < (keep ? 4 : 1) && !ok; e++, d += 2.2) { w = at(-1, s, sg * d); y = land.h(w.x, w.z); deep = w.y - y; sc = big * (keep ? 1.3 + Math.max(0, Math.min(0.6, deep / 20)) : 1); ok = gap(w.x, w.z) >= Math.max(keep ? Math.min(7.8, 3.4 + Math.max(0, deep) * 1.3) : 2.6, off * 0.75) && y >= 0.8 && !land.wet(w.x, w.z) && deep <= (keep ? 18 : 9); } // (대나무는 땅이 길보다 낮으면 잎이 길 위로 넘어오지 않게 조금씩 물러나 심음)
       if (!ok) continue; if (built.some((b) => Math.hypot(b[0] - w.x, b[1] - w.z) < b[2])) continue; if (!keep && clear(w.x, w.z, 1.6) < y + tall * sc * 0.4) continue; v.push([w.x, y - 0.3, w.z, sc, rnd() * TAU]); built.push([w.x, w.z, 1.2]); } return v; };

@@ -822,7 +822,7 @@ function* worldSteps(id) {
   world = new THREE.Group();
   const N = T.N, H = T.half, o = {}, th = T.theme || {}; // 코스마다 색(하늘 · 땅 · 길 · 벽 · 나무)이 다름
   const pair = (v, a, b) => (v || [a, b]).map(col);
-  scene.background = col(th.sky || SKY); scene.fog.color = col(th.sky || SKY);
+  scene.background = col(th.sky || SKY); scene.fog.color = col(th.sky || SKY); scene.onBeforeRender = () => {}; // (앞 코스가 걸어 둔 것은 떼기: 아래 before)
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < N; i++) { if (Track.hidden(T, i * T.ds)) continue; x0 = Math.min(x0, T.xs[i]); x1 = Math.max(x1, T.xs[i]); z0 = Math.min(z0, T.zs[i]); z1 = Math.max(z1, T.zs[i]); }
   for (const pl of T.plazas) { x0 = Math.min(x0, pl.x - pl.r); x1 = Math.max(x1, pl.x + pl.r); z0 = Math.min(z0, pl.z - pl.r); z1 = Math.max(z1, pl.z + pl.r); } for (const A of T.areas) { x0 = Math.min(x0, A.x0); x1 = Math.max(x1, A.x1); z0 = Math.min(z0, A.z0); z1 = Math.max(z1, A.z1); } // (둥근 방이 미니맵에서 잘리지 않게)
@@ -1618,6 +1618,7 @@ function* worldSteps(id) {
     if (built.ground && built.ground(x, z) === null) return false; // (장식이 땅 높이를 정한 코스: 물 · 옹벽 자리)
     return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
   townView = town ? yield* town.build({ THREE, T, th, world, spinners, flows, vcMat, canvasTex, built, spots, free, hwAt, addCut, lite, land }) : null; // 사막 도시 (towndeco.js)
+  { const f = world.userData.before; if (f) scene.onBeforeRender = (r, s, cam) => f(cam); } // 앞 화면 · 뒤 화면 · 중계마다 그리기 직전에 그 카메라로 부름 (먼 나무 고르기: dragondeco.js)
   yield;
   yield* addMerged('props', parts);
   if (!th.campus) for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
