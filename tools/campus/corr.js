@@ -1,10 +1,10 @@
 // 길이 지나가는 자리(본 길 + 갈림길)를 볼록한 토막들로. 토막 안은 비워야 하는 곳
 'use strict';
-const CLEAR = 5.6, SIDE = 0.75, UNDER = 1.1; // 길 위로 비울 높이(카메라 2.3 + 여유), 옆 여유(벽 두께 0.6 포함), 길 밑으로 비울 깊이(바닥판이 길과 겹치지 않게)
+const CLEAR = 4.35, SIDE = 0.75, UNDER = 1.1; // 길 위로 비울 높이(카메라 2.3 + 여유. 원본 덕고관의 천장이 4.8이라 그보다 낮게: 천장이 그대로 남음), 옆 여유(벽 두께 0.6 포함), 길 밑으로 비울 깊이(바닥판이 길과 겹치지 않게)
 function corridors(T) {
   const out = [], roads = [T, ...T.links.filter((l) => !l.rail)];
   roads.forEach((C, ci) => { const N = C.N, n = C.open ? N - 1 : N, y = Float32Array.from(C.ys), top = new Float32Array(N), bot = new Float32Array(N), at = (i) => C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N;
-    for (let i = 0; i < N; i++) { const g = Math.abs(C.ys[at(i + 8)] - C.ys[at(i - 8)]) / (16 * C.ds), dn = Math.max(0, C.ys[at(i)] - C.ys[at(i + 14)]); top[i] = y[i] + CLEAR + Math.min(6, g * 9); bot[i] = y[i] - UNDER; }
+    for (let i = 0; i < N; i++) { const g = Math.abs(C.ys[at(i + 8)] - C.ys[at(i - 8)]) / (16 * C.ds), dn = Math.max(0, C.ys[at(i)] - C.ys[at(i + 14)]); top[i] = y[i] + CLEAR + Math.min(2, g * 4); bot[i] = y[i] - UNDER; }
     // 날아가는 구간: 뛰어오른 높이에서 내려앉는 곳까지 넉넉히 (가장 빠른 차가 그리는 곡선 위로)
     for (const [s0, s1, h = 0, , , dist = 0] of C.jumps || []) { const i1 = Math.round(s1 / C.ds), y1 = C.ys[at(i1)] , D = Math.max(dist, 20) + 14, up = (h || 1) + 3.2; let yl = Infinity;
       for (let k = -6; k * C.ds < D; k++) { const i = at(i1 + k), t = Math.max(0, k * C.ds) / D, arc = y1 + up * 4 * t * (1 - t) * .9 + 1.2; top[i] = Math.max(top[i], Math.max(arc, C.ys[i]) + CLEAR); if (dist > 0 && C.ys[i] < y1 - 3) { /* 떨어지는 동안 지나는 높이 */ } } }

@@ -49,7 +49,7 @@ async function open(browser, id, w = 1280, h = 720, dsf = 1) {
   await page.addInitScript(initScript); await page.addInitScript(fakeSocket); await page.goto('http://127.0.0.1:' + server.address().port + '/host.html');
   for (let k = 0; !(await page.evaluate(() => { window.__adv(5); return !!window.__cast; })); k++) { if (k > 200) throw new Error('중계가 안 켜짐: ' + errors.join(' | ')); await new Promise((r) => setTimeout(r, 50)); }
   await page.evaluate(async (id) => { // 대기실에서 코스를 미리 지어 둠
-    const log = window.__log = await (await fetch('/log.json')).json(), D = window.__D = window.__cast.debug(), G = D.game; window.__cast.stage = D.stage; G.prepare(id, false); for (let k = 0; k < 30000 && !D.stage.ready(id, false); k++) window.__adv(4); if (!D.stage.ready(id, false)) throw new Error('코스를 못 지음');
+    const log = window.__log = await (await fetch('/log.json')).json(), D = window.__D = window.__cast.debug(), G = D.game; window.__cast.stage = D.stage; G.prepare(id, false); for (let k = 0; k < 30000 && !D.stage.ready(id, false); k++) { window.__adv(4); if (k % 50 === 49) await fetch('/log.json', { method: 'HEAD' }); } if (!D.stage.ready(id, false)) throw new Error('코스를 못 지음'); // (fetch: 진짜 시간도 흘려 보냄. 원본 캠퍼스 묶음은 받는 데 시간이 걸림)
     const r = D.stage.renderer; window.__render = r.render.bind(r); window.__draw = false; r.render = (s, c) => { if (window.__draw) window.__render(s, c); }; window.__play(log);
   }, id);
   page.errors = errors; return page;
