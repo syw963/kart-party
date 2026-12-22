@@ -1,4 +1,4 @@
-// Kart Party — 사막 도시 꾸미기 (track.js에서 theme.town이 있는 코스만). 모두 그림만 있고 부딪히지 않음: 주행 계산은 track.js · kart.js에만 있음
+// Kart Party — 도시 꾸미기 (track.js에서 theme.town이 있는 코스만. 여기 있는 것은 사막 도시, 노을 운하 도시는 quaydeco.js가 더함). 모두 그림만 있고 부딪히지 않음: 주행 계산은 track.js · kart.js에만 있음
 //  - FLOORS: 구역마다 다른 바닥 그림 (theme.skins의 floor 이름). 512px 그림 한 장이 길 폭 w(m) × 앞으로 l(m). 그림의 위쪽이 달리는 앞쪽
 //  - shades: 바닥에 지는 그늘 (차양 아래 · 문 아래 · 지하 저수지). 길 위의 한 자리마다 밝기 0~1
 //  - build: 집 · 문 · 차양 · 기둥 · 모래 언덕 · 하늘. 80m 칸마다 한 덩어리로 합쳐서, 화면에 안 들어오는 칸은 아예 안 그림 (느린 폰을 위해)
@@ -115,10 +115,27 @@
     const L = []; for (const o of overs(tw)) if (o.kind === 'cloth' || o.kind === 'sail') L.push([o.k, o.s - 3.4, o.s + 3.4, o.kind === 'cloth' ? 0.7 : 0.8]);
     for (const g of tw.gates || []) L.push([g[0], g[1] - 2.2, g[1] + 2.2, 0.66]);
     const c = tw.cistern; if (c) L.push([-1, c[0] - 1, c[1] + 1, 0.74]);
+    for (const q of tw.shade || []) L.push(q); // 따로 적은 그늘 [길 번호, s0, s1, 밝기]
     return (k, s) => { let v = 1; for (const q of L) if (q[0] === k && s >= q[1] && s <= q[2]) v = Math.min(v, q[3]); return v; };
   }
 
+  // 먼 도시의 그림자 세 겹 (tw.skyline = 'city'): 네모 집 위의 꺾인 지붕 · 굴뚝 · 첨탑 · 둥근 지붕. 뒤쪽 겹일수록 하늘빛에 묻힘
+  function cityLine(tri, S, mix, C, hz) {
+    for (const [seed, color, t, base, amp, step] of [[31, '#8d6a86', 0.62, 24, 22, 0.05], [47, '#7c5a70', 0.44, 15, 17, 0.042], [59, '#6a4c58', 0.3, 7, 11, 0.036]]) {
+      const r = seeded(seed), q = mix(C(color), hz, t), lo = mix(C(color), hz, Math.min(1, t + 0.3)), four = (a, b, c, d) => { tri(a, b, c, lo, lo, q); tri(a, c, d, lo, q, q); };
+      for (let a = 0; a < TAU;) {
+        const w = step * (0.6 + r() * 0.8), h = base + r() * amp, a1 = a + w, e = w * 0.16, kind = r(); four(S(a, -14), S(a1, -14), S(a1, h), S(a, h));
+        const flat = (x0, x1, y0, x2, x3, y1) => { tri(S(x0, y0), S(x1, y0), S(x3, y1), q, q, q); tri(S(x0, y0), S(x3, y1), S(x2, y1), q, q, q); };
+        if (kind < 0.72) { flat(a, a1, h, a + e, a1 - e, h + 6); flat(a + w * 0.7, a + w * 0.8, h, a + w * 0.7, a + w * 0.8, h + 10); }              // 꺾인 지붕 + 굴뚝
+        else if (kind < 0.86) { flat(a + w * 0.3, a + w * 0.7, h, a + w * 0.3, a + w * 0.7, h + 14); flat(a + w * 0.26, a + w * 0.74, h + 14, a + w * 0.49, a + w * 0.51, h + 36); } // 첨탑
+        else for (let g = 0; g < 8; g++) { const u = (k) => { const b = k / 8 * Math.PI; return S(a + w / 2 - Math.cos(b) * w * 0.46, h + Math.sin(b) * 17); }; tri(S(a + w / 2, h), u(g), u(g + 1), q, q, q); }                                   // 둥근 지붕
+        a = a1;
+      }
+    }
+  }
+
   // ---------- 짓기 ----------
+  const PARTS = []; // 다른 파일이 더하는 꾸미기 (quaydeco.js): 아래의 도구 상자(kit)를 받아 같은 통에 그려 넣음
   function build(ctx) {
     const { THREE, T, th, world, spinners, vcMat, canvasTex, built, free, hwAt } = ctx, tw = th.town, Track = window.Track, rnd = seeded(4321);
     const memo = {}, C = (h) => { if (Array.isArray(h)) return h; if (!memo[h]) { const c = new THREE.Color(h); memo[h] = [c.r, c.g, c.b]; } return memo[h]; }, dim = (c, f) => { c = C(c); return [c[0] * f, c[1] * f, c[2] * f]; };
@@ -396,7 +413,7 @@
     }
 
     // ----- 도시 땅: 모래 대신 다져진 흙바닥 · 정원 (tw.paves = [[색 이름, [[x, z], ...]]]) -----
-    { const pp = [], pc = []; for (const [kind, pts] of tw.paves || []) { const c = { earth: ['#cfa268', '#c5975d'], garden: ['#8fae5a', '#84a452'], stone: ['#d9c08e', '#cfb481'] }[kind].map(C), v = pts.map((q) => new THREE.Vector2(q[0], q[1])), A = Track.poly(pts); const q = 9; for (let x = Math.floor(A.x0 / q); x * q < A.x1; x++) for (let z = Math.floor(A.z0 / q); z * q < A.z1; z++) { const ok = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [Math.max(A.x0, Math.min(A.x1, (x + a) * q)), Math.max(A.z0, Math.min(A.z1, (z + b) * q))]); if (Track.polyDist(A, (x + 0.5) * q, (z + 0.5) * q, {}) > 0) continue; const g = c[(x + z) & 1]; for (const e of [0, 2, 1, 1, 2, 3]) { pp.push(ok[e][0], 0.004, ok[e][1]); pc.push(...g); } } void v; }
+    { const pp = [], pc = []; for (const [kind, pts] of tw.paves || []) { const c = { earth: ['#cfa268', '#c5975d'], garden: ['#8fae5a', '#84a452'], stone: ['#d9c08e', '#cfb481'], water: ['#235f92', '#275f8e'], lawn: ['#8d9450', '#969c57'], paved: ['#a99a80', '#a1927a'] }[kind].map(C), v = pts.map((q) => new THREE.Vector2(q[0], q[1])), A = Track.poly(pts); const q = 9; for (let x = Math.floor(A.x0 / q); x * q < A.x1; x++) for (let z = Math.floor(A.z0 / q); z * q < A.z1; z++) { const ok = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [Math.max(A.x0, Math.min(A.x1, (x + a) * q)), Math.max(A.z0, Math.min(A.z1, (z + b) * q))]); if (Track.polyDist(A, (x + 0.5) * q, (z + 0.5) * q, {}) > 0) continue; const g = c[(x + z) & 1]; for (const e of [0, 2, 1, 1, 2, 3]) { pp.push(ok[e][0], 0.004, ok[e][1]); pc.push(...g); } } void v; }
       if (pp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false })); m.renderOrder = -9.5; m.name = 'river'; world.add(m); } } // (강처럼 땅에 붙은 것: 깊이를 남기지 않아 길을 덮지 않음)
 
     // ----- 하늘: 위는 짙은 파랑, 지평선은 모랫빛. 해 · 엷은 구름 · 먼 바위산과 먼 도시의 그림자. 카메라를 따라다녀서 아무리 달려도 멀어지거나 가까워지지 않음 -----
@@ -405,28 +422,35 @@
       for (let k = 0; k + 1 < rows.length; k++) for (let j = 0; j < N; j++) { const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, [h0, c0] = rows[k], [h1, c1] = rows[k + 1]; tri(S(a0, h0), S(a1, h0), S(a1, h1), c0, c0, c1); tri(S(a0, h0), S(a1, h1), S(a0, h1), c0, c1, c1); }
       for (let j = 0; j < N; j++) tri(S(j / N * TAU, 520), S((j + 1) / N * TAU, 520), [0, 700, 0], rows[4][1], rows[4][1], C(tw.sky[4]));
       const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), hz = C(tw.sky[0]), disc = (a, h, r, q, t) => { const e = C(q); for (let k = 0; k < 20; k++) { const g = (n) => S(a + Math.cos(n / 20 * TAU) * r / R, h + Math.sin(n / 20 * TAU) * r); const bg = (y) => { let i = 0; while (i < 3 && y > rows[i + 1][0]) i++; return mix(rows[i][1], rows[i + 1][1], Math.max(0, Math.min(1, (y - rows[i][0]) / (rows[i + 1][0] - rows[i][0])))); }, p0 = g(k), p1 = g(k + 1); tri(S(a, h), p0, p1, mix(bg(h), e, t), t < 1 ? bg(p0[1]) : e, t < 1 ? bg(p1[1]) : e); } };
-      disc(0.9, 170, 150, '#fff3c4', 0.55); disc(0.9, 170, 34, '#fffbe6', 1);
-      const cr = seeded(77); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU + cr() * 0.3, h = 130 + cr() * 210, w = 0.1 + cr() * 0.16, t = 6 + cr() * 9, q = mix(C(tw.sky[1]), C('#fffaf0'), 0.8), e = mix(C(tw.sky[2]), C('#fffaf0'), 0.25); for (let g = 0; g < 3; g++) { const a0 = a + (g - 1) * w * 0.7, W = w * (g === 1 ? 1 : 0.6), H = h + (g === 1 ? 0 : -t * 0.5); tri(S(a0 - W, H), S(a0, H - t * 0.5), S(a0, H + t), e, q, q); tri(S(a0, H - t * 0.5), S(a0 + W, H), S(a0, H + t), q, e, q); } }
+      const [sa, sh] = tw.sun || [0.9, 170], [cl0, cl1] = tw.clouds || ['#fffaf0', '#fffaf0']; // 해 [방향, 높이] · 구름 [밝은 쪽, 어두운 쪽]
+      disc(sa, sh, 150, '#fff3c4', 0.55); disc(sa, sh, 34, '#fffbe6', 1);
+      const cr = seeded(77); for (let k = 0, M = tw.clouds ? 34 : 16; k < M; k++) { const a = k / M * TAU + cr() * 0.3, h = 130 + cr() * 210, w = 0.1 + cr() * 0.16, t = 6 + cr() * 9, q = mix(C(tw.sky[1]), C(cl0), 0.8), e = mix(C(tw.sky[2]), C(cl1), tw.clouds ? 0.7 : 0.25); for (let g = 0; g < 3; g++) { const a0 = a + (g - 1) * w * 0.7, W = w * (g === 1 ? 1 : 0.6), H = h + (g === 1 ? 0 : -t * 0.5); tri(S(a0 - W, H), S(a0, H - t * 0.5), S(a0, H + t), e, q, q); tri(S(a0, H - t * 0.5), S(a0 + W, H), S(a0, H + t), q, e, q); } }
       const ridge = (seed, col, t, base, amp, step, flat) => { const r = seeded(seed), q = mix(C(col), hz, t), lo = mix(C(col), hz, Math.min(1, t + 0.25)); let a = 0, h = base; while (a < TAU - 0.001) { const w = step * (0.5 + r()), a1 = Math.min(TAU, a + w), h1 = a1 >= TAU ? base : base + r() * amp; if (flat) { const e = Math.min(0.02, w * 0.2); tri(S(a, -10), S(a1, -10), S(a1 - e, h1), lo, lo, q); tri(S(a, -10), S(a1 - e, h1), S(a + e, h1), lo, q, q); } else { tri(S(a, -10), S(a1, -10), S(a1, h1), lo, lo, q); tri(S(a, -10), S(a1, h1), S(a, h), lo, q, q); } a = a1; h = h1; } };
+      if (tw.skyline === 'city') cityLine(tri, S, mix, C, hz); // 먼 도시의 지붕 · 첨탑
+      else {
       ridge(5, '#b98aa0', 0.62, 22, 40, 0.26, true); ridge(9, '#c07a5c', 0.5, 14, 34, 0.17, true); // 먼 바위산 두 겹
       for (const [a0, n] of [[3.6, 13], [5.4, 9], [2.2, 8]]) { const q = mix(C('#a5705a'), hz, 0.42), r = seeded(n * 7); for (let k = 0; k < n; k++) { const a = a0 + k * 0.03, w = 0.008 + r() * 0.014, h = 18 + r() * 26, B = (x0, x1, y0, y1) => { tri(S(x0, y0), S(x1, y0), S(x1, y1), q, q, q); tri(S(x0, y0), S(x1, y1), S(x0, y1), q, q, q); }; B(a - w, a + w, -10, h); if (k % 3 === 0) for (let g = 0; g < 8; g++) { const t0 = g / 8 * Math.PI, t1 = (g + 1) / 8 * Math.PI; tri(S(a, h), S(a - Math.cos(t0) * w, h + Math.sin(t0) * w * R * 1.1), S(a - Math.cos(t1) * w, h + Math.sin(t1) * w * R * 1.1), q, q, q); } else if (k % 3 === 1) B(a - w * 0.3, a + w * 0.3, h, h + 16 + r() * 14); } } // 먼 도시
       ridge(13, '#dba566', 0.34, 7, 12, 0.3, false);
+      }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false })); m.renderOrder = -11; m.frustumCulled = false; m.name = 'sky';
       m.onBeforeRender = (r, sc, cam) => { m.position.set(cam.position.x, cam.position.y * 0.6, cam.position.z); m.updateMatrixWorld(); }; world.add(m);
     }
 
+
     // 모은 것을 칸마다 한 덩어리로
     //  햇빛은 여기서 색에 미리 구워 넣음 (해 쪽은 노르스름하게, 그늘은 불그스름하게): 폰은 빛 계산 없이 색만 칠하면 됨
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), sun = [0.431, 0.862, 0.287];
     const near = [];
+    const bake = (n, c) => { for (let i = 0; i < c.length; i += 3) { const u = 0.5 + 0.5 * n[i + 1], l = Math.max(0, n[i] * sun[0] + n[i + 1] * sun[1] + n[i + 2] * sun[2]); c[i] *= 0.52 + 0.04 * u + 0.6 * l; c[i + 1] *= 0.42 + 0.13 * u + 0.52 * l; c[i + 2] *= 0.4 + 0.2 * u + 0.4 * l; } };
+    for (const f of PARTS) f({ ...ctx, tw, Track, rnd, seeded, C, dim, frame, at, half, beside, look, clear, plate, person, bake });
     for (const kind of ['lit', 'fine', 'glow']) for (const b of bins[kind].values()) {
       if (!b.p.length) continue; const { p, n, c } = b;
-      if (kind !== 'glow') for (let i = 0; i < p.length; i += 3) { const u = 0.5 + 0.5 * n[i + 1], l = Math.max(0, n[i] * sun[0] + n[i + 1] * sun[1] + n[i + 2] * sun[2]); c[i] *= 0.52 + 0.04 * u + 0.6 * l; c[i + 1] *= 0.42 + 0.13 * u + 0.52 * l; c[i + 2] *= 0.4 + 0.2 * u + 0.4 * l; }
+      if (kind !== 'glow') bake(n, c);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const m = new THREE.Mesh(g, mat); m.name = 'props'; world.add(m); if (kind === 'fine') { g.computeBoundingSphere(); near.push(m); }
     }
     return (cam) => { for (const m of near) { const q = m.geometry.boundingSphere; m.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR; } }; // 매 화면: 먼 칸의 자잘한 것은 안 그림
   }
 
-  window.TownDeco = { FLOORS, shades, build };
+  window.TownDeco = { FLOORS, shades, build, parts: PARTS, art: { seeded, blocks, specks, poly, diamond, star, bandV, wave } };
 })();
