@@ -137,7 +137,7 @@
   // ---------- 짓기 ----------
   const PARTS = []; // 다른 파일이 더하는 꾸미기 (function*, quaydeco.js): 아래의 도구 상자(kit)를 받아 같은 통에 그려 넣음
   function* build(ctx) { // (yield: 여기서 쉬었다 가도 됨 — game.js의 worldSteps 참고)
-    const { THREE, T, th, world, spinners, vcMat, canvasTex, built, free, hwAt, addCut, lite } = ctx, tw = th.town, Track = window.Track, rnd = seeded(4321);
+    const { THREE, T, th, world, spinners, vcMat, canvasTex, built, free, hwAt, addCut, lite, land } = ctx, tw = th.town, Track = window.Track, rnd = seeded(4321);
     const memo = {}, C = (h) => { if (Array.isArray(h)) return h; if (!memo[h]) { const c = new THREE.Color(h); memo[h] = [c.r, c.g, c.b]; } return memo[h]; }, dim = (c, f) => { c = C(c); return [c[0] * f, c[1] * f, c[2] * f]; };
     const pick = (a) => a[(rnd() * a.length) | 0];
 
@@ -441,6 +441,7 @@
       const ridge = (seed, col, t, base, amp, step, flat) => { const r = seeded(seed), q = mix(C(col), hz, t), lo = mix(C(col), hz, Math.min(1, t + 0.25)); let a = 0, h = base; while (a < TAU - 0.001) { const w = step * (0.5 + r()), a1 = Math.min(TAU, a + w), h1 = a1 >= TAU ? base : base + r() * amp; if (flat) { const e = Math.min(0.02, w * 0.2); tri(S(a, -10), S(a1, -10), S(a1 - e, h1), lo, lo, q); tri(S(a, -10), S(a1 - e, h1), S(a + e, h1), lo, q, q); } else { tri(S(a, -10), S(a1, -10), S(a1, h1), lo, lo, q); tri(S(a, -10), S(a1, h1), S(a, h), lo, q, q); } a = a1; h = h1; } };
       if (tw.skyline === 'city') cityLine(tri, S, mix, C, hz); // 먼 도시의 지붕 · 첨탑
       else if (tw.skyline === 'hills') { ridge(5, '#5f8fae', 0.62, 34, 46, 0.2, false); ridge(9, '#4f8f7a', 0.42, 20, 34, 0.15, false); ridge(13, '#5c9a4c', 0.2, 8, 17, 0.12, false); } // 푸른 산 세 겹
+      else if (tw.skyline === 'snow') { ridge(5, '#8ea6dc', 0.5, 30, 62, 0.16, false); ridge(9, '#a9bfe8', 0.34, 16, 40, 0.12, false); ridge(13, '#dfeafc', 0.2, 4, 22, 0.1, false); } // 눈 덮인 산 세 겹
       else {
       ridge(5, '#b98aa0', 0.62, 22, 40, 0.26, true); ridge(9, '#c07a5c', 0.5, 14, 34, 0.17, true); // 먼 바위산 두 겹
       for (const [a0, n] of [[3.6, 13], [5.4, 9], [2.2, 8]]) { const q = mix(C('#a5705a'), hz, 0.42), r = seeded(n * 7); for (let k = 0; k < n; k++) { const a = a0 + k * 0.03, w = 0.008 + r() * 0.014, h = 18 + r() * 26, B = (x0, x1, y0, y1) => { tri(S(x0, y0), S(x1, y0), S(x1, y1), q, q, q); tri(S(x0, y0), S(x1, y1), S(x0, y1), q, q, q); }; B(a - w, a + w, -10, h); if (k % 3 === 0) for (let g = 0; g < 8; g++) { const t0 = g / 8 * Math.PI, t1 = (g + 1) / 8 * Math.PI; tri(S(a, h), S(a - Math.cos(t0) * w, h + Math.sin(t0) * w * R * 1.1), S(a - Math.cos(t1) * w, h + Math.sin(t1) * w * R * 1.1), q, q, q); } else if (k % 3 === 1) B(a - w * 0.3, a + w * 0.3, h, h + 16 + r() * 14); } } // 먼 도시
