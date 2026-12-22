@@ -8,7 +8,7 @@
 const CACHE = 'kart-practice-3'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
 const FILES = [
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
-  'game.js', 'kart.js', 'items.js', 'itemview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'vendor/three.module.min.js',
+  'game.js', 'kart.js', 'items.js', 'itemview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png',
 ];

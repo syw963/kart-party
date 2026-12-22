@@ -92,6 +92,10 @@
     TOP_BUMP: 6,         // 팽이에 닿으면 팽이에서 이 속도로 튕겨 나감 (m/s)
     RAIL_V: 40,          // 자동 이동 구간(레일)에서의 속도
     RAIL_ACC: 30,        // 레일에 올라타서 그 속도가 될 때까지의 가속
+    BELT_PAD: 54,        // 컨베이어(코스의 belts) 위에서 발판을 밟은 동안의 속도 (평소에는 코스에 적힌 속도)
+    BELT_SIDE: 9,        // 컨베이어 위에서 방향키로 옆으로 옮겨 가는 빠르기 (m/s)
+    BELT_EDGE: 1.2,      // 컨베이어 가장자리에서 이만큼 안쪽까지만 갈 수 있음 (떨어지지 않음)
+    HOLE_NEXT: 4,        // 바닥 구멍에 빠진 뒤 다시 출발하는 자리: 구멍 끝에서 이만큼 지난 곳 (m). 같은 구멍에 두 번 빠지지 않음
     FLAT_T: 1.2,         // 기차 · 셔터에 깔리면 이만큼 납작해진 채 멈춰 있음 (초). 그 뒤 조금 뒤쪽에서 다시 출발
     FLAT_BACK: 16,       // 기차에 치인 뒤 다시 출발하는 자리: 건널목에서 이만큼 앞 (m)
     FLAT_GHOST: 1.5,     // 다시 출발한 뒤 이 시간 동안은 다른 차와 부딪히지 않음
@@ -182,6 +186,34 @@
     c.y = C.ys[i] + (C.ys[j] - C.ys[i]) * t; c.ly = c.y; c.rs = s;
     if (main) { c.hi = i; c.s = s; c.d = c.rd; }
     else { Track.where(T, c.x, c.z, c.hi, loc, c.y); c.hi = loc.i; c.s = loc.s; c.d = loc.d; }
+  }
+
+  // 컨베이어(자동 이동 구간): 가만히 있어도 정해진 속도로 실려 감. 레일과 달리 방향키로 좌우 자리를 옮겨서 발판을 골라 밟을 수 있음.
+  // 브레이크 · 드리프트 · 부스터 버튼은 안 먹고(부스터는 그대로 남음), 가장자리에서 떨어지지 않고, 차끼리도 지나감
+  function beltStep(c, inp, T, B) {
+    const h = P.H, N = T.N;
+    c.drift = 0; c.driftT = 0; c.deep = 0; c.slip = 0; c.spinT = 0; c.grip = P.GRIP; c.air = 0; c.vy = 0; c.hit *= 0.9; inp.boost = false; afterDriftOff(c);
+    if (c.ibs > 0) c.ibs -= h;
+    if (c.banT > 0) c.banT -= h; if (c.slipT > 0) c.slipT -= h;
+    if (c.boostT > 0) c.boostT -= h; if (c.padT > 0) c.padT -= h; if (c.miniT > 0) c.miniT -= h; if (c.ghostT > 0) c.ghostT -= h;
+    const st = inp.go ? clamp(inp.steer, -1, 1) : 0; c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
+    let v = Math.max(0, c.vx * T.tx[c.hi] + c.vz * T.tz[c.hi]);
+    const top = inp.go ? (c.padT > 0 || c.boostT > 0 ? Math.max(P.BELT_PAD, B.v) : B.v) : 0;
+    v += clamp(top - v, -P.RAIL_ACC * (v > B.v ? 0.5 : 1) * h, P.RAIL_ACC * h);
+    let s = c.rs + v * h; if (s >= T.len) s -= T.len;
+    const u = s / T.ds, i = Math.min(Math.floor(u), N - 1), j = (i + 1) % N, t = u - i, side = -c.steer * P.BELT_SIDE * Math.min(1, v / 10); // (화면 오른쪽 = d가 작아지는 쪽)
+    const hl = T.hl[i] + (T.hl[j] - T.hl[i]) * t - P.BELT_EDGE, hr = T.hr[i] + (T.hr[j] - T.hr[i]) * t - P.BELT_EDGE, d1 = c.rd + side * h, d2 = clamp(d1, -Math.max(0, hr), Math.max(0, hl)), was = c.rd;
+    c.rd = Math.abs(d2 - was) > 12 * h ? was + Math.sign(d2 - was) * 12 * h : d2; // (넓은 길에서 비스듬히 올라섰을 때: 순간이동 없이 안쪽으로 모임)
+    const vd = (c.rd - was) / h;
+    let tx = T.tx[i] + (T.tx[j] - T.tx[i]) * t, tz = T.tz[i] + (T.tz[j] - T.tz[i]) * t; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    c.x = T.xs[i] + (T.xs[j] - T.xs[i]) * t + (T.nx[i] + (T.nx[j] - T.nx[i]) * t) * c.rd;
+    c.z = T.zs[i] + (T.zs[j] - T.zs[i]) * t + (T.nz[i] + (T.nz[j] - T.nz[i]) * t) * c.rd;
+    c.vx = tx * v + tz * vd; c.vz = tz * v - tx * vd; // (옆 = (tz, -tx))
+    const turn = wrap(Math.atan2(c.vx, c.vz) - c.yaw) * (1 - Math.exp(-12 * h)); c.yaw += turn; c.w = turn / h;
+    c.y = T.ys[i] + (T.ys[j] - T.ys[i]) * t; c.ly = c.y; c.rs = s; c.hi = i; c.s = s; c.d = c.rd;
+    let on = 0; for (let k = 0; k < T.pads.length; k++) { const q = T.pads[k]; if (!q.link && Math.abs(s - q.s) < q.len * 0.5 && Math.abs(c.rd - q.d) < q.w * 0.5) { on = 1; break; } }
+    if (on && !c.pad && inp.go) { const k = Math.max(1, Math.min(P.BELT_PAD, v + P.PAD_KICK) / Math.max(1, v)); c.vx *= k; c.vz *= k; c.padT = P.PAD_T; c.ev |= 32; }
+    c.pad = on;
   }
 
   // 벽 후보: 원이 그 길 밖으로 나간 거리 o와 벽의 바깥쪽 방향 (x, z). 가장 가까운 것 둘만 남김
@@ -282,6 +314,19 @@
     c.air = 1; c.airT = 0; c.vy = Math.max(-6, Math.min(c.vy, 0)); c.rail = 0; // (vy: 땅을 따라가던 위아래 속도가 턱에서 튀었어도 천천히 떨어지기 시작)
     c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.slipT = 0; c.slipC = 0; c.ibs = 0; afterDriftOff(c);
   }
+  // 바닥 구멍(지형지물 'hole')에 빠짐: 낭떠러지처럼 떨어졌다가, 그 구멍을 막 지난 곳에서 다시 출발 (같은 구멍에 또 빠지지 않게. 멈췄다 다시 달리는 것이 벌).
+  // 서는 줄은 그대로 똑바로 가도 다음 구멍들(되도록 멀리까지)에 안 빠지는 줄 가운데 내가 달리던 줄에 가장 가까운 것
+  function holeStart(c, T, ob) {
+    const lk = ob.off && ob.lk != null ? ob.lk : -1, C = lk >= 0 ? T.links[lk] : T, sOf = (o) => (lk >= 0 ? o.ls : o.s), dOf = (o) => (lk >= 0 ? o.ld : o.d), s = sOf(ob) + ob.r + P.HOLE_NEXT, was = lk >= 0 ? ob.ld : c.d;
+    fo.k = lk; fo.s = s; fo.y = ob.y; fallStart(c, T, ob.y - 9);
+    const u = Math.round(s / C.ds), k = C.open ? clamp(u, 0, C.N - 1) : ((u % C.N) + C.N) % C.N;
+    let lane = 0, best = 1e9;
+    for (let far = 50; far > 0 && best > 1e8; far -= 15) for (let d = -C.hr[k] + 1.8; d <= C.hl[k] - 1.8; d += 0.4) {
+      if (Math.abs(d - was) >= best || T.obs.some((o) => o.hole && (o.off && o.lk != null ? o.lk : -1) === lk && sOf(o) > s && sOf(o) < s + far && Math.abs(dOf(o) - d) < o.r + 0.9)) continue;
+      best = Math.abs(d - was); lane = d;
+    }
+    c.fx = C.xs[k] + C.nx[k] * lane; c.fz = C.zs[k] + C.nz[k] * lane; c.fy = C.ys[k]; c.fyaw = Math.atan2(C.tx[k], C.tz[k]);
+  }
   function fallStep(c, inp, T) {
     const h = P.H, k = Math.exp(-P.FALL_DRAG * h);
     inp.boost = false; c.hit *= 0.9;
@@ -294,7 +339,7 @@
     c.fallT = 0; c.x = c.fx; c.z = c.fz; c.yaw = c.fyaw; c.y = c.fy; c.vx = 0; c.vz = 0; c.vy = 0; c.w = 0; c.air = 0; c.slip = 0;
     c.grip = P.GRIP; c.ghostT = P.FLAT_GHOST; c.ev |= 1024;
     Track.locate(T, c.x, c.z, null, 0, loc, c.fy); c.hi = loc.i; c.s = loc.s; c.d = loc.d;
-    if (c.fl >= 0 && T.layered) { c.snap = 0; c.ly = c.fy; } else c.snap = 1; // (위아래로 겹친 코스의 갈림길: 그 층에서 다시 출발)
+    if (T.selfX || (c.fl >= 0 && T.layered)) { c.snap = 0; c.ly = c.fy; } else c.snap = 1; // (위아래로 겹친 코스: 그 층에서 다시 출발)
   }
   // 기다리는 자리인지: 기차가 오고 있는 건널목의 앞(30m 안)이거나, 닫힌(곧 닫힐) 셔터의 앞. 여기서는 브레이크를 누르고 있어도 뒤로 가지 않고 서 있음
   function waitZone(c, T) {
@@ -349,6 +394,10 @@
       if (T.rail && c.hi >= 0 && T.rail[c.hi] && !c.air && Math.abs(c.d) <= T.half + 1 && Track.sameLevel(T, c.s, c.ly)) { // 본 코스의 레일 구간에 들어섬
         if (c.rail !== 1) { c.rail = 1; c.rs = c.s; c.rd = c.d; c.ev |= 32; }
         railStep(c, inp, T, T); return;
+      }
+      if (T.belt && c.hi >= 0 && T.belt[c.hi] && !c.air && Math.abs(c.d) <= Math.max(T.hl[c.hi], T.hr[c.hi]) + 1 && Track.sameLevel(T, c.s, c.ly)) { // 컨베이어 위
+        if (c.rail !== 1) { c.rail = 1; c.rs = c.s; c.rd = c.d; c.ev |= 32; }
+        beltStep(c, inp, T, T.belts[T.belt[c.hi] - 1]); return;
       }
       c.rail = 0;
       if (!c.air) for (let k = 0; k < T.links.length; k++) { // 레일 지름길: 입구(첫 5m, 코스가 board로 정했으면 그 거리)에 그 방향으로 들어서면 올라탐
@@ -606,6 +655,7 @@
       for (let m = 0; m < O.length; m++) {
         const ob = O[m], fx = c.x - ob.x, fz = c.z - ob.z, far = ob.r + P.R + P.L;
         if (fx * fx + fz * fz > far * far || Math.abs(ob.y - c.y) > 2) continue;
+        if (ob.hole) { if (!c.air && !c.snap && !guard && fx * fx + fz * fz < ob.r * ob.r) { holeStart(c, T, ob); return; } continue; } // 바닥 구멍: 부딪히지 않고 빠짐 (뛰어넘을 수 있음)
         for (let q = 0; q < 2; q++) {
           const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, dx = c.x + rx - ob.x, dz = c.z + rz - ob.z, d2 = dx * dx + dz * dz, D = ob.r + P.R;
           if (d2 >= D * D || d2 < 1e-8) continue;
@@ -682,7 +732,7 @@
 
     // --- 낭떠러지: 벽 없는 가장자리 밖으로 나가면 떨어짐. 점프 중이면 길 높이보다 낮아질 때까지는 그대로 날아감 (그 전에 길 위로 돌아오면 그냥 착지)
     const over = T.hasCliff && !c.snap && overCliff(T, c.x, c.z, c.hi, c.ly);
-    if (over && (!c.air || c.y < fo.y - 0.6)) { fallStart(c, T, T.lv && c.hi >= 0 && (T.lv[c.hi] & 1) ? 0 : undefined); return; } // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
+    if (over && (!c.air || c.y < fo.y - 0.6)) { fallStart(c, T, T.ledge || (T.lv && c.hi >= 0 && (T.lv[c.hi] & 1)) ? 0 : undefined); return; } // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
     // 점프해서 벽을 넘어 코스 밖으로 나감: 벽 꼭대기 높이 밑으로 내려오면 떨어진 것 (땅에 떨어졌다가 복귀)
     if (c.air && !over && !c.snap && overWall(T, c.x, c.z, c.hi, c.ly) && c.y < fo.y + 1.15) { fallStart(c, T, 0); return; }
 
@@ -941,6 +991,10 @@
     if (skew) { const k = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % T.N) + T.N) % T.N; lane += (T.hl[k] - T.hr[k]) / 2; } // 줄은 '실제 길 한가운데' 기준
     const R = smart ? raceLine(T, T) : null, look = K.look0 + sp * K.look1, lb = R ? lineAt(R, c.s + look) : 0, own = o.lane || 0; if (R) lane = lb + own;
     nBlk = 0;
+    if (T.belt && c.rail === 1 && T.belt[i0]) { // 컨베이어 위: 다음 발판 쪽으로 옮겨 감 (잘 못하는 봇은 가던 줄 그대로)
+      let to = lane, best = 60; if (!R && o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
+      if (!R) { inp.steer = clamp((c.d - to) * 0.9, -1, 1); inp.drift = false; inp.brake = false; inp.boost = false; return; }
+    }
     if (T.zones.length) { // 지대: 감속 지대가 가려는 줄에 걸리면 옆으로 비킴(빈 줄이 있으면), 폭 일부만 덮은 가속 지대는 그 위로
       const lim = T.hl[i0] - 1.9, limR = T.hr[i0] - 1.9;
       for (const z of T.zones) {
@@ -1206,7 +1260,7 @@
         Track.locate(T, bx[i], bz[i], null, 0, lnr, C.ys[k]); const m = lnr.i;
         if (lnr.d < T.hl[m] - 3 && -lnr.d < T.hr[m] - 3 && T.tx[m] * C.tx[k] + T.tz[m] * C.tz[k] > 0.9 && !(T.cl && T.cl[m])) { a = Math.min(a, -T.hr[m] - lnr.d); b = Math.max(b, T.hl[m] - lnr.d); }
       }
-      a += LINE.edge + mL; b -= LINE.edge + mR; if (a > b) a = b = (a + b) / 2;
+      const edge = main && T.belt && T.belt[k] ? P.BELT_EDGE : LINE.edge; a += edge + mL; b -= edge + mR; if (a > b) a = b = (a + b) / 2; // (컨베이어: 떨어지지 않으므로 가장자리까지 씀)
       lo[i] = a; hi[i] = b; sl[i] = -1e9; sh[i] = 1e9;
     }
     const only = (i, a, b) => { const l = Math.max(lo[i], a), r = Math.min(hi[i], b); if (l <= r) { lo[i] = l; hi[i] = r; } }, mid = (i) => { lo[i] = hi[i] = (lo[i] + hi[i]) / 2; };

@@ -15,7 +15,7 @@ function slow(T, x, z, hint, win, out, yRef) {
     if (d2 < best) { best = d2; bi = i; bt = t; braw = raw; }
   }
   const j = bi + 1 === N ? 0 : bi + 1; let ax = T.nx[bi] + (T.nx[j] - T.nx[bi]) * bt, az = T.nz[bi] + (T.nz[j] - T.nz[bi]) * bt; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l;
-  out.i = bi; out.s = (bi + bt) * T.ds; out.d = (x - (xs[bi] + (xs[j] - xs[bi]) * bt)) * ax + (z - (zs[bi] + (zs[j] - zs[bi]) * bt)) * az; out.nx = ax; out.nz = az; out.end = open && ((bi === 0 && braw < 0) || (bi === M - 1 && braw > 1));
+  out.i = bi; out.s = (bi + bt) * T.ds; out.d = (x - (xs[bi] + (xs[j] - xs[bi]) * bt)) * ax + (z - (zs[bi] + (zs[j] - zs[bi]) * bt)) * az; if (T.selfX && yRef != null && best > 9 && best > out.d * out.d * 1.44) out.d = Math.sqrt(best) * (out.d < 0 ? -1 : 1); out.nx = ax; out.nz = az; out.end = open && ((bi === 0 && braw < 0) || (bi === M - 1 && braw > 1));
   return out;
 }
 const n = +(process.argv[2] || 20000); let seed = 7, bad = 0, total = 0; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
