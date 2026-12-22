@@ -71,6 +71,7 @@
     G: 28,               // 중력 (실제보다 세게 해서 점프가 짧고 묵직함)
     VY_UP: 80,           // 땅을 따라 위로 솟는 속도가 붙는 한계 (m/s²). 작을수록 짧은 턱에서 덜 튐
     SLOPE: 14,           // 비탈에서 속도가 바뀌는 정도 (오르막은 느려지고 내리막은 빨라짐)
+    TOSS_W: 1.5,         // 발사대(jumps의 '착지') 위에서 내려앉을 자리 쪽으로 돌려 주는 빠르기 (라디안/초)
     AIR_TURN: 0.35,      // 공중에서 차 머리를 돌릴 수 있는 정도
     SPIN_T: 0.9,         // 바나나를 밟으면 이만큼 뱅글 돌면서 아무것도 못 함 (초)
     SPIN_KEEP: 0.7,      // 밟는 순간 남는 속도 비율 (그 뒤 도는 동안 계속 느려짐)
@@ -149,7 +150,7 @@
   function create(x, z, yaw, kt) {
     return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dragL: 끌기가 이어지는 남은 시간(톡 누를 때마다 다시 참), dragH: 방향키를 지금까지 누르고 있은 시간. tw: 끌기를 시작할 수 있는 남은 시간, td: 그 방향, tn: 그동안 톡 누른 횟수. pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
@@ -278,7 +279,7 @@
     if (!L && T.warp && s > T.warp.s0 - 4 && s < T.warp.s1) s = T.warp.s1 + 2; // (웜홀 사이의 가짜 길에는 안 세움)
     if (L) { const k = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))); c.fx = L.xs[k]; c.fz = L.zs[k]; c.fy = L.ys[k]; c.fyaw = Math.atan2(L.tx[k], L.tz[k]); c.fl = fo.k; }
     else { const g = Track.freeAt(T, s, 0); c.fx = g.x; c.fz = g.z; c.fy = g.y; c.fyaw = g.yaw; c.fl = -1; }
-    c.fallT = P.FALL_T; c.ghostT = P.FALL_T + P.FLAT_GHOST; c.ev |= 2048; c.ffl = floor == null ? -1e9 : floor; c.lift = 0;
+    c.fallT = P.FALL_T; c.ghostT = P.FALL_T + P.FLAT_GHOST; c.ev |= 2048; c.ffl = floor == null ? -1e9 : floor; c.lift = 0; c.toss = 0;
     c.air = 1; c.airT = 0; c.vy = Math.max(-6, Math.min(c.vy, 0)); c.rail = 0; // (vy: 땅을 따라가던 위아래 속도가 턱에서 튀었어도 천천히 떨어지기 시작)
     c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.slipT = 0; c.slipC = 0; c.ibs = 0; afterDriftOff(c);
   }
@@ -335,11 +336,19 @@
       const L = J.C; Track.locate(L, c.x, c.z, null, 0, lk);
       if (!lk.end && lk.s >= J.s0 - 0.5 && lk.s <= J.s1 + 0.6 && Math.abs(lk.d) <= Track.halfAt(L, lk) + 0.5 && Math.abs(Track.yAt(L, lk.s) - c.ly) < 2.5) on = J;
     }
-    if (!on) { c.lift = 0; return; }
+    if (!on) { c.lift = 0; c.toss = 0; return; }
     const vf = c.vx * sy + c.vz * cy;
     if (go && vf > -1 && vf < on.v) { c.vx += sy * (on.v - vf); c.vz += cy * (on.v - vf); if (!(c.padT > 0)) c.ev |= 32; c.padT = Math.max(c.padT, 0.5); }
     c.lift = vf > 3 ? on.lift : 0;
+    c.toss = 0;
+    if (on.land && vf > 3) { // 발사대: 지금 빠르기로 land m 앞, drop m 아래에 내려앉으려면 떠야 하는 속도. 발판 위에서 차 머리와 가는 방향을 내려앉을 자리 쪽으로 돌려 줌
+      const L = on.C, d = J0(on, c), q = Math.round((on.s1 + on.land) / L.ds), i = L.open ? Math.min(L.N - 1, q) : q % L.N, e = clamp(d * 0.6, -Math.max(0, L.hr[i] - 3), Math.max(0, L.hl[i] - 3));
+      const ax = L.xs[i] + L.nx[i] * e - c.x, az = L.zs[i] + L.nz[i] * e - c.z, far = Math.hypot(ax, az), t = clamp(wrap(Math.atan2(ax, az) - Math.atan2(c.vx, c.vz)), -P.TOSS_W * P.H, P.TOSS_W * P.H), cs = Math.cos(t), sn = Math.sin(t), vx = c.vx;
+      if (go) { c.vx = vx * cs + c.vz * sn; c.vz = c.vz * cs - vx * sn; c.yaw += t; }
+      c.toss = Math.max(0.1, P.G * (T.grav || 1) * far / vf / 2 - on.drop * vf / far); // (떠서 날아가는 동안은 -1)
+    }
   }
+  const J0 = (J, c) => (J.k < 0 ? c.d : lk.d); // 발사대가 있는 길에서의 옆 자리
   function step(c, inp, T) {
     if (c.flatT > 0) { flatStep(c, inp, T); return; }
     if (c.fallT > 0) { fallStep(c, inp, T); return; }
@@ -370,7 +379,7 @@
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판)
     if (zk === 1 && go) { if (c.zk !== 1) c.ev |= 32; c.padT = Math.max(c.padT, 0.25); } // 가속 지대: 밟고 있는 동안 발판 부스터
     c.zk = zk;
-    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
@@ -695,7 +704,7 @@
       if (c.y <= gy && !over) { if (c.vy < -6) c.ev |= 8; c.y = gy; c.air = 0; } // 착지 (vy는 그대로 둬서 바로 다시 뜨지 않게). 낭떠러지 위(길 밖)에서는 착지하지 않음
     } else {
       const vg = (gy - c.y) / h; // 땅을 따라갈 때의 위아래 속도
-      if (c.vy - G * h > vg + 3 && speed > 5) { c.air = 1; c.airT = 0; if (c.lift) { c.vy += c.lift; c.lift = 0; } c.vy -= G * h; c.y += c.vy * h; if (c.vy > 3) c.ev |= 16; }
+      if (c.vy - G * h > vg + 3 && speed > 5) { c.air = 1; c.airT = 0; if (c.lift) { c.vy += c.lift; c.lift = 0; } if (c.toss > 0) { c.vy = c.toss; c.toss = -1; } c.vy -= G * h; c.y += c.vy * h; if (c.vy > 3) c.ev |= 16; }
       else {
         const s2 = Math.hypot(c.vx, c.vz);
         if (s2 > 1 && go) { const k = 1 - P.SLOPE * (T.grav || 1) * clamp(vg / s2, -0.4, 0.4) * h / s2; c.vx *= k; c.vz *= k; }
@@ -1256,7 +1265,7 @@
       const th = a === a1 || b === b1 ? 0 : Math.abs(wrap(Math.atan2(px[b] - px[b1], pz[b] - pz[b1]) - Math.atan2(px[a1] - px[a], pz[a1] - pz[a])));
       R[i] = th > 0.03 && L < 60 ? L * (1 - 0.5 / W2) / th : 999; v[i] = clamp(turn * R[i], vmin, 99);
     }
-    for (const j of C.jumps) { // 점프: 착지하고 나서 굽이를 돌 수 있을 만큼만 빠르게 (공중에서는 못 꺾음)
+    for (const j of C.jumps) if (!j[5]) { // 점프: 착지하고 나서 굽이를 돌 수 있을 만큼만 빠르게 (공중에서는 못 꺾음. 착지 자리가 정해진 발사대는 빼고)
       let c = 0; const i0 = pre + Math.ceil(j[1] / G); while (c < 20 && R[at(i0 + c)] > LINE.flyR) c++;
       const room = c * G + LINE.slack, g = P.G * (T.grav || 1), len = j[1] - j[0]; let vj = 99;
       for (; vj > 36; vj--) { const vy = Math.min(vj * j[2] / len, P.VY_UP * len / vj); if (vj * LINE.fly * (vy + Math.sqrt(vy * vy + 2 * g * j[2])) / g <= room) break; }
@@ -1417,7 +1426,7 @@
   // 봇의 실력만큼 빠르기 · 게이지 맞추기 (step 바로 뒤에 부름). go: 경기 중(출발 뒤 · 완주 전)
   function botPace(c, inp, cfg, go) {
     const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
-    if (c.rail) { /* 자동 이동 레일 위에서는 실력과 상관없이 같은 속도 */ }
+    if (c.rail || (c.air && c.toss < 0)) { /* 자동 이동 레일 위 · 발사대에서 날아가는 동안은 실력과 상관없이 그대로 (늦추면 건너편에 못 닿음) */ }
     else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - (c.boostT > 0 || c.padT > 0 ? 2 : 0.8) * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함. 부스터 · 발판으로 빨라지는 중이면 브레이크까지)
     else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
     else if (cfg.speed > 1 && go && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
