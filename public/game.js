@@ -55,11 +55,11 @@ let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
 // drop · fast: 그 1초에 길었던 장면 · 아주 짧았던 장면의 수, rough: 거칠음이 이어진 횟수, cap · capT: 못 버틴 선명도와 그것을 잊을 때, key: 어느 코스의 것인지
-const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD, drop: 0, fast: 0, rough: 0, mix: 0, cap: 9, capT: 0, key: '' };
-let half = false, lastV = -1e9; // 120Hz 화면을 다 못 채우는 폰: 두 번에 한 번만 그려서 고르게 60장 (8ms와 16ms가 섞이면 떨려 보임)
+const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD, drop: 0, fast: 0, rough: 0, mix: 0, beat: 0, cap: 9, capT: 0, key: '' };
+let half = 0, lastV = -1e9; // 120Hz 화면을 다 못 채우는 폰: 두 번에 한 번만 그려서 고르게 60장 (8ms와 16ms가 섞이면 떨려 보임). half: 지난 그림에서 이만큼(ms) 안 지났으면 건너뜀 (0 = 끔)
 // 코스마다 알맞았던 선명도를 이 기기에 적어 두고, 다음에 그 코스를 달릴 때는 처음부터 그 값으로 (출발할 때마다 몇 초씩 느린 채로 찾지 않게)
 const qmem = (() => { try { return JSON.parse(localStorage.getItem('kart-quality')) || {}; } catch (e) { return {}; } })();
-const qkeep = () => { if (!worldKey) return; qmem[worldKey] = Math.round(quality * 100) / 100; try { localStorage.setItem('kart-quality', JSON.stringify(qmem)); } catch (e) { /* 못 적어도 됨 */ } };
+const qkeep = () => { const q = Math.round(quality * 100) / 100; if (!worldKey || qmem[worldKey] === q) return; qmem[worldKey] = q; try { localStorage.setItem('kart-quality', JSON.stringify(qmem)); } catch (e) { /* 못 적어도 됨 */ } };
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
@@ -225,21 +225,22 @@ function applyQuality() {
 }
 // 코스가 바뀌거나 새 판이 시작될 때: 그 코스에서 알맞았던 값부터
 function tuneFrom(key) {
-  Object.assign(qt, { key, n: 0, sum: 0, slow: 0, ok: 0, probe: null, from: null, drop: 0, fast: 0, rough: 0, mix: 0, cap: 9 }); half = false;
+  if (qt.from) quality = qt.from.q; // (낮춰 보다가 만 값은 버림)
+  Object.assign(qt, { key, n: 0, sum: 0, slow: 0, ok: 0, probe: null, from: null, drop: 0, fast: 0, rough: 0, mix: 0, beat: 0, cap: 9 }); half = 0;
   const q = qmem[key]; if (q >= QUALITY_MIN && q <= 1) quality = q; qt.wait = quality < 1 ? Q_UP_WAIT * 3 : Q_UP_WAIT; applyQuality();
 }
 // 매 화면 불림. 최근 약 1초의 평균 간격으로 판단함 (페인트볼과 같은 방식)
-function tuneQuality(ms1, t) {
+function tuneQuality(ms1, t, beat = 99) { // beat: 화면이 알려 준 시각끼리의 간격 (ms1은 우리 차례가 온 시각이라 조금씩 흔들림 → 화면이 몇 Hz인지는 이것으로 봄)
   if (qt.key !== worldKey) tuneFrom(worldKey);
   // 한 장이 크게 멈춘 것(코스 만들기 · 다른 앱에 갔다 옴)은 선명도와 상관없으니 세지 않고, 그 직후 잠깐도 건너뜀
-  if (ms1 > 250) { qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 500; return; }
+  if (ms1 > 250) { qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0; qt.skip = t + 500; return; }
   if (t < qt.skip) return;
-  qt.n++; qt.sum += ms1; if (ms1 > Q_DROP_MS) qt.drop++; if (ms1 < 10.5) qt.fast++;
+  qt.n++; qt.sum += ms1; if (ms1 > Q_DROP_MS) qt.drop++; if (beat < 9.6) { qt.fast++; qt.beat += beat; } // (105Hz보다 빠른 화면에서 안 놓친 장면. 90 · 100Hz 화면은 여기 안 걸림)
   if (qt.sum < 1000) return;
-  const ms = qt.sum / qt.n, drop = qt.drop, mix = qt.fast / qt.n; qt.n = qt.sum = qt.drop = qt.fast = 0;
-  if (!half && !castEl) { qt.mix = mix > 0.08 && mix < 0.8 ? qt.mix + 1 : 0; if (qt.mix >= 3) { half = true; qt.skip = t + 400; return; } }
+  const ms = qt.sum / qt.n, drop = qt.drop, mix = qt.fast / qt.n, step = qt.beat / qt.fast; qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0;
+  if (!half && !castEl) { qt.mix = mix > 0.08 && mix < 0.8 ? qt.mix + 1 : 0; if (qt.mix >= 3) { half = (Math.ceil(11 / step) - 0.5) * step; qt.skip = t + 400; return; } }
   const slow = ms > Q_SLOW_MS, rough = !slow && drop >= Q_DROPS, ok = ms < Q_OK_MS && drop <= 2;
-  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; qt.rough = 0; if (!qt.probe) qkeep(); }; // 바꾼 직후 잠깐은 재지 않음
+  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; qt.rough = 0; if (!qt.probe && !qt.from) qkeep(); }; // 바꾼 직후 잠깐은 재지 않음. (낮춰 보는 중의 값은 효과가 있을 때만 적음)
   if (qt.probe) { // 한 칸 올려 보는 중: 3초 안에 느려지면 이 폰은 못 버티는 것 → 되돌리고 다음엔 더 오래 기다렸다가 해 봄
     if (slow || rough) { const back = qt.probe.back; qt.probe = null; qt.wait = Math.min(Q_UP_WAIT_MAX, qt.wait * 2); qt.cap = quality; qt.capT = t + Q_CAP * 1000; set(back); }
     else if (--qt.probe.left <= 0) { qt.probe = null; qt.wait = Q_UP_WAIT; qkeep(); }
@@ -254,11 +255,11 @@ function tuneQuality(ms1, t) {
       if (!from) qt.from = { q: quality, ms, drop: rough ? drop : 0 }; // 낮추기 시작한 자리 (나중에 효과가 있었는지 견줌)
       set(Math.max(floor, quality - (ms > 25 ? Q_DOWN * 2 : Q_DOWN))); // 초당 40장도 안 되면 두 칸씩
     } else if (from && slow) { // 바닥까지 낮췄는데도 빨라지지 않았으면 선명도 탓이 아님(계산이 느리거나 절전 모드) → 처음 선명도로 되돌리고 한동안 그대로 둠
-      if (ms > from.ms * 0.92) back(); else qt.from = null;
-    }
+      if (ms > from.ms * 0.92) back(); else { qt.from = null; qkeep(); }
+    } else if (from) qkeep(); // (거친 것이 줄기는 했음)
     return;
   }
-  qt.slow = 0; qt.rough = 0; if (!ok) { qt.ok = 0; if (ms < Q_OK_MS) qt.from = null; return; }
+  qt.slow = 0; qt.rough = 0; if (qt.from) qkeep(); if (!ok) { qt.ok = 0; if (ms < Q_OK_MS) qt.from = null; return; }
   qt.from = null;
   if (t > qt.capT) qt.cap = 9;
   const up = Math.min(1, quality + Q_UP); if (++qt.ok >= qt.wait && quality < 1 && up < qt.cap - 0.005) { qt.probe = { back: quality, left: 3 }; set(up); }
@@ -1859,13 +1860,13 @@ function makeRear() {
   gl.frontFace = (m) => { last = m; set(on ? flip(m) : m); };
   // 손톱만 한 화면에 코스를 통째로 다시 그리지 않게, 안 보이는 덩어리를 그리는 동안만 끔 (trim → 그리기 → back이 끈 것을 그대로 켬)
   //  평소 코스: 상자(worldSteps의 still)가 화면 밖이거나 안개 너머인 것(three는 둥근 공으로 어림해서 많이 놓침)과, 50m보다 먼 자잘한 장식
-  //  원본 캠퍼스: 길 표시 · 유리와, 60m보다 먼 실내. 땅 · 언덕 · 나무 · 하늘 · 건물 겉은 그대로
+  //  원본 캠퍼스: 60m보다 먼 유리와 실내. 땅 · 운동장 그림 · 언덕 · 나무 · 하늘 · 건물 겉은 그대로
   const off = [], pl = new Float64Array(24); let n = 0; const hide = (m) => { m.visible = false; off[n++] = m; }, plane = (k, x, y, z, w) => { pl[k] = x; pl[k + 1] = y; pl[k + 2] = z; pl[k + 3] = w; };
   const beyond = (dx, dy, dz, hx, hy, hz, r) => { const x = Math.max(0, Math.abs(dx) - hx), y = Math.max(0, Math.abs(dy) - hy), z = Math.max(0, Math.abs(dz) - hz); return x * x + y * y + z * z > r * r; }; // 상자의 가장 가까운 점이 r보다 먼지
   rear = { cam, mirror: (v) => { on = v; set(v ? flip(last) : last); }, back: () => { while (n) off[--n].visible = true; },
     trim() {
       const p = cam.position;
-      if (campus) { for (const m of campus.list) { if (!m || !m.visible || !m.userData.c) continue; const { cat, c, h } = m.userData.c; if (cat === 'decal' || cat === 'glass' || ((cat === 'int' || cat === 'glassi') && beyond(c[0] - p.x, c[1] - p.y, c[2] - p.z, h[0], h[1], h[2], 60))) hide(m); } return; }
+      if (campus) { for (const m of campus.list) { if (!m || !m.visible || !m.userData.c) continue; const { cat, c, h } = m.userData.c; if ((cat === 'glass' || cat === 'int' || cat === 'glassi') && beyond(c[0] - p.x, c[1] - p.y, c[2] - p.z, h[0], h[1], h[2], 60)) hide(m); } return; }
       const S = world.userData.still; if (!S) return;
       cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * cam.aspect, B = S.box; // 화면의 면 여섯: 먼 쪽 · 카메라 뒤 · 좌우 · 위아래 (안쪽을 보는 방향, 그보다 작으면 바깥)
       plane(0, e[8], e[9], e[10], -cam.far); plane(4, -e[8], -e[9], -e[10], 0); for (let k = 0; k < 8; k += 4) { const g = k ? 1 : -1; plane(8 + k, g * e[0] - tx * e[8], g * e[1] - tx * e[9], g * e[2] - tx * e[10], 0); plane(16 + k, g * e[4] - ty * e[8], g * e[5] - ty * e[9], g * e[6] - ty * e[10], 0); }
@@ -1911,7 +1912,10 @@ function initRenderer() {
   renderer.domElement.className = castEl ? 'cast' : 'view';
   (castEl || root).insertBefore(renderer.domElement, (castEl || root).firstChild);
   // 그래픽 카드가 한 번 끊겼다 돌아옴(다른 앱에 갔다 온 폰): three가 거의 다 다시 보내지만, 캠퍼스 그림은 보낸 뒤 버렸으므로 그 코스는 다시 지음
-  renderer.domElement.addEventListener('webglcontextrestored', () => { if ((!campus && !late) || !T) return; const id = T.id; dropJob(); dropLate(); worldKey = warmed = ''; if (running) need(id, lite); else prepare(id, lite); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (!T) return; const id = running || !job ? T.id : job.key.split('|')[0], th = (Track.DEFS[id] || {}).theme;
+    if (!campus && !late && !(job && th && th.campus)) return; // (대기실에서 짓던 중이어도 이미 보낸 그림은 사라졌음)
+    dropJob(); dropLate(); worldKey = warmed = ''; if (running) need(id, lite); else prepare(id, lite); });
   renderer.debug.checkShaderErrors = !!window.__real; // 셰이더마다 오류를 물어보면 그래픽 카드가 다 할 때까지 멈춰 기다림 → 시험 도구(tools/browser.js)에서만
   if (!castEl) makeRear();
   scene = new THREE.Scene();
@@ -2184,12 +2188,12 @@ function showOther(o, back, t, dt) {
 function frame(v) {
   if (!running) return;
   raf = requestAnimationFrame(frame);
-  if (half && v - lastV < 12.5) return; lastV = v;
+  const beat = v - lastV; if (beat < half) return; lastV = v;
   const t = performance.now();
   const ms = t - lastT; lastT = t;
   let dt = ms / 1000; if (!(dt > 0)) dt = 0; if (dt > 0.25) dt = 0.25;
-  if (job || late) { if (!laying(t)) chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
-  if (ms > 0) tuneQuality(ms, t);
+  if (job || late) { if (!laying(t)) chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
+  if (ms > 0) tuneQuality(ms, t, beat);
   if (ms > gapMax && ms < 3000) gapMax = ms;
   frames++;
   if (t - fpsAt >= 1000) {
@@ -2628,7 +2632,7 @@ function* warm(list, home = null, coat = null) {
   }
 }
 function makeSamples() {
-  const g = new THREE.Group(), k = makeKart('#ffffff', '견본', 0, { tierC: '#ffffff', tierFx: 'bolt', all: true }); g.add(k.group); g.visible = true;
+  const g = new THREE.Group(), k = makeKart('#ffffff', '견본', 0, { tierC: '#ffffff', tierFx: 'bolt', all: true }); g.add(k.group); g.name = 'samples'; g.visible = true;
   g.traverse((o) => { if (o.isMesh || o.isSprite) o.visible = false; });
   scene.add(g); return g;
 }
@@ -2691,7 +2695,7 @@ export function stop() {
 export const stage = {
   open(el, pixels) { castEl = el; maxPixels = pixels; api = { me: () => null, send() {} }; }, // prepare보다 먼저 한 번
   ready: (track, light) => built && !job && worldKey === keyOf(track, light) && warmed === worldKey,
-  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey; }, get size() { return gw + 'x' + gh + 'x' + quality; }, get itemview() { return items; }, others,
+  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey + (campus ? '+campus' : ''); }, get size() { return gw + 'x' + gh + 'x' + quality + (job || late ? '|' + lastT : ''); }, get itemview() { return items; }, others,
   sync(snap) { phase = snap.phase; syncOthers(snap); }, // 이번 판에 달리는 차들
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },

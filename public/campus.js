@@ -15,11 +15,17 @@
     return out.buffer; }
   // 받은 파일은 압축된 채로만 들고 있음(코스마다 약 11MB, common은 두 코스가 같이 씀). 그림은 지을 때 한 장씩 풀어 그래픽 카드로 보내고 바로 버림: 풀어 둔 채로는 코스 하나에 약 250MB라 폰이 버거움
   const files = new Map(), PIC = { tiles: 'webp', tiles2: 'webp', lm: 'png', em: 'webp', sg: 'webp', ground: 'webp', groundfar: 'webp', decal: 'webp', sky: 'webp', imp: 'webp' }; // PIC: 지으면서 쓰는 순서대로
-  const get = (u, low) => { let p = files.get(u); if (!p) { p = fetch(u, low ? { priority: 'low' } : undefined).then((r) => { if (!r.ok) throw new Error(r.url); return r.blob(); }); files.set(u, p); p.catch(() => files.delete(u)); } return p; }; // (못 받으면 다음에 다시)
+  const going = new Map(); let calm = 0; // going: 받는 중인 것 → 그만둘 때 쓰는 것
+  const get = (u, low) => { let p = files.get(u); if (p) return p; // (못 받으면 다음에 다시)
+    const a = typeof AbortController === 'function' ? new AbortController() : null, o = {}; if (low) o.priority = 'low'; if (a) { o.signal = a.signal; going.set(u, a); }
+    p = fetch(u, o).then((r) => { if (!r.ok) throw new Error(r.url); return r.blob(); }); files.set(u, p);
+    p.catch(() => { if (files.get(u) === p) files.delete(u); }).then(() => { if (going.get(u) === a) going.delete(u); }); return p; };
+  // 경기가 시작됨: 미리 받기를 그만둠(위치 소식이 밀리지 않게). set = 이번에 달릴 코스의 묶음: 그것과 common은 받던 것을 마저 받음
+  const hush = (set) => { calm++; for (const [u, a] of [...going]) if (!set || !(u.startsWith(DIR + set + '/') || u.startsWith(DIR + 'common/'))) { going.delete(u); files.delete(u); a.abort(); } };
   const url = (set, n) => DIR + (n === 'ground' ? set : 'common') + '/' + n + '.' + PIC[n];
   const image = async (b) => { if (typeof createImageBitmap === 'function') { try { return await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch (e) { /* 아래로 */ } } return new Promise((ok, no) => { const im = new Image(), q = URL.createObjectURL(b); im.onload = () => { URL.revokeObjectURL(q); ok(im); }; im.onerror = no; im.src = q; }); };
   // 대기실에서 미리 받아만 둠(풀지는 않음): 한 번에 하나씩, 다른 소식을 안 막게. 여러 번 불러도 됨
-  const prefetch = async (set) => { for (const u of [DIR + set + '/pack.json', DIR + set + '/geo.bin', ...Object.keys(PIC).map((n) => url(set, n))]) await get(u, true); };
+  const prefetch = async (set) => { const c = calm; for (const u of [DIR + set + '/pack.json', DIR + set + '/geo.bin', ...Object.keys(PIC).map((n) => url(set, n))]) { if (c !== calm) return; await get(u, true); } };
   // 묶음 열기: 뼈대(pack.json · geo.bin)를 풀고 그림은 다 받기만 함. im(이름) = { im: 푼 그림(아직이면 null), bad: 오류 }, done(이름) = 다 썼으니 버림
   async function open(set) {
     const [head, bin] = await Promise.all([get(DIR + set + '/pack.json').then((b) => b.text()).then(JSON.parse), get(DIR + set + '/geo.bin').then((b) => unzip(new Response(b))), ...Object.keys(PIC).map((n) => get(url(set, n)))]), pics = new Map();
@@ -219,5 +225,5 @@
   }
   // 길을 지을 때 쓰는 땅: 길판은 얇게(땅까지 옹벽을 안 세움). 땅과 받침 기둥은 묶음에 들어 있음
   const land = () => ({ slim: true, h: () => 0, foot: (q) => q[1] - .9, thin: () => true });
-  window.Campus = { prefetch, open, load, make, steps, land };
+  window.Campus = { prefetch, hush, open, load, make, steps, land };
 })();

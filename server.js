@@ -821,6 +821,7 @@ const zips = new Map(); // 파일 → { tag, p }: 압축해 둔 것
 function zipOf(file, tag) {
   const old = zips.get(file); if (old && old.tag === tag) return old.p;
   const p = fs.promises.readFile(file).then((buf) => new Promise((ok, no) => { zlib.gzip(buf, (e, z) => (e ? no(e) : ok(z))); })); // (다른 스레드에서 압축함: 경기 중이어도 안 멈칫함)
+  if (zips.size > 200) zips.clear(); // (대소문자를 안 가리는 디스크에서는 같은 파일을 여러 이름으로 부를 수 있음: 끝없이 쌓이지 않게)
   zips.set(file, { tag, p }); p.catch(() => { if (zips.get(file) && zips.get(file).p === p) zips.delete(file); });
   return p;
 }

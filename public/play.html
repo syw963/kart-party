@@ -254,7 +254,10 @@ window.__fs = (function () {
       if (!me && HUB && HUB.name && !hubJoined && m.reason !== 'kicked') { hubJoined = true; $('name').value = HUB.name; join(); } // 허브에서 넘어오면 바로 참가
       render(); return;
     }
-    if (m.t === 'state') { snap = m; snapAt = performance.now(); render(); if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'state') {
+      snap = m; snapAt = performance.now();
+      if (m.phase === 'race' && window.Campus && window.Campus.hush) { var cq = ((Track.DEFS[m.track] || {}).theme || {}).campus; window.Campus.hush(cq && cq.set); } // 이번 판에 안 쓰는 캠퍼스 묶음은 그만 받음
+      render(); if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'error') {
       if (m.code === 'replaced') { stopped = true; $('stopmsg').textContent = '다른 창에서 같은 사람으로 들어왔어요.'; render(); return; }
       joinMsg = { bad_name: '닉네임을 입력해 주세요', full: '자리가 꽉 찼어요', in_game: '경기 중이에요. 끝나면 참가할 수 있어요', bad_key: '다시 시도해 주세요' }[m.code] || '참가할 수 없어요';
