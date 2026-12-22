@@ -1089,12 +1089,18 @@
       let ds = k.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
       if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
     }
-    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
+    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && !(T.cl && !R && bareAhead(T, c.s)) && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
     if (R) pace(c, inp, R, c.s, sp);
     afterDrift(c, inp, err, o, c.d - mid, hfw, K);
     dodge(c, inp, T, sp, o.dodge, c.d - mid, hfw);
     if (pStop !== null) stopAt(pStop, sp, inp);
     if (T.trains.length) trainWait(c, inp, T, sp, o);
+  }
+  // 본 코스의 벽 없는 급한 굽이가 BARE m 안에 있는지: 부스터를 켠 채 들어가면 바깥으로 밀려 떨어지므로 봇은 그 앞에서 아껴 둠
+  const BARE = 90;
+  function bareAhead(T, s) {
+    if (!T.bare) T.bare = T.corners.filter((k) => k.r <= 20 && Math.abs(k.turn) > 1.2 && T.cl[Math.round((k.s0 + k.s1) / 2 / T.ds) % T.N]);
+    return T.bare.some((k) => { let ds = k.s1 - s; if (ds < 0 && !T.open) ds += T.len; return ds > 0 && ds < BARE; });
   }
   // 길 C(본 코스 · 갈림길) 위의 (s, d)에서 다음 프레스를 보고 갈 줄을 고름: 가려는 줄에 걸리면 옆의 빈 줄로(prHold), 빈 줄이 없고 내가 지나갈 때 내려와 있을 것 같으면 그 앞에 섬(prStop = 멈출 자리까지 남은 거리, 아니면 null)
   let prHold = false, prStop = null;

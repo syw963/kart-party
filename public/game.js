@@ -1227,7 +1227,7 @@ function* worldSteps(id) {
     for (let s = c.s0 + 2; s < c.s1 + 5; s += turn ? 21 : 6.5) {
       const p = Track.posAt(T, s, sg * ((sg > 0 ? T.hl : T.hr)[((Math.round(s / T.ds) % N) + N) % N] + (turn ? 0.35 : 1.4))), q = Track.posAt(T, s - 16, 0);
       if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2) || nearRail(p.x, p.z, 3.4)) continue; // (레일이 지나가는 문 앞에는 안 세움)
-      boards.push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg]);
+      boards.push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg]); if (th.pit && T.cl && T.cl[((Math.round(s / T.ds) % N) + N) % N] & (sg > 0 ? 1 : 2)) boards[boards.length - 1].push(p.y + th.pit.deep); // (벽 없는 굽이: 기둥이 구덩이 바닥에서 올라옴)
     }
   }
   const m = new THREE.Matrix4(), qt = new THREE.Quaternion(), ev = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
