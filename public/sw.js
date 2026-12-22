@@ -15,6 +15,7 @@ const FILES = [
 const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
 const KEYS = new Set(FILES.map((f) => new URL(f, scope).href));
+const CAMPUS = new URL('campus/', scope).href; // 원본 캠퍼스 묶음(민사고 코스, 코스마다 약 11MB): 처음부터 다 받지 않고, 그 코스를 연 적이 있으면 저장해 둠
 const keyOf = (url) => { const u = new URL(url); return u.origin + u.pathname; }; // ?v=…, ?t=…, ?next=… 는 떼고 저장
 
 self.addEventListener('install', (e) => {
@@ -32,7 +33,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const key = keyOf(req.url);
-  if (!KEYS.has(key)) return; // 목록에 없는 것은 손대지 않음
+  if (!KEYS.has(key) && !key.startsWith(CAMPUS)) return; // 목록에 없는 것은 손대지 않음
   const nav = req.mode === 'navigate';
   if (!nav && e.clientId && stale.has(e.clientId)) { e.respondWith(caches.match(key).then((s) => s || fetch(req))); return; } // 저장본 화면: 같은 판의 저장본으로
   const net = fetch(req).then((r) => {

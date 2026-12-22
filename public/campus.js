@@ -61,6 +61,11 @@
       if (vL2 > 3.5 && !gl_FrontFacing) { if (vL2 > 5.5) { gl_FragColor = vec4(film(vec3(.80, .93, 1.08)), 1.); return; } vec3 a = vL2 > 4.5 ? vec3(.50, .34, .19) * (.8 + .2 * step(.09, fract((vP.x * .83 + vP.z * .56) * .8))) : vec3(.78, .765, .73); gl_FragColor = vec4(film(a * (.62 - .10 * N.x - .06 * N.z - .06 * N.y)), 1.); return; } // 길이 뚫은 자리로 보이는 건물 겉껍데기의 안쪽: 회벽 · 나무 천장
       if (dot(N, V) < 0. && !gl_FrontFacing && vL2 < 1.5) { N = -N; A = ambient(N); }
       #endif
+      #ifdef TWO
+      vec2 ux = dFdx(vU), uy = dFdy(vU); vec3 px = dFdx(vP), py = dFdy(vP);
+      if (vL2 > 4.5 && vL2 < 5.5) { // 기와: 원본의 bumpMap(기와 그림의 밝기로 골을 냄, 세기 2.2). 없으면 해를 받은 지붕이 통째로 번쩍임
+        vec2 h = 2.2 * vec2(tile(vL.x, vU + ux).r - t.r, tile(vL.x, vU + uy).r - t.r); vec3 X = normalize(px), Y = normalize(py), r1 = cross(Y, N), r2 = cross(N, X); float k = dot(X, r1); N = normalize(abs(k) * N - sign(k) * (h.x * r1 + h.y * r2)); A = ambient(N); }
+      #endif
       vec3 alb = vC.rgb * t.rgb; float nl = max(dot(N, uSunD), 0.), s = nl > 0. ? nl * sun(vP, N) : 0., ro = vL.y, me = vL.z;
       vec3 c = alb * (1. - me) * (uSunC * s + A * .97);
       if (ro > .7) c += A * .03 + uSunC * s * .018;
