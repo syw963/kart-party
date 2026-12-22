@@ -48,7 +48,7 @@ function inPage() {
   T.plazas.forEach((pl, k) => { for (let a = 0; a < 6.283; a += 1 / pl.r) { const cx = Math.cos(a), cz = Math.sin(a); edge(pl.x + cx * pl.r, pl.z + cz * pl.r, -cx, -cz, -cz, cx, pl.y, '광장' + k); } });
   // 다각형 광장 · 폭이 뚝 바뀌는 자리의 둘레(안쪽에서) · 섬(바깥쪽에서). 꼭짓점 0.8m 안은 다른 변이 밀 수 있어서 뺌
   const ring = (A, inward, tag) => { for (let e = 0; e < A.n; e++) { const p = A.pts[e], q = A.pts[(e + 1) % A.n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), tx = (q[0] - p[0]) / l, tz = (q[1] - p[1]) / l, sg = A.sg * (inward ? -1 : 1);
-    for (let u = l > 2 ? 0.9 : l / 2; u < l; u += 0.7) edge(p[0] + tx * u, p[1] + tz * u, tz * sg, -tx * sg, tx, tz, A.C ? Track.groundAt(T, p[0], p[1], null, o) : A.y, tag); } };
+    for (let u = l > 2 ? 0.9 : l / 2; u < l; u += 0.7) edge(p[0] + tx * u, p[1] + tz * u, tz * sg, -tx * sg, tx, tz, A.C ? Track.stripY(A, p[0], p[1]) : A.y, tag); } };
   (T.areas || []).forEach((A, k) => ring(A, true, (A.C ? '폭 바뀜 s=' + Math.round(A.s0) : '각진 광장' + k)));
   (T.islands || []).forEach((A, k) => ring(A, false, '섬' + k));
   // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면(차 반지름 0.8m) 반드시 밀려나야 함
