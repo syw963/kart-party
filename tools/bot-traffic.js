@@ -9,7 +9,8 @@
 //       solo  : 견줄 기준 — 봇마다 혼자 달린 것처럼 (서로 슬립스트림도 없음. 바나나만 같이 씀)
 //   TR='{"ttc":4}'  비켜 가기 숫자(kart.js의 TR)를 잠깐 바꿔서 돌려 보기
 //   FALLS=1  낭떠러지로 떨어질 때마다 자리를 찍음
-//   LEVEL=봇 실력(0 쉬움 ~ 5 신, 기본 1, 쉼표로 여럿)  RACES=코스마다 판 수(기본 4)  BOTS=봇 수(기본 7)  LAPS=바퀴(기본: 코스 기본값)  JOBS=동시에 돌릴 수
+//   MIX=5,6,7  난이도끼리 붙이기: 한 판에 여러 실력을 섞어(자리는 판마다 무작위) 실력마다 평균 등수 · 1등 비율 · 완주 시간을 보여 줌 (LEVEL 대신)
+//   LEVEL=봇 실력(0 쉬움 ~ 7 종말, 기본 1, 쉼표로 여럿)  RACES=코스마다 판 수(기본 4)  BOTS=봇 수(기본 7)  LAPS=바퀴(기본: 코스 기본값)  JOBS=동시에 돌릴 수
 //   재는 것 (봇 한 대가 달린 시간 중):
 //     겹침  : 다른 차와 몸이 겹쳐 있던 시간 비율 (앞뒤 원 둘씩, 반지름 P.R)
 //     포개짐 : 거의 같은 자리(가운데끼리 1.3m 안)에 있던 시간 비율 — 화면에서 '한 대처럼 포개져' 보이는 것
@@ -31,11 +32,12 @@ function race(id, level, nBots, seed, mode) {
   const T = Track.build(id), rnd = rng(seed), laps = T.p2p ? 1 : Number(process.env.LAPS) || T.laps;
   const avoid = mode === 'new' || mode === 'ghost', bump = mode === 'new', alone = mode === 'solo';
   T.banGone.fill(0); T.t0 = 0; const banBack = [];
-  const cars = [];
+  const cars = [], mix = Array.isArray(level) ? Array.from({ length: nBots }, (_, k) => level[(k + seed) % level.length]) : null; // mix: 봇마다 다른 실력
+  if (mix) for (let i = nBots - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = mix[i]; mix[i] = mix[j]; mix[j] = t; }
   for (let k = 0; k < nBots; k++) {
     const g = Track.grid(T, k), kt = Math.floor(rnd() * NT), c = Kart.create(g.x, g.z, g.yaw, kt);
-    const cfg = BOT.config(k, level);
-    cars.push({ k, kt, c, cfg, inp: Kart.newInput(), ps: Track.newProgress(), started: false, fin: null, sx: g.x, sz: g.z, sAt: 0, ov: 0, deep: 0, near: 0, live: 0, hits: 0, hard: 0, walls: 0, hitT: -9, stuck: 0, falls: 0 });
+    const lv = mix ? mix[k] : level, cfg = BOT.config(k, lv);
+    cars.push({ k, lv, kt, c, cfg, inp: Kart.newInput(), ps: Track.newProgress(), started: false, fin: null, sx: g.x, sz: g.z, sAt: 0, ov: 0, deep: 0, near: 0, live: 0, hits: 0, hard: 0, walls: 0, hitT: -9, stuck: 0, falls: 0 });
   }
   const list = cars.map((q) => q.c), res = {}, touch = new Float64Array(nBots * nBots).fill(-9);
   for (const q of cars) if (avoid) q.cfg.drive.cars = list;
@@ -94,7 +96,7 @@ function race(id, level, nBots, seed, mode) {
       if (ov) A.ov += TICK * H; if (deep) A.deep += TICK * H; if (near) A.near += TICK * H;
     }
   }
-  return cars.map((q) => ({ kt: q.kt, t: q.fin != null ? q.fin : maxT, done: q.fin != null, live: q.live, ov: q.ov, deep: q.deep, near: q.near, hits: q.hits, hard: q.hard, walls: q.walls, stuck: q.stuck, falls: q.falls }));
+  return cars.map((q) => ({ lv: q.lv, kt: q.kt, t: q.fin != null ? q.fin : maxT, done: q.fin != null, live: q.live, ov: q.ov, deep: q.deep, near: q.near, hits: q.hits, hard: q.hard, walls: q.walls, stuck: q.stuck, falls: q.falls }));
 }
 // 두 차 몸 사이의 빈 거리 (음수면 겹침): 앞뒤 원 두 개씩 중 가장 가까운 것
 function bodyGap(a, b) {
@@ -108,13 +110,13 @@ function bodyGap(a, b) {
 
 if (!isMainThread) {
   const { id, levels, modes, races, nBots, seed } = workerData, out = {};
-  for (const mode of modes) for (const lv of levels) { const k = mode + ':' + lv; out[k] = []; for (let r = 0; r < races; r++) out[k].push(race(id, lv, nBots, seed + r * 7919, mode)); }
+  for (const mode of modes) for (const lv of levels) { const k = mode + ':' + (Array.isArray(lv) ? '섞음' : lv); out[k] = []; for (let r = 0; r < races; r++) out[k].push(race(id, lv, nBots, seed + r * 7919, mode)); }
   parentPort.postMessage({ id, name: Track.build(id).name, out });
   return;
 }
 
 const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id);
-const MODES = (process.env.MODE || 'old,new').split(','), LEVELS = (process.env.LEVEL || '1').split(',').map(Number);
+const MODES = (process.env.MODE || (process.env.MIX ? 'new' : 'old,new')).split(','), MIX = process.env.MIX ? process.env.MIX.split(',').map(Number) : null, LEVELS = MIX ? [MIX] : (process.env.LEVEL || '1').split(',').map(Number);
 const RACES = Number(process.env.RACES) || 4, NB = Number(process.env.BOTS) || 7, JOBS = Number(process.env.JOBS) || os.cpus().length;
 const pad = (s, n) => { s = String(s); let w = 0; for (const ch of s) w += ch.charCodeAt(0) > 0x2e80 ? 2 : 1; return s + ' '.repeat(Math.max(0, n - w)); };
 const pc = (v) => (v * 100).toFixed(1).padStart(5) + '%';
@@ -146,7 +148,7 @@ function summary(rs) {
     next();
   });
   got.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id));
-  console.log(`봇 ${NB}대 · 코스마다 ${RACES}판 · 실력 ${LEVELS.join(',')} · ${((Date.now() - t0) / 1000).toFixed(0)}초\n`);
+  console.log(`봇 ${NB}대 · 코스마다 ${RACES}판 · 실력 ${MIX ? MIX.join(' 대 ') : LEVELS.join(',')} · ${((Date.now() - t0) / 1000).toFixed(0)}초\n`);
   console.log(pad('코스', 18) + pad('방식', 8) + '  겹침  포개짐   붙음  닿음/분 세게 벽/분  복귀 추락 미완주   평균 시간  꼴찌-1등  ' + Kart.TYPES.map((k) => pad(k.name, 7)).join(''));
   const tot = {};
   for (const g of got) for (const key of Object.keys(g.out)) {
@@ -157,6 +159,12 @@ function summary(rs) {
   for (const key of Object.keys(tot)) {
     const s = summary(tot[key]);
     console.log(pad('전체', 18) + pad(key, 8) + pc(s.ov) + ' ' + pc(s.deep) + ' ' + pc(s.near) + (bumpOf(key) ? s.hits.toFixed(1).padStart(7) + s.hard.toFixed(1).padStart(5) : '      -    -') + s.walls.toFixed(1).padStart(6) + String(s.stuck).padStart(6) + String(s.falls).padStart(5) + String(s.dnf).padStart(6) + (s.t.toFixed(1) + '초').padStart(12) + (s.spread.toFixed(1) + '초').padStart(9) + '  ' + s.type.map((v) => pad((v >= 0 ? '+' : '') + v.toFixed(1) + '%', 7)).join(''));
+  }
+  if (MIX) for (const key of Object.keys(tot)) { // 실력마다: 같이 달린 판에서의 등수
+    const by = {};
+    for (const r of tot[key]) r.slice().sort((a, b) => (b.done - a.done) || a.t - b.t).forEach((x, k) => { const b = by[x.lv] = by[x.lv] || { n: 0, place: 0, win: 0, t: 0 }; b.n++; b.place += k + 1; if (!k) b.win++; b.t += x.t; });
+    console.log('\n' + key + ' — 한 판에 섞어 달린 결과');
+    for (const lv of Object.keys(by)) { const b = by[lv]; console.log('  ' + pad(BOT.LEVELS[lv].name, 8) + '평균 ' + (b.place / b.n).toFixed(2) + '등 · 1등 ' + pc(b.win / tot[key].length) + ' · 평균 ' + (b.t / b.n).toFixed(1) + '초 (' + b.n + '대)'); }
   }
 })();
 function bumpOf(key) { return key.startsWith('new'); }
