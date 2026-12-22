@@ -6,3 +6,6 @@ data/
 
 # 맥이 만드는 파일
 .DS_Store
+
+# 민사고 캠퍼스 굽는 도구가 쓰는 원본 자료 (109MB, 프로젝트 파일의 kart-kmla/campus-raw 에서 복사)
+tools/campus/raw

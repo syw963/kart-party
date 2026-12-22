@@ -5,16 +5,17 @@
 //    새 화면을 받았으면 게임 파일도 (끊기지 않는 한) 새것을 기다림. (예전 화면 + 새 kart.js가 섞이면 봇이 멈추는 등 고장남)
 //  - 웹(GitHub Pages)에 올렸을 때만 practice.html이 이 파일을 등록함. node server.js로 여는 게임에는 안 걸림.
 //  - 게임 파일을 새로 만들면 아래 FILES에 이름을 더해 주세요(안 더해도 인터넷이 될 때는 그냥 받아 씀).
-const CACHE = 'kart-practice-4'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
+const CACHE = 'kart-practice-5'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
 const FILES = [
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
-  'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'kmlamap.js', 'kmladeco.js', 'kmlachung.js', 'kmladasan.js', 'kmladorm.js', 'kmlavillage.js', 'kmlayard.js', 'kmlaforest.js', 'vendor/three.module.min.js',
+  'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png',
 ];
 const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
 const KEYS = new Set(FILES.map((f) => new URL(f, scope).href));
+const CAMPUS = new URL('campus/', scope).href; // 원본 캠퍼스 묶음(민사고 코스, 코스마다 약 11MB): 처음부터 다 받지 않고, 그 코스를 연 적이 있으면 저장해 둠
 const keyOf = (url) => { const u = new URL(url); return u.origin + u.pathname; }; // ?v=…, ?t=…, ?next=… 는 떼고 저장
 
 self.addEventListener('install', (e) => {
@@ -32,7 +33,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const key = keyOf(req.url);
-  if (!KEYS.has(key)) return; // 목록에 없는 것은 손대지 않음
+  if (!KEYS.has(key) && !key.startsWith(CAMPUS)) return; // 목록에 없는 것은 손대지 않음
   const nav = req.mode === 'navigate';
   if (!nav && e.clientId && stale.has(e.clientId)) { e.respondWith(caches.match(key).then((s) => s || fetch(req))); return; } // 저장본 화면: 같은 판의 저장본으로
   const net = fetch(req).then((r) => {

@@ -617,7 +617,7 @@ function onCarState(p, m) {
   const st = p.st;
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
-  st.y = a.length > 7 ? Math.max(-10, Math.min(80, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
+  st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
   st.f = (Number(m.f) | 0) & 8159; st.T = ts; // (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
@@ -807,10 +807,15 @@ setInterval(tick, TICK_MS);
 // ---------- HTTP ----------
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
-function sendFile(res, file) {
+function sendFile(res, file, req) {
+  if (req && file.startsWith(path.join(PUBLIC_DIR, 'campus') + path.sep)) return fs.stat(file, (err, st) => { // 원본 캠퍼스 묶음(약 11MB): 폰이 한 번 받은 것은 그대로면 다시 안 보냄
+    const tag = err ? '' : `"${st.size}-${Math.round(st.mtimeMs)}"`;
+    if (tag && req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); return res.end(); }
+    fs.readFile(file, (e, buf) => { res.writeHead(e ? 404 : 200, e ? {} : { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: tag }); res.end(e ? 'Not found' : buf); });
+  });
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
@@ -853,7 +858,7 @@ const server = http.createServer((req, res) => {
   }
   const file = path.normalize(path.join(PUBLIC_DIR, pathname));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
-  sendFile(res, file);
+  sendFile(res, file, req);
 });
 
 // ---------- WebSocket ----------

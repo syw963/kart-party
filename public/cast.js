@@ -119,6 +119,7 @@ class Sight {
     x0 -= 70; z0 -= 70; const nx = this.nx = Math.ceil((x1 + 70 - x0) / C), nz = this.nz = Math.ceil((z1 + 70 - z0) / C); this.x0 = x0; this.z0 = z0;
     const list = []; stage.world.traverse((o) => { if (o.isMesh && !SEE_THROUGH.test(o.name) && !(o.material.transparent && o.material.opacity < 0.7)) list.push(o); });
     for (const o of list) {
+      if (o.userData.sight !== undefined) { const q = o.userData.sight && o.userData.sight(); if (q) { tris.push(q); n += q.length / 9; } yield; continue; } // 셰이더가 자리를 정하는 것(원본 캠퍼스의 나무 · 하늘)은 스스로 알려 준 모양으로
       const pos = o.geometry.attributes.position, idx = o.geometry.index, cnt = Math.floor((idx ? idx.count : pos.count) / 3) * 3, copies = o.isInstancedMesh ? o.instanceMatrix.count : 1; o.updateWorldMatrix(true, false);
       const out = new Float32Array(cnt * 3 * copies); let k = 0;
       for (let c = 0; c < copies; c++) {
