@@ -51,7 +51,7 @@
     const hex = (s) => { const c = new THREE.Color(s); return [c.r, c.g, c.b]; }, [snow, shade, rock, rock2] = (q.colors || ['#e4edfb', '#c3d3ef', '#8296c4', '#6f83b4']).map(hex), sun = [0.431, 0.862, 0.287], pos = [], cols = [];
     const tri = (a, b, c) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let ax = uy * vz - uz * vy, ay = uz * vx - ux * vz, az = ux * vy - uy * vx; const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
-      const r = hash(Math.round(a[0] + c[0]), Math.round(a[2] + b[2])), e = ay > 0.74 ? snow : ay > 0.6 ? shade : r < 0.5 ? rock : rock2, L = (0.66 + 0.4 * Math.max(0, ax * sun[0] + ay * sun[1] + az * sun[2])) * (0.97 + r * 0.06);
+      const r = hash(Math.round(a[0] + c[0]), Math.round(a[2] + b[2])), e = ay > 0.66 ? snow : ay > 0.48 ? shade : r < 0.5 ? rock : rock2, L = (0.66 + 0.4 * Math.max(0, ax * sun[0] + ay * sun[1] + az * sun[2])) * (0.97 + r * 0.06);
       pos.push(...a, ...b, ...c); for (let t = 0; t < 3; t++) cols.push(Math.min(1, e[0] * L), Math.min(1, e[1] * L), Math.min(1, e[2] * L));
     };
     for (let j = 0; j + 1 < nz; j++) { yield; for (let i = 0; i + 1 < nx; i++) {
@@ -131,7 +131,7 @@
     // ----- 얼음 동굴: 비쳐 보이는 반원 통 + 흰 격자선 q.cave = [s0, s1, 높이] -----
     if (q.cave) { const [s0, s1, h] = q.cave, M = lite ? 8 : 12, step = 5, P = (s, j, e = 0) => { const a = j / M * Math.PI, c = Math.cos(a), w = half(-1, s, c >= 0 ? 1 : -1) + 0.9 + e, p = at(-1, s, c * w); return [p.x, p.y - 0.4 + Math.pow(Math.sin(a), 0.86) * (h + e), p.z]; }, mp = [], n = Math.round((s1 - s0) / step);
       for (let i = 0; i < n; i++) { yield; const s = s0 + i * step; for (let j = 0; j < M; j++) { const a = P(s, j), b = P(s, j + 1), c = P(s + step, j), d = P(s + step, j + 1); mp.push(...a, ...b, ...c, ...b, ...d, ...c); }
-        for (let j = 0; j < M; j++) { const a = P(s - 0.16, j, -0.1), b = P(s - 0.16, j + 1, -0.1), c = P(s + 0.16, j + 1, -0.1), d = P(s + 0.16, j, -0.1); G0.two(a, b, c, d, WHITE); if (j && !(j % 2)) { const u = P(s, j - 0.045, -0.1), v = P(s, j + 0.045, -0.1), x = P(s + step, j + 0.045, -0.1), y = P(s + step, j - 0.045, -0.1); G0.two(u, v, x, y, '#d6f4fd'); } }
+        for (let j = 0; j < M; j++) { const a = P(s - 0.3, j, -0.1), b = P(s - 0.3, j + 1, -0.1), c = P(s + 0.3, j + 1, -0.1), d = P(s + 0.3, j, -0.1); G0.two(a, b, c, d, WHITE); if (j && !(j % 2)) { const u = P(s, j - 0.08, -0.1), v = P(s, j + 0.08, -0.1), x = P(s + step, j + 0.08, -0.1), y = P(s + step, j - 0.08, -0.1); G0.two(u, v, x, y, '#d6f4fd'); } }
         if (i % 2 && !lite) for (let e = 0; e < 3; e++) { const p = P(s + rnd() * step, M * (0.3 + rnd() * 0.4), -0.15); icicle(W0.fine(), p[0], p[1], p[2], 0.2 + rnd() * 0.22, 0.8 + rnd() * 1.5, ICE); } }
       for (const s of [s0, s0 + n * step]) { const pts = []; for (let j = 0; j <= M; j++) pts.push(P(s, j, 0.25)); sweep(G0, pts, 0.62, 6, '#e6faff'); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#79d9f3', transparent: true, opacity: 0.42, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })); m.name = 'shafts'; world.add(m); }
