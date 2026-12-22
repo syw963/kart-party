@@ -107,6 +107,7 @@
         <h3 class="in">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
         <h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto;min-width:calc(5.6 * var(--u));white-space:nowrap">기본 카트만</h3><button class="opt" id="basic">끔</button>
+        <h3 class="in" title="폰이 버벅이면 켜세요. 모든 폰의 먼 배경과 자잘한 장식을 줄여요">가벼운 그래픽</h3><button class="opt" id="lite">끔</button>
         <span id="banwrap" style="display:contents"><h3 class="in">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3>봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
         <h3 class="in">봇 실력</h3><button class="opt" id="botlv">보통</button><span class="note" style="flex:1 1 calc(14 * var(--u));min-width:0;margin-left:var(--u);color:#8b90a3">봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요</span></div>
@@ -206,6 +207,7 @@
     $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
     $('basic').textContent = (snap.settings.basic ? '켬' : '끔') + (snap.basicLock ? ' (서버 설정)' : ''); $('basic').classList.toggle('sel', !!snap.settings.basic); $('basic').disabled = !!snap.basicLock; // 켜면 폰에서 고른 카트 종류와 상관없이 모두 기본 카트
     $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
+    $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
     $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = ['쉬움', '보통', '어려움', '최강', '지옥', '신'][snap.settings.botLevel] || '보통';
     var ready = snap.players.filter(function (q) { return q.connected; }).length;
@@ -251,6 +253,7 @@
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
   $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
+  $('lite').onclick = function () { if (snap) send({ t: 'set', k: 'lite', v: !snap.settings.lite }); };
   $('basic').onclick = function () { if (snap && !snap.basicLock) send({ t: 'set', k: 'basic', v: !snap.settings.basic }); };
   $('botm').onclick = function () { if (snap) send({ t: 'bots', n: Math.max(0, snap.settings.bots - 1) }); };
   $('botp').onclick = function () { if (snap) send({ t: 'bots', n: Math.min(snap.max - 1, snap.settings.bots + 1) }); };

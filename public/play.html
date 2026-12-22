@@ -94,6 +94,7 @@
     </div>
     <div id="acctslot-wait"></div>
     <button class="ghost" id="btnedit">버튼 크기 · 위치 바꾸기</button>
+    <button class="ghost" id="lite" title="폰이 버벅이면 '가볍게'로 바꿔 보세요. 먼 배경과 자잘한 장식을 줄여요">그래픽: 보통</button>
     <button class="ghost" id="snd">소리 켜짐</button>
     <button class="ghost" id="full">전체화면으로 하기</button>
     <p id="fullhint" hidden>아이폰은 사파리의 공유 버튼 → ‘홈 화면에 추가’로 연 다음 들어오면 전체화면이 돼요</p>
@@ -145,7 +146,7 @@ window.__fs = (function () {
     for (var i = 0; i < src.length; i++) { var c = src.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (Math.imul(h2, 33) + c) | 0; }
     return 'd' + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
   })();
-  var LAYOUT_NAME = 'kp_layout';
+  var LAYOUT_NAME = 'kp_layout', LITE_NAME = 'kp_lite';
   var key = store.get(KEY_NAME);
   if (!key || key.length < 8) {
     key = '';
@@ -160,6 +161,7 @@ window.__fs = (function () {
 
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   var api = {
+    lite: function () { return myLite(); }, // 이 폰에서 켠 '가벼운 그래픽'
     send: send,
     me: function () { return me; },
     snap: function () { return snap; },
@@ -207,7 +209,7 @@ window.__fs = (function () {
   function loadGame() {
     if (game || loading) return;
     loading = true;
-    import('/game.js').then(function (mod) { game = mod; window.__game = mod; loading = false; syncGame(); })
+    import('/game.js').then(function (mod) { game = mod; window.__game = mod; loading = false; syncGame(); prep(); })
       .catch(function (e) { loading = false; joinMsg = '게임을 불러오지 못했어요: ' + (e && e.message); render(); });
   }
   // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔
@@ -219,6 +221,14 @@ window.__fs = (function () {
     } else if (!racing && gameOn) { gameOn = false; game.stop(); }
   }
 
+  // 다음에 달릴 코스를 대기실에서 미리 지어 둠 (시작할 때 화면이 안 멈추게). 메인 화면에서 코스를 이리저리 누르는 동안은 0.5초마다 마지막 것만
+  var prepTimer = 0;
+  function prep() {
+    if (prepTimer || !game || !game.prepare) return;
+    prepTimer = setTimeout(function () { prepTimer = 0; if (me && snap && snap.phase === 'lobby' && !gameOn) game.prepare(snap.next || snap.track, !!snap.settings.lite || myLite()); }, 500);
+  }
+  function myLite() { return store.get(LITE_NAME) === '1'; } // 이 폰만 가벼운 그래픽
+  $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
   function show(id) { ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }
   (function () { // 소리: 화면을 한 번 눌러야 브라우저가 소리를 허락함 → 아무 데나 누를 때마다 풀어 줌
     var S = window.Sfx, btn = $('snd');
@@ -304,6 +314,8 @@ window.__fs = (function () {
     loadGame(); // 시작할 때 기다리지 않도록 미리 불러 둠
     show('scr-wait');
     if (!snap) return;
+    prep();
+    $('lite').disabled = !!snap.settings.lite; $('lite').textContent = '그래픽: ' + (snap.settings.lite ? '가볍게 (메인 화면에서 켬)' : myLite() ? '가볍게' : '보통');
     $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
     var rndOn = snap.settings.random && snap.phase === 'lobby'; // 코스 랜덤: 시작하면 정해짐
     $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : '');

@@ -1590,25 +1590,62 @@
     return p;
   }
 
+  // 중심선을 BLK칸씩 묶은 상자 (locate가 전체를 찾을 때 먼 묶음을 건너뜀)
+  const BLK = 16; let lbs = new Float64Array(512);
+  function blocks(C, M) { // 칸 묶음마다 [x 작은 쪽, 큰 쪽, z 작은 쪽, 큰 쪽]
+    const n = Math.ceil(M / BLK), B = new Float64Array(n * 4), xs = C.xs, zs = C.zs, N = C.N;
+    for (let b = 0; b < n; b++) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = b * BLK, e = Math.min(M, k + BLK); k <= e; k++) { const i = k < N ? k : k - N; if (xs[i] < x0) x0 = xs[i]; if (xs[i] > x1) x1 = xs[i]; if (zs[i] < z0) z0 = zs[i]; if (zs[i] > z1) z1 = zs[i]; }
+      B[b * 4] = x0; B[b * 4 + 1] = x1; B[b * 4 + 2] = z0; B[b * 4 + 3] = z1;
+    }
+    C.blk = B; C.blkOf = xs; if (n > lbs.length) lbs = new Float64Array(n * 2);
+    return B;
+  }
   // (x, z)에서 가장 가까운 중심선 위치. hint(이전에 찾은 점 번호) 근처만 찾아서 빠름. hint가 없으면 전체를 찾음.
   // out: { i, s, d, nx, nz, end } — nx,nz는 그 자리의 옆 방향(d가 커지는 쪽). end는 열린 길의 양 끝을 벗어났다는 뜻
   // yRef: 본 코스가 자기 위를 지나가는 코스(T.selfX)에서 전체를 찾을 때, 이 높이와 같은 층에 있는 구간만 봄 (없으면 무시)
+  // 전체를 찾을 때는 BLK칸씩 묶은 상자(blocks)로 먼저 거름: 상자까지의 거리가 이미 찾은 것보다 멀면 그 안은 안 봄 (결과는 하나하나 다 본 것과 완전히 같음: tools/locate-check.js)
   function locate(T, x, z, hint, win, out, yRef) {
     const N = T.N, xs = T.xs, zs = T.zs, open = !!T.open, M = open ? N - 1 : N;
-    let from = 0, count = M, ys = null, skipA = 0, skipB = 0;
-    if (!open && hint != null && hint >= 0) { const w = win || 10; from = hint - w; count = 2 * w + 1; }
-    else if (T.skipB) { skipA = T.skipA; skipB = T.skipB; }
-    if (!(hint != null && hint >= 0) && !open && T.selfX && yRef != null) ys = T.ys;
     let best = Infinity, bi = 0, bt = 0, braw = 0;
-    for (let k = 0; k < count; k++) {
-      const i = open ? k : ((from + k) % N + N) % N, j = i + 1 === N ? 0 : i + 1;
-      if (skipB && i > skipA && i < skipB) continue; // (웜홀 사이의 가짜 길)
-      if (ys && Math.abs(ys[i] - yRef) > LAYER) { if (k === count - 1 && best === Infinity) { ys = null; k = -1; } continue; } // 그 층에 아무것도 없으면 층을 안 가리고 다시
-      const ax = xs[i], az = zs[i], bx = xs[j] - ax, bz = zs[j] - az;
-      const l2 = bx * bx + bz * bz, raw = l2 > 0 ? ((x - ax) * bx + (z - az) * bz) / l2 : 0;
-      const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-      const dx = x - (ax + bx * t), dz = z - (az + bz * t), d2 = dx * dx + dz * dz;
-      if (d2 < best) { best = d2; bi = i; bt = t; braw = raw; }
+    if (!open && hint != null && hint >= 0) { // 아는 자리 근처만
+      const w = win || 10; let i = ((hint - w) % N + N) % N;
+      for (let k = 2 * w; k >= 0; k--) {
+        const j = i + 1 === N ? 0 : i + 1, ax = xs[i], az = zs[i], bx = xs[j] - ax, bz = zs[j] - az;
+        const l2 = bx * bx + bz * bz, raw = l2 > 0 ? ((x - ax) * bx + (z - az) * bz) / l2 : 0;
+        const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+        const dx = x - (ax + bx * t), dz = z - (az + bz * t), d2 = dx * dx + dz * dz;
+        if (d2 < best) { best = d2; bi = i; bt = t; braw = raw; }
+        i = j;
+      }
+    } else {
+      const skipA = T.skipB ? T.skipA : 0, skipB = T.skipB || 0, B = T.blkOf === xs ? T.blk : blocks(T, M), nb = B.length >> 2, L = lbs;
+      let ys = !(hint != null && hint >= 0) && !open && T.selfX && yRef != null ? T.ys : null, near = 0, lo = Infinity;
+      for (let b = 0, q = 0; b < nb; b++, q += 4) { // 상자까지의 거리(제곱)
+        const dx = x < B[q] ? B[q] - x : x > B[q + 1] ? x - B[q + 1] : 0, dz = z < B[q + 2] ? B[q + 2] - z : z > B[q + 3] ? z - B[q + 3] : 0, d = dx * dx + dz * dz;
+        L[b] = d; if (d < lo) { lo = d; near = b; }
+      }
+      for (;;) {
+        let lim = Infinity; // 가장 가까운 상자 안에서 찾은 거리 (이보다 먼 상자는 볼 필요가 없음)
+        for (let pass = 0; pass < 2; pass++) { // 0: lim 구하기, 1: 앞에서부터 차례로 (거리가 똑같으면 앞의 것)
+          for (let b = pass ? 0 : near, be = pass ? nb : near + 1; b < be; b++) {
+            if (pass && (L[b] > lim || L[b] > best * 1.000001 + 1e-6)) continue;
+            for (let i = b * BLK, e = Math.min(M, i + BLK); i < e; i++) {
+              if (skipB && i > skipA && i < skipB) continue; // (웜홀 사이의 가짜 길)
+              if (ys && Math.abs(ys[i] - yRef) > LAYER) continue;
+              const j = i + 1 === N ? 0 : i + 1, ax = xs[i], az = zs[i], bx = xs[j] - ax, bz = zs[j] - az;
+              const l2 = bx * bx + bz * bz, raw = l2 > 0 ? ((x - ax) * bx + (z - az) * bz) / l2 : 0;
+              const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+              const dx = x - (ax + bx * t), dz = z - (az + bz * t), d2 = dx * dx + dz * dz;
+              if (d2 < best) { best = d2; bi = i; bt = t; braw = raw; }
+            }
+          }
+          if (!pass) { lim = best * 1.000001 + 1e-6; best = Infinity; }
+        }
+        if (best === Infinity && ys) { ys = null; continue; } // 그 층에 아무것도 없으면 층을 안 가리고 다시
+        break;
+      }
     }
     const j = bi + 1 === N ? 0 : bi + 1;
     let ax = T.nx[bi] + (T.nx[j] - T.nx[bi]) * bt, az = T.nz[bi] + (T.nz[j] - T.nz[bi]) * bt;
