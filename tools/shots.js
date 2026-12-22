@@ -13,6 +13,7 @@ const B = require('./browser.js'), path = require('path');
       else { p = Track.posAt(T, s, d); const i = Math.round(s / T.ds) % T.N; tx = T.tx[i]; tz = T.tz[i]; y = Track.yAt(T, s); }
       for (const el of document.querySelectorAll('body > *')) if (!el.querySelector('canvas') && el.tagName !== 'CANVAS' && el.tagName !== 'SCRIPT') el.style.visibility = 'hidden';
       cam.up.set(0, 1, 0); cam.position.set(p.x - tx * back, y + h, p.z - tz * back); cam.lookAt(p.x + tx * 4, y, p.z + tz * 4); cam.fov = 60; cam.updateProjectionMatrix();
+      g.scene.traverse((m) => { if (m.name === 'props') m.visible = true; }); // (멀어서 꺼 둔 자잘한 장식도 켬: 카메라만 옮겨 찍으므로)
       g.renderer.render(g.scene, cam);
     }, [+s, +d || 0, +(h || 30), +(back || 22), /,/.test(s) ? s.split(',').map(Number) : null]);
     const file = path.join(dir, id + '-' + s.replace(/,/g, '_') + '.png'); await page.screenshot({ path: file }); console.log(file, page.errors.filter((e) => !/GPU stall/.test(e)).slice(0, 2));
