@@ -1552,20 +1552,21 @@
     if (d.links) r.links = d.links.map((ld) => Object.assign(part(ld), { pts: ld.pts.map((q) => [q[0] * k, q[1] * k, q[2] * k]) }));
     return r;
   }
-  function heights(C, def) {
+  function* heights(C, def) { // (yield: 나눠서 계산할 때 쉬어 가는 자리. 아래 shape)
     const N = C.N, ys = new Float32Array(N), cp = def.hills || [];
     // 단차: hills에 같은 s가 두 번 나오면(두 번째가 더 낮게) 그 자리에서 길이 뚝 떨어짐. 단차를 사이에 둔 양쪽은 따로 둥글게 펴서 단차가 그대로 남음
     const steps = []; for (let k = 0; k + 1 < cp.length; k++) if (Math.abs(cp[k + 1][0] - cp[k][0]) < 0.01) steps.push(cp[k][0]);
-    if (cp.length > 1 && steps.length) return stepHeights(C, def, cp, steps, ys);
+    if (cp.length > 1 && steps.length) return yield* stepHeights(C, def, cp, steps, ys);
     if (cp.length > 1) {
       for (let i = 0; i < N; i++) {
+        if (!(i & 511)) yield;
         const s = i * C.ds;
         if (s <= cp[0][0]) ys[i] = cp[0][1]; else if (s >= cp[cp.length - 1][0]) ys[i] = cp[cp.length - 1][1];
         else for (let k = 0; k < cp.length - 1; k++) if (s >= cp[k][0] && s <= cp[k + 1][0]) { ys[i] = cp[k][1] + (cp[k + 1][1] - cp[k][1]) * (s - cp[k][0]) / (cp[k + 1][0] - cp[k][0]); break; }
       }
       const R = def.smooth || 9, tmp = new Float32Array(N);
       for (let pass = 0; pass < 2; pass++) { // 꺾이는 곳을 둥글게
-        for (let i = 0; i < N; i++) { let a = 0; for (let k = -R; k <= R; k++) { const j = C.open ? Math.max(0, Math.min(N - 1, i + k)) : ((i + k) % N + N) % N; a += ys[j]; } tmp[i] = a / (2 * R + 1); }
+        for (let i = 0; i < N; i++) { if (!(i & 255)) yield; let a = 0; for (let k = -R; k <= R; k++) { const j = C.open ? Math.max(0, Math.min(N - 1, i + k)) : ((i + k) % N + N) % N; a += ys[j]; } tmp[i] = a / (2 * R + 1); }
         ys.set(tmp);
       }
     }
@@ -1580,9 +1581,10 @@
   }
 
   // 단차가 있는 높이: 조절점 사이는 직선(같은 s의 두 점 사이는 건너뜀), 둥글게 펴는 것은 단차를 넘지 않게 (넘는 쪽은 단차 바로 앞 · 뒤 값을 씀)
-  function stepHeights(C, def, cp, steps, ys) {
+  function* stepHeights(C, def, cp, steps, ys) {
     const N = C.N;
     for (let i = 0; i < N; i++) {
+      if (!(i & 511)) yield;
       const s = i * C.ds;
       if (s < cp[0][0]) ys[i] = cp[0][1]; else if (s >= cp[cp.length - 1][0]) ys[i] = cp[cp.length - 1][1];
       else for (let k = 0; k < cp.length - 1; k++) if (s >= cp[k][0] && s < cp[k + 1][0]) { ys[i] = cp[k][1] + (cp[k + 1][1] - cp[k][1]) * (s - cp[k][0]) / (cp[k + 1][0] - cp[k][0]); break; }
@@ -1592,6 +1594,7 @@
     const R = def.smooth || 9, tmp = new Float32Array(N), at = (k) => (C.open ? Math.max(0, Math.min(N - 1, k)) : ((k % N) + N) % N);
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < N; i++) {
+        if (!(i & 127)) yield;
         let a = ys[i];
         for (const dir of [1, -1]) { let last = ys[i], cur = i, stop = false; for (let k = 1; k <= R; k++) { const j = at(i + dir * k); if (!stop && j !== cur && brk[dir > 0 ? j : cur]) stop = true; if (!stop) { last = ys[j]; cur = j; } a += last; } }
         tmp[i] = a / (2 * R + 1);
@@ -1607,12 +1610,31 @@
   }
 
   const ZONE = { boost: 1, slow: 2, ice: 3, grass: 4 }; // 지대 종류 번호
-  const cache = {};
+  const cache = {}, metas = {}, jobs = {}; // 다 지은 코스 · 목록에 쓸 숫자 · 하다 만 계산 (코스 이름마다)
+  const has = (box, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(box, id); // ('__proto__' 같은 이름 거절)
   const LAYER = 3; // 같은 자리의 두 길 높이가 이보다 많이 다르면 위아래로 겹친 것 (고가도로)
+  // 코스 모양 계산. build는 한 번에, buildSteps는 yield마다 쉬어 가며 함 (3D가 도는 동안이나 대기실에서 한 번에 하면 폰 화면이 멈춤: `T = yield* Track.buildSteps(id)`).
+  // 한 코스의 계산은 언제나 하나뿐이라, 나눠서 하던 중에 build를 부르거나 여럿이 buildSteps를 불러도 하던 것을 이어서 하고 모두 같은 T를 받음. 하다가 그만둬도 한 만큼은 남아 있음
+  function* buildSteps(id) {
+    if (!has(DEFS, id)) return null;
+    while (!has(cache, id)) {
+      let r; try { r = (jobs[id] || (jobs[id] = shape(id))).next(); } catch (e) { delete jobs[id]; throw e; }
+      if (r.done) { delete jobs[id]; cache[id] = r.value; } else yield;
+    }
+    return cache[id];
+  }
   function build(id) {
-    if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(DEFS, id)) return null; // '__proto__' 같은 이름 거절
-    if (Object.prototype.hasOwnProperty.call(cache, id)) return cache[id];
-    const def = scaleDef(DEFS[id]), T = path(def.corners, true);
+    if (has(cache, id)) return cache[id];
+    for (const it = buildSteps(id); ;) { const r = it.next(); if (r.done) return r.value; }
+  }
+  // 코스 목록에 보여 줄 숫자만 (길이 · 편도인지 · 결승선 자리 · 바퀴 수): 계산의 맨 앞부분(outline)만 해서 코스를 다 짓는 것보다 훨씬 빠름
+  function meta(id) {
+    if (!has(DEFS, id)) return null;
+    if (!has(metas, id)) { const T = has(cache, id) ? cache[id] : outline(id, scaleDef(DEFS[id])); metas[id] = { len: T.len, p2p: T.p2p, fin: T.fin, laps: T.laps }; }
+    return metas[id];
+  }
+  function outline(id, def) { // 중심선 · 이름 · 결승선
+    const T = path(def.corners, true);
     T.id = id; T.name = def.name; T.laps = def.laps; T.width = def.width; T.half = def.width / 2; T.sectors = def.sectors || SECTORS;
     T.grip = def.grip || 1; // 1보다 작으면 미끄러운 길
     T.iceGrip = def.iceGrip || 0; // 빙판 지대(zones 'ice')의 접지력 배율을 코스마다 따로 (빼면 Kart.P.ICE_GRIP). 클수록 덜 미끄러움
@@ -1624,6 +1646,11 @@
       T.fin = Math.round(o.s); T.sectors = (def.sectors || SECTORS) + 1;
       const hb = def.hide || [130, 130]; T.hide = [T.fin + hb[0], T.len - hb[1]]; // 이 사이(돌아오는 길)는 그리지 않음. hide: [결승선 뒤로 보일 거리, 출발선 앞으로 보일 거리]
     }
+    return T;
+  }
+  // 나머지 전부. 오래 걸리는 반복문을 새로 넣으면 그 안에 yield를 하나 넣을 것. 단, 함께 쓰는 임시 상자(pd · tmpL …)의 값을 yield 너머까지 들고 있으면 안 됨 (쉬는 사이에 다른 코스 계산이나 화면이 덮어씀)
+  function* shape(id) {
+    const def = scaleDef(DEFS[id]), T = outline(id, def); yield;
     // 웜홀: s = warp[0]에 닿으면 s = warp[1]로 순간이동 (그 사이의 길은 이어 주기만 하는 가짜 길: 안 그리고, 자리 찾기에서도 뺌)
     T.warp = null; T.skipA = 0; T.skipB = 0;
     if (def.warp) {
@@ -1635,11 +1662,11 @@
     // 둥근 광장: 길이 지나가는 둥글고 넓은 마당 [x, z, 반지름, 높이]. 그 안은 어디든 달릴 수 있음
     T.plazas = (def.plazas || []).map((q) => ({ x: q[0], z: q[1], r: q[2], y: q[3] || 0 }));
     T.pads = (def.pads || []).map((q) => ({ s: q[0], d: q[1], len: 9, w: q[2] || 7 })); // 부스터 발판: 밟으면 잠깐 부스터 (갈림길 위의 발판은 아래에서 덧붙임)
-    T.ys = heights(T, def);
+    T.ys = yield* heights(T, def); yield;
     T.jumps = (def.jumps || []).map((j) => j.slice());
-    T.links = (def.links || []).map((ld) => {
+    const links = []; for (const ld of def.links || []) {
       const L = path(ld.pts, false);
-      L.width = ld.width; L.half = ld.width / 2; L.ys = heights(L, ld); L.jumps = (ld.jumps || []).map((j) => j.slice());
+      L.width = ld.width; L.half = ld.width / 2; L.ys = yield* heights(L, ld); L.jumps = (ld.jumps || []).map((j) => j.slice());
       L.hl = new Float64Array(L.N).fill(L.half); L.hr = new Float64Array(L.N).fill(L.half); // 자리마다의 왼쪽 · 오른쪽 반폭 (양 끝에서 본 코스에 맞춰 좁아질 수 있음 — 아래에서 정함)
       for (const q of ld.pads || []) { // 갈림길 위의 발판: 위치 · 방향으로 기억 (link가 있으면 본 코스의 s, d 대신 이걸로 밟았는지 봄)
         const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds)));
@@ -1652,8 +1679,9 @@
       L.gate = null; // 셔터: s = 지름길 위의 자리, open초 열렸다가 (period - open)초 닫힘
       if (ld.gate) { const g = ld.gate, k = Math.max(0, Math.min(L.N - 1, Math.round(g.at / L.ds))); L.gate = { s: g.at, open: g.open, period: g.open + g.shut, ph: g.phase || 0, x: L.xs[k], z: L.zs[k], y: L.ys[k], tx: L.tx[k], tz: L.tz[k] }; }
       L.road = !!ld.road; L.split = !!ld.split; L.signs = !!ld.signs; L.label = ld.label != null ? String(ld.label) : '지름길'; L.mainLabel = ld.mainLabel || ''; // road: 흙길이 아니라 본 코스와 같은 포장길(갈림길). split: 두 길이 비슷해서 봇이 반씩 나뉘어 감
-      return L;
-    });
+      links.push(L); yield;
+    }
+    T.links = links;
     // 바나나 껍질: 본 코스는 [s, d], 갈림길 · 지름길은 그 길 기준 [s, d]. 밟히면 banGone[i]가 1이 됐다가 잠시 뒤 0으로 돌아옴 (서버가 알려 줌)
     T.bananas = [];
     const putBan = (C, q) => {
@@ -1662,6 +1690,7 @@
       T.bananas.push({ x, z, y: groundAt(T, x, z, null, {}), fly: C.jumps.some((j) => q[0] > j[1] && q[0] < j[1] + 26) });
     };
     for (const q of def.bananas || []) putBan(T, q);
+    yield;
     (def.links || []).forEach((ld, k) => { for (const q of ld.bananas || []) putBan(T.links[k], q); });
     T.banGone = new Uint8Array(T.bananas.length);
     // 위아래로 겹친 곳(고가도로): 본 코스와 지름길이 같은 자리에서 높이가 LAYER보다 많이 다르면, 둘은 만나는 게 아니라 위아래로 지나감.
@@ -1669,6 +1698,7 @@
     T.bridges = [];
     { const o = {}; let run = null;
       for (let i = 0; i <= T.N; i++) {
+        if (!(i & 31)) yield;
         let side = 0;
         if (i < T.N) for (const d of [0, T.half, -T.half]) {
           const x = T.xs[i] + T.nx[i] * d, z = T.zs[i] + T.nz[i] * d, k = linkAt(T, x, z, o);
@@ -1686,6 +1716,7 @@
       for (let i = 0; i < T.N; i++) { if (fake(i)) continue; const k = Math.floor(T.xs[i] / cell) + ',' + Math.floor(T.zs[i] / cell); let a = g.get(k); if (!a) g.set(k, a = []); a.push(i); }
       let any = false; const flat = []; // flat: 같은 높이에서 만나는 두 자리 [i, j, 거리²]
       for (let i = 0; i < T.N; i++) {
+        if (!(i & 127)) yield;
         if (fake(i)) continue;
         const cx = Math.floor(T.xs[i] / cell), cz = Math.floor(T.zs[i] / cell);
         for (let ax = cx - 1; ax <= cx + 1; ax++) for (let az = cz - 1; az <= cz + 1; az++) {
@@ -1737,11 +1768,13 @@
     { const S = 0.6 * T.ds, N = T.N, h = T.hw;
       for (let i = 0; i < 2 * N; i++) { const a = i % N, b = (i + 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; }
       for (let i = 2 * N; i > 0; i--) { const a = i % N, b = (i - 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; } }
+    yield;
     T.hl = T.hr = T.hw; // (좌우 폭이 같은 코스는 셋이 같은 배열. widths를 쓰면 아래에서 따로 나뉨)
     T.areas = []; T.islands = [];
-    if (def.widths) { widthsOf(T, def.widths, T.areas); T.hw = T.hl.map((v, i) => Math.min(v, T.hr[i])); } // (T.hw: 가운데 선에서 좌우 어느 쪽으로든 갈 수 있는 거리)
-    T.links.forEach((L, k) => { const ld = def.links[k]; if (L.rail) return; if (ld.narrow || ld.wide || ld.autoNarrow) narrowOf(L, ld); if (ld.widths) widthsOf(L, ld.widths, T.areas); });
-    polysOf(T, def);
+    if (def.widths) { yield* widthsOf(T, def.widths, T.areas); T.hw = T.hl.map((v, i) => Math.min(v, T.hr[i])); } // (T.hw: 가운데 선에서 좌우 어느 쪽으로든 갈 수 있는 거리)
+    yield;
+    for (let k = 0; k < T.links.length; k++) { const L = T.links[k], ld = def.links[k]; if (L.rail) continue; if (ld.narrow || ld.wide || ld.autoNarrow) narrowOf(L, ld); if (ld.widths) yield* widthsOf(L, ld.widths, T.areas); yield; }
+    yield* polysOf(T, def); yield;
     // 갈림길 · 지름길의 양 끝: 길이 본 코스보다 넓거나 비스듬히 붙어서 가장자리가 본 코스 밖으로 삐져나온 채 뚝 끝나면,
     // 그 삐져나온 자리에 있던 차는 길이 끝나는 순간 본 코스 벽 안쪽으로 한 번에 옮겨짐(순간이동). 끝으로 갈수록 그쪽 폭을 줄여서 본 코스 벽에 비스듬히 닿게 함
     { const o = {};
@@ -1755,6 +1788,7 @@
       for (const L of T.links) {
         if (L.rail) continue;
         for (const e of L.dead ? [0] : [0, L.N - 1]) for (const sg of [1, -1]) {
+          yield;
           const at = (w) => inside(L, L.xs[e] + L.nx[e] * sg * w, L.zs[e] + L.nz[e] * sg * w, L.ys[e]);
           const A = sg > 0 ? L.hl : L.hr, h0 = A[e]; // 그 끝의 반폭
           if (at(h0) || !at(0)) continue; // 안 삐져나왔거나, 끝이 아예 다른 길 밖에 있음
@@ -1780,6 +1814,7 @@
         for (let i = Math.ceil(s0 / C.ds); i * C.ds <= s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) C.cl[k] |= side; }
       }
     };
+    yield;
     cliffsOf(T, def.cliffs);
     T.links.forEach((L, k) => cliffsOf(L, def.links[k].cliffs));
     // 끊긴 길(gaps): [[s0, s1, 다시 출발할 s]]. s0~s1에는 길이 없어서 뛰어서 건너야 함 (못 건너면 낭떠러지처럼 떨어짐).
@@ -1838,6 +1873,7 @@
     for (const q of def.trucks || []) for (let k = 0; k < q.n; k++) for (const back of [0, 3.2])
       T.obs.push({ x: T.xs[0], z: T.zs[0], y: T.ys[0], r: 1.7, kind: back ? 'tail' : 'truck', yaw: 0, s: 0, d: q.lane, vx: 0, vz: 0, mv: { lap: true, v: T.len / q.lap, s0: q.at + k * T.len / q.n, d: q.lane, back, R: 0 } });
     // 기차: 곧은 철길 위를 period초마다 한 대씩 달림. xs = 건널목(철길이 본 코스의 중심선을 가로지르는 곳) { i, s, u: 철길 위의 자리, x, z }
+    yield;
     T.trains = (def.trains || []).map((q) => {
       const dx = q.to[0] - q.from[0], dz = q.to[1] - q.from[1], len = Math.hypot(dx, dz), n = q.cars || 4, carLen = q.carLen || 6, gap = 0.7;
       const R = { x0: q.from[0], z0: q.from[1], tx: dx / len, tz: dz / len, len, period: q.period, v: q.speed, n, carLen, gap, L: n * carLen + (n - 1) * gap, hw: 1.5, ph: q.phase || 0, xs: [] };
@@ -1865,6 +1901,7 @@
     // 박은 차를 그쪽으로 돌려 줘야 상자 둘 사이의 홈 · 벽과 지형지물 사이의 틈에 끼어서 못 나오는 일이 없음 (Kart.step)
     //  ob.cn: 묶음에 든 개수, ob.cd: 묶음 가운데의 d, ob.open: 1 = 왼쪽(d가 큰 쪽)으로만 지나갈 수 있음, -1 = 오른쪽으로만, 0 = 양쪽 다
     //  ob.lx, ob.lz: 그 자리에서 길의 왼쪽 방향
+    yield;
     { const PASS = 1.9, O = T.obs.filter((q) => Number.isFinite(q.s) && !q.mv), par = O.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
       for (let i = 0; i < O.length; i++) for (let j = i + 1; j < O.length; j++) if (Math.abs(O[i].y - O[j].y) < 2 && Math.hypot(O[i].x - O[j].x, O[i].z - O[j].z) - O[i].r - O[j].r < PASS) par[find(i)] = find(j);
       for (const q of T.obs) { q.cn = 1; q.cd = q.d; q.open = 0; q.lx = 0; q.lz = 0; }
@@ -1877,6 +1914,7 @@
       }
     }
 
+    yield;
     { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o, L.ys[0]); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o, L.ys[L.N - 1]); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
     // 갈림길에서 또 갈라지는 길: 한쪽 끝이 본 코스가 아니라 다른 갈림길 위에 있음. 그 갈림길에서의 자리를 본 코스로 친 거리로 바꿔서 sA · sB로 삼음.
     //  parent: 그 길이 갈라져 나온 갈림길 번호 (-1 = 본 코스), pA: 그 갈림길 위의 자리
@@ -1889,7 +1927,7 @@
       for (let pass = 0; pass < 3; pass++) T.links.forEach((L) => { if (L.rail || L.dead) return; let k = on(L, 0); if (k >= 0) { L.parent = k; L.pA = o.s; L.sA = mix(T.links[k], o.s); L.free = true; } k = on(L, L.N - 1); if (k >= 0) { L.sB = mix(T.links[k], o.s); L.free = true; } });
       // free: 본 코스에서 가장 가까운 자리로는 진행을 셀 수 없는 길 (한 구간보다 멀리 건너뛰거나, 본 코스에서 멀리 떨어져 도는 길). 그 길 위에서는 '길을 얼마나 지났는지'로 진행을 셈 (progress · linkPass)
       for (const L of T.links) {
-        if (L.rail || L.dead) { L.free = false; continue; }
+        yield; if (L.rail || L.dead) { L.free = false; continue; }
         const skip = pmod(L.sB - L.sA, T.len); if (T.p2p || L.sB < L.sA) { L.free = false; continue; } // (출발선을 건너는 길은 안 됨)
         let off = 0, n = 0; for (let i = 0; i < L.N; i += 3) { locate(T, L.xs[i], L.zs[i], null, 0, o, L.ys[i]); const u = pmod(o.s - L.sA, T.len); n++; if (u > skip + 20 && u < T.len - 20) off++; }
         if (skip > 0.99 * T.len / T.sectors || (!T.layered && off > 0.3 * n)) L.free = true;
@@ -1899,6 +1937,7 @@
     }
     // 말린 길(그림만): rolls = [[s0, s1, 각도(도), 통 반지름, 'tw'?]]. 그 구간의 길을 가운데 선을 축으로 돌리고(+ 면 왼쪽이 올라감), 반지름을 주면 단면을 통처럼 둥글게 맒.
     //  'tw'면 구간 동안 그 각도만큼 계속 돌아감(360 = 한 바퀴 꽈배기). 달리는 계산은 펼친 길 위에서 그대로 하고, 화면에 그릴 때만 말아서 보여 줌 (Track.surf)
+    yield;
     T.rl = null; T.cu = null; T.wp = null; T.hasRoll = false;
     if (def.rolls) {
       const rl = new Float32Array(T.N), cu = new Float32Array(T.N), wp = new Uint8Array(T.N), sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
@@ -1930,16 +1969,17 @@
         for (const A of T.areas) if (polyDist(A, T.xs[i], T.zs[i], pd) < 14) return true; // (각진 광장 · 폭이 갑자기 바뀌는 자리)
         return false;
       };
-      for (let i = 0; i < T.N; i++) if (flat(i)) bk[i] = 0;
+      for (let i = 0; i < T.N; i++) { if (!(i & 63)) yield; if (flat(i)) bk[i] = 0; }
       const tmp = new Float32Array(T.N), R = Math.max(2, Math.round(7 / T.ds));
       // 갈림길이 본 코스에 붙어 있는 곳(어귀에서 멀리까지 나란히 겹쳐 가는 곳 포함)도 정확히 0이어야 함:
       // 갈림길 바닥은 평평한데 본 코스만 기울어 있으면, 둘이 만나는 가장자리에 V자 골(깊이 1m까지)이 생겨서 넘어갈 때 차가 뚝 떨어졌다 튀어 오름
       { const z = new Uint8Array(T.N), o = {}, mark = (i) => { for (let k = -2 * R; k <= 2 * R; k++) z[((i + k) % T.N + T.N) % T.N] = 1; };
-        for (const L of T.links) for (let j = 0; j < L.N; j++) { locate(T, L.xs[j], L.zs[j], null, 0, o, L.ys[j]); if (Math.abs(o.d) < T.hw[o.i] + L.half + 3 && Math.abs(L.ys[j] - T.ys[o.i]) < LAYER) mark(o.i); }
+        for (const L of T.links) for (let j = 0; j < L.N; j++) { if (!(j & 63)) yield; locate(T, L.xs[j], L.zs[j], null, 0, o, L.ys[j]); if (Math.abs(o.d) < T.hw[o.i] + L.half + 3 && Math.abs(L.ys[j] - T.ys[o.i]) < LAYER) mark(o.i); }
         for (let i = 0; i < T.N; i++) if (z[i]) bk[i] = 0; }
       // 말린 길은 그림이 기울기를 따로 그리므로, 그 구간 안은 아래의 '고르게 펴기'를 거친 뒤에도 정확히 0이어야 함
       // (안 그러면 말린 길 어귀에서 길 가장자리가 한 칸 사이에 30cm쯤 꺾여 보이고, 차 높이 · 기울기 · 카메라가 툭 튐) → 펴는 폭(2R)만큼 미리 넓혀서 0으로
       if (T.wp) { const z = new Uint8Array(T.N); for (let i = 0; i < T.N; i++) if (T.wp[i]) for (let k = -2 * R; k <= 2 * R; k++) z[((i + k) % T.N + T.N) % T.N] = 1; for (let i = 0; i < T.N; i++) if (z[i]) bk[i] = 0; }
+      yield;
       for (let pass = 0; pass < 2; pass++) { for (let i = 0; i < T.N; i++) { let a = 0; for (let k = -R; k <= R; k++) a += bk[((i + k) % T.N + T.N) % T.N]; tmp[i] = a / (2 * R + 1); } bk.set(tmp); }
       T.bk = bk;
       for (let i = 0; i < T.N; i++) T.gp[i] = Math.max(T.gp[i], 1 + 2 * Math.abs(bk[i]));
@@ -1947,8 +1987,7 @@
     T.grav = def.gravity || 1; // 중력 배율 (코스마다. Kart.step: 떨어지는 빠르기 · 비탈에서 붙고 빠지는 속도)
     // curveGrip: 굽이(말린 길 · 기울어진 굽이)에서 접지력이 더 붙는 정도를 코스마다 키움 (1 = 그대로, 2 = 더해지는 몫이 두 배)
     if (def.curveGrip) for (let i = 0; i < T.N; i++) T.gp[i] = 1 + (T.gp[i] - 1) * def.curveGrip;
-    T.routes = T.islands.length ? routesOf(T) : []; // 섬 사이로 지나가는 길들 (봇이 골라 따라감)
-    cache[id] = T;
+    lazyRoutes(T); // T.routes: 섬 사이로 지나가는 길들 (봇이 골라 따라감)
     return T;
   }
 
@@ -1970,7 +2009,7 @@
   //  첫 점 앞과 마지막 점 뒤는 코스의 기본 폭(width · narrow · wide). 본 코스와 갈림길(links[k].widths, s는 그 길 기준) 모두 쓸 수 있음
   //  C.hl · C.hr에는 1m에 0.6m까지만 바뀌게 다듬은 폭을 넣고(벽을 따라 달리는 차가 옆으로 순간이동하지 않게),
   //  다듬느라 모자란 자리는 적은 폭 그대로의 다각형을 areas에 더해서 채움 → 뚝 바뀌는 자리에는 길을 가로막는 직각 벽이 그대로 생김
-  function widthsOf(C, list, areas) {
+  function* widthsOf(C, list, areas) {
     const Q = (list || []).filter((q) => Number.isFinite(q[0]) && q[1] > 0).map((q) => [q[0], Math.max(1.5, q[1]), Math.max(1.5, q[2] > 0 ? q[2] : q[1])]).sort((a, b) => a[0] - b[0]);
     if (Q.length < 2) return;
     const N = C.N, ds = C.ds, a0 = Q[0][0], a1 = Q[Q.length - 1][0], base = [C.hl, C.hr], sm = C.open ? 0 : 1, wrapI = (i) => (C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N);
@@ -1990,14 +2029,14 @@
       const i = wrapI(Math.round(s / ds)); return Math.min(v, lim[sd][i]);
     };
     const cuts = [...new Set(Q.map((q) => q[0]))].filter((s) => (!C.open || (s > 0 && s < C.len)) && [0, 1].some((sd) => Math.abs(want(sd, s, -1) - want(sd, s, 1)) > 0.05)); // 뚝 바뀌는 자리
-    const H = [0, 1].map((sd) => {
-      const w = new Float64Array(N); for (let i = 0; i < N; i++) w[i] = Math.min(want(sd, i * ds, -1), want(sd, i * ds, 1));
+    const H = []; for (const sd of [0, 1]) {
+      const w = new Float64Array(N); for (let i = 0; i < N; i++) { if (!(i & 255)) yield; w[i] = Math.min(want(sd, i * ds, -1), want(sd, i * ds, 1)); }
       for (const s of cuts) { const v = Math.min(want(sd, s, -1), want(sd, s, 1)); for (const i of [Math.floor(s / ds), Math.floor(s / ds) + 1]) w[wrapI(i)] = Math.min(w[wrapI(i)], v); } // (두 점 사이에서 뚝 바뀌는 자리: 양쪽 점 모두 좁은 쪽)
       const h = w.slice(), S = 0.6 * ds, M = sm ? 2 * N : N;
       for (let i = 0; i < M - (sm ? 0 : 1); i++) { const a = i % N, b = (i + 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; }
       for (let i = M - (sm ? 0 : 1); i > 0; i--) { const a = i % N, b = (i - 1) % N; if (h[b] > h[a] + S) h[b] = h[a] + S; }
-      return { w, h };
-    });
+      H.push({ w, h });
+    }
     C.hl = H[0].h; C.hr = H[1].h; C.uneven = true;
     // 모자란 자리(적은 폭 > 다듬은 폭)를 채우는 다각형. 앞뒤로 4m 더 길게 잡아서 길과 겹치게 함
     const need = new Uint8Array(N); for (let i = 0; i < N; i++) if (H.some((q) => q.w[i] - q.h[i] > 0.02)) need[i] = 1;
@@ -2007,7 +2046,7 @@
     for (let q = 0; q < N; q++) { const i = st + q; if (!need[i % N]) continue; const r = runs[runs.length - 1]; if (r && i - r[1] <= 2 * pad + 1) r[1] = i; else runs.push([i, i]); }
     const last = runs[runs.length - 1]; if (!C.open && runs.length > 1 && runs[0][0] + N - last[1] <= 2 * pad + 1) { runs[0][0] = last[0] - N; runs.pop(); }
     for (const r of runs) {
-      let i0 = r[0] - pad, i1 = r[1] + pad; if (C.open) { i0 = Math.max(0, i0); i1 = Math.min(N - 1, i1); }
+      yield; let i0 = r[0] - pad, i1 = r[1] + pad; if (C.open) { i0 = Math.max(0, i0); i1 = Math.min(N - 1, i1); }
       const cut = []; for (const c of cuts) for (const s of C.open ? [c] : [c - C.len, c, c + C.len]) if (s > i0 * ds && s < i1 * ds) cut.push(s);
       const S = []; for (let i = i0; i <= i1; i++) S.push([i * ds, 0]);
       for (const s of cut) { for (let k = S.length - 1; k >= 0; k--) if (Math.abs(S[k][0] - s) < 0.05) S.splice(k, 1); S.push([s, -1], [s, 1]); }
@@ -2059,7 +2098,7 @@
   // 코스에 적은 다각형들. 점은 [x, z] 좌표, 또는 at: s 를 주면 그 자리의 길을 기준으로 [앞, 왼쪽] (m, 진행 방향이 앞). link: k 를 같이 주면 그 갈림길의 s
   //  areas: [{ pts | at, link, y }] 달릴 수 있는 바닥. 둘레는 벽이고, 길 · 다른 광장과 겹치는 자리는 뚫려 있음. y(바닥 높이)를 빼면 그 안을 지나는 길의 높이
   //  islands: [{ pts | at, link, h }] 달릴 수 없는 섬. 둘레가 벽이고 h는 벽 높이 (빼면 1.1m = 보통 벽)
-  function polysOf(T, def) {
+  function* polysOf(T, def) {
     const place = (q) => {
       const P = q.pts || (Array.isArray(q) ? q : []);
       if (!Number.isFinite(q.at)) return P;
@@ -2068,14 +2107,14 @@
     };
     for (const q of def.areas || []) {
       const A = poly(place(q)); if (A.n < 3 || A.area < 1) continue;
-      let y = 0, m = 0; for (const C of [T, ...T.links.filter((L) => !L.rail)]) { if (m && C !== T) break; for (let i = 0; i < C.N; i++) if (nearPoly(A, C.xs[i], C.zs[i], 0) && polyDist(A, C.xs[i], C.zs[i], pd) < 0) { y += C.ys[i]; m++; } }
+      yield; let y = 0, m = 0; for (const C of [T, ...T.links.filter((L) => !L.rail)]) { if (m && C !== T) break; for (let i = 0; i < C.N; i++) if (nearPoly(A, C.xs[i], C.zs[i], 0) && polyDist(A, C.xs[i], C.zs[i], pd) < 0) { y += C.ys[i]; m++; } }
       A.y = Number.isFinite(q.y) ? q.y : m ? y / m : 0; A.C = null; A.skip = null; A.skin = q.skin; T.areas.push(A); // (skin: 바닥 · 벽 옷 이름, 그림만)
     }
     T.areas.sort((a, b) => (a.C ? 1 : 0) - (b.C ? 1 : 0)); // (적은 광장이 먼저)
     const o = {};
     for (const q of def.islands || []) {
       const A = poly(place(q)); if (A.n < 3 || A.area < 0.5) continue;
-      let cx = 0, cz = 0; for (const p of A.pts) { cx += p[0] / A.n; cz += p[1] / A.n; }
+      yield; let cx = 0, cz = 0; for (const p of A.pts) { cx += p[0] / A.n; cz += p[1] / A.n; }
       A.h = Math.max(0.4, Math.min(12, q.h || 1.1)); A.cx = cx; A.cz = cz; A.y = Number.isFinite(q.y) ? q.y : groundAt(T, cx, cz, null, o); A.skin = q.skin; A.look = q.look || A.h; T.islands.push(A); // (look: 그려지는 높이. 위에 따로 장식을 얹는 섬은 h보다 낮게)
     }
   }
@@ -2103,7 +2142,20 @@
   // 섬 사이로 지나가는 길들. 섬이 모여 있는 자리마다 { k(-1 = 본 코스, 아니면 갈림길 번호), sA, sB(그 길의 어디부터 어디까지), list: [길...] }
   //  1m 격자에서 벽 · 섬에서 떨어진 정도를 구하고, 들어가는 자리에서 나가는 자리까지 가까운 길을 찾음. 섬을 다르게 비켜 가는 길을 넷까지 (너무 도는 길은 뺌).
   //  길 하나 = 가운데 선(1m 간격의 열린 길: xs · zs · tx · tz · nx · nz) + room[i](그 자리에서 가장 가까운 벽까지) + v[i](그 굽이를 돌 수 있는 빠르기)
-  function routesOf(T) {
+  // 코스 모양 계산 가운데 가장 오래 걸리는 몫이라 T.routes를 처음 읽을 때 한 번만 계산함 (봇과 노란 화살표만 씀). 화면이 도는 동안이나 경기 앞에서는 routeSteps로 미리 해 둘 것
+  const routeJobs = new Map(); // 아직 안 했거나 하다 만 코스: T → 하던 계산
+  const LAZY = { get() { for (const it = routeSteps(this); !it.next().done;); return this.routes; }, enumerable: true, configurable: true }; // (모든 코스가 같은 함수를 씀: 코스마다 새로 만들면 브라우저가 T를 느린 방식으로 다뤄서 주행 계산이 느려짐)
+  function lazyRoutes(T) { if (T.islands.length) { routeJobs.set(T, routesOf(T)); Object.defineProperty(T, 'routes', LAZY); } else T.routes = []; }
+  // T.routes를 조금씩 계산함 (이미 했으면 바로 끝). 하다가 그만둬도 한 만큼은 남아 있어서, 다음에 부르거나 T.routes를 읽으면 거기서 이어서 함
+  function* routeSteps(T) {
+    while (routeJobs.has(T)) {
+      let r; try { r = routeJobs.get(T).next(); } catch (e) { routeJobs.set(T, routesOf(T)); throw e; }
+      if (r.done) { routeJobs.delete(T); Object.defineProperty(T, 'routes', { value: r.value, writable: true, enumerable: true, configurable: true }); } // (여기서부터는 보통 값)
+      else yield;
+    }
+    return T.routes;
+  }
+  function* routesOf(T) {
     const G = [], o = {};
     for (const A of T.islands) { // 섬마다 어느 길의 어디쯤인지
       let k = -1, C = T; locate(T, A.cx, A.cz, null, 0, o, A.y);
@@ -2114,10 +2166,10 @@
     }
     G.sort((a, b) => a.k - b.k || a.sA - b.sA);
     for (let i = 1; i < G.length;) { const a = G[i - 1], b = G[i]; if (a.k === b.k && b.sA < a.sB + 4) { a.sB = Math.max(a.sB, b.sB); G.splice(i, 1); } else i++; }
-    for (const g of G) g.list = findRoutes(T, g);
+    for (const g of G) { yield; g.list = yield* findRoutes(T, g); }
     return G.filter((g) => g.list.length);
   }
-  function findRoutes(T, g) {
+  function* findRoutes(T, g) { // (yield 너머까지 pd를 들고 있지 말 것: 쉬는 사이에 다른 계산이 덮어씀)
     const C = g.k < 0 ? T : T.links[g.k], N = C.N, at = (s) => { const i = Math.round(s / C.ds); return C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N; };
     if (C.open) { g.sA = Math.max(0, g.sA); g.sB = Math.min(C.len, g.sB); }
     // 살펴볼 네모: 그 구간의 길 + 그 구간에 걸친 광장
@@ -2125,26 +2177,47 @@
     const idx = []; for (let s = g.sA; s <= g.sB; s += C.ds) { const i = at(s); idx.push(i); ext(C.xs[i], C.zs[i], Math.max(C.hl[i], C.hr[i]) + 1); }
     const y0 = C.ys[at((g.sA + g.sB) / 2)], areas = T.areas.filter((A) => idx.some((i) => nearPoly(A, C.xs[i], C.zs[i], 0) && polyDist(A, C.xs[i], C.zs[i], pd) < 0));
     for (const A of areas) if (!A.C) { ext(A.x0, A.z0, 1); ext(A.x1, A.z1, 1); }
-    const W = Math.ceil(x1 - x0) + 1, H = Math.ceil(z1 - z0) + 1; if (W * H > 90000) return [];
+    const W = Math.ceil(x1 - x0) + 1, H = Math.ceil(z1 - z0) + 1, WH = W * H; if (WH > 90000) return [];
     const near = idx.slice(); for (let e = 1; e <= 12; e++) { near.push(at(g.sA - e * C.ds), at(g.sB + e * C.ds)); }
-    const room = new Float32Array(W * H);
-    for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) {
-      const x = x0 + a, z = z0 + b; let r = -9, bd = 1e9, bi = 0;
-      for (const i of near) { const d = (x - C.xs[i]) * (x - C.xs[i]) + (z - C.zs[i]) * (z - C.zs[i]); if (d < bd) { bd = d; bi = i; } }
-      { const u = (x - C.xs[bi]) * C.tx[bi] + (z - C.zs[bi]) * C.tz[bi], d = (x - C.xs[bi]) * C.nx[bi] + (z - C.zs[bi]) * C.nz[bi]; if (Math.abs(u) < 1.5) r = (d > 0 ? C.hl : C.hr)[bi] - Math.abs(d); }
-      for (const A of areas) if (nearPoly(A, x, z, 0)) r = Math.max(r, -polyDist(A, x, z, pd));
-      if (r > 0) r = Math.min(r, islandDist(T, x, z, y0));
-      room[b * W + a] = r;
-    }
+    // 칸마다 가장 가까운 중심선 점: 점을 QN개씩 묶은 상자로 거름. 상자까지의 거리는 그 안의 어느 점까지보다도 길지 않고 묶음도 점도 앞에서부터 차례로 보므로, 하나하나 다 본 것과 답이 완전히 같음
+    const QN = 8, nq = near.length, nb = Math.ceil(nq / QN), qx = Float64Array.from(near, (i) => C.xs[i]), qz = Float64Array.from(near, (i) => C.zs[i]), box = new Float64Array(nb * 4), bz = new Float64Array(nb);
+    for (let b = 0; b < nb; b++) { const u = qx.subarray(b * QN, b * QN + QN), w = qz.subarray(b * QN, b * QN + QN); box[b * 4] = Math.min(...u); box[b * 4 + 1] = Math.max(...u); box[b * 4 + 2] = Math.min(...w); box[b * 4 + 3] = Math.max(...w); }
+    const room = new Float32Array(WH); let hint = 0; // hint: 바로 앞 칸에서 가장 가깝던 점 (이 칸에서도 가까우니 이보다 먼 상자는 안 봄)
+    const row = (b) => {
+      const z = z0 + b; for (let q = 0; q < nb; q++) { const e = z < box[q * 4 + 2] ? box[q * 4 + 2] - z : z > box[q * 4 + 3] ? z - box[q * 4 + 3] : 0; bz[q] = e * e; }
+      for (let a = 0; a < W; a++) {
+        const x = x0 + a, lim = (x - qx[hint]) * (x - qx[hint]) + (z - qz[hint]) * (z - qz[hint]); let r = -9, bd = 1e9, bq = 0;
+        for (let q = 0; q < nb; q++) {
+          const e = x < box[q * 4] ? box[q * 4] - x : x > box[q * 4 + 1] ? x - box[q * 4 + 1] : 0, l = e * e + bz[q]; if (l > lim || l >= bd) continue;
+          for (let k = q * QN, ke = Math.min(nq, k + QN); k < ke; k++) { const d = (x - qx[k]) * (x - qx[k]) + (z - qz[k]) * (z - qz[k]); if (d < bd) { bd = d; bq = k; } }
+        }
+        hint = bq; const bi = near[bq];
+        { const u = (x - C.xs[bi]) * C.tx[bi] + (z - C.zs[bi]) * C.tz[bi], d = (x - C.xs[bi]) * C.nx[bi] + (z - C.zs[bi]) * C.nz[bi]; if (Math.abs(u) < 1.5) r = (d > 0 ? C.hl : C.hr)[bi] - Math.abs(d); }
+        for (const A of areas) if (nearPoly(A, x, z, 0)) r = Math.max(r, -polyDist(A, x, z, pd));
+        if (r > 0) r = Math.min(r, islandDist(T, x, z, y0));
+        room[b * W + a] = r;
+      }
+    };
+    for (let b = 0; b < H; b++) { row(b); yield; }
     const roomXZ = (x, z) => { const u = x - x0, w = z - z0; if (u < 0 || w < 0 || u >= W - 1 || w >= H - 1) return -9; const a = Math.floor(u), b = Math.floor(w), f = u - a, h = w - b, k = b * W + a; return (room[k] * (1 - f) + room[k + 1] * f) * (1 - h) + (room[k + W] * (1 - f) + room[k + W + 1] * f) * h; };
     const cell = (s) => { const i = at(s); return Math.round(C.zs[i] - z0) * W + Math.round(C.xs[i] - x0); }, from = cell(g.sA), to = cell(g.sB);
-    const extra = new Float32Array(W * H).fill(1), out = [], MIN = 1.5;
-    const search = () => { // 가장 싼 길 (다익스트라)
-      const D = new Float64Array(W * H).fill(1e9), prev = new Int32Array(W * H).fill(-1), heap = [], push = (d, k) => { let i = heap.length; heap.push([d, k]); while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; } };
-      const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; const t = heap[m]; heap[m] = heap[i]; heap[i] = t; i = m; } } return r; };
-      D[from] = 0; push(0, from);
-      while (heap.length) {
-        const [d, k] = pop(); if (d > D[k]) continue; if (k === to) break;
+    const extra = new Float32Array(WH).fill(1), out = [], MIN = 1.5;
+    // 가장 싼 길 (다익스트라). 줄(힙)은 숫자 배열 둘(hd: 거리, hk: 칸)이고, 넣고 빼는 차례가 답을 정하므로(거리가 같을 때) 그 차례를 바꾸지 말 것
+    const D = new Float64Array(WH), prev = new Int32Array(WH); let hd = new Float64Array(4096), hk = new Int32Array(4096), hn = 0;
+    const push = (d, k) => {
+      if (hn === hd.length) { const a = new Float64Array(hn * 2), b = new Int32Array(hn * 2); a.set(hd); b.set(hk); hd = a; hk = b; }
+      let i = hn++; while (i) { const p = (i - 1) >> 1; if (hd[p] <= d) break; hd[i] = hd[p]; hk[i] = hk[p]; i = p; }
+      hd[i] = d; hk[i] = k;
+    };
+    const pop = () => { // 맨 앞(hd[0] · hk[0])을 뺌. 값은 부르기 전에 읽어 둘 것
+      const d = hd[--hn], k = hk[hn]; if (!hn) return; let i = 0;
+      for (;;) { const a = 2 * i + 1, b = a + 1; let m = i, md = d; if (a < hn && hd[a] < md) { m = a; md = hd[a]; } if (b < hn && hd[b] < md) { m = b; md = hd[b]; } if (m === i) break; hd[i] = md; hk[i] = hk[m]; i = m; }
+      hd[i] = d; hk[i] = k;
+    };
+    const search = (max) => { // 칸을 max개까지 살펴봄. 다 찾았으면 true
+      while (hn) {
+        if (!max--) return false;
+        const d = hd[0], k = hk[0]; pop(); if (d > D[k]) continue; if (k === to) break;
         const a = k % W, b = (k / W) | 0;
         for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
           if (!da && !db) continue; const a2 = a + da, b2 = b + db; if (a2 < 0 || b2 < 0 || a2 >= W || b2 >= H) continue;
@@ -2152,41 +2225,48 @@
           const nd = d + (da && db ? 1.414 : 1) * (1 + Math.max(0, 3.4 - r) * 0.6) * extra[m]; if (nd < D[m]) { D[m] = nd; prev[m] = k; push(nd, m); }
         }
       }
-      if (prev[to] < 0) return null;
-      const P = []; for (let k = to; k >= 0; k = prev[k]) P.push([x0 + k % W, z0 + ((k / W) | 0)]); return P.reverse();
+      return true;
     };
     const isl = T.islands.filter((A) => A.x1 > x0 && A.x0 < x1 && A.z1 > z0 && A.z0 < z1);
     const plen = (P) => { let l = 0; for (let i = 1; i < P.length; i++) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return l; };
     let first = null;
     for (let t = 0; t < 14 && out.length < 4; t++) {
-      const P = search(); if (!P) break;
+      D.fill(1e9); prev.fill(-1); hn = 0; D[from] = 0; push(0, from); while (!search(1500)) yield;
+      if (prev[to] < 0) break;
+      const P = []; for (let k = to; k >= 0; k = prev[k]) P.push([x0 + k % W, z0 + ((k / W) | 0)]); P.reverse();
       if (!first) first = P;
       const loop = poly(P.concat(first.slice().reverse())); // 첫 길과 이 길 사이에 낀 섬들 = 다르게 비켜 간 섬들
       const sig = isl.map((A) => (P !== first && loop.n > 2 && polyDist(loop, A.cx, A.cz, pd) < 0 ? 1 : 0)).join('');
       for (const p of P) { const a = Math.round(p[0] - x0), b = Math.round(p[1] - z0); for (let q = -3; q <= 3; q++) for (let w = -3; w <= 3; w++) { const m = (b + q) * W + a + w; if (a + w >= 0 && a + w < W && b + q >= 0 && b + q < H) extra[m] = Math.min(5, extra[m] + 0.06); } }
+      yield;
       if (out.some((r) => r.sig === sig)) continue;
       const len = plen(P); if (out.length && len > 1.4 * out[0].len0) continue;
-      const R = smoothRoute(C, g, P, roomXZ, at); if (R) { R.sig = sig; R.len0 = len; out.push(R); }
+      const R = yield* smoothRoute(C, g, P, roomXZ, at); if (R) { R.sig = sig; R.len0 = len; out.push(R); }
     }
     return out;
   }
   // 격자 길을 팽팽한 줄처럼 펴서 매끄러운 길로: 이웃한 점의 가운데로 당기고, 벽 · 섬에 너무 가까우면 밀어냄
-  function smoothRoute(C, g, P, roomXZ, at) {
-    const re = (Q) => { const r = [Q[0].slice()]; let acc = 0; for (let i = 1; i < Q.length; i++) { let ax = Q[i - 1][0], az = Q[i - 1][1]; const bx = Q[i][0], bz = Q[i][1]; let l = Math.hypot(bx - ax, bz - az); while (acc + l >= 1) { const f = (1 - acc) / l; ax += (bx - ax) * f; az += (bz - az) * f; r.push([ax, az]); l = Math.hypot(bx - ax, bz - az); acc = 0; } acc += l; } r.push(Q[Q.length - 1].slice()); return r; };
-    const pin = (Q) => { const n = Q.length; for (let i = 0; i < 4; i++) { const a = at(g.sA + i), b = at(g.sB - i); Q[i][0] = C.xs[a]; Q[i][1] = C.zs[a]; Q[n - 1 - i][0] = C.xs[b]; Q[n - 1 - i][1] = C.zs[b]; } };
-    let Q = re(P); if (Q.length < 12) return null;
-    for (let t = 0; t < 260; t++) {
-      if (t % 60 === 59) Q = re(Q);
-      pin(Q); const n = Q.length, M = Q.map((p) => p.slice());
+  function* smoothRoute(C, g, P, roomXZ, at) {
+    let n = P.length, X = Float64Array.from(P, (p) => p[0]), Z = Float64Array.from(P, (p) => p[1]), U = null, V = null; // X · Z: 길의 점들, U · V: 옮기기 전의 점들
+    const re = () => { // 점 사이를 1m로 고르게
+      const u = [X[0]], w = [Z[0]]; let acc = 0;
+      for (let i = 1; i < n; i++) { let ax = X[i - 1], az = Z[i - 1]; const bx = X[i], bz = Z[i]; let l = Math.hypot(bx - ax, bz - az); while (acc + l >= 1) { const f = (1 - acc) / l; ax += (bx - ax) * f; az += (bz - az) * f; u.push(ax); w.push(az); l = Math.hypot(bx - ax, bz - az); acc = 0; } acc += l; }
+      u.push(X[n - 1]); w.push(Z[n - 1]); n = u.length; X = Float64Array.from(u); Z = Float64Array.from(w); U = new Float64Array(n); V = new Float64Array(n);
+    };
+    const pull = () => {
+      for (let i = 0; i < 4; i++) { const a = at(g.sA + i), b = at(g.sB - i); X[i] = C.xs[a]; Z[i] = C.zs[a]; X[n - 1 - i] = C.xs[b]; Z[n - 1 - i] = C.zs[b]; } // 양 끝은 길 가운데에 붙임
+      U.set(X); V.set(Z);
       for (let i = 4; i < n - 4; i++) { // (이웃 넷을 봐서 꺾임이 고르게 퍼지게)
-        const mx = (4 * (M[i - 1][0] + M[i + 1][0]) - M[i - 2][0] - M[i + 2][0]) / 6, mz = (4 * (M[i - 1][1] + M[i + 1][1]) - M[i - 2][1] - M[i + 2][1]) / 6, ax = (M[i - 1][0] + M[i + 1][0]) / 2, az = (M[i - 1][1] + M[i + 1][1]) / 2;
-        let x = M[i][0] + (0.5 * mx + 0.5 * ax - M[i][0]) * 0.7, z = M[i][1] + (0.5 * mz + 0.5 * az - M[i][1]) * 0.7;
+        const mx = (4 * (U[i - 1] + U[i + 1]) - U[i - 2] - U[i + 2]) / 6, mz = (4 * (V[i - 1] + V[i + 1]) - V[i - 2] - V[i + 2]) / 6, ax = (U[i - 1] + U[i + 1]) / 2, az = (V[i - 1] + V[i + 1]) / 2;
+        let x = U[i] + (0.5 * mx + 0.5 * ax - U[i]) * 0.7, z = V[i] + (0.5 * mz + 0.5 * az - V[i]) * 0.7;
         const r = roomXZ(x, z), W0 = 2.8; if (r < W0) { const gx = roomXZ(x + 0.7, z) - roomXZ(x - 0.7, z), gz = roomXZ(x, z + 0.7) - roomXZ(x, z - 0.7), l = Math.hypot(gx, gz); if (l > 1e-6) { const k = 0.35 * (W0 - r) / l; x += gx * k; z += gz * k; } }
-        Q[i][0] = x; Q[i][1] = z;
+        X[i] = x; Z[i] = z;
       }
-    }
-    Q = re(Q); const N = Q.length, f = () => new Float64Array(N), R = { open: true, N, ds: 1, xs: f(), zs: f(), tx: f(), tz: f(), nx: f(), nz: f(), room: f(), v: f() };
-    Q.forEach((p, i) => { R.xs[i] = p[0]; R.zs[i] = p[1]; });
+    };
+    re(); if (n < 12) return null;
+    for (let t = 0; t < 260; t++) { if (t % 60 === 59) re(); pull(); if (t % 10 === 9) yield; }
+    re(); const N = n, f = () => new Float64Array(N), R = { open: true, N, ds: 1, xs: f(), zs: f(), tx: f(), tz: f(), nx: f(), nz: f(), room: f(), v: f() };
+    R.xs.set(X); R.zs.set(Z);
     for (let i = 0; i < N; i++) { const a = Math.max(0, i - 2), b = Math.min(N - 1, i + 2), l = Math.hypot(R.xs[b] - R.xs[a], R.zs[b] - R.zs[a]) || 1; R.tx[i] = (R.xs[b] - R.xs[a]) / l; R.tz[i] = (R.zs[b] - R.zs[a]) / l; R.nx[i] = R.tz[i]; R.nz[i] = -R.tx[i]; R.room[i] = roomXZ(R.xs[i], R.zs[i]); }
     for (let i = 0; i < N; i++) { const a = Math.max(0, i - 4), b = Math.min(N - 1, i + 4), th = Math.abs(Math.atan2(R.tx[a] * R.tz[b] - R.tz[a] * R.tx[b], R.tx[a] * R.tx[b] + R.tz[a] * R.tz[b])), r = (b - a) / Math.max(th, 1e-3); R.v[i] = Math.max(11, Math.min(99, 4 + 1.35 * r)); }
     R.len = N - 1; R.half = 2; return R;
@@ -2581,5 +2661,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
 });
