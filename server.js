@@ -234,7 +234,7 @@ function writeAccounts() {
 }
 function saveAccounts() { clearTimeout(saveTimer); saveTimer = setTimeout(writeAccounts, 200); } // (잇달아 바뀌면 0.2초 뒤에 한 번만 씀)
 // 끌 때(Ctrl + C, 허브가 끌 때): 아직 파일에 못 쓴 것(방금 세운 기록 · 점수)이 있으면 쓰고 꺼짐
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (saveTimer) { clearTimeout(saveTimer); writeAccounts(); } process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (saveTimer) { clearTimeout(saveTimer); writeAccounts(); } if (layTimer) { clearTimeout(layTimer); writeLay(); } process.exit(0); });
 // [시작 점수, 이름, 색, 배지에 쓰는 줄임말, 꾸미기]. 티어 사이 간격이 300점씩 넓어져요 (300 · 600 · 900 … 2400). 티어를 더 넣으려면 아래에 한 줄만 더하면 돼요.
 // (2026-12-21에 올라가기 어렵게 바꿈. 예전 간격은 100 · 150 … 450, 레전드 2200. 점수는 그대로 두고 티어만 새 기준으로 다시 매김)
 // 색은 화면의 티어 이름과 그 사람 카트의 부스터 · 드리프트 불꽃 색으로 써요. 꾸미기는 겉모습만 바꾸고 주행에는 영향이 없어요:
@@ -273,7 +273,8 @@ function onRecord(p, ms) {
   if (rec) sendAll({ t: 'rec', track: trackId, id: p.acct, name: p.name, ms });
 }
 
-// 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠
+// 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠. { v: 배치, at: 저장한 때, ct: 바꾼 때(그 폰의 시계) }
+// 로그인 안 하고 들어와도 돌아오게 '기기 + 닉네임'으로도 data/layouts.json에 기억함 (이 컴퓨터의 주소가 바뀌면 폰 브라우저에 저장한 것도 로그인도 안 보이므로). by: 바꾼 계정
 const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], LAYOUT_DEVICES = 8;
 const devOk = (d) => typeof d === 'string' && /^[a-z0-9]{4,24}$/.test(d);
 function cleanLayout(v) {
@@ -287,24 +288,40 @@ function cleanLayout(v) {
   }
   return out;
 }
-function layoutOf(id, dev) {
-  const a = getAcc(id);
-  return a && devOk(dev) && a.layouts && Object.prototype.hasOwnProperty.call(a.layouts, dev) ? a.layouts[dev].v : null;
+const LAY_FILE = path.join(DATA_DIR, 'layouts.json'), LAY_MAX = 200;
+let guestLay = {}, layTimer = null;
+try { const v = JSON.parse(fs.readFileSync(LAY_FILE, 'utf8')); if (v && typeof v === 'object') guestLay = v; } catch { /* 처음 실행했거나 깨짐: 새로 시작 (폰에도 있으니 다시 들어오면 채워짐) */ }
+function writeLay() {
+  layTimer = null;
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(LAY_FILE + '.tmp', JSON.stringify(guestLay)); fs.renameSync(LAY_FILE + '.tmp', LAY_FILE); }
+  catch (e) { console.log('버튼 배치 저장 실패: ' + e.message); }
 }
-function onLayout(ws, m) { // 로그인한 폰이 버튼을 옮기면 저장. 빈 값(처음으로)이면 지움
-  const a = getAcc(ws.acct), v = cleanLayout(m.v);
-  if (!a || !devOk(m.dev) || !v) return;
-  if (!a.layouts || typeof a.layouts !== 'object') a.layouts = {};
-  if (!Object.keys(v).length) delete a.layouts[m.dev];
-  else {
-    a.layouts[m.dev] = { v, at: Date.now() };
-    const ks = Object.keys(a.layouts);
-    if (ks.length > LAYOUT_DEVICES) delete a.layouts[ks.sort((p, q) => a.layouts[p].at - a.layouts[q].at)[0]]; // 기기가 너무 많으면 가장 오래된 것부터 지움
-  }
-  saveAccounts();
+const hasLay = (box, k) => !!box && Object.prototype.hasOwnProperty.call(box, k);
+function putLay(box, k, v, ct, by, max) { // 바뀌었으면 true. 기본 배치(빈 값)도 남겨 둠: '처음으로'를 누른 것을 다른 주소에 남아 있던 예전 배치가 되살리지 않게
+  ct = Number.isFinite(ct) && ct > 0 ? ct : 0;
+  const old = hasLay(box, k) ? box[k] : null; if (old && (ct < (old.ct || 0) || (ct === (old.ct || 0) && JSON.stringify(old.v) === JSON.stringify(v)))) return false; // 더 나중에 바꾼 것이 이미 있거나 똑같음
+  box[k] = { v, at: Date.now(), ct }; if (by) box[k].by = by;
+  const ks = Object.keys(box); if (ks.length > max) delete box[ks.sort((p, q) => box[p].at - box[q].at)[0]]; // 너무 많으면 가장 오래된 것부터 지움
+  return true;
+}
+function layoutOf(id, m) { // 로그인 답에 붙이는 이 기기의 배치
+  const b = getAcc(id).layouts; if (!b || !devOk(m.dev)) return null;
+  if (!hasLay(b, m.dev) && devOk(m.dev0) && hasLay(b, m.dev0)) { b[m.dev] = b[m.dev0]; delete b[m.dev0]; saveAccounts(); } // 기기 이름에서 브라우저 버전을 빼기 전에 저장한 것
+  return hasLay(b, m.dev) ? { layout: b[m.dev].v, layoutAt: b[m.dev].ct || 0 } : null;
+}
+const guestKey = (m) => { const n = cleanName(m.name); return devOk(m.dev) && n ? m.dev + '|' + n : ''; };
+function onLayout(ws, m) { // 폰이 버튼을 옮기면 저장
+  const a = getAcc(ws.acct), v = cleanLayout(m.v); if (!v || !devOk(m.dev)) return;
+  if (a) { if (!a.layouts || typeof a.layouts !== 'object') a.layouts = {}; if (putLay(a.layouts, m.dev, v, m.at, '', LAYOUT_DEVICES)) saveAccounts(); }
+  const k = guestKey(m), by = a ? ws.acct : getAcc(m.by) ? m.by : '';
+  if (k && putLay(guestLay, k, v, m.at, by, LAY_MAX)) { clearTimeout(layTimer); layTimer = setTimeout(writeLay, 200); }
+}
+function onGetLayout(ws, m) { // 로그인 안 한 폰이 물어봄
+  const k = guestKey(m), q = k && hasLay(guestLay, k) ? guestLay[k] : null;
+  send(ws, { t: 'layout', v: q ? q.v : null, at: q ? q.ct : 0, by: q ? q.by : '' });
 }
 function onAccountMessage(ws, m) {
-  const reply = (o) => send(ws, Object.assign({ t: 'acct' }, o, o.ok && !o.out ? { layout: layoutOf(o.id, m.dev) } : null));
+  const reply = (o) => send(ws, Object.assign({ t: 'acct' }, o, o.ok && !o.out ? layoutOf(o.id, m) : null));
   const bind = (id) => { ws.acct = id; if (ws.player) ws.player.acct = id; };
   if (m.t === 'logout') { bind(null); reply({ ok: true, out: true }); return broadcast(); }
   if (m.t === 'auth' && HUB_URL && typeof m.hub === 'string') { // 허브 계정으로 로그인 (허브에서 받은 표)
@@ -701,6 +718,7 @@ function onPlayerMessage(ws, m) {
   if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
   if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
   if (m.t === 'layout') return onLayout(ws, m);
+  if (m.t === 'getlayout') return onGetLayout(ws, m);
   if (m.t === 'hello') {
     const q = typeof m.key === 'string' ? players.get(m.key) : null;
     if (q) { attach(ws, q); broadcast(); } else { send(ws, { t: 'you', id: null }); send(ws, snapshot()); }
