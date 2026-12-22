@@ -125,7 +125,7 @@
       if (vI < .5) for (int k = 0; k < NS; k++) { vec4 m = uSm[k], h = uSh2[k]; if (h.z <= 0. || vP.y < h.x || vP.y > h.y) continue; vec2 e = -vP.xz * .5 - m.zw; if (abs(m.x * e.x + m.y * e.y) < h.z && abs(-m.y * e.x + m.x * e.y) < h.w) vI = -1.; }
       gl_Position = projectionMatrix * viewMatrix * w; }`;
   const FS_ROAD = `uniform sampler2D uLm, uMap; uniform vec3 uDayC; uniform vec4 uFm[NF], uFy[NF], uFb[NF], uFl[NF]; varying vec3 vP, vC; varying vec2 vU; flat varying float vI;
-    void main() { vec3 alb = vC * .86, N = normalize(cross(dFdx(vP), dFdy(vP))), V = cameraPosition - vP; float dist = length(V); if (dot(N, V) < 0.) N = -N;
+    void main() { vec3 alb = vC * .86, N = normalize(cross(dFdx(vP), dFdy(vP))), V = cameraPosition - vP; float dist = length(V), nv = dot(N, V) / dist; if (nv < -.05 || (nv < .05 && N.y < 0.)) N = -N; /* 스치듯 보면 부호가 흔들려 까만 점이 됨: 그때는 위쪽으로 */ if (N.y > .7) N = normalize(vec3(N.x * .3, N.y, N.z * .3)); /* 기운 굽이의 삼각형마다 밝기가 달라 줄무늬가 되지 않게 */
       #ifdef MAP
       alb *= texture2D(uMap, vU).rgb;
       #endif
