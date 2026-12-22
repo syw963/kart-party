@@ -142,6 +142,10 @@ const CSS = `
 #game .result .row i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 #game .result .row b { width: 26px; }
 #game .result .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#game .result .rdy { margin-top: 10px; padding: 11px 8px; border-radius: 12px; background: #ff3d8b; text-align: center; font-size: 17px; font-weight: 900; }
+#game .result .rdy.on { background: #2fae4c; }
+#game .result .rinfo { margin-top: 6px; text-align: center; font-size: 12px; font-weight: 700; opacity: .75; }
+#game .result .row u.ok { text-decoration: none; margin-left: 6px; font-size: 12px; font-weight: 900; color: #5be37d; }
 #game .result .row em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .9; }
 @media (max-height: 440px), (max-width: 440px) { /* 폰(가로로 쓰면 높이가 낮음): 결과 줄을 촘촘하게 해서 한 화면에 더 많이 */
   #game .result .box { padding: 12px 16px; }
@@ -165,14 +169,15 @@ function buildDom() {
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
     '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost"><span class="lb">부스터</span><div class="ic"></div><b class="cnt"></b><small class="sub"></small><div class="btn bItem2" data-k="item2"></div></div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
-    '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div></div></div>' +
+    '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div><div class="rdy" hidden></div><div class="rinfo" hidden></div></div></div>' +
     '<div class="ui rear"><span>뒤</span></div><div class="safe"></div>' +
     '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="flip">좌우 바꾸기</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
     rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'),
-    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
+    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rInfo: q('.result .rinfo'), safe: q('.safe') });
+  els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
   bindInput();
 }
 
@@ -2089,7 +2094,7 @@ function showResult(snap) {
   if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
     const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
     els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
-  } else els.rSub.textContent = snap.note ? snap.note : snap.settings.item ? '아이템전 · 티어 점수와 코스 기록은 안 바뀌어요' : '메인 화면에서 다음 경기를 시작해요';
+  } else els.rSub.textContent = snap.note ? snap.note : snap.settings.item ? '아이템전 · 티어 점수와 코스 기록은 안 바뀌어요' : '수고했어요!';
   els.rRows.textContent = '';
   for (const r of rs) {
     const row = document.createElement('div'); row.className = 'row' + (my && r.id === my.id ? ' me' : '');
@@ -2098,7 +2103,15 @@ function showResult(snap) {
     const s = document.createElement('span'); s.textContent = r.name;
     if (r === mine && mineKt) { const k = Kart.typeOf(mineKt), u = document.createElement('u'); u.className = 'kt'; u.textContent = k.short; u.style.color = k.color; s.append(' ', u); } // 내가 탄 카트 종류만 (기본은 안 붙임. 다른 사람 것은 숨김)
     const e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
+    if (snap.players.some((p) => p.id === r.id && p.ready)) { const u = document.createElement('u'); u.className = 'ok'; u.textContent = '준비'; s.append(u); }
     row.append(b, i, s, e); els.rRows.appendChild(row);
+  }
+  // 다음 판 준비 (서버로 하는 게임에서만: 혼자 연습은 ready가 없음)
+  const mp = snap.players.find((p) => my && p.id === my.id), can = !!mp && typeof mp.ready === 'boolean', hs = snap.players.filter((p) => !p.bot && p.connected);
+  els.rReady.hidden = els.rInfo.hidden = !can;
+  if (can) {
+    els.rReady.classList.toggle('on', mp.ready); els.rReady.textContent = mp.ready ? '준비 완료 ✓' : '다음 판 준비';
+    els.rInfo.textContent = snap.autoAt ? '모두 준비했어요. 곧 시작해요!' : `준비 ${hs.filter((p) => p.ready).length}/${hs.length} · ` + (mp.ready ? '다른 사람을 기다려요 (누르면 취소)' : '모두 누르면 다음 판이 저절로 시작돼요');
   }
   els.result.classList.add('on');
 }

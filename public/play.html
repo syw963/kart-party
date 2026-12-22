@@ -45,6 +45,22 @@
   #ktdesc { margin-top: 8px; font-size: 13px; font-weight: 700; color: #e4e6ee; word-break: keep-all; }
   #ktnote { margin-top: 6px; font-size: 12px; color: #ffd23a; }
   .keys b { color: #fff; }
+  .chip.rdy { background: #1f4a2b; }
+  .chip u { text-decoration: none; color: #5be37d; font-weight: 900; }
+  [hidden] { display: none !important; }
+  /* 준비 버튼: 대기 화면을 어디까지 내려도 늘 아래에 보임 */
+  #scr-wait { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  #readybar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px calc(18px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); background: rgba(20, 21, 28, .94); border-top: 1px solid #2c2f3c; }
+  #readyinfo { flex: 0 1 190px; text-align: left; font-size: 13px; line-height: 1.4; font-weight: 700; color: #c9ccd8; word-break: keep-all; }
+  #readyinfo b { display: block; font-size: 16px; color: #fff; }
+  #ready { flex: 0 1 230px; width: auto; min-width: 0; padding: 14px 8px; font-size: 20px; }
+  #ready.on { background: #2fae4c; }
+  #ready small { display: block; margin-top: 1px; font-size: 11px; font-weight: 700; opacity: .85; }
+  /* 맵 밴: 대기 화면의 후보 미리 보기 · 고르는 화면 (pickview.js) */
+  #cands { --f: 11px; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 10px; }
+  #cands .pv-t { height: 74px; }
+  #scr-pick { display: none; position: fixed; z-index: 30; inset: 0; background: #14151c; touch-action: manipulation; }
+  #scr-pick.on { display: block; }
 </style>
 </head>
 <body>
@@ -76,8 +92,8 @@
 
   <div class="scr" id="scr-wait">
     <h2 id="waittitle">곧 시작해요</h2>
-    <p>메인 화면에서 시작을 누르면 경기가 시작돼요</p>
-    <div class="card"><h3>이번 경기</h3><div id="info"></div><div id="recinfo" style="margin-top:6px;font-size:13px;opacity:.8"></div><canvas id="prevmap" style="width:100%;height:150px;display:block;margin-top:8px"></canvas><div id="previnfo" style="font-size:12px;opacity:.75;margin-top:4px"></div></div>
+    <p>모두 준비를 누르면 저절로 시작돼요</p>
+    <div class="card"><h3>이번 경기</h3><div id="info"></div><div id="cands" hidden></div><div id="candnote" style="word-break:keep-all;margin-top:8px;font-size:12px;color:#a9adbd" hidden>모두 준비하면 5초 동안 달리기 싫은 맵을 하나씩 빼고, 남은 맵 중에서 뽑아요</div><div id="recinfo" style="margin-top:6px;font-size:13px;opacity:.8"></div><canvas id="prevmap" style="width:100%;height:150px;display:block;margin-top:8px"></canvas><div id="previnfo" style="font-size:12px;opacity:.75;margin-top:4px"></div></div>
     <div class="card"><h3>참가자</h3><div id="list"></div>
       <div id="rename" style="margin-top:10px"><button class="ghost" id="renbtn">닉네임 바꾸기</button>
         <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:16px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
@@ -99,7 +115,10 @@
     <button class="ghost" id="full">전체화면으로 하기</button>
     <p id="fullhint" hidden>아이폰은 사파리의 공유 버튼 → ‘홈 화면에 추가’로 연 다음 들어오면 전체화면이 돼요</p>
     <button class="ghost" id="leave">나가기</button>
+    <div id="readybar"><div id="readyinfo"></div><button id="ready">준비</button></div>
   </div>
+
+  <div id="scr-pick"></div>
 
   <div class="scr" id="scr-stop">
     <h2>연결이 끝났어요</h2>
@@ -114,6 +133,7 @@
 <script src="/itemview.js"></script>
 <script src="/sfx.js"></script>
 <script src="/mapview.js"></script>
+<script src="/pickview.js"></script>
 <script src="/towndeco.js"></script>
 <script src="/quaydeco.js"></script>
 <script>
@@ -159,7 +179,7 @@ window.__fs = (function () {
   var HUB = window.HUB || null, hubJoined = false; // 허브로 들어왔으면: 로그인은 허브 계정, 닉네임도 허브에서 정한 것
   $('name').value = (HUB && HUB.name) || store.get(NAME_NAME) || '';
 
-  var ws = null, me = null, snap = null, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '';
+  var ws = null, me = null, snap = null, snapAt = 0, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '';
 
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   var api = {
@@ -196,11 +216,12 @@ window.__fs = (function () {
     if (m.t === 'you') {
       me = m.id ? m : null;
       if (me) { send({ t: 'skin', v: Number(store.get(SKIN_NAME)) || 0 }); send({ t: 'kt', v: myKt() }); } // 이 폰에서 골라 둔 카트 모양과 종류
+      if (!me && joinLater) join();
       if (!me && m.reason === 'kicked') joinMsg = '메인 화면에서 내보냈어요';
       if (!me && HUB && HUB.name && !hubJoined && m.reason !== 'kicked') { hubJoined = true; $('name').value = HUB.name; join(); } // 허브에서 넘어오면 바로 참가
       render(); return;
     }
-    if (m.t === 'state') { snap = m; render(); if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'state') { snap = m; snapAt = performance.now(); render(); if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'error') {
       if (m.code === 'replaced') { stopped = true; $('stopmsg').textContent = '다른 창에서 같은 사람으로 들어왔어요.'; render(); return; }
       joinMsg = { bad_name: '닉네임을 입력해 주세요', full: '자리가 꽉 찼어요', in_game: '경기 중이에요. 끝나면 참가할 수 있어요', bad_key: '다시 시도해 주세요' }[m.code] || '참가할 수 없어요';
@@ -215,23 +236,52 @@ window.__fs = (function () {
       .catch(function (e) { loading = false; joinMsg = '게임을 불러오지 못했어요: ' + (e && e.message); render(); });
   }
   // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔
+  var joinLater = false;
+  var held = false; // 경기 결과에서 바로 맵 밴으로 넘어옴 = 폰을 가로로 쥐고 있음 (화면 회전을 잠근 폰은 맵 밴 화면도 주행 화면처럼 돌려서 그림)
   function syncGame() {
     var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
     if (racing && !gameOn) {
       if (!game) { loadGame(); return; }
       gameOn = true; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
-    } else if (!racing && gameOn) { gameOn = false; game.stop(); }
+    } else if (!racing && gameOn) { gameOn = false; game.stop(); held = true; }
+    if (!snap || snap.phase !== 'pick') held = false;
+    renderReady();
   }
 
   // 다음에 달릴 코스를 대기실에서 미리 지어 둠 (시작할 때 화면이 안 멈추게). 메인 화면에서 코스를 이리저리 누르는 동안은 0.5초마다 마지막 것만
-  var prepTimer = 0;
+  // 맵 밴에서는 고르는 5초 동안 처음 정한 것만 지음: 코스 모양 계산이 한 번에 길게 걸리는 코스가 있어서, 누가 맵을 뺄 때마다 바꾸면 고르는 화면이 멈칫함. 뽑히고 나면 그 코스를 지음
+  var prepTimer = 0, prepPick = 0;
   function prep() {
     if (prepTimer || !game || !game.prepare) return;
-    prepTimer = setTimeout(function () { prepTimer = 0; if (me && snap && snap.phase === 'lobby' && !gameOn) game.prepare(snap.next || snap.track, !!snap.settings.lite || myLite()); }, 500);
+    prepTimer = setTimeout(function () {
+      prepTimer = 0; if (!me || !snap || snap.phase === 'race') return;
+      if (snap.phase === 'result') { if (snap.next) Track.build(snap.next); return; } // 결과 화면(3D가 켜져 있음): 코스 모양만 미리 계산해 둠
+      if (gameOn) return;
+      if (snap.phase === 'pick' && snap.pick.win == null) { if (prepPick === snap.pick.at) return; prepPick = snap.pick.at; }
+      game.prepare(snap.next || snap.track, !!snap.settings.lite || myLite());
+    }, snap && snap.phase === 'pick' ? 60 : 500);
   }
+  var candGrid = PickView.grid($('cands'));
+  var pickScreen = PickView.screen($('scr-pick'), {
+    tap: function (i) { var p = myself(); if (!p || !snap || !snap.pick || snap.pick.win != null) return; if (window.Sfx) window.Sfx.play('click'); send({ t: 'veto', i: p.veto === i ? -1 : i }); }, // 다시 누르면 취소, 다른 맵을 누르면 바뀜
+    me: function () { return me ? me.id : null; }, turned: function () { return held; }
+  });
+  function myself() { return me && snap ? snap.players.filter(function (p) { return p.id === me.id; })[0] : null; }
+  // 준비: 들어와 있는 사람이 모두 누르면 서버가 저절로 시작함
+  function autoLeft() { return snap && snap.autoAt ? Math.max(0, Math.ceil((snap.autoAt - snap.now - (performance.now() - snapAt)) / 1000)) : null; }
+  function renderReady() {
+    if (!me || !snap) return;
+    var hs = snap.players.filter(function (p) { return !p.bot && p.connected; }), n = hs.filter(function (p) { return p.ready; }).length, p = myself(), on = !!(p && p.ready), left = autoLeft(), box = $('readyinfo'), b = $('ready');
+    var k = [n, hs.length, on, left, snap.phase, gameOn].join(); if (b.dataset.k === k) return; b.dataset.k = k;
+    $('readybar').hidden = gameOn || snap.phase === 'race' || snap.phase === 'pick'; // (주행 화면의 결과 상자에는 거기에 준비 버튼이 따로 있음)
+    box.textContent = ''; var t = document.createElement('b'); t.textContent = left != null ? left + '초 뒤 시작!' : '준비 ' + n + '/' + hs.length; box.appendChild(t); box.appendChild(document.createTextNode(left != null ? '모두 준비했어요' : on ? '다른 사람을 기다려요' : '모두 준비하면 저절로 시작돼요'));
+    b.classList.toggle('on', on); b.textContent = on ? '준비 완료 ✓' : '준비'; if (on) { var sm = document.createElement('small'); sm.textContent = '누르면 취소'; b.appendChild(sm); }
+  }
+  setInterval(function () { if (snap && snap.autoAt) renderReady(); }, 200);
+  $('ready').onclick = function () { var p = myself(); if (p) send({ t: 'ready', v: !p.ready }); };
   function myLite() { return store.get(LITE_NAME) === '1'; } // 이 폰만 가벼운 그래픽
   $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
-  function show(id) { ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }
+  function show(id) { var pk = !!(me && snap && snap.phase === 'pick' && !stopped); $('scr-pick').classList.toggle('on', pk); pickScreen.update(pk ? snap : null); ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }
   (function () { // 소리: 화면을 한 번 눌러야 브라우저가 소리를 허락함 → 아무 데나 누를 때마다 풀어 줌
     var S = window.Sfx, btn = $('snd');
     if (!S || !S.supported) { btn.hidden = true; return; }
@@ -307,7 +357,7 @@ window.__fs = (function () {
     renderAcct(); renderSkins(); renderKts();
     if (stopped) return show('scr-stop');
     if (!me) {
-      var busy = snap && snap.phase !== 'lobby';
+      var busy = snap && snap.phase === 'race';
       $('msg').textContent = joinMsg || (busy ? '경기 중이에요. 끝나면 참가할 수 있어요' : '');
       $('go').disabled = !!busy;
       return show('scr-join');
@@ -318,9 +368,10 @@ window.__fs = (function () {
     if (!snap) return;
     prep();
     $('lite').disabled = !!snap.settings.lite; $('lite').textContent = '그래픽: ' + (snap.settings.lite ? '가볍게 (메인 화면에서 켬)' : myLite() ? '가볍게' : '보통');
-    $('waittitle').textContent = snap.phase === 'lobby' ? '곧 시작해요' : '경기 중이에요';
-    var rndOn = snap.settings.random && snap.phase === 'lobby'; // 코스 랜덤: 시작하면 정해짐
-    $('info').textContent = (rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item) $('info').textContent = '아이템전 · ' + $('info').textContent;
+    $('waittitle').textContent = snap.phase === 'race' ? '경기 중이에요' : '곧 시작해요';
+    var veto = !!snap.settings.veto && snap.phase !== 'race', rndOn = veto || (snap.settings.random && snap.phase !== 'race'); // 맵 밴 · 코스 랜덤: 시작하면 정해짐
+    $('cands').hidden = $('candnote').hidden = !veto; if (veto) candGrid.update(snap, me.id);
+    $('info').textContent = (veto ? '맵 밴 · 후보 10개' : rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item) $('info').textContent = '아이템전 · ' + $('info').textContent;
     // 이 코스의 기록: 1등 기록과 내 최고 기록 (선에서 선까지 한 바퀴 시간, 편도 코스는 출발선에서 결승선까지)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0], myInfo = snap.mine || {}; // mine: 서버가 이 폰에만 보내는 내 카트 종류 · 내 기록의 카트 (다른 사람 것은 안 옴)
     $('recinfo').style.display = rndOn ? 'none' : '';
@@ -331,6 +382,7 @@ window.__fs = (function () {
       var c = document.createElement('span'); c.className = 'chip' + (p.id === me.id ? ' me' : '') + (p.connected ? '' : ' off');
       var d = document.createElement('i'); d.style.background = p.color;
       c.appendChild(d); c.appendChild(document.createTextNode(p.name));
+      if (p.ready) { c.classList.add('rdy'); var u = document.createElement('u'); u.textContent = '준비'; c.appendChild(u); }
       var K = p.id === me.id && !snap.settings.basic ? Kart.TYPES[myInfo.kt] : null;
       if (K && myInfo.kt !== 0) { var k = document.createElement('small'); k.textContent = K.short; k.style.color = K.color; c.appendChild(k); } // 내 카트 종류만 (기본이면 안 붙임. 다른 사람 · 봇의 카트는 숨김)
       list.appendChild(c);
@@ -342,6 +394,7 @@ window.__fs = (function () {
     if (!name) { joinMsg = '닉네임을 입력해 주세요'; return render(); }
     store.set(NAME_NAME, name);
     joinMsg = '';
+    joinLater = !ws || ws.readyState !== 1; // 아직 서버에 붙는 중에 눌렀으면 붙자마자 참가
     send({ t: 'join', key: key, name: name });
   }
   $('go').addEventListener('click', join);
