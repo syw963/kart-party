@@ -52,8 +52,8 @@ function inPage() {
   (T.islands || []).forEach((A, k) => ring(A, false, '섬' + k));
   // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면(차 반지름 0.8m) 반드시 밀려나야 함
   for (const f of faces.slice(0, walls)) { const mx = (f[0] + f[2]) / 2, mz = (f[1] + f[3]) / 2; if (rolled(mx, mz, f[4])) continue;
-    const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * 0.5, pz = ex / l * 0.5; // 판의 양쪽 0.5m 자리 (차 반지름 0.8m → 진짜 벽이면 길 쪽에 둔 차가 0.3m 밀림)
-    if (pushed(mx + px, mz + pz, yaw, f[4]) < 0.1 && pushed(mx - px, mz - pz, yaw, f[4]) < 0.1) out.fake.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +f[4].toFixed(1) }); }
+    const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * 0.5, pz = ex / l * 0.5; // 판의 양쪽 0.5m 자리 (차 반지름 0.8m → 진짜 벽이면 길 쪽에 둔 차가 0.3m 밀림. 광장과 길이 살짝 겹친 띠의 얇은 칸막이는 한가운데에 둔 차만 밀림)
+    if (pushed(mx + px, mz + pz, yaw, f[4]) < 0.1 && pushed(mx - px, mz - pz, yaw, f[4]) < 0.1 && pushed(mx, mz, yaw, f[4]) < 0.04) out.fake.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +f[4].toFixed(1) }); }
   return out;
 }
 (async () => {
