@@ -60,6 +60,7 @@ const wakeList = [];
 let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
+let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
 const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PC = !('ontouchstart' in window) && matchMedia('(pointer: fine)').matches;
 
@@ -173,11 +174,11 @@ function buildDom() {
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
     rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), safe: q('.safe') });
-  bindInput();
+  if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
 }
 
 function layout() {
-  if (!root) return;
+  if (!root || castEl) return;
   const vw = window.innerWidth, vh = window.innerHeight;
   rotated = vh > vw; // 세로로 들고 있으면 화면을 돌려서 가로로 씀
   gw = rotated ? vh : vw; gh = rotated ? vw : vh;
@@ -187,7 +188,7 @@ function layout() {
   applyLayout();
 }
 function applyQuality() {
-  const dpr = window.devicePixelRatio || 1, cap = Math.sqrt((lite ? LITE_PIXELS : MAX_PIXELS) / Math.max(1, gw * gh)), ratio = Math.max(0.35, Math.min(dpr, 2, cap) * quality);
+  const dpr = window.devicePixelRatio || 1, cap = Math.sqrt((lite ? LITE_PIXELS : maxPixels || MAX_PIXELS) / Math.max(1, gw * gh)), ratio = Math.max(0.35, Math.min(dpr, 2, cap) * quality);
   if (bufW === gw && bufH === gh && Math.abs(renderer.getPixelRatio() - ratio) <= 0.01) return;
   bufW = gw; bufH = gh; renderer.setDrawingBufferSize(gw, gh, ratio); // 크기와 배율을 한 번에 바꿈 (따로 바꾸면 그리는 판을 두 번 다시 만듦)
 }
@@ -507,7 +508,7 @@ function fleetAdd(k) {
 }
 function drawFleet() { // 내 차는 맨 뒤에 담음 → 뒤를 비추는 화면에서는 그 앞(back)까지만 그림
   fleet.n.fill(0); for (const o of others.values()) fleetAdd(o.kart);
-  for (let j = 0; j < 4; j++) fleet.back[j] = fleet.n[j]; fleetAdd(myKart);
+  for (let j = 0; j < 4; j++) fleet.back[j] = fleet.n[j]; if (myKart) fleetAdd(myKart);
   fleet.list.forEach((m, j) => { m.count = fleet.n[j]; m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } });
 }
 const fleetCount = (n) => fleet.list.forEach((m, j) => { m.count = n[j]; m.visible = n[j] > 0; });
@@ -1607,8 +1608,8 @@ function drawRear(x, y, z, yaw, t) {
 
 function initRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: PC || (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
-  renderer.domElement.className = 'view';
-  root.insertBefore(renderer.domElement, root.firstChild);
+  renderer.domElement.className = castEl ? 'cast' : 'view';
+  (castEl || root).insertBefore(renderer.domElement, (castEl || root).firstChild);
   scene = new THREE.Scene();
   scene.background = col(SKY);
   scene.fog = new THREE.Fog(col(SKY), SEE.full.fog[0], SEE.full.fog[1]);
@@ -1818,7 +1819,7 @@ function doReset() {
 // ---------- 시계 ----------
 // 지금의 서버 시각(추정). 출발 신호와 다른 차 위치 계산에 씀. lagMs = 서버에서 나까지 오는 데 걸리는 시간(핑의 절반):
 // clockOff는 '가장 빨리 도착한 소식' 기준이라 그만큼 늦게 잡히므로 더해 줌 (폰마다 통신 지연이 달라도 같은 시계를 보게)
-const srvNow = () => performance.now() - clockOff + lagMs;
+const srvNow = () => (castEl ? castAt : performance.now() - clockOff + lagMs); // (중계 화면: 보고 있는 장면의 시각. 다시 보기에서는 지난 시각)
 // 지금 내 화면의 계산(물리)이 가리키는 시각. 계산은 1/120초 단위로 나아가서 실제 시각보다 조금 뒤에 있음.
 // 다른 차의 위치를 이 시각에 맞추고, 내 위치를 알릴 때도 이 시각을 붙여야 서로의 화면에서 차 사이 거리가 같게 보임
 const simNow = () => (Number.isFinite(simT) ? simT : srvNow());
@@ -1849,12 +1850,28 @@ function moveDevices(dt, t) {
     Track.pressState(d.Pr, rt, pSt); d.block.position.y = d.y + pSt.h * 6.5;
     const hit = pSt.h === 0; if (hit && !d.was && me && Math.hypot(me.x - d.Pr.x, me.z - d.Pr.z) < 70) sfx('wall'); d.was = hit;
   }
+  const eye = me || castEye; // (중계 화면: 보고 있는 차)
   for (const f of devs.fences) { // 내가 그 구간으로 네거리에 다가가는 동안(150m 앞 ~ 지나서 30m)만 보임
-    let di = f.i - (me && me.hi >= 0 ? me.hi : 0); if (di > T.N / 2) di -= T.N; else if (di < -T.N / 2) di += T.N;
-    const on = !!me && di > -30 && di < 150;
+    let di = f.i - (eye && eye.hi >= 0 ? eye.hi : 0); if (di > T.N / 2) di -= T.N; else if (di < -T.N / 2) di += T.N;
+    const on = !!eye && di > -30 && di < 150;
     for (const m of f.meshes) m.visible = on;
     if (on) f.tex.offset.x = -((t * 0.0011) % 1);
   }
+}
+
+// 스스로 움직이는 장식과 지형지물
+function moveScenery(t) {
+  for (const q of spinners) q.rotation.z = (t / 1000 * q.userData.w) % 6.2832; // 바람탑의 바람개비
+  for (const q of flows) q.tex.offset.y = 1 - (t / 1000 * q.k) % 1;
+  if (movers.length) { T.t0 = goAt || 0; Track.moveObs(T, srvNow()); for (const q of movers) { if (q.ob.kind === 'jar') { rollJar(q); continue; } q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = q.ob.kind === 'top' ? (srvNow() / 1000 * 9) % 6.2832 : Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물 (팽이는 제자리에서도 빠르게 돎)
+}
+// 다른 차 하나를 그 자리에 놓음 (back: 이만큼(초) 뒤로 당겨 그림). 말린 길 위면 true (wS0에 그 면의 축)
+function showOther(o, back, t, dt) {
+  const p = o.p, x = p.dx - p.vx * back, z = p.dz - p.vz * back, air = p.y - p.gy;
+  showKart(o.kart, x, p.y, z, p.dyaw, p.flags, 0, t, air, dt);
+  const rolled = warpKart(o.kart.group, x, z, p.hi, p.dyaw, air, wS0);
+  skidCar(o.kart, skidOn(p.flags) && air < 0.3 && Math.hypot(p.vx, p.vz) > 4);
+  return rolled;
 }
 
 // ---------- 매 화면 ----------
@@ -1960,15 +1977,11 @@ function frame() {
   if (bananas) drawBananas();
   moveDevices(dt, t);
   if (townView) townView(camera);
-  for (const q of spinners) q.rotation.z = (t / 1000 * q.userData.w) % 6.2832; // 바람탑의 바람개비
-  for (const q of flows) q.tex.offset.y = 1 - (t / 1000 * q.k) % 1;
-  if (movers.length) { T.t0 = goAt || 0; Track.moveObs(T, srvNow()); for (const q of movers) { if (q.ob.kind === 'jar') { rollJar(q); continue; } q.mesh.position.set(q.ob.x, q.ob.y, q.ob.z); q.mesh.rotation.y = q.ob.kind === 'top' ? (srvNow() / 1000 * 9) % 6.2832 : Math.atan2(q.ob.vx, q.ob.vz); } } // 빙빙 도는 지형지물 (팽이는 제자리에서도 빠르게 돎)
+  moveScenery(t);
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
     const back = (1 - al) * P.H; // 내 차는 지난 스텝과 이번 스텝 사이로 그리므로, 다른 차도 같은 만큼 뒤로 당겨 그림 (차 사이 거리가 계산과 똑같이 보이게)
-    showKart(o.kart, o.p.dx - o.p.vx * back, o.p.y, o.p.dz - o.p.vz * back, o.p.dyaw, o.p.flags, 0, t, o.p.y - o.p.gy, dt);
-    warpKart(o.kart.group, o.p.dx - o.p.vx * back, o.p.dz - o.p.vz * back, o.p.hi, o.p.dyaw, o.p.y - o.p.gy, wS0);
-    skidCar(o.kart, skidOn(o.p.flags) && o.p.y - o.p.gy < 0.3 && Math.hypot(o.p.vx, o.p.vz) > 4);
+    showOther(o, back, t, dt);
   }
 
   // --- 카메라: 차 바로 뒤에서 낮게, 멀리 앞을 봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
@@ -2270,6 +2283,33 @@ export function stop() {
   me = null;
   if (root) root.hidden = true;
 }
+// ---------- 중계 화면 (메인 화면 host.html의 cast.js가 씀) ----------
+// 메인 화면에는 '내 차'가 없음. 코스 · 차 · 장치 · 아이템 그림은 폰과 똑같은 것을 쓰고, 어느 시각을 어디서 볼지는 cast.js가 정함.
+// 코스는 폰처럼 prepare로 대기실에서 조금씩 지어 둠. stage.ready가 참일 때만 draw를 부를 것
+export const stage = {
+  open(el, pixels) { castEl = el; maxPixels = pixels; api = { me: () => null, send() {} }; }, // prepare보다 먼저 한 번
+  ready: (track, light) => built && !job && worldKey === keyOf(track, light) && warmed === worldKey,
+  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, others,
+  sync(snap) { phase = snap.phase; syncOthers(snap); }, // 이번 판에 달리는 차들
+  items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
+  resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
+  slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
+  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓음
+  draw({ now, go, dt, t, eye, aim }) {
+    castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
+    if (bananas) drawBananas();
+    moveDevices(dt, t); moveScenery(t);
+    for (const o of others.values()) {
+      if (o.p.t < 0) { o.kart.group.visible = false; continue; }
+      o.rolled = showOther(o, 0, t, dt) ? Object.assign(o.rolled || {}, wS0) : null;
+      if (!o.rolled && T.bk && o.p.hi >= 0 && o.p.y - o.p.gy < 0.3) o.kart.group.rotation.z += Math.atan(Track.bankAt(T, o.p.hi * T.ds)); // 기울어진 굽이: 차도 길을 따라 기울어짐
+    }
+    aim(camera); camera.updateMatrixWorld();
+    if (townView) townView(camera);
+    skidFlush(); if (itemOn()) items.frame(t, dt, camera);
+    drawFleet(); renderer.render(scene, camera);
+  },
+};
 // 테스트용
 // 말린 길 어귀에서 얼마나 들어와 있는지(m). 카메라를 어귀에서 평평한 길의 것과 섞어서, 드나들 때 화면이 툭 꺾이지 않게 함
 function warpDepth(o) {

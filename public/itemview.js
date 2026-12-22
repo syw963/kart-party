@@ -229,7 +229,9 @@ function make(K) {
     for (const q of drops) dot(q.x, q.z, 3.6, '#ffe14d');
     for (const r of rockets.values()) dot(r.dx, r.dz, 5, '#ff2f2f');
   }
-  return { start, events, world, press, step, frame, map, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
+  // 중계 화면(메인 화면의 cast.js): 소식을 차례로 받지 않고, 보고 있는 시각의 상자 · 바나나 · 로켓을 통째로 받음
+  function set(s) { gone = s.gone; drops = s.drops; rockets = s.rockets; }
+  return { start, events, world, press, step, frame, map, set, boom, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
 }
 window.ItemView = { CSS, make, ICON };
 })();

@@ -130,4 +130,4 @@ async function run(o) {
 }
 async function close() { if (browser) await browser.close(); if (srv) srv.close(); browser = srv = null; }
 const col = (r, name) => { const k = COLS.indexOf(name), W = COLS.length, out = new Float64Array(r.n); for (let i = 0; i < r.n; i++) out[i] = r.rec[i * W + k]; return out; };
-module.exports = { open, run, close, col, COLS };
+module.exports = { open, run, close, col, COLS, initScript, MIME, ROOT };
