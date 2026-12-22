@@ -983,7 +983,7 @@ function* worldSteps(id) {
     yield;
     // (본 코스와 위아래로 겹친 곳 — 다리 밑 · 다리 위 — 은 '본 코스 밖'으로 침: 만나는 게 아니라 따로 지나가는 길)
     const out = []; for (let i = 0; i < L.N; i++) { Track.locate(T, L.xs[i], L.zs[i], null, 0, o, atY(L.ys[i])); out.push(Math.abs(o.d) > sideOf(T, o) - 1 || !Track.sameLevel(T, o.s, L.ys[i])); } // (본 코스가 좁아진 곳에서는 그 좁은 폭 기준으로 이어 붙임)
-    if (!L.rail && !L.dead && L.label) for (let i = 1; i < L.N; i++) if (out[i] && !out[i - 1]) mouths.push([L, i]); // (레일 · 막다른 길에는 이름표를 안 세움)
+    if (!L.rail && !L.dead && L.label) for (let i = 1; i < L.N; i++) if (out[i] && !out[i - 1]) { mouths.push([L, i]); if (L.mainLabel) break; } // (레일 · 막다른 길에는 이름표를 안 세움. 갈림길이 본 코스를 가로질러 다시 나오는 곳은 어귀가 아님)
     L.shown = out.map((v, i) => { for (let k = 0; k <= 22; k++) if (out[Math.min(L.N - 1, i + k)]) return true; for (let k = 1; k <= 8; k++) if (out[Math.max(0, i - k)]) return true; return v; }); // 입구 22m 앞부터 흙길을 겹쳐 그려서 어디로 들어가는지 보이게
     if (L.road) L.shown = out.map((v, i) => { // 갈림길(포장길): 길 가장자리가 본 코스 밖으로 나온 곳만 그림
       for (const sg of [1, -1]) { const hs = (sg > 0 ? L.hl : L.hr)[i]; Track.locate(T, L.xs[i] + L.nx[i] * sg * hs, L.zs[i] + L.nz[i] * sg * hs, null, 0, o, atY(L.ys[i])); if (Math.abs(o.d) > sideOf(T, o) - 1.2 || !Track.sameLevel(T, o.s, L.ys[i])) return true; }
@@ -1268,13 +1268,16 @@ function* worldSteps(id) {
       }
       if (!L.mainLabel) continue;
       Track.locate(T, L.xs[i], L.zs[i], null, 0, o, atY(L.ys[i])); // 본 코스 쪽 이름표: 갈림길 반대편 벽 위
-      const side = o.d > 0 ? 1 : -1, q = Track.posAt(T, o.s + 6, -side * (H + 1.6 + 1.2 * k));
+      const side = o.d > 0 ? 1 : -1, qi = Math.round((o.s + 6) / T.ds) % N, q = Track.posAt(T, o.s + 6, -side * (Math.max(H, (side > 0 ? T.hr : T.hl)[qi]) + 1.6 + 1.2 * k)); // (넓어진 곳에서는 그 폭만큼 밖으로)
       board(L.mainLabel, q.x, q.y + 1.2 + 0.9 * k, q.z, q.yaw + Math.PI, k);
       // 두 길 사이(섬의 앞머리)에 양쪽 화살표 판
       const jj = Math.min(L.N - 1, i + 16); Track.locate(T, L.xs[jj], L.zs[jj], null, 0, o, atY(L.ys[jj]));
       const mp = Track.posAt(T, o.s, 0), f = (L.half + 1.5) / Math.max(1, Math.hypot(mp.x - L.xs[jj], mp.z - L.zs[jj]));
+      const at = [L.xs[jj] + (mp.x - L.xs[jj]) * f, L.ys[jj], L.zs[jj] + (mp.z - L.zs[jj]) * f];
+      const onRoad = ([x, y, z]) => [-2.6, 0, 2.6].some((e) => { const px = x + Math.cos(back) * e, pz = z - Math.sin(back) * e; if (overMain(px, y, pz)) return true; Track.locate(L, px, pz, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(L, o) + 0.3; });
+      if (onRoad(at)) continue; // 비스듬히 갈라져서 그 자리가 아직 길 위: 안 세움 (두 길 사이에는 이름판이 이미 서 있음)
       const tip = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.9), new THREE.MeshBasicMaterial({ map: signTex('◀    ▶'), side: THREE.DoubleSide }));
-      tip.position.set(L.xs[jj] + (mp.x - L.xs[jj]) * f, L.ys[jj] + 1.6, L.zs[jj] + (mp.z - L.zs[jj]) * f); tip.rotation.y = back; world.add(tip);
+      tip.position.set(at[0], at[1] + 1.6, at[2]); tip.rotation.y = back; world.add(tip);
     }
   }
 
