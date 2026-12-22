@@ -108,8 +108,9 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → race → result
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, lite: false, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
+// lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
 // random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
@@ -159,8 +160,9 @@ function mine(p) {
   return { kt: ktOf(p), pbK: a && a.bestK && a.best && a.best[trackId] > 0 && Number.isInteger(a.bestK[trackId]) ? a.bestK[trackId] : null };
 }
 function snapshot() {
+  if (settings.random && phase === 'lobby' && !nextTrack) nextTrack = nextRandomTrack(); // 랜덤도 대기실에서 미리 뽑아 둠: 폰이 그 코스를 미리 지어 놓음 (화면에는 안 보여 줌)
   return {
-    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), next: settings.random && phase === 'lobby' ? nextTrack : null, laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
     net: netMs(), // 폰이 내 차 상태를 보내는 간격(ms)
@@ -427,7 +429,7 @@ function onBanana(p, m) {
 
 // ---------- 코스 랜덤 ----------
 // 주머니에 모든 코스를 섞어 넣고 하나씩 꺼냄. 다 꺼내면 다시 채움 (방금 한 코스가 바로 또 나오지 않게)
-let trackBag = [];
+let trackBag = [], nextTrack = null; // nextTrack: 대기실에서 미리 뽑아 둔 다음 코스
 function nextRandomTrack() {
   if (!trackBag.length) {
     trackBag = Track.list().map((x) => x.id);
@@ -442,7 +444,7 @@ function startRace() {
   // 한참 전에 끊긴 사람은 데려가지 않음
   for (const p of [...players.values()]) if (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS) removePlayer(p);
   if (settings.random) { // 코스 랜덤: 모든 코스가 한 번씩 나올 때까지 겹치지 않게 뽑음. 바퀴 수는 그 코스의 기본값
-    trackId = nextRandomTrack(); T = Track.build(trackId); laps = T.laps;
+    trackId = nextTrack || nextRandomTrack(); nextTrack = null; T = Track.build(trackId); laps = T.laps;
     console.log(`코스 랜덤 → ${T.name}`);
     sendState(); // 출발 자리를 알리기 전에 어느 코스인지 먼저 알림 (broadcast()는 모아서 나중에 보내므로 바로 보냄)
   }

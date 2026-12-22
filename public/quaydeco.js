@@ -82,15 +82,15 @@
   }
 
   // ---------- 짓기 ----------
-  parts.push((kit) => {
-    const { THREE, T, tw, world, Track, C, dim, frame, at, half, beside, look, clear, plate, person, bake, flows, spots, built, canvasTex, seeded } = kit, q = tw.quay; if (!q) return;
+  parts.push(function* (kit) { // (yield: 여기서 쉬었다 가도 됨)
+    const { THREE, T, tw, world, Track, C, dim, frame, at, half, beside, look, clear, plate, person, bake, flows, spots, built, canvasTex, seeded, addCut, lite } = kit, q = tw.quay; if (!q) return;
     const rnd = seeded(8713), o = {}, STONE = '#d9c7a6', TRIM = '#f3e6ca', IRON = '#3a3644', GOLD = '#e6b04a', WARM = '#ffd98a', TINT = ['#fff3de', '#f7dcc2', '#efd2c2', '#eee4d0', '#f6d8a6', '#e3dccf'];
     const roads = [T, ...T.links], plazas = T.areas.filter((A) => !A.C);
 
-    // 겉면 그림을 입힌 네모들: 110m 칸마다 한 덩어리
+    // 겉면 그림을 입힌 네모들: 섬에 붙인 것과 나머지, 두 통에 모아 나중에 가까운 것끼리 나눔
     const walls = new Map(); let onIsle = false; // onIsle: 진짜로 막히는 섬에 바싹 붙인 겉면 (view-check가 '장식이 가린 것'으로 세지 않게 이름을 나눔)
     const tq = (p, r, s, t, band, u0, u1, tint = '#ffffff', v0 = 0, v1 = 1) => {
-      const k = Math.floor(p[0] / 110) * 4096 + Math.floor(p[2] / 110) + (onIsle ? 0.5 : 0); let b = walls.get(k); if (!b) walls.set(k, b = { p: [], n: [], c: [], u: [], isle: onIsle });
+      const k = onIsle; let b = walls.get(k); if (!b) walls.set(k, b = { p: [], n: [], c: [], u: [], isle: onIsle });
       const ux = r[0] - p[0], uy = r[1] - p[1], uz = r[2] - p[2], vx = t[0] - p[0], vy = t[1] - p[1], vz = t[2] - p[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
       const e = 0.012, y = (v) => 1 - (band + 1 - (e + v * (1 - 2 * e))) / 8, w = C(tint); for (const [g, u, v] of [[p, u0, v0], [r, u1, v0], [s, u1, v1], [p, u0, v0], [s, u1, v1], [t, u0, v1]]) { b.p.push(g[0], g[1], g[2]); b.n.push(n[0], n[1], n[2]); b.c.push(w[0], w[1], w[2]); b.u.push(u, y(v)); }
     };
@@ -102,12 +102,13 @@
       const g = (e, i, j) => [e[0] + a[0] * i + b[0] * j, e[1] + a[1] * i + b[1] * j, e[2] + a[2] * i + b[2] * j]; for (const [i, j, m, n] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) F.face(g(p, m, n), g(p, i, j), g(r, i, j), g(r, m, n), color);
     };
 
+    yield;
     // ----- 땅: q.land = [[높이, x0, x1, z0, z1]] 뒤의 것이 앞의 것을 덮음. 5m 칸으로 나눠, 그 높이보다 낮은 길이 지나는 칸은 비움 -----
     const G0 = 5, NX = 160, NZ = 136, OX = -210, OZ = -320, land = new Float32Array(NX * NZ).fill(NaN), low = new Float32Array(NX * NZ).fill(1e9), ix = (x) => Math.floor((x - OX) / G0), iz = (z) => Math.floor((z - OZ) / G0), inside = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ;
     for (const [y, x0, x1, z0, z1] of q.land) for (let i = Math.max(0, ix(x0)); i < Math.min(NX, ix(x1)); i++) for (let j = Math.max(0, iz(z0)); j < Math.min(NZ, iz(z1)); j++) land[j * NX + i] = y === null ? NaN : y;
     const mark = (x, z, y) => { const i = ix(x), j = iz(z); if (inside(i, j)) low[j * NX + i] = Math.min(low[j * NX + i], y); };
-    roads.forEach((R, k) => { for (let s = 0; s <= R.len; s += 2.5) for (let d = -half(k - 1, s, -1) - 3.4; d <= half(k - 1, s, 1) + 3.4; d += 2) { const p = at(k - 1, s, d); mark(p.x, p.z, p.y); } });
-    for (const A of plazas) for (let x = A.x0 - 4; x <= A.x1 + 4; x += 2.5) for (let z = A.z0 - 4; z <= A.z1 + 4; z += 2.5) if (Track.polyDist(A, x, z, {}) < 3) mark(x, z, A.y);
+    for (let k = 0; k < roads.length; k++) { const R = roads[k]; yield; for (let s = 0; s <= R.len; s += 2.5) for (let d = -half(k - 1, s, -1) - 3.4; d <= half(k - 1, s, 1) + 3.4; d += 2) { const p = at(k - 1, s, d); mark(p.x, p.z, p.y); } }
+    yield; for (const A of plazas) for (let x = A.x0 - 4; x <= A.x1 + 4; x += 2.5) for (let z = A.z0 - 4; z <= A.z1 + 4; z += 2.5) if (Track.polyDist(A, x, z, {}) < 3) mark(x, z, A.y);
     for (let k = 0; k < land.length; k++) if (low[k] < land[k] - 0.1) land[k] = NaN;
     const gnd = (i, j) => (inside(i, j) ? land[j * NX + i] : NaN), ground = (x, z) => { const y = gnd(ix(x), iz(z)); return y === y ? y - 0.12 : null; }; built.ground = ground;
     { const p = [], u = [], same = (a, b) => a === b || (a !== a && b !== b), X = (i) => OX + i * G0, Z = (j) => OZ + j * G0;
@@ -120,6 +121,7 @@
     // 물: q.water = [x0, x1, z0, z1]. 길바닥(0m)보다 2cm 아래, 잔디 · 낭떠러지 구덩이보다는 위 (물에 빠진 차는 물 밑으로 사라짐)
     if (q.water) { const [x0, x1, z0, z1] = q.water, y = -0.02, tex = canvasTex(512, 512, FLOORS.qpool.draw), g = new THREE.BufferGeometry(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; const v = [[x0, z1], [x1, z1], [x1, z0], [x0, z1], [x1, z0], [x0, z0]]; g.setAttribute('position', new THREE.Float32BufferAttribute(v.flatMap((e) => [e[0], y, e[1]]), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(v.flatMap((e) => [e[0] / 30, e[1] / 30]), 2)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex })); m.renderOrder = -8; m.name = 'river'; world.add(m); flows.push({ tex, k: FLOORS.qpool.flow / 30 }); }
 
+    yield;
     // ----- 자리 잡기: 길 · 광장에서 gap 넘게 떨어지고, 다른 건물과 겹치지 않고, 한 높이의 땅 위 -----
     const lots = [], corners = (L, g = 0) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [L.x + L.cs * a * (L.w / 2 + g) + L.sn * b * (L.d / 2 + g), L.z - L.sn * a * (L.w / 2 + g) + L.cs * b * (L.d / 2 + g)]);
     const cross = (A, B) => { for (const [L, M] of [[A, B], [B, A]]) for (const [ux, uz, r] of [[L.cs, -L.sn, L.w / 2], [L.sn, L.cs, L.d / 2]]) { const v = corners(M).map((e) => (e[0] - L.x) * ux + (e[1] - L.z) * uz); if (Math.min(...v) > r - 0.05 || Math.max(...v) < -r + 0.05) return false; } return true; };
@@ -128,6 +130,7 @@
     const fits = (L, gap) => { const y = ground(L.x, L.z); if (y === null) return null; for (const M of lots) if (Math.hypot(L.x - M.x, L.z - M.z) < L.r + M.r && cross(L, M)) return null; const e = corners(L); for (let k = 0; k < 4; k++) { const f = e[(k + 1) % 4]; for (const t of [0, 0.5]) { const x = e[k][0] + (f[0] - e[k][0]) * t, z = e[k][1] + (f[1] - e[k][1]) * t; if (ground(x, z) !== y || roadGap(x, z) < gap) return null; } } return y; };
     const claim = (L) => { lots.push(L); const m = Math.max(1, Math.round(L.w / L.d)); for (let k = 0; k < m; k++) { const a = ((k + 0.5) / m - 0.5) * L.w; built.push([L.x + L.cs * a, L.z - L.sn * a, Math.min(L.r, L.d * 0.62)]); } };
 
+    yield;
     // ----- 건물 -----
     const ring = (F, w, d, y0, y1, band, tint, k0 = 0, inset = 0) => { const X = w / 2, Z = d / 2, x = X - inset, z = Z - inset, P = [[-X, Z], [X, Z], [X, -Z], [-X, -Z]], Q = [[-x, z], [x, z], [x, -z], [-x, -z]]; for (let e = 0; e < 4; e++) { const f = (e + 1) % 4, l = (e % 2 ? d : w) / BAY / 8, u = ((k0 + e * 3) % 8) / 8; tq(F.pt([P[e][0], y0, P[e][1]]), F.pt([P[f][0], y0, P[f][1]]), F.pt([Q[f][0], y1, Q[f][1]]), F.pt([Q[e][0], y1, Q[e][1]]), band, u, u + l, tint); } };
     const cap = (F, w, d, y, up, color) => { const X = w / 2, Z = d / 2, m = Math.min(X, Z) * 0.9, A = [[-X, y, Z], [X, y, Z], [X, y, -Z], [-X, y, -Z]], a = X > Z ? X - m : 0, f = X > Z ? 0 : Z - m, p = [-a, y + up, f], r = [a, y + up, -f]; if (X > Z) { F.face(A[0], A[1], r, p, color); F.face(A[2], A[3], p, r, color); F.tri(A[1], A[2], r, C(color)); F.tri(A[3], A[0], p, C(color)); } else { F.tri(A[0], A[1], p, C(color)); F.tri(A[2], A[3], r, C(color)); F.face(A[1], A[2], r, p, color); F.face(A[3], A[0], p, r, color); } };
@@ -149,21 +152,24 @@
     // 한 채: 앞길을 가리지 않는 높이까지만 층을 쌓음
     let hn = 0; const FLOOR0 = 3.9 + 0.4 + 4.5;
     const put = (x, z, ry, w, d, gap, want, style, far) => { const L = lot(x, z, ry, w, d), y = fits(L, gap); if (y === null) return false; const room = clear(x, z, L.r) - y, pal = style === 'palace'; let f = want; const need = (k) => (pal ? 4.8 + k * 4.2 + 5.3 : FLOOR0 + k * FLOOR + 2.5); while (f > 0 && need(f) > room) f--; if (f < 1 && need(0) > room) return false; claim(L); const F = frame(x, y, z, ry), n = hn++; if (pal) palace(F, w, d, f, n, f >= want && n % 3 === 1 && w > 14); else house(F, w, d, f, n, far); return true; };
+    // (가벼운 그래픽(lite): 뒷줄은 안 짓고, 빈 동네는 띄엄띄엄)
     // 길가 줄: q.rows = [[길 번호, s0, s1, 쪽, 길 끝에서 거리, 모양, 층수, 뒷줄 수]]
-    for (const [k, s0, s1, sg, gap, style, fl, back = 0] of q.rows || []) for (let row = 0; row <= back; row++) for (let s = s0 + row * 4; s < s1;) { const pal = style === 'palace', w = BAY * (pal ? 6 : 3 + ((rnd() * 3) | 0)), d = pal ? 12.8 : 9.6, off = gap + d / 2 + row * 15, p = beside(k, s + w / 2, sg, off), ok = put(p.x, p.z, look(p.yaw, sg), w, d, gap * 0.8, fl + ((rnd() * 2) | 0) + row, style, row > 0); s += ok ? w + 0.4 : 3.2; }
+    for (const [k, s0, s1, sg, gap, style, fl, back = 0] of q.rows || []) for (let row = 0; row <= (lite ? 0 : back); row++) for (let s = s0 + row * 4; s < s1;) { yield; const pal = style === 'palace', w = BAY * (pal ? 6 : 3 + ((rnd() * 3) | 0)), d = pal ? 12.8 : 9.6, off = gap + d / 2 + row * 15, p = beside(k, s + w / 2, sg, off), ok = put(p.x, p.z, look(p.yaw, sg), w, d, gap * 0.8, fl + ((rnd() * 2) | 0) + row, style, row > 0); s += ok ? w + 0.4 : 3.2; }
     // 광장 둘레: q.rims = [[몇 번째 광장, 떨어진 거리, 모양, 층수, 뒷줄 수]]
-    for (const [a, gap, style, fl, back = 0] of q.rims || []) for (let row = 0; row <= back; row++) { const A = plazas[a], pal = style === 'palace', d = pal ? 12.8 : 9.6, P = Track.polyOffset(A, gap + d / 2 + row * 15); for (let e = 0; e < P.length; e++) { const p = P[e], r = P[(e + 1) % P.length], l = Math.hypot(r[0] - p[0], r[1] - p[1]), ux = (r[0] - p[0]) / l, uz = (r[1] - p[1]) / l; let ry = Math.atan2(-uz, ux); { const x = (p[0] + r[0]) / 2, z = (p[1] + r[1]) / 2; if (Track.polyDist(A, x + Math.sin(ry), z + Math.cos(ry), {}) > Track.polyDist(A, x, z, {})) ry += Math.PI; }
-      for (let t = 0; t < l;) { const w = BAY * (pal ? 6 : 3 + ((rnd() * 3) | 0)), c = t + w / 2; if (c > l + 3) break; const ok = put(p[0] + ux * c, p[1] + uz * c, ry, w, d, gap * 0.8, fl + ((rnd() * 2) | 0) + row, style, row > 0); t += ok ? w + 0.4 : 3.2; } } }
+    for (const [a, gap, style, fl, back = 0] of q.rims || []) for (let row = 0; row <= (lite ? 0 : back); row++) { const A = plazas[a], pal = style === 'palace', d = pal ? 12.8 : 9.6, P = Track.polyOffset(A, gap + d / 2 + row * 15); for (let e = 0; e < P.length; e++) { const p = P[e], r = P[(e + 1) % P.length], l = Math.hypot(r[0] - p[0], r[1] - p[1]), ux = (r[0] - p[0]) / l, uz = (r[1] - p[1]) / l; let ry = Math.atan2(-uz, ux); { const x = (p[0] + r[0]) / 2, z = (p[1] + r[1]) / 2; if (Track.polyDist(A, x + Math.sin(ry), z + Math.cos(ry), {}) > Track.polyDist(A, x, z, {})) ry += Math.PI; }
+      for (let t = 0; t < l;) { yield; const w = BAY * (pal ? 6 : 3 + ((rnd() * 3) | 0)), c = t + w / 2; if (c > l + 3) break; const ok = put(p[0] + ux * c, p[1] + uz * c, ry, w, d, gap * 0.8, fl + ((rnd() * 2) | 0) + row, style, row > 0); t += ok ? w + 0.4 : 3.2; } } }
     // 정해진 자리의 큰 건물: q.halls = [[x, z, 방향(도), 너비, 깊이, 층수]]
     for (const [x, z, deg, w, d, fl] of q.halls || []) { const L = lot(x, z, deg * Math.PI / 180, w, d), y = ground(x, z); claim(L); palace(frame(x, y === null ? 0 : y, z, L.ry), w, d, fl, 1, true); }
     // 빈 동네 채우기: q.fill = [[x0, x1, z0, z1, 층수]]
-    for (const [x0, x1, z0, z1, fl] of q.fill || []) for (let x = x0; x < x1; x += 23) for (let z = z0; z < z1; z += 21) { const w = BAY * (3 + ((rnd() * 3) | 0)), t = (rnd() * 4) | 0; put(x + rnd() * 4, z + rnd() * 4, t * Math.PI / 2, w, 9.6, 4, fl + ((rnd() * 3) | 0), 'home', true); }
+    for (const [x0, x1, z0, z1, fl] of q.fill || []) for (let x = x0; x < x1; x += lite ? 46 : 23) for (let z = z0; z < z1; z += lite ? 42 : 21) { yield; const w = BAY * (3 + ((rnd() * 3) | 0)), t = (rnd() * 4) | 0; put(x + rnd() * 4, z + rnd() * 4, t * Math.PI / 2, w, 9.6, 4, fl + ((rnd() * 3) | 0), 'home', true); }
 
+    yield;
     // ----- 물가의 높은 돌벽: q.banks = [[길 번호, s0, s1, 쪽, 처음 거리, 끝 거리, 윗면 높이]] -----
     for (const [k, s0, s1, sg, off0, off1, top] of q.banks || []) { let u = 0; const m = Math.max(1, Math.round((s1 - s0) / 4)), P = (e, more) => { const t = e / m, s = s0 + (s1 - s0) * t; return beside(k, s, sg, off0 + (off1 - off0) * t + more); };
       for (let e = 0; e < m; e++) { let a = P(e, 0), b = P(e + 1, 0), c = P(e, 5), d = P(e + 1, 5); const y = Math.min(a.y, b.y) - 0.6; if (sg > 0) [a, b, c, d] = [b, a, d, c]; const A = [b.x, b.z], B = [a.x, a.z]; u = stack(A, B, y, top + 0.9, ASHLAR, u % 1); flat([b.x, top + 0.9, b.z], [a.x, top + 0.9, a.z], [c.x, top + 0.9, c.z], [d.x, top + 0.9, d.z], TRIM);
         if (e % 2 === 0) { const F = frame(a.x, 0, a.z, look(a.yaw, sg)); F.box(0, top + 0.9, -0.6, 0.9, 1.1, 0.9, STONE, { top: TRIM }); F.fine().lathe(0, -0.6, [[0.3, top + 2], [0.44, top + 2.4], [0, top + 2.9]], 6, TRIM); } } }
 
+    yield;
     // ----- 붉은 쇠탑: 네 발은 섬 위에, 길은 그 사이로 -----
     if (q.tower) { const { feet, color, text } = q.tower, y0 = T.islands[feet[0]].y, mid = feet.map((i) => { const A = T.islands[i]; return [(A.x0 + A.x1) / 2, (A.z0 + A.z1) / 2]; }), cx = mid.reduce((s, e) => s + e[0], 0) / 4, cz = mid.reduce((s, e) => s + e[1], 0) / 4, F = frame(cx, y0, cz, 0), red = color, dk = dim(color, 0.72), H1 = 27;
       const levels = [0, 0.2, 0.42, 0.68, 1]; for (const [mx, mz] of mid) { const fx = mx - cx, fz = mz - cz, sx = Math.sign(fx), sz = Math.sign(fz), Q = (t, i, j) => { const w = 3.1 - 1.2 * t, e = Math.pow(t, 0.72), x = fx + (sx * 7.6 - fx) * e, z = fz + (sz * 7.6 - fz) * e; return [x + i * w, 3 + (H1 - 3) * t, z + j * w]; };
@@ -178,17 +184,20 @@
       if (text) { const z0 = (mid[0][1] + mid[1][1]) / 2 - cz, x0 = (mid[0][0] + mid[1][0]) / 2 - cx; F.box(x0, 15.6, z0 * 0.78 - 1.2, 15.4, 4.5, 0.5, IRON, { under: true }); plate(F, x0, 17.85, z0 * 0.78 - 1.5, text, '#8f2f2c', Math.PI, 14.6); }
       for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; F.glow().box(Math.sin(a) * 9, H1 - 0.5, Math.cos(a) * 9, 0.5, 0.4, 0.5, WARM, { g: 1, under: true }); } }
 
+    yield;
     // ----- 분수 -----
     if (q.fountain !== undefined) { const A = T.islands[q.fountain], F = frame((A.x0 + A.x1) / 2, A.y + A.h, (A.z0 + A.z1) / 2, 0.3), G = F.glow(), aqua = '#7fc6de'; F.lathe(0, 0, [[6.2, -0.1], [6.2, 0.5], [5.7, 0.9], [5.3, 0.9], [5.3, 0.3]], 14, STONE); G.lathe(0, 0, [[5.4, 0.55], [0, 0.6]], 14, '#4f9fc4');
       F.lathe(0, 0, [[1.3, 0.4], [0.7, 1.4], [0.6, 2.3], [2.9, 3.0], [3.1, 3.4], [2.8, 3.3]], 12, TRIM); G.lathe(0, 0, [[2.85, 3.3], [0, 3.35]], 12, aqua); F.lathe(0, 0, [[0.6, 3.2], [0.4, 4.4], [1.5, 4.9], [1.6, 5.2], [1.4, 5.1]], 10, TRIM); G.lathe(0, 0, [[1.45, 5.1], [0, 5.15]], 10, aqua);
       F.lathe(0, 0, [[0.5, 5], [0.62, 5.6], [0.3, 6.6], [0.42, 7.3], [0.24, 7.7], [0.3, 8.1], [0, 8.5]], 8, '#7f9f98'); for (const g of [-1, 1]) F.two([0, 7.1, 0], [g * 1.4, 8.6, -0.5], [g * 1.7, 7.6, -0.6], [g * 0.4, 6.4, -0.1], '#8fb0a8'); // 날개 단 조각상
       for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, s = Math.sin(a), c = Math.cos(a), P = (r, h) => [s * r, h, c * r]; let p = P(3, 3.4); for (const [r, h] of [[3.5, 3.5], [4, 2.7], [4.3, 0.7]]) { const t = P(r, h); bar(G, p, t, 0.2, '#d8f2fa'); p = t; } if (k % 2) { p = P(1.5, 5.2); for (const [r, h] of [[1.95, 5.2], [2.3, 4.2], [2.4, 3.4]]) { const t = P(r, h); bar(G, p, t, 0.16, '#d8f2fa'); p = t; } } } built.push([F.x, F.z, 7]); }
 
+    yield;
     // ----- 낮은 섬의 꽃밭: q.beds = [섬 번호] 낮은 산울타리 + 가을꽃 + 둥근 나무 -----
     for (const i of q.beds || []) { const A = T.islands[i], y = A.y + A.h, P0 = Track.polyOffset(A, -0.75), P1 = Track.polyOffset(A, -1.7), B = Track.poly(P1), cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2; for (let e = 0; e < P0.length; e++) { const f = (e + 1) % P0.length; let a = P0[e], b = P0[f], c = P1[e], d = P1[f]; if (A.sg < 0) [a, b, c, d] = [b, a, d, c]; const g = '#5f6b2f', h = '#8d9340', t = y + 0.24; flat([b[0], y, b[1]], [a[0], y, a[1]], [a[0], t, a[1]], [b[0], t, b[1]], g, h); flat([c[0], y, c[1]], [d[0], y, d[1]], [d[0], t, d[1]], [c[0], t, c[1]], g, h); flat([b[0], t, b[1]], [a[0], t, a[1]], [c[0], t, c[1]], [d[0], t, d[1]], h); }
       for (let k = 0; k < 46; k++) { const x = A.x0 + rnd() * (A.x1 - A.x0), z = A.z0 + rnd() * (A.z1 - A.z0); if (Track.polyDist(B, x, z, {}) > -0.4) continue; frame(x, y, z, k, 'fine').lathe(0, 0, [[0.5, 0, '#6c7a34'], [0.46, 0.12, ['#e2673f', '#f2b03c', '#c9486c', '#f3e2b0'][k % 4]], [0, 0.34]], 5, ['#e2673f', '#f2b03c', '#c9486c', '#f3e2b0'][k % 4]); }
       if (clear(cx, cz, 1.4) < y + 2.4) continue; const F = frame(cx, y, cz, 0.4); F.lathe(0, 0, [[0.9, 0], [0.7, 0.5], [0.35, 0.7], [0.9, 1.3], [1.0, 1.5], [0, 1.4]], 8, TRIM); F.lathe(0, 0, [[0.5, 1.4], [1.1, 1.8], [0.8, 2.3], [0, 2.6]], 7, '#d9803a'); }
 
+    yield;
     // ----- 유리 회랑: 광장 하나를 통째로 덮은 큰 홀. 길이 드나드는 자리만 높이 뚫림 -----
     if (q.gallery) { const { area, h, shops } = q.gallery, A = plazas[area], y = A.y, P = Track.polyOffset(A, 1.3), Q = Track.polyOffset(A, 2.6), H = y + h, inward = A.sg > 0; let n = 0;
       const open = (x, z) => roads.some((R) => { Track.locate(R, x, z, null, 0, o); return !o.end && Math.abs(o.d) < ((o.d > 0 ? R.hl : R.hr)[o.i] || R.half) + 1.4; });
@@ -202,6 +211,7 @@
       (shops || []).forEach((i, k) => { const I = T.islands[i], F = frame((I.x0 + I.x1) / 2, I.y + I.h, (I.z0 + I.z1) / 2, k ? 0.1 : Math.PI / 2 + 0.05), tall = clear(F.x, F.z, 3) > F.y + 3.6, wide = Math.min(9, Math.max(I.x1 - I.x0, I.z1 - I.z0) * 0.4); // 전시대: 유리 진열장 + 조각
         F.box(0, 0, 0, 3, 0.4, wide * 2, '#7a4f3f', { top: TRIM }); for (let g = -1; g <= 1; g++) { F.box(0, 0.4, g * wide * 0.62, 1.7, 0.3, 1.7, TRIM); if (tall) F.lathe(0, g * wide * 0.62, g ? [[0.5, 1], [0.7, 1.7], [0.3, 2.5], [0.45, 3], [0, 3.5]] : [[0.3, 1], [0.9, 1.9], [0.9, 2.3], [0.3, 3.2], [0, 3.3]], 8, g ? GOLD : '#8fb0a8'); } }); }
 
+    yield;
     // ----- 벽돌 굴: q.vaults = [[길 번호, s0, s1]] 둥근 천장 + 등불 + 양 끝의 돌 아치 -----
     for (const [k, s0, s1] of q.vaults || []) { const M = 10, m = Math.round((s1 - s0) / 4), P = (e, g, more = 0) => { const s = s0 + (s1 - s0) * e / m, hl = half(k, s, 1) + 0.9 + more, hr = half(k, s, -1) + 0.9 + more, a = -Math.cos(g / M * Math.PI), d = (hl - hr) / 2 + a * (hl + hr) / 2, h = 4 + Math.sin(g / M * Math.PI) * (4.4 + more), p = at(k, s, d); return [p.x, p.y + h, p.z]; }, G = (e, sg) => { const s = s0 + (s1 - s0) * e / m, p = beside(k, s, sg, 0.9); return [p.x, p.y - 0.4, p.z]; };
       for (let e = 0; e < m; e++) { const u = e % 8 / 8, w = u + 4 / 25.6; tq(G(e, -1), G(e + 1, -1), P(e + 1, 0), P(e, 0), ASHLAR, u, w, '#a08c80'); tq(G(e + 1, 1), G(e, 1), P(e, M), P(e + 1, M), ASHLAR, u, w, '#a08c80'); for (let g = 0; g < M; g++) tq(P(e, g), P(e + 1, g), P(e + 1, g + 1), P(e, g + 1), BRICK, u, w, dim('#d8b8a4', 0.62 + 0.3 * Math.abs(g - 4.5) / 4.5), g % 2 * 0.5, g % 2 * 0.5 + 0.5);
@@ -210,6 +220,7 @@
         if (dir > 0) { const F = frame(c.x, y0, c.z, c.yaw), hl = half(k, s1, 1) + 1, hr = half(k, s1, -1) + 1, W = 15, H = 13.6; for (const sg of [-1, 1]) { const a = sg > 0 ? hl : -hr, b = a + sg * W, [l, r] = sg > 0 ? [a, b] : [b, a], p = F.pt([l, 0, 0.1]), t = F.pt([r, 0, 0.1]); stack([p[0], p[2]], [t[0], t[2]], y0 - 0.4, y0 + H, ASHLAR, 0); }
           for (let g = 0; g < M; g++) { const x0 = (hl - hr) / 2 - Math.cos(g / M * Math.PI) * (hl + hr) / 2, x1 = (hl - hr) / 2 - Math.cos((g + 1) / M * Math.PI) * (hl + hr) / 2, h = (v) => 4 + Math.sin(v / M * Math.PI) * 4.4; tq(F.pt([x0, h(g), 0.1]), F.pt([x1, h(g + 1), 0.1]), F.pt([x1, H, 0.1]), F.pt([x0, H, 0.1]), ASHLAR, x0 / 25.6 + 1, x1 / 25.6 + 1); } F.box((hl - hr) / 2, H, -1.2, hl + hr + 2 * W, 0.8, 3.4, TRIM, { under: true }); F.box((hl - hr) / 2, 9.2, 0.6, 2.2, 2.8, 0.8, TRIM, { under: true }); } } }
 
+    yield;
     // ----- 운하 위의 돌다리: q.bridge = { s, f, deep, deck, spans: [[왼쪽 a0, a1, 꼭대기 높이]] } 아치가 여럿, 기둥은 spans 사이 -----
     if (q.bridge) { const B = q.bridge, c = at(-1, B.s, 0), F = frame(c.x, 0, c.z, c.yaw), z0 = B.f - B.deep / 2, z1 = B.f + B.deep / 2, D = B.deck, M = 12, tint = '#d8c4aa';
       const wallQ = (a0, a1, h0, h1, f, back) => { const [l, r, hl, hr] = back ? [a1, a0, h1, h0] : [a0, a1, h0, h1]; tq(F.pt([l, hl, f]), F.pt([r, hr, f]), F.pt([r, D, f]), F.pt([l, D, f]), ASHLAR, l / 25.6 + 4, r / 25.6 + 4, tint, 0, 1); };
@@ -218,6 +229,7 @@
         for (const f of [z0 - 0.5, z1 + 0.5]) { F.box(mid, top + 0.2, f, 1.5, D - top - 0.2, 0.6, TRIM, { under: true }); } prev = a1; }
       const a0 = B.spans[0][0] - (B.ends ? B.ends[0] : 8), a1 = prev + (B.ends ? B.ends[1] : 8); for (const [l, r] of [[a0, B.spans[0][0]], [prev, a1]]) { wallQ(l, r, -0.5, -0.5, z1); wallQ(l, r, -0.5, -0.5, z0, true); } F.box((a0 + a1) / 2, D, B.f, a1 - a0, 0.7, B.deep + 1.4, STONE, { under: true, top: '#a89884' }); for (const f of [z0 - 0.3, z1 + 0.3]) { F.box((a0 + a1) / 2, D + 1.7, f, a1 - a0, 0.3, 0.6, TRIM, { under: true }); for (let x = a0 + 1; x < a1; x += 1.6) F.fine().box(x, D + 0.7, f, 0.4, 1, 0.4, STONE); for (let x = a0 + 4; x < a1; x += 12) lamp(F.sub(x, D + 0.7, f, 0), 0, 0, 4.4); } }
 
+    yield;
     // ----- 가로등 -----
     function lamp(F, a, f, h = 5.2) { const S = F.fine(), G = F.glow(); S.lathe(a, f, [[0.32, 0], [0.26, 0.6], [0.1, 0.8], [0.08, h]], 6, IRON); S.lathe(a, f, [[0.1, h], [0.36, h + 0.1]], 6, IRON); G.lathe(a, f, [[0.24, h + 0.1], [0.36, h + 0.75], [0.3, h + 0.8]], 6, '#ffdf96'); S.lathe(a, f, [[0.44, h + 0.8], [0, h + 1.2]], 6, IRON); }
     // q.lamps = [[길 번호, s0, s1, 쪽, 간격, 거리]] · q.trees 같은 형식 (크기는 마지막 칸) · q.crowd 같은 형식
@@ -225,20 +237,24 @@
     for (const [k, s0, s1, sg, step, off = 4.4, sc = 1] of q.trees || []) for (let s = s0; s < s1; s += step) { const p = beside(k, s, sg, off); if (roadGap(p.x, p.z) < 2.6 || ground(p.x, p.z) === null || built.some((e) => Math.hypot(e[0] - p.x, e[1] - p.z) < e[2] + 1.4)) continue; spots.push([p.x, p.z, sc * (0.85 + rnd() * 0.3), 0]); built.push([p.x, p.z, 1.6]); }
     let pn = 0; for (const [k, s0, s1, sg, step, off = 2] of q.crowd || []) for (let s = s0; s < s1; s += step * (0.7 + rnd() * 0.6)) { const p = beside(k, s, sg, off + rnd()); if (roadGap(p.x, p.z) < 1.1) continue; const y = ground(p.x, p.z); if (y === null || Math.abs(y - p.y) > 1.5) continue; const F = frame(p.x, y, p.z, look(p.yaw, sg)); for (let g = 0; g < 1 + (pn % 3); g++) person(F, g * 0.95 - 0.5, -0.3 * (g % 2), (rnd() - 0.5) * 1.2, pn * 3 + g); pn++; }
 
+    yield;
     // ----- 배: q.boats = [[x, z, 방향(도), 길이, 모양]] 0 = 유람선, 1 = 작은 나룻배 -----
     for (const [x, z, deg, L, kind] of q.boats || []) { const F = frame(x, 0, z, deg * Math.PI / 180), w = L * (kind ? 0.26 : 0.17), N = 8, W = (t) => w / 2 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, t), 3))) * (t < -0.85 ? 0.8 : 1), top = kind ? 0.8 : 1.7, deck = kind ? '#b98a5c' : '#c9a070', hull = kind ? ['#8a3f36', '#3f6b70', '#d9a441'][Math.abs(x | 0) % 3] : '#f6efe0', low2 = kind ? dim(hull, 0.7) : '#8f2f2c';
       for (let k = 0; k < N; k++) { const t0 = -1 + 2 * k / N, t1 = -1 + 2 * (k + 1) / N, f0 = t0 * L / 2, f1 = t1 * L / 2, a0 = W(t0), a1 = W(t1), y0 = top + Math.max(0, t0) * 0.7, y1 = top + Math.max(0, t1) * 0.7; F.face([a0, -0.2, f1 * 0 + f0], [a1, -0.2, f1], [a1, y1, f1], [a0, y0, f0], low2, hull); F.face([-a1, -0.2, f1], [-a0, -0.2, f0], [-a0, y0, f0], [-a1, y1, f1], low2, hull); F.face([-a0, y0 - 0.15, f0], [a0, y0 - 0.15, f0], [a1, y1 - 0.15, f1], [-a1, y1 - 0.15, f1], deck); F.face([a0, y0 - 0.15, f0], [-a0, y0 - 0.15, f0], [-a1, y1 - 0.15, f1], [a1, y1 - 0.15, f1], deck); } F.face([-W(-1), -0.2, -L / 2], [W(-1), -0.2, -L / 2], [W(-1), top, -L / 2], [-W(-1), top, -L / 2], hull); F.face([W(-1), -0.2, -L / 2], [-W(-1), -0.2, -L / 2], [-W(-1), top, -L / 2], [W(-1), top, -L / 2], hull);
       if (!kind) { F.box(0, top - 0.2, -L * 0.08, w * 0.72, 2.3, L * 0.62, '#fbf4e4', { top: '#e9dcc0' }); const S = F.fine(); for (let k = 0; k < 9; k++) for (const g of [-1, 1]) S.box(g * w * 0.36, top + 0.6, -L * 0.36 + k * L * 0.07, 0.08, 1, L * 0.05, k % 3 ? '#4f6d86' : WARM); F.box(0, top + 2.1, -L * 0.08, w * 0.84, 0.22, L * 0.66, '#b8483c'); F.box(0, top + 2.3, L * 0.12, w * 0.5, 1.7, L * 0.12, '#fbf4e4', { top: '#b8483c' }); for (let k = 0; k < 12; k++) F.glow().box((k % 2 ? 1 : -1) * w * 0.43, top + 2.5, -L * 0.38 + k * L * 0.055, 0.22, 0.22, 0.22, WARM, { g: 1 }); }
       else { F.box(0, 0.5, -L * 0.1, w * 0.8, 0.2, 0.5, '#7a5233'); F.box(0, 0.5, L * 0.16, w * 0.7, 0.2, 0.5, '#7a5233'); person(F.sub(0, 0.5, -L * 0.24, 0), 0, 0, 0, Math.abs(z | 0)); } }
 
+    yield;
     // ----- 높은 섬(기둥)을 돌로 감쌈: q.piers = [[섬 번호, 밑, 위]] (섬 바닥에서 잰 높이) -----
     onIsle = true; for (const [i, h0, h1] of q.piers || []) { const A = T.islands[i], P = Track.polyOffset(A, 0.08), Q = Track.polyOffset(A, 0.5), R = Track.polyOffset(A, -0.4); let u = 0; for (let e = 0; e < P.length; e++) { const f = (e + 1) % P.length, turn = Track.polyDist(A, (P[e][0] + P[f][0]) / 2 - (P[f][1] - P[e][1]) * 0.1, (P[e][1] + P[f][1]) / 2 + (P[f][0] - P[e][0]) * 0.1, {}) < 0, [a, b] = turn ? [f, e] : [e, f]; u = stack(P[a], P[b], A.y + h0, A.y + h1, ASHLAR, u % 1, '#ffeccc'); const y = A.y + h1 - 0.7, v = (p, h) => [p[0], h, p[1]]; flat(v(Q[a], y), v(Q[b], y), v(Q[b], y + 0.7), v(Q[a], y + 0.7), dim(TRIM, 0.86), TRIM); flat(v(Q[b], y), v(Q[a], y), v(R[a], y), v(R[b], y), dim(TRIM, 0.6)); flat(v(Q[a], y + 0.7), v(Q[b], y + 0.7), v(R[b], y + 0.7), v(R[a], y + 0.7), TRIM); } } onIsle = false;
 
+    yield;
     // ----- 유리 피라미드: 높은 섬의 테두리를 그대로 밑면으로 씀 -----
     if (q.prism) { const A = T.islands[q.prism.island], y = A.y + A.look, P = Track.polyOffset(A, -0.5), cx = P.reduce((s, e) => s + e[0], 0) / P.length, cz = P.reduce((s, e) => s + e[1], 0) / P.length, F = frame(cx, y, cz, 0), H = q.prism.h, N = 6, c0 = C('#ffcf94'), c1 = C('#7f9fc4'), mix = (t, k) => c0.map((v, i) => (v + (c1[i] - v) * Math.min(1, t * 1.2)) * (k ? 1.12 : 0.94));
       for (let e = 0; e < P.length; e++) { let a = P[e], b = P[(e + 1) % P.length]; if (A.sg > 0) [a, b] = [b, a]; const V = (i, j) => { const t = i / N, u = N === i ? 0 : j / (N - i); return [(a[0] + (b[0] - a[0]) * u - cx) * (1 - t), H * t, (a[1] + (b[1] - a[1]) * u - cz) * (1 - t)]; }; for (let i = 0; i < N; i++) for (let j = 0; j < N - i; j++) { F.tri(V(i, j), V(i, j + 1), V(i + 1, j), mix(i / N, (i + j) % 2)); F.tri(V(i, j + 1), V(i, j), V(i + 1, j), mix(i / N, (i + j) % 2)); if (j < N - i - 1) { F.tri(V(i, j + 1), V(i + 1, j + 1), V(i + 1, j), mix((i + 0.5) / N, (i + j + 1) % 2)); F.tri(V(i + 1, j + 1), V(i, j + 1), V(i + 1, j), mix((i + 0.5) / N, (i + j + 1) % 2)); } bar(F, V(i, j), V(i + 1, j), 0.17, '#e9e2d6'); if (i) bar(F, V(i, j), V(i, j + 1), 0.15, '#e9e2d6'); } bar(F, [a[0] - cx, 0, a[1] - cz], [0, H, 0], 0.4, '#f4ecdc'); bar(F, [a[0] - cx, 0.1, a[1] - cz], [b[0] - cx, 0.1, b[1] - cz], 0.4, '#f4ecdc'); }
       F.glow().lathe(0, 0, [[0.5, H - 0.4], [0.6, H + 0.4], [0, H + 1.2]], 6, '#ffe7a8'); }
 
+    yield;
     // ----- 돌문 건물: 네 기둥 섬 위에 얹은 층 -----
     if (q.arch) { const I = q.arch.legs.map((i) => T.islands[i]), x0 = Math.min(...I.map((A) => A.x0)) - 1, x1 = Math.max(...I.map((A) => A.x1)) + 1, z0 = Math.min(...I.map((A) => A.z0)) - 1, z1 = Math.max(...I.map((A) => A.z1)) + 1, y = I[0].y + I[0].h, w = x1 - x0, d = z1 - z0, F = frame((x0 + x1) / 2, y, (z0 + z1) / 2, 0), tint = '#ffe6c2';
       F.face([-w / 2, 0, -d / 2], [w / 2, 0, -d / 2], [w / 2, 0, d / 2], [-w / 2, 0, d / 2], '#a58a70'); F.box(0, 0, 0, w + 1.2, 0.8, d + 1.2, TRIM); ring(F, w, d, 0.8, 5.2, NOBLE, tint, 1); ring(F, w, d, 5.2, 9.4, NOBLE, tint, 4); F.box(0, 9.3, 0, w + 1.6, 0.9, d + 1.6, TRIM, { under: true }); ring(F, w - 1, d - 1, 10.2, 14.2, SLATE, '#e9f0ff', 2, 3); F.box(0, 14.1, 0, w - 7, 0.5, d - 7, '#53627a');
@@ -249,9 +265,10 @@
         const seg = (p0, p1, f) => { const M = 8, m = (p0 + p1) / 2, R = (p1 - p0) / 2, Y = (u) => -3.4 + 3 * Math.sqrt(Math.max(0, 1 - u * u)); for (let k = 0; k < M; k++) { const u0 = -Math.cos(k / M * Math.PI), u1 = -Math.cos((k + 1) / M * Math.PI); S.face([m + u0 * R, Y(u0), f], [m + u1 * R, Y(u1), f], [m + u1 * R, 0, f], [m + u0 * R, 0, f], STONE); S.face([m + u1 * R, Y(u1), f - 1.2], [m + u0 * R, Y(u0), f - 1.2], [m + u0 * R, 0, f - 1.2], [m + u1 * R, 0, f - 1.2], STONE); S.face([m + u1 * R, Y(u1), f], [m + u0 * R, Y(u0), f], [m + u0 * R, Y(u0), f - 1.2], [m + u1 * R, Y(u1), f - 1.2], dim(STONE, 0.7)); } }; seg(-L + 14.5, L - 14.5, r); }
       built.push([F.x, F.z, Math.hypot(w, d) / 2]); }
 
+    yield;
     // ----- 가게 이름판: q.signs = [[길 번호, s, 쪽, 거리, 높이, 글, 바탕색]] 기둥 둘에 건 간판 -----
     for (const [k, s, sg, off, h, text, bg] of q.signs || []) { const p = beside(k, s, sg, off), y = ground(p.x, p.z); if (y === null || roadGap(p.x, p.z) < 1.2) continue; const F = frame(p.x, y, p.z, look(p.yaw, sg) - sg * 0.6); for (const a of [-4.4, 4.4]) F.box(a, 0, 0, 0.3, h + 2.4, 0.3, IRON); F.box(0, h - 0.2, 0, 9.6, 2.8, 0.3, IRON, { under: true }); plate(F, 0, h + 1.2, 0.2, text, bg, 0, 9); for (const a of [-3, 0, 3]) F.glow().box(a, h + 2.75, 0.5, 0.5, 0.2, 0.3, WARM, { g: 1, under: true }); built.push([p.x, p.z, 4.6]); }
 
-    { const tex = canvasTex(1024, 1024, atlas); tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 2; const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide }); for (const b of walls.values()) { bake(b.n, b.c); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); const m = new THREE.Mesh(g, mat); m.name = b.isle ? 'islands' : 'props'; world.add(m); } }
+    { const tex = canvasTex(1024, 1024, atlas); tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 2; const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide }); for (const b of walls.values()) { yield; bake(b.n, b.c); yield; yield* addCut(b.isle ? 'islands' : 'props', mat, { position: [b.p, 3], color: [b.c, 3], uv: [b.u, 2] }, 3000); } }
   });
 })();

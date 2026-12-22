@@ -5,9 +5,10 @@
 const B = require('./browser.js'), Track = require('../public/track.js');
 function inPage() {
   const g = window.__game.debug(), T = g.T, Track = window.Track, Kart = window.Kart;
-  let mesh = null; g.scene.traverse((m) => { if (m.name === 'walls') mesh = m; });
-  if (!mesh) return { err: '벽 모델을 못 찾음' };
-  const pos = mesh.geometry.attributes.position.array, faces = []; // 세로로 선 판: [x0, z0, x1, z1, 바닥 높이]
+  // 이름이 같은 모델(여러 덩어리로 나뉘어 있음)의 세모를 죽 늘어놓은 점 목록으로 (순서표가 있으면 풀어서)
+  const soup = (name) => { const out = []; g.scene.traverse((m) => { if (m.name !== name) return; const p = m.geometry.attributes.position.array, ix = m.geometry.index; if (ix) for (const i of ix.array) out.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); else for (const v of p) out.push(v); }); return out; };
+  const pos = soup('walls'), faces = []; // 세로로 선 판: [x0, z0, x1, z1, 바닥 높이]
+  if (!pos.length) return { err: '벽 모델을 못 찾음' };
   for (let q = 0; q + 17 < pos.length; q += 18) {
     const v = []; for (let k = 0; k < 6; k++) v.push([pos[q + k * 3], pos[q + k * 3 + 1], pos[q + k * 3 + 2]]);
     // 길 쪽을 보는 벽 면만: 두 기둥(같은 자리의 아래 · 위 점)의 높이가 모두 1.1m. 윗면 · 바깥 옹벽 · 다리 옆판은 뺌
@@ -18,8 +19,8 @@ function inPage() {
     faces.push([a[0], a[2], b[0], b[2], Math.max(a[1], b[1]), hi]);
   }
   // 섬의 옆면: 따로 만든 모델('islands')의 세로 판 (높이는 섬마다 다름)
-  g.scene.traverse((m) => { if (m.name !== 'islands') return; const p = m.geometry.attributes.position.array;
-    for (let q = 0; q + 17 < p.length; q += 9) { const v = [0, 1, 2].map((k) => [p[q + k * 3], p[q + k * 3 + 1], p[q + k * 3 + 2]]), lo = Math.min(v[0][1], v[1][1], v[2][1]), hi = Math.max(v[0][1], v[1][1], v[2][1]); if (hi - lo < 0.9) continue; const a = v[0], b = v.find((r) => Math.hypot(r[0] - a[0], r[2] - a[2]) > 0.05); if (b) faces.push([a[0], a[2], b[0], b[2], lo + 0.1, hi]); } });
+  { const p = soup('islands');
+    for (let q = 0; q + 17 < p.length; q += 9) { const v = [0, 1, 2].map((k) => [p[q + k * 3], p[q + k * 3 + 1], p[q + k * 3 + 2]]), lo = Math.min(v[0][1], v[1][1], v[2][1]), hi = Math.max(v[0][1], v[1][1], v[2][1]); if (hi - lo < 0.9) continue; const a = v[0], b = v.find((r) => Math.hypot(r[0] - a[0], r[2] - a[2]) > 0.05); if (b) faces.push([a[0], a[2], b[0], b[2], lo + 0.1, hi]); } }
   // 네거리(평면 교차)의 빛 울타리: 가로지르는 길 위에는 벽 대신 그 구간을 달리는 차에게만 보이는 띠를 세움 → '안 보이는 벽' 검사에서는 그려진 벽으로 침 (가짜 벽 검사에서는 뺌: 가로지르는 차는 지나가야 함)
   const walls = faces.length; let fences = 0;
   g.scene.traverse((m) => { if (m.name !== 'xfence') return; const w = m.geometry.parameters.width / 2, cx = Math.cos(m.rotation.y) * w, cz = -Math.sin(m.rotation.y) * w, y = m.position.y - 0.75;
