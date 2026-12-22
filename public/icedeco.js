@@ -62,13 +62,14 @@
       const A = [X[i], a, Z[j]], B = [X[i + 1], b, Z[j]], C = [X[i], c, Z[j + 1]], D = [X[i + 1], d, Z[j + 1]];
       if (slash(a, b, c, d)) { tri(A, D, B); tri(A, C, D); } else { tri(A, C, B); tri(B, C, D); }
     } }
-    yield* addCut('land', new THREE.MeshBasicMaterial({ vertexColors: true }), { position: [pos, 3], color: [cols, 3] }, 1600);
+    // (땅과 바다는 길 · 집을 다 그린 다음에: 화면의 절반을 넘게 칠해 놓고 거의 다 덮이던 것을, 이미 그려진 점은 건너뛰게 함. 하늘은 그다음: towndeco.js)
+    for (const m of yield* addCut('land', new THREE.MeshBasicMaterial({ vertexColors: true }), { position: [pos, 3], color: [cols, 3] }, 1600)) m.renderOrder = 1;
 
     // 바다: 짙은 파랑 위에 물결 몇 줄
     const tex = canvasTex(512, 512, (c, m) => { const r = seeded(611); c.fillStyle = q.water || '#2f6bb1'; c.fillRect(0, 0, m, m); for (let e = 0; e < 26; e++) { c.fillStyle = e % 2 ? 'rgba(70,132,204,.22)' : 'rgba(22,74,140,.2)'; c.beginPath(); c.ellipse(r() * m, r() * m, 30 + r() * 70, 8 + r() * 16, 0, 0, TAU); c.fill(); }
       c.strokeStyle = '#7fb0e6'; c.lineWidth = 3; c.lineJoin = 'round'; for (let e = 0; e < 9; e++) { const x = 30 + r() * (m - 130), y = 20 + r() * (m - 40); c.beginPath(); for (let t = 0; t <= 4; t++) c.lineTo(x + t * 15, y + (t % 2 ? -5 : 4)); c.stroke(); } });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(30, 30);
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ map: tex })); w.rotation.x = -Math.PI / 2; w.position.set((box[0] + box[1]) / 2, 0, (box[2] + box[3]) / 2); w.name = 'ground'; world.add(w);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ map: tex })); w.rotation.x = -Math.PI / 2; w.position.set((box[0] + box[1]) / 2, 0, (box[2] + box[3]) / 2); w.name = 'ground'; w.renderOrder = 1; world.add(w);
     // 물가의 흰 선
     const fp = [], S = q.sea.slice(0, q.shore || 0), side = (i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
     for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], u = side(i), v = side(i + 1), P = (p, m, e) => [p[0] + m[0] * e, 0.35, p[1] + m[1] * e], c = [P(a, u, 4.5), P(a, u, -4.5), P(b, v, 4.5), P(b, v, -4.5)]; for (const e of [0, 1, 2, 1, 3, 2]) fp.push(...c[e]); }
