@@ -42,7 +42,7 @@ function inPage() {
     out.checked++; const d = nearFace(x, z, y); if (d > 0.9) out.invisible.push({ tag, x: +x.toFixed(1), z: +z.toFixed(1), y: +y.toFixed(1), gap: +d.toFixed(2) });
   };
   const o = {}, rolled = (x, z, y) => { if (!T.hasRoll) return false; Track.locate(T, x, z, null, 0, o, y); for (let k = -3; k <= 3; k++) if (T.wp[((o.i + k) % T.N + T.N) % T.N] && Math.abs(o.d) < T.hw[o.i] + 30) return true; return false; }; // 말린 길은 그림만 말아 놓은 것이라 자리가 다름 → 뺌
-  for (let i = 0; i < T.N; i++) { if (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.wp && T.wp[i])) continue; if (T.warp && i * T.ds > T.warp.s0 - 2 && i * T.ds < T.warp.s1 + 2) continue;
+  for (let i = 0; i < T.N; i++) { if (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.belt && T.belt[i]) || (T.wp && T.wp[i])) continue; if (T.warp && i * T.ds > T.warp.s0 - 2 && i * T.ds < T.warp.s1 + 2) continue;
     for (const sg of [1, -1]) edge(T.xs[i] + T.nx[i] * sg * (sg > 0 ? T.hl : T.hr)[i], T.zs[i] + T.nz[i] * sg * (sg > 0 ? T.hl : T.hr)[i], -T.nx[i] * sg, -T.nz[i] * sg, T.tx[i], T.tz[i], T.ys[i], '본 코스 s=' + Math.round(i * T.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽'), nearX(i) ? i : null); }
   T.links.forEach((L, k) => { if (L.rail) return; for (let j = 0; j < L.N; j++) for (const sg of [1, -1]) { const h = L.hl ? (sg > 0 ? L.hl : L.hr)[j] : L.half; edge(L.xs[j] + L.nx[j] * sg * h, L.zs[j] + L.nz[j] * sg * h, -L.nx[j] * sg, -L.nz[j] * sg, L.tx[j], L.tz[j], L.ys[j], '갈림길' + k + ' s=' + Math.round(j * L.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽')); } });
   T.plazas.forEach((pl, k) => { for (let a = 0; a < 6.283; a += 1 / pl.r) { const cx = Math.cos(a), cz = Math.sin(a); edge(pl.x + cx * pl.r, pl.z + cz * pl.r, -cx, -cz, -cz, cx, pl.y, '광장' + k); } });

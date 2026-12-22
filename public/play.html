@@ -137,6 +137,7 @@
 <script src="/towndeco.js"></script>
 <script src="/quaydeco.js"></script>
 <script src="/claydeco.js"></script>
+<script src="/belldeco.js"></script>
 <script src="/icedeco.js"></script>
 <script>
 // 전체화면: 안드로이드 · PC는 브라우저 기능으로, 아이폰은 '홈 화면에 추가'로 연 경우에만 가능
@@ -234,7 +235,7 @@ window.__fs = (function () {
   function loadGame() {
     if (game || loading) return;
     loading = true;
-    import('/game.js').then(function (mod) { game = mod; window.__game = mod; loading = false; syncGame(); prep(); })
+    Promise.all([import('/game.js'), import('/cast.js').catch(function (e) { console.warn('중계를 못 켬', e); })]).then(function (got) { game = got[0]; window.__game = game; window.__cast = got[1]; if (got[1]) game.useCast(got[1]); loading = false; syncGame(); prep(); }) // (cast.js: 들어온 뒤 보는 중계와 명장면. 못 받아도 게임은 됨)
       .catch(function (e) { loading = false; joinMsg = '게임을 불러오지 못했어요: ' + (e && e.message); render(); });
   }
   // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔

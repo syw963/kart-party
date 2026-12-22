@@ -29,6 +29,8 @@
   //           gate: 셔터 { at: 지름길 위의 자리(m), open: 열려 있는 시간(초), shut: 닫혀 있는 시간, phase } — 닫혀 있으면 벽, 닫히는 순간 밑에 있으면 납작해짐
   //  trains:  기차 { from: [x, z], to: [x, z], period: 몇 초마다 한 대, speed, cars: 칸 수, phase } — 곧은 철길을 달림. 본 코스와 만나는 곳이 건널목 (닿으면 납작해짐)
   //  trucks:  화물차 { n: 대수, lap: 한 바퀴 도는 시간(초), lane: 달리는 줄(d), at: 첫 차의 출발 자리(s) } — 본 코스를 따라 느리게 도는 지형지물
+  //  belts:   자동 이동 다리 [시작 s, 끝 s, 속도(m/s)] — 올라서면 저절로 실려 가고, 방향키로 좌우 자리만 옮김 (본 코스에만)
+  //  ledge:   true면 떠 있는 길: 낭떠러지 밑에 골짜기를 파지 않고 길을 얇은 판으로 그림 (여러 층이 겹쳐 지나가는 코스)
   //  (기차 · 셔터 · 화물차는 '경기 시계'(출발 신호부터 흐른 시간)로 움직여서 경기마다 같은 박자로 시작함)
   const DEFS = {
     blue: {
@@ -991,6 +993,134 @@
         cliffs: [[121, 152, 'left'], [152, 276, 'both']],
       }],
     },
+    // 하늘 종탑 — 정우가 그린 설계도(1px = 0.34m) 그대로. 높은 성의 출발 → 실내 통로 → 사슬 다리(컨베이어, 발판 넷) → 종탑을 VI층부터 돌아 내려감: 앞 난간 길 → 안쪽 반원 → 가운데 길
+    //  (V층 흔들리는 종 · III층 부서진 바닥 · I층 급경사, VI · IV층에서 바깥 난간 지름길 A · B) → 시내 S자 도로 → 도착
+    skybell: {
+      name: '하늘 종탑', width: 24, laps: 1, sectors: 8, finishAt: [-577.7, -375.7], hide: [66, 50], ledge: true,
+      theme: {
+        sky: '#bfe9f5',
+        ground: ['#b9b6aa', '#aeaba0'],
+        road: ['#5c6163', '#666b6d'],
+        kerb: ['#e9e4d6', '#a8a290'],
+        wall: ['#e4dfd0', '#d3cdbb'],
+        wallTop: ['#f4efe1', '#dcd6c6'],
+        bank: ['#d8d2c2', '#cbc5b4'],
+        pillar: '#e4dfd0',
+        pillarTop: '#cbc5b4',
+        rubble: '#5a6062',
+        stand: false,
+        sign: 'turn',
+        finish: ['#2f56b0', '#f4f4f0', '#2f9ad0', '#f4f4f0'],
+        tree: { shape: 'round', leaf: '#4f9a45', leaves: ['#4f9a45', '#62ad4e', '#3f8a42', '#79bd58', '#569f4a'], trunk: null, r: 2.7, h: 7.4, max: 120 },
+        skins: {
+          keep: { floor: 'bflag', kerb: ['#b4552f', '#ece2cb'], wall: ['#ece2cb', '#dfd3b8'], top: ['#b4552f', '#c9693f'], bank: ['#d8c8a6', '#ccbb97'] },
+          pass: { floor: 'bpass', kerb: ['#5d635c', '#4f554f'], wall: ['#4a504b', '#414743'], top: ['#6d736a', '#5d635c'], bank: ['#d8c8a6', '#ccbb97'] },
+          belt: { floor: 'bbelt', kerb: ['#38363b', '#302f33'], wall: ['#7c3325', '#94412f'], top: ['#94412f', '#7c3325'], bank: ['#6a2c20', '#7c3325'], zone: false },
+          walk: { floor: 'bflag', kerb: ['#7c7964', '#8a8671'], wall: ['#a9ae9d', '#9ca291'], top: ['#c3c7b6', '#b6baa9'], bank: ['#565852', '#4a4c47'] },
+          hall: { floor: 'bhall', kerb: ['#6a706a', '#5c625d'], wall: ['#4a504c', '#424844'], top: ['#70766f', '#62685f'], bank: ['#4f5550', '#474d48'] },
+          tile: { floor: 'btile', kerb: ['#a7a79c', '#6f4639'], wall: ['#4a504c', '#424844'], top: ['#a7a79c', '#8b8d86'], bank: ['#4f5550', '#474d48'] },
+          rub: { floor: 'brubble', kerb: ['#54534c', '#3d4245'], wall: ['#4a504c', '#424844'], top: ['#686d6c', '#5a6062'], bank: ['#4b504c', '#3d423e'] },
+          drop: { floor: 'bslope', kerb: ['#d9d9d0', '#8d9393'], wall: ['#8d9393', '#79817f'], top: ['#e9e9e2', '#c9ccc5'], bank: ['#565d5f', '#4d5456'] },
+          city: { floor: 'bplaza', kerb: ['#3f78c0', '#f4f1e6'], wall: ['#dcd9ce', '#cbc8bc'], top: ['#3f78c0', '#f4f1e6'], bank: ['#c3c1b6', '#b7b5aa'], grass: ['#c3c1b6', '#b9b7ac'] },
+          ledge: { floor: 'bledge', kerb: ['#f2c230', '#23252c'], wall: ['#f1ecdf', '#d9d2c0'], top: ['#f2c230', '#23252c'], bank: ['#f1ecdf', '#e0d9c8'] },
+        },
+        skinAt: [[-1, 4229, 4400, 'keep'], [-1, 0, 62, 'keep'], [-1, 62, 138, 'pass'], [-1, 138, 348, 'belt'], [-1, 348, 549, 'walk'], [-1, 549, 725, 'hall'], [-1, 725, 745, 'tile'], [-1, 745, 842, 'hall'], [-1, 842, 1115, 'walk'], [-1, 1115, 1296, 'hall'], [-1, 1296, 1315, 'tile'], [-1, 1315, 1407, 'rub'], [-1, 1407, 1423, 'tile'], [-1, 1423, 1689, 'walk'], [-1, 1689, 1865, 'hall'], [-1, 1865, 1884, 'tile'], [-1, 1884, 2005, 'drop'], [-1, 2005, 2454, 'city'], [0, 0, 600, 'ledge'], [1, 0, 600, 'ledge']],
+        // 그림만 있는 장식 (형식은 belldeco.js). 부딪히지 않음
+        town: {
+          sky: ['#c4ecf6', '#93d6f3', '#469fe8', '#1f68d2', '#1a4fb4'],
+          sun: [3.9, 250],
+          clouds: ['#ffffff', '#c8e2f2'],
+          skyline: 'city',
+          shade: [[-1, 60, 139, 0.78], [-1, 551, 850, 0.8], [-1, 1118, 1419, 0.78], [-1, 1691, 1978, 0.8]],
+          over: [[-1, 2024, 2050, 24, ['flags']], [-1, 2286, 2426, 28, ['flags', 'lamps']]],
+          crowd: [[-1, 2292, 2414, 1, 6], [-1, 2292, 2414, -1, 6], [-1, 2022, 2052, 1, 9], [-1, 2022, 2052, -1, 9]],
+          bell: {
+            name: '하늘 종탑',
+            top: 55,
+            high: 850,
+            great: 33.5,
+            open: [[350, 551, -1], [850, 1118, 1], [1419, 1691, -1]],
+            hall: [[551, 850, -1], [1118, 1419, 1], [1691, 1982, -1]],
+            tall: [[1118, 1307], [1691, 1876]],
+            halls2: [[815, 850, 1], [1386, 1419, -1]],
+            gates: [[351, 'VI', 1], [550, ''], [734, 'V'], [851, 'IV', 1], [1117, ''], [1304, 'III'], [1420, 'II', 1], [1691, ''], [1874, ''], [1982, 'I', 1]],
+            roof: [[-258, -110], [-324, -110], [-352, -126], [-386, -190], [-386, -222], [-352, -262], [-320, -273], [-265, -273], [-240, -261], [-222, -247], [-236, -231], [-227, -205], [-229, -184], [-230, -134]],
+            facade: [[-222, -247, -236, -231, 53.4], [-236, -231, -227, -205, 42], [-227, -205, -229, -184, 42], [-229, -184, -230.5, -158, 40.4]],
+            well: [-291, -148, 38, 14],
+            gears: [[-300, 50, -142, 12, 0.18], [-281, 50, -141, 6.4, -0.34], [-292, 14, -143, 11, -0.16], [-311, 14, -141, 7, 0.26]],
+            crown: [-290, -196],
+            keep: { back: -44, gate: 33, end: 137, wings: [[-24, -1, 36, 22, 6.5, 11], [12, -1, 30, 26, 9, 16], [14, 1, 24, 22, 8.5, 14]] },
+            bridge: [139, 348],
+            arrows: [[-1, 36, 62, 1, 'chev'], [-1, 534, 549, -1], [-1, 826, 849, 1], [-1, 1100, 1116, 1], [-1, 1395, 1418, -1], [-1, 1673, 1689, -1], [-1, 2058, 2116, -1], [-1, 2144, 2196, 1], [-1, 2220, 2278, -1], [0, 14, 40, 1, 'chev'], [1, 14, 40, -1, 'chev']],
+            rows: [[2014, 2114, 1, 9, 4], [2014, 2114, -1, 9, 4], [2124, 2214, 1, 9, 4], [2124, 2214, -1, 9, 4], [2224, 2294, 1, 9, 4], [2224, 2294, -1, 9, 4], [2290, 2444, 1, 9, 4], [2290, 2444, -1, 9, 4]],
+            posts: [[2016, 2052, 1], [2016, 2052, -1], [2284, 2354, 1], [2284, 2354, -1]],
+            fill: [-760, 100, -600, 100],
+            clear: [-292, -190, 104],
+            lawns: [[-160, -205, 16, 20], [-430, -215, 16, 14], [-118, -190, 14, 12], [-205, -110, 30, 18], [-225, -300, 26, 14], [-150, -262, 18, 14], [-395, -118, 14, 20]],
+          },
+        },
+      },
+      corners: [
+        [0, 0, 0], // 출발선
+        [0, -50.7, 28], // 실내 통로
+        [-75.8, -87.7, 40], // 사슬 다리
+        [-291, -302.8, 88.5], // VI층 앞 난간 길
+        [-366.5, -227.4, 24], // 오른쪽 목
+        [-340, -177.8, 24], // 안쪽 반원
+        [-340, -123.1, 48],
+        [-242.1, -123.1, 28], // 가운데 길 (V층: 흔들리는 종)
+        [-242.1, -172, 20.9], // 오른쪽 바깥으로
+        [-386.9, -172, 25],
+        [-370.6, -226.1, 74], // IV층 앞 난간 길 (반대 방향)
+        [-329.1, -264.5, 90],
+        [-252.6, -264.5, 82], // 왼쪽 목
+        [-215.6, -227.4, 24], // 안쪽 반원
+        [-242.1, -177.8, 24],
+        [-242.1, -123.1, 48], // 가운데 길 (III층: 부서진 바닥)
+        [-340, -123.1, 28], // 왼쪽 바깥으로
+        [-340, -172, 20.9],
+        [-195.2, -172, 25], // II층 앞 난간 길
+        [-211.5, -226.1, 74],
+        [-253, -264.5, 90], // 오른쪽 목
+        [-329.5, -264.5, 82], // 안쪽 반원
+        [-366.5, -227.4, 24],
+        [-340, -177.8, 24], // 가운데 길 (I층: 급경사)
+        [-340, -123.1, 48], // 시내 S자
+        [-242.1, -123.1, 28],
+        [-242.1, -172, 20.9], // 도착
+        [-482.8, -172, 42], // 여기부터 출발선으로 돌아오는 길 (안 보임)
+        [-482.8, -272.7, 36],
+        [-577.7, -272.7, 40],
+        [-577.7, -528.7, 60],
+        [201.3, -528.7, 60],
+        [201.3, 198.9, 60],
+        [0, 198.9, 60],
+      ],
+      hills: [[0, 62], [66, 61], [126, 60], [146, 60], [344, 46], [491, 45.6], [592, 45], [702, 39.2], [736, 38.6], [826, 38], [872, 36.9], [918, 33.8], [967, 33.3], [1055, 32.6], [1142, 31.9], [1272, 25.7], [1305, 25.2], [1396, 24.7], [1441, 23.9], [1486, 21.9], [1535, 21.4], [1624, 20.1], [1700, 18.8], [1841, 16.6], [1888, 16.4], [1975, 3.4], [2001, 3], [2001, 0], [2534, 0], [3674, 0], [4194, 62]],
+      widths: [[0, 12, 12], [28, 12, 12], [40, 8.8, 8.8], [128, 8.8, 8.8], [146, 4.6, 4.6], [340, 4.6, 4.6], [356, 9, 9], [743, 9, 9], [756, 12.2, 12.2], [797, 12.2, 12.2], [810, 9, 9], [1992, 9, 9], [2007, 12, 12], [2354, 12, 12], [2374, 15, 15], [2432, 15, 15], [2450, 12, 12]],
+      jumps: [[1990, 2000, 1.2]],
+      belts: [[148, 338, 40]],
+      pads: [[90, 0], [177, 2.4, 3.8], [218, -2.4, 3.8], [258, 2.4, 3.8], [299, -2.4, 3.8], [808, 0, 4], [1897, 0], [2124, 0], [2302, 0]],
+      obstacles: [[777, 0, 1.9, 'bell', 4.4, 4.2, 0, 'side'], [1321, 4.6, 2.2, 'hole'], [1341, -4.4, 2.4, 'hole'], [1361, 0.3, 2.3, 'hole'], [1383, 5.9, 1.4, 'hole'], [1383, -5.9, 1.4, 'hole']],
+      links: [
+        { width: 10, road: true, label: '난간 지름길 A',
+          pts: [[-351.2, -242.4, 0], [-443.4, -150.3, 34], [-499.1, -161.5, 28], [-452.5, -255, 28], [-312.1, -263.5, 0]],
+          hills: [[0, 45.6], [34, 45.6], [196, 41.8], [214, 41.8], [214, 39], [236, 39], [330, 33.3], [410, 33.3]],
+          jumps: [[206, 213, 0.6, 33, 0]],
+          gaps: [[214, 232, 190]],
+          widths: [[188, 5, 5], [203, 7.5, 7.5], [214, 7.5, 7.5], [234, 9, 9], [256, 9, 9], [278, 5, 5]],
+          pads: [[84, 0, 5], [178, 0, 5]],
+          cliffs: [[44, 108, 'both'], [108, 184, 'right'], [213, 234, 'both'], [276, 352, 'both']] },
+        { width: 10, road: true, label: '난간 지름길 B',
+          pts: [[-230.9, -242.4, 0], [-138.7, -150.3, 34], [-83, -161.5, 28], [-129.5, -255, 28], [-270, -263.5, 0]],
+          hills: [[0, 32.6], [34, 32.6], [196, 28.8], [214, 28.8], [214, 26], [236, 26], [330, 21.4], [410, 21.4]],
+          jumps: [[206, 213, 0.6, 33, 0]],
+          gaps: [[214, 232, 190]],
+          widths: [[188, 5, 5], [203, 7.5, 7.5], [214, 7.5, 7.5], [234, 9, 9], [256, 9, 9], [278, 5, 5]],
+          pads: [[84, 0, 5], [178, 0, 5]],
+          cliffs: [[44, 108, 'both'], [108, 184, 'left'], [213, 234, 'both'], [276, 352, 'both']] },
+      ],
+    },
     // 설산 얼음 바다 — 정우가 그린 그림(1px = 0.45m, 높이 1 = 0.45m) 그대로, 굽이만 조금 넓게. 산꼭대기 출발 → 눈길 물결 → 급내리막 갈림길 → 내리막 스위치백 → 나무다리 → 얼음 동굴 → 바다 얼음길 → 얼음 광장
     //  → 얼음성 언덕(또는 유리 얼음 지름길) → 나무 오르막 → 헤어핀 오르막 → 얼어붙은 연못 → 발사대 대점프. 한 바퀴가 길어서 1바퀴
     icesea: {
@@ -1179,6 +1309,7 @@
     r.corners = d.corners.map((q) => [q[0] * k, q[1] * k, q[2] * k]);
     for (const f of ['narrow', 'wide']) if (d[f]) r[f] = d[f].map((q) => [q[0] * k, q[1] * k, q[2] * k]);
     for (const f of ['rails', 'roof']) if (d[f]) r[f] = d[f].map((q) => q.map((v) => v * k));
+    if (d.belts) r.belts = d.belts.map((q) => [q[0] * k, q[1] * k, q[2]]);
     if (d.warp) r.warp = d.warp.map((v) => v * k);
     if (d.finishAt) r.finishAt = d.finishAt.map((v) => v * k);
     if (d.props) r.props = d.props.map((q) => [q[0] * k, q[1] * k, ...q.slice(2)]);
@@ -1251,12 +1382,13 @@
     T.id = id; T.name = def.name; T.laps = def.laps; T.width = def.width; T.half = def.width / 2; T.sectors = def.sectors || SECTORS;
     T.grip = def.grip || 1; // 1보다 작으면 미끄러운 길
     T.iceGrip = def.iceGrip || 0; // 빙판 지대(zones 'ice')의 접지력 배율을 코스마다 따로 (빼면 Kart.P.ICE_GRIP). 클수록 덜 미끄러움
+    T.ledge = !!def.ledge; // 높은 곳에 떠 있는 길 (탑 · 다리): 옹벽 · 골짜기 대신 얇은 길판만 그리고, 떨어지면 땅 0m까지 떨어짐
     // 편도 코스: 결승선이 출발선과 다른 곳(s = T.fin)에 있음. 구간은 출발선~결승선을 sectors개로 나누고, 결승선 뒤가 마지막 구간 하나
     T.p2p = !!def.finishAt; T.fin = 0; T.hide = null;
     if (T.p2p) {
       const o = {}; locate(T, def.finishAt[0], def.finishAt[1], null, 0, o);
       T.fin = Math.round(o.s); T.sectors = (def.sectors || SECTORS) + 1;
-      T.hide = [T.fin + 130, T.len - 130]; // 이 사이(돌아오는 길)는 그리지 않음
+      const hb = def.hide || [130, 130]; T.hide = [T.fin + hb[0], T.len - hb[1]]; // 이 사이(돌아오는 길)는 그리지 않음. hide: [결승선 뒤로 보일 거리, 출발선 앞으로 보일 거리]
     }
     // 웜홀: s = warp[0]에 닿으면 s = warp[1]로 순간이동 (그 사이의 길은 이어 주기만 하는 가짜 길: 안 그리고, 자리 찾기에서도 뺌)
     T.warp = null; T.skipA = 0; T.skipB = 0;
@@ -1268,7 +1400,7 @@
     T.theme = def.theme || {};
     // 둥근 광장: 길이 지나가는 둥글고 넓은 마당 [x, z, 반지름, 높이]. 그 안은 어디든 달릴 수 있음
     T.plazas = (def.plazas || []).map((q) => ({ x: q[0], z: q[1], r: q[2], y: q[3] || 0 }));
-    T.pads = (def.pads || []).map((q) => ({ s: q[0], d: q[1], len: 9, w: 7 })); // 부스터 발판: 밟으면 잠깐 부스터 (갈림길 위의 발판은 아래에서 덧붙임)
+    T.pads = (def.pads || []).map((q) => ({ s: q[0], d: q[1], len: 9, w: q[2] || 7 })); // 부스터 발판: 밟으면 잠깐 부스터 (갈림길 위의 발판은 아래에서 덧붙임)
     T.ys = heights(T, def);
     T.jumps = (def.jumps || []).map((j) => j.slice());
     T.links = (def.links || []).map((ld) => {
@@ -1277,7 +1409,7 @@
       L.hl = new Float64Array(L.N).fill(L.half); L.hr = new Float64Array(L.N).fill(L.half); // 자리마다의 왼쪽 · 오른쪽 반폭 (양 끝에서 본 코스에 맞춰 좁아질 수 있음 — 아래에서 정함)
       for (const q of ld.pads || []) { // 갈림길 위의 발판: 위치 · 방향으로 기억 (link가 있으면 본 코스의 s, d 대신 이걸로 밟았는지 봄)
         const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds)));
-        T.pads.push({ link: L, s: q[0], d: q[1], len: 9, w: 7, x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], tx: L.tx[k], tz: L.tz[k] });
+        T.pads.push({ link: L, s: q[0], d: q[1], len: 9, w: q[2] || 7, x: L.xs[k] + L.nx[k] * q[1], z: L.zs[k] + L.nz[k] * q[1], tx: L.tx[k], tz: L.tz[k] });
       }
       L.nobot = !!ld.nobot; // nobot: 봇은 안 가는 길 (부스터로 뛰어넘어야 하는 지름길)
       L.rail = !!ld.rail; L.dead = !!ld.dead; // rail: 자동 이동 레일(들어서면 끝까지 실려 감). dead: 막다른 길(본 코스로 다시 안 이어짐)
@@ -1450,19 +1582,22 @@
     T.roof =(def.roof || []).map((r) => r.slice()); // 천장이 덮인 구간 [s0, s1] (터널: 그림만, 주행에는 영향 없음)
     T.links.forEach((L, k) => { L.roof = (def.links[k].roof || []).map((r) => r.slice()); });
     T.rails = (def.rails || []).map((r) => r.slice()); T.rail = null;
-    T.hasRail = T.rails.length > 0 || T.links.some((L) => L.rail);
+    // 컨베이어(자동 이동 구간): belts = [[s0, s1, 속도(m/s, 빼면 40)]]. 올라서면 저절로 앞으로 실려 감. 레일과 달리 길 폭 그대로이고, 방향키로 좌우 자리를 옮길 수 있음(발판을 골라 밟음). 브레이크 · 드리프트 · 충돌 없음
+    T.belts = (def.belts || []).map((q) => ({ s0: q[0], s1: q[1], v: q[2] || 40 })); T.belt = null;
+    if (T.belts.length) { T.belt = new Uint8Array(T.N); T.belts.forEach((q, k) => { for (let i = Math.ceil(q.s0 / T.ds); i * T.ds <= q.s1; i++) T.belt[((i % T.N) + T.N) % T.N] = k + 1; }); }
+    T.hasRail = T.rails.length > 0 || T.belts.length > 0 || T.links.some((L) => L.rail);
     if (T.rails.length) { T.rail = new Uint8Array(T.N); for (const r of T.rails) for (let i = Math.ceil(r[0] / T.ds); i * T.ds <= r[1]; i++) T.rail[((i % T.N) + T.N) % T.N] = 1; }
     // 지형지물: 길 위에 놓인 것 [s, d, 반지름, 종류]. 부딪히면 튕기고 느려짐
     // 5~7번째 값(도는 반지름, 한 바퀴 시간(초), 시작 각도)이 있으면 그 자리를 중심으로 빙빙 도는 지형지물 (모든 화면이 서버 시각으로 같은 자리에 그림)
     const moverOf = (q, C, k, x, z) => (q.length > 5 ? { cx: x, cz: z, R: q[4], w: 2 * Math.PI / q[5], ph: q[6] || 0, nx: C.nx[k], nz: C.nz[k], tx: C.tx[k], tz: C.tz[k], mode: q[7] === 'side' || q[7] === 'fwd' ? q[7] : '' } : null);
     T.obs = (def.obstacles || []).map((q) => {
       const k = ((Math.round(q[0] / T.ds) % T.N) + T.N) % T.N, x = T.xs[k] + T.nx[k] * q[1], z = T.zs[k] + T.nz[k] * q[1];
-      return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0, bump: q[3] === 'top', // (팽이는 닿으면 튕겨 냄: kart.js TOP_BUMP)
+      return { x, z, y: T.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(T.tx[k], T.tz[k]), s: q[0], d: q[1], vx: 0, vz: 0, bump: q[3] === 'top', hole: q[3] === 'hole', // (팽이는 닿으면 튕겨 냄: kart.js TOP_BUMP. hole = 바닥에 난 구멍: 차 가운데가 들어가면 떨어짐)
         mv: moverOf(q, T, k, x, z) }; // mode: 'side' = 길을 가로질러 왕복, 'fwd' = 길을 따라 왕복 (빼면 원)
     });
     (def.links || []).forEach((ld, li) => { // 곁길 위의 지형지물: 그 길 기준 [s, d, 반지름, 종류, (움직이는 것은 5번째부터 본 코스와 같음)]
       const L = T.links[li];
-      for (const q of ld.obstacles || []) { const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds))), x = L.xs[k] + L.nx[k] * q[1], z = L.zs[k] + L.nz[k] * q[1]; T.obs.push({ x, z, y: L.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(L.tx[k], L.tz[k]), s: NaN, d: 0, off: true, lk: li, ls: q[0], ld: q[1], vx: 0, vz: 0, bump: q[3] === 'top', mv: moverOf(q, L, k, x, z) }); }
+      for (const q of ld.obstacles || []) { const k = Math.max(0, Math.min(L.N - 1, Math.round(q[0] / L.ds))), x = L.xs[k] + L.nx[k] * q[1], z = L.zs[k] + L.nz[k] * q[1]; T.obs.push({ x, z, y: L.ys[k], r: q[2] || 1.2, kind: q[3] || 'box', yaw: Math.atan2(L.tx[k], L.tz[k]), s: NaN, d: 0, off: true, lk: li, ls: q[0], ld: q[1], vx: 0, vz: 0, bump: q[3] === 'top', hole: q[3] === 'hole', mv: moverOf(q, L, k, x, z) }); }
     });
     for (const q of def.props || []) T.obs.push({ x: q[0], z: q[1], y: q[4] || 0, r: q[2] || 1.2, kind: q[3] || 'pillar', yaw: 0, s: NaN, d: 0, off: true, vx: 0, vz: 0, mv: null }); // 좌표로 놓는 지형지물 [x, z, 반지름, 종류, 높이]
     // 화물차: 본 코스를 따라 일정한 빠르기로 도는 지형지물. 한 대가 원 둘(머리 · 짐칸)이고, 자리는 경기 시계로 정해짐 (moveObs)
@@ -1508,7 +1643,7 @@
       }
     }
 
-    { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
+    { const o = {}; for (const L of T.links) { locate(T, L.xs[0], L.zs[0], null, 0, o, L.ys[0]); L.sA = o.s; locate(T, L.xs[L.N - 1], L.zs[L.N - 1], null, 0, o, L.ys[L.N - 1]); L.sB = o.s; } } // 갈림길이 본 코스를 떠나는 곳 · 다시 만나는 곳
     // 갈림길에서 또 갈라지는 길: 한쪽 끝이 본 코스가 아니라 다른 갈림길 위에 있음. 그 갈림길에서의 자리를 본 코스로 친 거리로 바꿔서 sA · sB로 삼음.
     //  parent: 그 길이 갈라져 나온 갈림길 번호 (-1 = 본 코스), pA: 그 갈림길 위의 자리
     { const o = {}, on = (L, i) => { // L의 i번 점(끝)이 본 코스 밖의 다른 갈림길 위인지
@@ -1891,6 +2026,7 @@
     const l = Math.hypot(ax, az) || 1; ax /= l; az /= l;
     out.i = bi; out.s = (bi + bt) * T.ds;
     out.d = (x - (xs[bi] + (xs[j] - xs[bi]) * bt)) * ax + (z - (zs[bi] + (zs[j] - zs[bi]) * bt)) * az;
+    if (T.selfX && yRef != null && best > 9 && best > out.d * out.d * 1.44) out.d = Math.sqrt(best) * (out.d < 0 ? -1 : 1); // (층을 가려 찾아서 그 층이 끝나는 자리가 가장 가까울 때: 옆으로 벗어난 거리만 재면 멀리 있어도 길 위로 보임)
     out.nx = ax; out.nz = az;
     out.end = open && ((bi === 0 && braw < 0) || (bi === M - 1 && braw > 1));
     return out;
@@ -2079,6 +2215,8 @@
   }
   // (x, z)가 길 C 안이고 그 길의 높이가 y와 같은 층인지 (C는 본 코스 T 또는 지름길). 벽 · 그리기에서 '다른 길과 이어져 있나'를 볼 때 씀
   function sameLevel(C, s, y) { return Math.abs(yAt(C, s) - y) <= LAYER; }
+  // 끊긴 곳(gaps) 위를 날고 있으면 길보다 많이 높아도 그 길 위로 침 (단차가 있는 끊긴 길을 뛰는 동안 순위 · 진행이 튀지 않게)
+  function overGap(C, s, y) { if (!C.gap) return false; const k = Math.max(0, Math.min(C.N - 1, Math.round(s / C.ds))), h = y - yAt(C, s); return h > 0 && h < 3 * LAYER && !!(C.gap[k] || C.gap[Math.max(0, k - 12)]); }
   // 위아래로 겹친 코스에서의 진행 거리. (x, z, 높이 y)가 본 코스 위면 s 그대로, 갈림길 위면 '본 코스로 쳤을 때 어디쯤인지'
   // (갈림길이 떠난 곳 ~ 다시 만나는 곳 사이를 비례로). 갈림길에서는 가장 가까운 본 코스 자리가 엉뚱한 곳(다리 위 · 옆 구간)이라
   // 그대로 쓰면 순위 · 바퀴 수 · 복귀 자리가 틀어짐. out이 있으면 갈림길 번호 k와 그 위의 자리 ls를 담음 (본 코스 위면 k = -1)
@@ -2087,7 +2225,7 @@
     if (!T.layered && !T.free) return s;
     if (Math.abs(d) <= (T.uneven ? (d > 0 ? T.hl : T.hr)[Math.floor(pmod(s, T.len) / T.ds) % T.N] : T.half) + 1 && sameLevel(T, s, y)) return s;
     const k = linkAt(T, x, z, tmpP); if (k < 0) return s;
-    const L = T.links[k]; if (!sameLevel(L, tmpP.s, y) || (!T.layered && !L.free)) return s;
+    const L = T.links[k]; if (!(sameLevel(L, tmpP.s, y) || overGap(L, tmpP.s, y)) || (!T.layered && !L.free)) return s;
     if (out) { out.k = k; out.ls = tmpP.s; }
     return (L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * tmpP.s / L.len) % T.len;
   }
@@ -2175,7 +2313,7 @@
       for (let i = 0; i < C.N - (C.open ? 1 : 0); i += 4) { if (C === T && hidden(T, i * T.ds)) continue; const un = C.uneven && (Math.abs(C.hl[i] - C.half) > 0.3 || Math.abs(C.hr[i] - C.half) > 0.3); if (un) ribbon(C, i - 1, i + 5, P); else if (near(i)) ribbon(C, i - 1, i + 5, Q); } }
     const path = (p) => { c.beginPath(); p.forEach((q, i) => { if (i) c.lineTo(X(q[0]), Y(q[1])); else c.moveTo(X(q[0]), Y(q[1])); }); c.closePath(); };
     c.save(); c.setLineDash([]); c.lineJoin = 'miter';
-    c.fillStyle = k.edge; c.strokeStyle = k.edge; c.lineWidth = k.bd; for (const p of P) { path(p); c.fill(); c.stroke(); }
+    c.fillStyle = k.edge; c.strokeStyle = k.edge; c.lineWidth = k.bd; P.forEach((p, i) => { c.lineJoin = i < T.areas.length ? 'miter' : 'round'; path(p); c.fill(); c.stroke(); }); // (길 조각은 작은 그림에서 아주 납작해져서, 뾰족하게 이으면 가시처럼 삐져나옴)
     c.fillStyle = k.road; c.strokeStyle = k.road; c.lineWidth = 0.6; for (const p of P.concat(Q)) { path(p); c.fill(); c.stroke(); }
     c.fillStyle = k.grass; c.strokeStyle = k.edge; c.lineWidth = Math.max(1, k.bd * 0.4); for (const A of T.islands) { path(A.pts); c.fill(); c.stroke(); }
     c.restore();

@@ -61,15 +61,14 @@
   #install { flex: none; height: 44px; padding: 0 18px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 15px; white-space: nowrap; }
   @media (max-width: 560px) { #install { width: calc(100% + 24px); margin-right: -24px; } } /* 좁은 폰: 버튼은 글 밑에 한 줄 통째로 */
   #appx { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; background: transparent; color: #a9adbd; font-size: 20px; line-height: 32px; }
-  #bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
+  #bar { position: fixed; z-index: 60; left: 27%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
   #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
   #bar button.alt { background: #2b2e3b; }
-  #game { --result-bottom: 66px; } /* 결과 상자가 아래 버튼 줄(#bar)에 가리지 않게 비워 둠 */
   #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; white-space: nowrap; }
   @media (orientation: portrait) {
     /* 세로로 든 폰: 주행 화면(game.js)이 90도 돌아가 있으므로 그 위에 뜨는 버튼도 같이 돌림 (안 돌리면 방향 버튼을 덮고, 글자가 세로로 끊김) */
     #quit { left: calc(100% - 36px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
-    #bar { left: calc(12px + env(safe-area-inset-left)); top: 50%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
+    #bar { left: calc(12px + env(safe-area-inset-left)); top: 27%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
   }
   [hidden] { display: none !important; }
 </style>
@@ -161,12 +160,12 @@ window.__fs = (function () {
 // 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
 // 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'icedeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
-const game = await import('./game.js' + window.__kpV);
+const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }); // (cast.js: 들어온 뒤 보는 중계와 명장면)
 const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
 if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut'].every((k) => Kart[k]) || !Items || !window.ItemView) {
@@ -179,7 +178,7 @@ try { sessionStorage.removeItem('kp-practice-fresh'); } catch (e) { /* 저장을
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
 const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = Kart.BOT.LEVELS.map((l, i) => l.name || '실력 ' + (i + 1)); // 봇 실력 이름 (kart.js)
-const COUNT_MS = 4500, GRACE_MS = 30000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000;
+const COUNT_MS = 4500, GRACE_MS = 10000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000;
 const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kart.js의 Kart.BOT)
 
 // ---------- 설정 (이 기기에 기억) ----------
@@ -402,7 +401,8 @@ function finish(p, cross, t) {
   if (T.p2p && !p.bot) record(cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지
   p.place = players.filter((q) => q.finishT != null).length;
   tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
-  if (!endAt) endAt = t + GRACE_MS * (T.p2p ? 2 : 1);
+  if (!endAt) endAt = t + GRACE_MS; // 이 안에 못 들어오면 리타이어
+  if (!p.bot) { $('quit').hidden = true; $('bar').hidden = false; } // 내가 들어왔으면 봇들을 기다리지 않고 바로 다시 달릴 수 있게
 }
 function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 · 아이템전 · 구경은 안 침)
   ms = Math.round(ms);
@@ -424,7 +424,7 @@ function tick() {
   tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined, e: e.length ? e : undefined });
   if (t < goAt) return;
   if ((endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
-  if (me.finishT != null) { if (!endAt || endAt > t + HOLD_MS) endAt = t + HOLD_MS; } // 내가 들어오면 봇은 기다리지 않음
+  if (players.every((p) => p.finishT != null) && endAt > t + HOLD_MS) endAt = t + HOLD_MS; // 모두 들어옴
 }
 // 주행 화면이 '서버로' 보내는 소식
 function onClient(m) {
@@ -445,7 +445,8 @@ $('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); }
 $('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;
 if (Sfx && Sfx.supported) { document.addEventListener('pointerup', Sfx.unlock); document.addEventListener('keydown', Sfx.unlock); }
 document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && phase !== 'lobby') toLobby(); else if (e.code === 'Enter' && phase === 'lobby') startRace(); else if (e.code === 'Enter' && phase === 'result') startRace(); });
-window.__game = game; window.__practice = { S, watch: (v) => { watch = !!v; }, start: startRace, lobby: toLobby, state: () => ({ phase, players, results, laps, T }) }; // 테스트용
+if (cast) game.useCast(cast);
+window.__game = game; window.__cast = cast; window.__practice = { S, watch: (v) => { watch = !!v; }, start: startRace, lobby: toLobby, state: () => ({ phase, players, results, laps, T }) }; // 테스트용
 window.addEventListener('resize', () => { if (phase === 'lobby') renderLobby(); });
 renderLobby();
 </script>

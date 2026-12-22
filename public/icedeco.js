@@ -59,7 +59,7 @@
       const A = [X[i], a, Z[j]], B = [X[i + 1], b, Z[j]], C = [X[i], c, Z[j + 1]], D = [X[i + 1], d, Z[j + 1]];
       if (slash(a, b, c, d)) { tri(A, D, B); tri(A, C, D); } else { tri(A, C, B); tri(B, C, D); }
     } }
-    yield* addCut('ground', new THREE.MeshBasicMaterial({ vertexColors: true }), { position: [pos, 3], color: [cols, 3] }, 1600);
+    yield* addCut('land', new THREE.MeshBasicMaterial({ vertexColors: true }), { position: [pos, 3], color: [cols, 3] }, 1600);
 
     // 바다: 짙은 파랑 위에 물결 몇 줄
     const tex = canvasTex(512, 512, (c, m) => { const r = seeded(611); c.fillStyle = q.water || '#2f6bb1'; c.fillRect(0, 0, m, m); for (let e = 0; e < 26; e++) { c.fillStyle = e % 2 ? 'rgba(70,132,204,.22)' : 'rgba(22,74,140,.2)'; c.beginPath(); c.ellipse(r() * m, r() * m, 30 + r() * 70, 8 + r() * 16, 0, 0, TAU); c.fill(); }
