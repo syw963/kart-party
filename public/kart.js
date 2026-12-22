@@ -108,7 +108,12 @@
     WALL_CLEAR: 1.25,    // 점프 중 차가 그 자리 길 높이보다 이만큼 넘게 떠 있으면 벽(높이 1.1m)이 안 막음 → 벽을 넘어 코스 밖에 떨어지면 복귀 (m)
     SLOW_V: 0.55,        // 감속 지대(zones 'slow')의 최고 속도 배율
     SLOW_DEC: 22,        // 감속 지대에서 그보다 빠르면 줄어드는 빠르기 (m/s²)
-    ICE_GRIP: 0.3,       // 빙판 지대(zones 'ice')의 접지력 배율
+    ICE_GRIP: 0.12,      // 빙판 지대(zones 'ice')의 접지력 배율 (0.3에서 내림: 2026-12-22 정우 "얼음 있는 맵들 미끄러움 훨씬 심하게"). 작을수록 가던 쪽으로 오래 밀려 감
+    // 미끄러운 길(빙판 · 눈길: 접지력 배율이 1보다 작은 곳)에서 함께 약해지는 것들. 접지력이 0일 때 남는 비율이고, 배율이 1이면 그대로
+    ICE_IN: 12,          // 미끄러운 곳에 올라선 뒤 접지력이 빠지는 빠르기 (1/초). 예전에는 GRIP_BACK을 같이 써서 0.5초쯤은 보통 길처럼 잡혔고, 짧은 빙판은 다 지나갈 때까지 안 미끄러웠음
+    ICE_DRIFT: 0.22,     // 드리프트 · 끌기 중 접지력 (얼음에서는 드리프트로도 확 꺾이지 않고 크게 밀리며 돎)
+    ICE_LOSS: 0.3,       // 옆으로 미끄러질 때 잃는 속도 (얼음에서는 속도가 안 죽고 주르륵 밀림)
+    ICE_BRAKE: 0.3,      // 브레이크 힘 (얼음에서는 멈추는 거리가 긺)
   };
   // ---------- 카트 종류 (성능) ----------
   // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
@@ -154,7 +159,7 @@
   function create(x, z, yaw, kt) {
     return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dragL: 끌기가 이어지는 남은 시간(톡 누를 때마다 다시 참), dragH: 방향키를 지금까지 누르고 있은 시간. tw: 끌기를 시작할 수 있는 남은 시간, td: 그 방향, tn: 그동안 톡 누른 횟수. pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
@@ -428,7 +433,7 @@
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판)
     if (zk === 1 && go) { if (c.zk !== 1) c.ev |= 32; c.padT = Math.max(c.padT, 0.25); } // 가속 지대: 밟고 있는 동안 발판 부스터
     c.zk = zk;
-    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip, icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
@@ -517,9 +522,9 @@
 
     // --- 접지: 속도의 '방향'을 차 머리 방향으로 돌려 줌 (크기는 거의 유지).
     // 드리프트 중에는 접지력이 낮아서 미끄러지고, 놓은 뒤에도 접지력이 천천히 돌아와서 잠깐 더 미끄러짐
-    if (c.drift) c.grip += ((P.DRIFT_GRIP0 + (P.DRIFT_GRIP1 - P.DRIFT_GRIP0) * deep) * (0.5 + 0.5 * ice) - c.grip) * (1 - Math.exp(-12 * h));
-    else if (drag) c.grip += (P.DRAG_GRIP * (0.5 + 0.5 * ice) - c.grip) * (1 - Math.exp(-12 * h));
-    else c.grip += (gripN - c.grip) * (1 - Math.exp(-P.GRIP_BACK * (0.4 + 0.6 * ice) * h));
+    if (c.drift) c.grip += ((P.DRIFT_GRIP0 + (P.DRIFT_GRIP1 - P.DRIFT_GRIP0) * deep) * slide - c.grip) * (1 - Math.exp(-12 * h));
+    else if (drag) c.grip += (P.DRAG_GRIP * slide - c.grip) * (1 - Math.exp(-12 * h));
+    else c.grip += (gripN - c.grip) * (1 - Math.exp(-(ice < 1 && c.grip > gripN ? P.ICE_IN : P.GRIP_BACK * (0.4 + 0.6 * ice)) * h));
     let sp = speed;
     if (sp > 0.3 && !air) {
       const fwd = c.vx * sy + c.vz * cy >= 0;
@@ -527,7 +532,7 @@
       const slip = wrap(Math.atan2(c.vx, c.vz) - angH);
       let sl = slip * Math.exp(-c.grip * h);
       if (c.drift || drag) sl = clamp(sl, -P.SLIP_MAX, P.SLIP_MAX); // 너무 돌아서 뒤로 가지 않게
-      sp *= 1 - P.SLIP_DRAG * K.drag * (drag ? (c.dragH > P.DRAG_TAP ? P.DRAG_HOLD_LOSS : P.DRAG_LOSS) : 1) * Math.abs(Math.sin(sl)) * h; // (끌기: 톡톡 누르면 덜, 꾹 누르면 더 잃음)
+      sp *= 1 - P.SLIP_DRAG * icy(P.ICE_LOSS) * K.drag * (drag ? (c.dragH > P.DRAG_TAP ? P.DRAG_HOLD_LOSS : P.DRAG_LOSS) : 1) * Math.abs(Math.sin(sl)) * h; // (끌기: 톡톡 누르면 덜, 꾹 누르면 더 잃음)
       c.vx = Math.sin(angH + sl) * sp; c.vz = Math.cos(angH + sl) * sp;
       c.slip = sl;
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
@@ -550,7 +555,7 @@
     else if (inp.hold || (inp.brake && vf <= 0.5 && T.timed && waitZone(c, T))) { // 그 자리에 섬: 브레이크로 서고, 선 뒤에는 뒤로 가지 않음 (사람도 건널목 · 닫힌 셔터 앞에서는 브레이크를 누르고 있으면 섬)
       if (vf > 0.5) a = -P.BRAKE; else { a = 0; const k = Math.exp(-8 * h); c.vx *= k; c.vz *= k; }
     } else if (inp.brake) {
-      a = vf > 0.5 ? -(c.drift ? P.BRAKE_DRIFT_DEC : P.BRAKE) : (vf > -P.VREV ? -P.ACC * 0.6 : 0); // (드리프트 중 브레이크는 약하게: 브레이크 드리프트)
+      a = vf > 0.5 ? -(c.drift ? P.BRAKE_DRIFT_DEC : P.BRAKE) * icy(P.ICE_BRAKE) : (vf > -P.VREV ? -P.ACC * 0.6 : 0); // (드리프트 중 브레이크는 약하게: 브레이크 드리프트)
     } else if (vref < vmax) {
       a = (boosting ? P.ACC_BOOST : ib ? P.ACC_BOOST * 0.85 * K.acc : mini ? P.ACC_BOOST * 0.7 * K.acc : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : c.drag ? P.DRAG_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
     } else a = -(zk === 2 ? P.SLOW_DEC : 8) * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
@@ -982,12 +987,12 @@
            trafficLocal(c, o.cars, sp, lk.d); if (nTr) { ln = pickLane(c, sp, clamp(ln, -lim, lim), -lim, lim, lk.d); c.cap = capV; } else c.tl = NaN; }
         let ax = L.xs[j] + L.nx[j] * ln, az = L.zs[j] + L.nz[j] * ln;
         if (LR) { aim(c, LR, lk.s, LINE.lk0 + sp * LINE.lk1, ln - lb); ax = at0.x; az = at0.z; }
-        const e = wrap(Math.atan2(ax - c.x, az - c.z) - c.yaw);
+        const e = iceErr(c, Math.atan2(ax - c.x, az - c.z), sp, o);
         inp.steer = clamp(-e * gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
         afterDrift(c, inp, e, o, lk.d, L.half, K);
-        if (LR) pace(c, inp, LR, lk.s, sp);
+        if (LR) pace(c, inp, LR, lk.s, sp); else if (T.icy) icePace(c, inp, T, L, lk.s, sp);
         if (nearJ) { inp.boost = false; if (sp > P.VBOOST * 1.02 && !c.air) { inp.brake = true; inp.drift = false; } } // 점프대 앞에서는 부스터를 안 쓰고 부스터 속도 넘게는 안 달림 (너무 멀리 날아가 굽이 밖으로 떨어지지 않게)
         dodge(c, inp, T, sp, o.dodge, lk.d, L.half);
         if (wait) { inp.brake = true; inp.hold = true; inp.drift = false; inp.boost = false; }
@@ -998,7 +1003,7 @@
     let lane = o.lane || 0, hold = false, pStop = null;
     const mid = skew ? (T.hl[i0] - T.hr[i0]) / 2 : 0, hfw = skew ? (T.hl[i0] + T.hr[i0]) / 2 : T.hw[i0]; // 지금 자리에서 길 한가운데의 d · 실제 반폭
     if (skew) { const k = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % T.N) + T.N) % T.N; lane += (T.hl[k] - T.hr[k]) / 2; } // 줄은 '실제 길 한가운데' 기준
-    const R = smart ? raceLine(T, T) : null, look = K.look0 + sp * K.look1, lb = R ? lineAt(R, c.s + look) : 0, own = o.lane || 0; if (R) lane = lb + own;
+    const R = smart ? raceLine(T, T) : null, look = K.look0 + sp * (K.look1 + (R && c.icy ? ICE.look : 0)), lb = R ? lineAt(R, c.s + look) : 0, own = o.lane || 0; if (R) lane = lb + own;
     nBlk = 0;
     if (T.belt && c.rail === 1 && T.belt[i0]) { // 컨베이어 위: 다음 발판 쪽으로 옮겨 감 (잘 못하는 봇은 가던 줄 그대로)
       let to = lane, best = 60; if (!R && o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
@@ -1031,13 +1036,14 @@
         lane = l <= lim && r >= -limR ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r;
       }
     }
-    let boxed = false;
+    let boxed = false, calm = false; // calm: 라인을 타는 봇이 얼음 위에서 점프대로 가는 중 (좌우로 흔들리며 뛰면 코스 밖으로 날아가므로 멀리 보고 차분하게)
     { // 좁아지는 구간: 가려는 줄이 길 밖이 되지 않게
       const N = T.N, ti = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % N) + N) % N, ni = c.hi >= 0 ? c.hi : ti, wOf = (A) => Math.max(0, (hold ? A[ni] : R ? A[ti] : Math.min(A[ti], A[ni])) - 1.9), hl = wOf(T.hl), hr = skew ? wOf(T.hr) : hl; // (도는 지형지물을 비키는 동안은 지금 자리의 폭만 봄)
       // 점프대 앞 · 뒤(공중에서 벽을 넘어 코스 밖으로 나가지 않게)는 양쪽 벽에서 K.jump만큼 더 떨어져서 달림
       let jm = 0;
       if (T.jumps.length) for (let k = 0; k < T.jumps.length; k++) { let ds = T.jumps[k][0] - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len; if (ds < 30 + sp * 0.8 && ds > -(T.jumps[k][1] - T.jumps[k][0]) - 35) { jm = K.jump || AUTO.jump; break; } }
       if (c.air) jm = K.jump || AUTO.jump;
+      calm = !!(R && jm && c.icy);
       let mL = jm, mR = jm; // 왼쪽 · 오른쪽 가장자리에서 더 떨어질 거리
       if (T.cl) { // 낭떠러지(벽 없는 쪽): 그쪽 가장자리에서 K.cliff만큼 더 떨어져서 달림 (지금 자리 · 보는 자리 · 그 사이 중 하나라도 열려 있으면)
         const ci = c.hi >= 0 ? c.hi : ti, mi = ((Math.round((c.s + (K.look0 + sp * K.look1) / 2) / T.ds) % N) + N) % N, a = T.cl[ci] | T.cl[ti] | T.cl[mi];
@@ -1069,13 +1075,13 @@
       }
       c.ln = lane; // 지금 가려는 줄 (다른 봇이 비킬 때 봄)
     }
-    let tgt = at0; if (R) aim(c, R, c.s, look, lane - lb); else tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
-    const err = wrap(Math.atan2(tgt.x - c.x, tgt.z - c.z) - c.yaw); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
+    let tgt = at0; if (R) aim(c, R, c.s, calm ? look * ICE.far : look, lane - lb); else tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
+    const err = iceErr(c, Math.atan2(tgt.x - c.x, tgt.z - c.z), sp, o, calm); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
     inp.steer = clamp(-err * gain, -1, 1);
     const bend = Math.abs(wrap((R ? lineYaw(R, c.s + 14 + sp) : Track.posAt(T, c.s + 14 + sp * 1.0, 0).yaw) - c.yaw)); // 조금 더 앞의 길이 지금 방향에서 얼마나 꺾이는지
     inp.brake = false;
     if (c.air) { inp.drift = false; return; }
-    if (!c.drift) inp.drift = o.drift !== false && sp > 14 && Math.abs(err) > K.on;
+    if (!c.drift) inp.drift = o.drift !== false && sp > 14 && Math.abs(err) > K.on + (calm ? ICE.on : 0);
     else {
       if (!c.dk) c.dk = (o.drag || 0) > rnd01(Math.round(c.x * 3.1 + c.z * 7.3)) ? 1 : -1; // 이번 드리프트 뒤에 끌기를 할지 (드리프트마다 한 번 정함)
       inp.drift = (c.driftT < K.hold || Math.abs(err) > K.off) && sp > 10; // 방향이 맞으면 풂
@@ -1090,11 +1096,39 @@
       if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
     }
     if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && !(T.cl && !R && bareAhead(T, c.s)) && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
-    if (R) pace(c, inp, R, c.s, sp);
+    if (R) pace(c, inp, R, c.s, sp); else if (T.icy) icePace(c, inp, T, T, c.s, sp);
     afterDrift(c, inp, err, o, c.d - mid, hfw, K);
     dodge(c, inp, T, sp, o.dodge, c.d - mid, hfw);
     if (pStop !== null) stopAt(pStop, sp, inp);
     if (T.trains.length) trainWait(c, inp, T, sp, o);
+  }
+  // ---- 미끄러운 길에서의 봇 운전 (빙판 · 눈길. 그 밖의 길에서는 예전과 똑같음) ----
+  // tau: 가는 방향을 이 시간 안에 겨눈 쪽으로 돌리려 함 (초), slip: 그러려고 차 머리를 가는 방향에서 이만큼까지 더 꺾음 (rad), turn: 돌 수 있는 빠르기 (rad/s, 접지력이 떨어진 만큼 줄임), dec: 미리 줄일 때의 감속 (m/s²)
+  // 라인을 타는 봇(초월 · 종말): look 더 멀리 보는 시간 (초), line · vmin 라인의 빠르기 배율, ldec 미리 줄일 때의 감속 (브레이크가 약해진 만큼 더 줄임)
+  // lead · on · far: 점프대 앞에서 차분하게 — 차 머리가 도는 것을 미리 보고(초) · 드리프트를 덜 걸고(rad) · 더 멀리 봄(배)
+  const ICE = { tau: 0.25, slip: 1.2, turn: 4.5, dec: 9, look: 0.15, line: 1, vmin: 1, ldec: 24, lead: 0.15, on: 0.3, far: 1.6 };
+  const slick = (ice) => ice < 1 ? P.ICE_DRIFT + (1 - P.ICE_DRIFT) * ice : 1; // 드리프트로 돌 때 접지력이 남는 비율 (step과 같은 식)
+  // (o.ice === false: 차 머리만 봄. 검사 도구의 '사람 흉내'는 늦게 꺾어서 이 되돌림을 하면 오히려 좌우로 흔들림)
+  // 겨눈 쪽(ang)으로 가려면 차 머리를 얼마나 더 돌려야 하는지. 얼음에서는 머리를 돌려도 차가 바로 안 따라오므로 '가는 방향'을 보고 더 꺾거나 미리 되돌림
+  function iceErr(c, ang, sp, o, calm) {
+    if (!c.icy || o.ice === false || sp < 8 || c.air) return wrap(ang - c.yaw);
+    const dir = Math.atan2(c.vx, c.vz); return wrap(dir + clamp(wrap(ang - dir) / (ICE.tau * Math.max(c.grip, 1)), -ICE.slip, ICE.slip) - c.yaw - (calm ? c.w * ICE.lead : 0));
+  }
+  // 그 자리(길 C의 s)의 접지력 배율
+  function iceAt(T, C, s) {
+    let g = T.grip || 1; const Z = C.zones; if (Z) for (let i = 0; i < Z.length; i++) if (Z[i].k === 3 && s >= Z[i].s0 && s <= Z[i].s1) { g *= T.iceGrip || P.ICE_GRIP; break; }
+    return g;
+  }
+  // 미끄러운 굽이 앞에서 미리 줄임 (라인을 안 타는 봇). 굽이마다 낼 수 있는 빠르기를 한 번만 계산해 둠
+  function icePace(c, inp, T, C, s, sp) {
+    if (!C.icev) C.icev = (C.corners || []).filter((k) => Math.abs(k.turn) > 0.5).map((k) => { const g = Math.min(iceAt(T, C, k.s0 + 1), iceAt(T, C, (k.s0 + k.s1) / 2)); return g < 1 ? [k.s0, k.s1, Math.max(14, ICE.turn * slick(g) * k.r)] : null; }).filter(Boolean);
+    const open = C !== T || T.open;
+    for (let i = 0; i < C.icev.length; i++) {
+      const k = C.icev[i]; let ds = k[0] - s, de = k[1] - s; if (!open && de < 0) { ds += C.len; de += C.len; }
+      if (de < 0 || ds > 90) continue;
+      if (sp * sp > k[2] * k[2] * 1.1 + 2 * ICE.dec * Math.max(0, ds)) { inp.brake = true; return; }
+      if (ds < sp * 1.5 && sp > k[2] - 6) inp.boost = false;
+    }
   }
   // 본 코스의 벽 없는 급한 굽이가 BARE m 안에 있는지: 부스터를 켠 채 들어가면 바깥으로 밀려 떨어지므로 봇은 그 앞에서 아껴 둠
   const BARE = 90;
@@ -1318,12 +1352,12 @@
       relax();
     }
     // 자리마다 낼 수 있는 빠르기: 줄이 꺾이는 정도(앞뒤 두 칸)로 정하고, 뒤에서부터 미리 줄일 수 있게 낮춤
-    const sg = F(), R = F(), gr = Math.min(1, T.grip || 1), turn = LINE.turn * gr, vmin = LINE.vmin * Math.sqrt(gr), W2 = 2;
+    const sg = F(), R = F(), W2 = 2, iceI = (i) => i < pre || i >= M - post ? iceAt(T, T, i < pre ? C.sA - (pre - i) * G : C.sB + (i - (M - post) + 1) * G) : iceAt(T, C, (i - pre) * G), grAt = (i) => slick(iceI(i)); // grAt: 미끄러운 자리에서는 느리게
     for (let i = 0; i < M; i++) { const j = at(i + 1); sg[i] = Math.hypot(px[j] - px[i], pz[j] - pz[i]); }
     for (let i = 0; i < M; i++) {
       const a = at(i - W2), a1 = at(i - W2 + 1), b1 = at(i + W2 - 1), b = at(i + W2); let L = 0; for (let k = -W2; k < W2; k++) L += sg[at(i + k)];
       const th = a === a1 || b === b1 ? 0 : Math.abs(wrap(Math.atan2(px[b] - px[b1], pz[b] - pz[b1]) - Math.atan2(px[a1] - px[a], pz[a1] - pz[a])));
-      R[i] = th > 0.03 && L < 60 ? L * (1 - 0.5 / W2) / th : 999; v[i] = clamp(turn * R[i], vmin, 99);
+      R[i] = th > 0.03 && L < 60 ? L * (1 - 0.5 / W2) / th : 999; const gr = grAt(i); v[i] = clamp(LINE.turn * (gr < 1 ? gr * ICE.line : 1) * R[i], LINE.vmin * (gr < 1 ? Math.sqrt(gr) * ICE.vmin : 1), 99);
     }
     for (const j of C.jumps) if (!j[5]) { // 점프: 착지하고 나서 굽이를 돌 수 있을 만큼만 빠르게 (공중에서는 못 꺾음. 착지 자리가 정해진 발사대는 빼고)
       let c = 0; const i0 = pre + Math.ceil(j[1] / G); while (c < 20 && R[at(i0 + c)] > LINE.flyR) c++;
@@ -1331,7 +1365,7 @@
       for (; vj > 36; vj--) { const vy = Math.min(vj * j[2] / len, P.VY_UP * len / vj); if (vj * LINE.fly * (vy + Math.sqrt(vy * vy + 2 * g * j[2])) / g <= room) break; }
       span(j[0] - 6, j[1] + 3, (i) => { v[i] = Math.min(v[i], vj); });
     }
-    for (let r = open ? 1 : 0; r < 2; r++) for (let i = M - 1; i >= 0; i--) { const j = at(i + 1); if (j !== i && sg[i] < 30) v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * LINE.dec * sg[i])); }
+    for (let r = open ? 1 : 0; r < 2; r++) for (let i = M - 1; i >= 0; i--) { const j = at(i + 1); if (j !== i && sg[i] < 30) v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * (T.icy && iceI(i) < 1 ? ICE.ldec * (P.ICE_BRAKE + (1 - P.ICE_BRAKE) * iceI(i)) : LINE.dec) * sg[i])); }
     C.rline = { n: M, G, pre, open, d, v, px, pz, bx, bz, nx, nz, sl, sh };
     if (main) for (const L of T.links) if (!L.rail && !L.dead) raceLine(T, L); // 갈림길 것도 지금 같이 (경기 중에 계산하느라 멈칫하지 않게)
     return C.rline;
@@ -1523,5 +1557,5 @@
     return res;
   }
 
-  return { P, F, AUTO, AUTO_LINE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });

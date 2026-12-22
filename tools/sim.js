@@ -58,7 +58,7 @@ function simulate(id, drvKey, opt) {
     // --- 조작
     if (drv.kind === 'bot') Kart.autoDrive(c, inp, T, drv.o);
     else if (drv.kind === 'human') {
-      Kart.autoDrive(c, inp, T, drv.o);
+      Kart.autoDrive(c, inp, T, Object.assign({ ice: false }, drv.o)); // (얼음에서 미리 되돌리는 봇 솜씨는 안 씀)
       queue.push({ steer: Math.abs(inp.steer) < 0.3 ? 0 : Math.sign(inp.steer), drift: inp.drift, brake: inp.brake || inp.hold, boost: inp.boost }); // (사람에게는 '서 있기' 버튼이 없음: 브레이크를 누르고 있음)
       const q = queue.length > lagN ? queue.shift() : { steer: 0, drift: false, brake: false, boost: false };
       inp.steer = q.steer; inp.drift = q.drift; inp.brake = q.brake; inp.boost = q.boost; inp.hold = false;
