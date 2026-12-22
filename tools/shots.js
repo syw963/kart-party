@@ -6,7 +6,7 @@ const B = require('./browser.js'), path = require('path');
   for (const sp of specs) {
     const [id, s, d, h, back] = sp.split(':');
     if (id !== cur) { if (page) await page.context().close(); page = await B.open({ w: 1100, h: 700 }); cur = id;
-      await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); for (let k = 0; k < 20; k++) window.__adv(16.7); }, id); }
+      await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); }, id); await B.settle(page); await page.evaluate(() => { for (let k = 0; k < 20; k++) window.__adv(16.7); }); }
     await page.evaluate(([s, d, h, back, xz]) => {
       const g = window.__game.debug(), T = g.T, Track = window.Track, cam = g.camera; let p, tx, tz, y;
       if (xz) { p = { x: xz[0], z: xz[1] }; tx = Math.sin(xz[2] * Math.PI / 180); tz = Math.cos(xz[2] * Math.PI / 180); y = xz[3] || 0; } // (x, z, 보는 방향(도), 높이)를 직접 준 경우

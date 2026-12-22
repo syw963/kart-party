@@ -61,7 +61,7 @@ function inPage() {
   const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id); let bad = 0;
   for (const id of ids) {
     const page = await B.open({});
-    await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); window.__game.debug().renderer.render = () => {}; for (let k = 0; k < 5; k++) window.__adv(16.7); }, id);
+    await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); window.__game.debug().renderer.render = () => {}; }, id); await B.settle(page); await page.evaluate(() => { for (let k = 0; k < 5; k++) window.__adv(16.7); });
     const r = await page.evaluate(inPage); await page.context().close();
     if (r.err) { console.log(id, r.err); bad++; continue; }
     const grp = (list, f) => { const m = new Map(); for (const e of list) { const k = f(e); m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([k, n]) => k + '×' + n).slice(0, 14).join(', '); };

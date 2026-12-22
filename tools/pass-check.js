@@ -58,7 +58,7 @@ function scan() {
   let total = 0;
   for (const id of ids) {
     const page = await B.open({ w: 320, h: 180, dsf: 1 });
-    await page.evaluate((k) => { const S = window.__practice.S; S.track = k; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); for (let i = 0; i < 6; i++) window.__adv(16.7); }, id);
+    await page.evaluate((k) => { const S = window.__practice.S; S.track = k; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); }, id); await B.settle(page); await page.evaluate(() => { for (let i = 0; i < 6; i++) window.__adv(16.7); });
     const out = await page.evaluate(scan), spots = [];
     for (const [c, s, d, h, name] of out) { // 가까운 자리끼리 묶기
       let e = spots.find((q) => q.c === c && q.name === name && s - q.s1 < 6); if (!e) spots.push(e = { c, name, s0: s, s1: s, d0: d, d1: d, h: new Set(), n: 0 });

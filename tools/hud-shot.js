@@ -6,7 +6,7 @@ const B = require('./browser.js'), path = require('path');
   for (const sp of specs) {
     const [id, sec, bots] = sp.split(':');
     const page = await B.open({ w: +(process.env.W || 844), h: +(process.env.H || 390), dsf });
-    await page.evaluate(([id, bots]) => { const S = window.__practice.S; S.track = id; S.bots = bots; S.laps = 1; window.__practice.watch(true); window.__practice.start(); }, [id, +(bots || 3)]);
+    await page.evaluate(([id, bots]) => { const S = window.__practice.S; S.track = id; S.bots = bots; S.laps = 1; window.__practice.watch(true); window.__practice.start(); }, [id, +(bots || 3)]); await B.settle(page);
     const n = Math.round((+sec + 4) * 60); // (출발 신호 약 4초 포함)
     await page.evaluate(() => { const r = window.__game.debug().renderer; window.__render = r.render; r.render = () => {}; }); // 가는 동안은 3D를 안 그림 (빨리 감기)
     for (let k = 0; k < n; k += 600) await page.evaluate((m) => { for (let i = 0; i < m; i++) window.__adv(1000 / 60); }, Math.min(600, n - k));

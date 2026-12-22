@@ -9,10 +9,12 @@ async function check(id, level) {
   const page = await B.open({});
   const out = await page.evaluate(async ({ id, level }) => {
     const THREE = await import('/vendor/three.module.min.js'), g = window.__game, S = window.__practice.S, Tr = window.Track;
-    S.track = id; S.bots = 0; S.level = level; S.laps = 1; S.bump = true; S.ban = true; window.__practice.watch(true); window.__practice.start();
+    S.track = id; S.bots = 0; S.level = level; S.laps = 1; S.bump = true; S.ban = true; window.__practice.watch(true); window.__practice.start(); await window.__settle();
     let d = g.debug(); d.renderer.render = () => {};
     const world = d.scene.children.find((o) => o.children.some((c) => c.name === 'walls')), T = d.T;
     const scenery = world.children.filter((o) => ['props', 'houses', 'trees', 'trunks', 'signs', 'land'].includes(o.name)), solid = world.children.filter((o) => ['walls', 'road', 'islands'].includes(o.name)); // (섬은 벽처럼 코스의 일부: 섬에 가린 것은 장식 탓으로 세지 않음)
+    const campus = world.children.find((o) => o.name === 'campus'); if (campus) { let sight = null; for (const m of campus.children) { if (['campus-ext', 'campus-cut', 'campus-int'].includes(m.name)) scenery.push(m); if (m.userData.sight) sight = m.userData.sight(); } // 원본 캠퍼스: 건물 · 실내 + 나무(잎 자리의 어림 모양)
+      if (sight) { const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sight, 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.name = 'campus-tree'; scenery.push(m); } }
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vector3(), ndc = new THREE.Vector2(), rows = [], AHEAD = [10, 20, 30, 40, 55, 70, 90];
     const first = (list, far) => { ray.near = 0.05; ray.far = far; const h = ray.intersectObjects(list, false); return h.length ? h[0] : null; };
     // 카메라 → (x, y, z) 사이에 낀 지형지물의 이름 (벽 · 길이 그보다 먼저 가리면 '')
