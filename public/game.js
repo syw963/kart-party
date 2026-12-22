@@ -1695,8 +1695,13 @@ function* worldSteps(id) {
   skidInit(); // 타이어 자국 (코스가 바뀌면 새로)
   // 안 움직이는 것은 자리를 한 번만 계산해 둠 (three는 원래 매 화면 모든 것의 자리를 다시 계산함)
   { const live = new Set([...movers.map((q) => q.mesh), ...spinners, ...devs.trains.flatMap((d) => d.meshes), ...devs.xings.flatMap((d) => d.arms), ...devs.gates.map((d) => d.door), ...devs.presses.map((d) => d.block)]);
-    world.traverse((q) => { if (live.has(q) || q.name === 'sky') return; q.updateMatrix(); q.matrixAutoUpdate = false; }); }
-  world.updateMatrixWorld(true); scene.add(world);
+    world.traverse((q) => { if (live.has(q) || q.name === 'sky') return; q.updateMatrix(); q.matrixAutoUpdate = false; });
+    world.updateMatrixWorld(true); yield;
+    // 뒤 화면이 안 보이는 덩어리를 거를 때 쓰는 상자 (drawRear): 안 움직이는 덩어리마다 [가운데 x, y, z, 반 크기 x, y, z]
+    if (!th.campus) { const list = [], b3 = new THREE.Box3(), at = new THREE.Vector3(), sz = new THREE.Vector3(), box = []; world.traverse((q) => { if (q.isMesh && q.frustumCulled && !live.has(q) && !(bananas && q === bananas.im)) list.push(q); });
+      for (let i = 0; i < list.length; i++) { if (!(i & 7)) yield; const q = list[i], g = q.isInstancedMesh ? q : q.geometry; if (!g.boundingBox) g.computeBoundingBox(); b3.copy(g.boundingBox).applyMatrix4(q.matrixWorld); b3.getCenter(at); b3.getSize(sz); box.push(at.x, at.y, at.z, sz.x / 2, sz.y / 2, sz.z / 2); }
+      world.userData.still = { list, box: new Float32Array(box) }; } }
+  scene.add(world);
   [scene.fog.near, scene.fog.far] = (lite ? SEE.lite : SEE.full).fog;
   camera.far = scene.fog.far + 5; camera.updateProjectionMatrix(); // 안개가 끝나는 곳부터는 모두 하늘색이라 그 너머는 안 그림 (하늘 그림은 towndeco.js가 이 거리 안에 맞춰 놓음)
 
@@ -1815,9 +1820,26 @@ function updateSpeedFx(sp, boostK, dt) {
 // 좌우는 카메라의 투영을 뒤집어서 바꿈. 그러면 세모의 앞뒤도 뒤집히므로, 그리는 동안만 '앞면'의 방향을 반대로 알려 줌 (mirror)
 let rear = null, rearOn = false, rearUntil = 0;
 function makeRear() {
-  const cam = new THREE.PerspectiveCamera(56, 384 / 168, 0.3, 220), gl = renderer.getContext(), set = gl.frontFace.bind(gl), flip = (m) => (m === gl.CW ? gl.CCW : gl.CW); let last = gl.getParameter(gl.FRONT_FACE), on = false;
+  const cam = new THREE.PerspectiveCamera(56, 384 / 168, 0.3, 220), gl = renderer.getContext(), set = gl.frontFace.bind(gl), flip = (m) => (m === gl.CW ? gl.CCW : gl.CW); let last = gl.CCW, on = false;
+  renderer.state.setFlipSided(false); // three가 아는 '앞면'을 처음 값(CCW)으로 맞춤 (그래픽 카드에 물어보면 답이 올 때까지 멈칫함)
   gl.frontFace = (m) => { last = m; set(on ? flip(m) : m); };
-  rear = { cam, mirror: (v) => { on = v; set(v ? flip(last) : last); } };
+  // 손톱만 한 화면에 코스를 통째로 다시 그리지 않게, 안 보이는 덩어리를 그리는 동안만 끔 (trim → 그리기 → back이 끈 것을 그대로 켬)
+  //  평소 코스: 상자(worldSteps의 still)가 화면 밖이거나 안개 너머인 것(three는 둥근 공으로 어림해서 많이 놓침)과, 50m보다 먼 자잘한 장식
+  //  원본 캠퍼스: 길 표시 · 유리와, 60m보다 먼 실내. 땅 · 언덕 · 나무 · 하늘 · 건물 겉은 그대로
+  const off = [], pl = new Float64Array(24); let n = 0; const hide = (m) => { m.visible = false; off[n++] = m; }, plane = (k, x, y, z, w) => { pl[k] = x; pl[k + 1] = y; pl[k + 2] = z; pl[k + 3] = w; };
+  const beyond = (dx, dy, dz, hx, hy, hz, r) => { const x = Math.max(0, Math.abs(dx) - hx), y = Math.max(0, Math.abs(dy) - hy), z = Math.max(0, Math.abs(dz) - hz); return x * x + y * y + z * z > r * r; }; // 상자의 가장 가까운 점이 r보다 먼지
+  rear = { cam, mirror: (v) => { on = v; set(v ? flip(last) : last); }, back: () => { while (n) off[--n].visible = true; },
+    trim() {
+      const p = cam.position;
+      if (campus) { for (const m of campus.list) { if (!m || !m.visible || !m.userData.c) continue; const { cat, c, h } = m.userData.c; if (cat === 'decal' || cat === 'glass' || ((cat === 'int' || cat === 'glassi') && beyond(c[0] - p.x, c[1] - p.y, c[2] - p.z, h[0], h[1], h[2], 60))) hide(m); } return; }
+      const S = world.userData.still; if (!S) return;
+      cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * cam.aspect, B = S.box; // 화면의 면 여섯: 먼 쪽 · 카메라 뒤 · 좌우 · 위아래 (안쪽을 보는 방향, 그보다 작으면 바깥)
+      plane(0, e[8], e[9], e[10], -cam.far); plane(4, -e[8], -e[9], -e[10], 0); for (let k = 0; k < 8; k += 4) { const g = k ? 1 : -1; plane(8 + k, g * e[0] - tx * e[8], g * e[1] - tx * e[9], g * e[2] - tx * e[10], 0); plane(16 + k, g * e[4] - ty * e[8], g * e[5] - ty * e[9], g * e[6] - ty * e[10], 0); }
+      for (let i = 0, o = 0; i < S.list.length; i++, o += 6) { const m = S.list[i]; if (!m.visible) continue;
+        const dx = B[o] - p.x, dy = B[o + 1] - p.y, dz = B[o + 2] - p.z, hx = B[o + 3], hy = B[o + 4], hz = B[o + 5]; let out = m.userData.kind === 'fine' && beyond(dx, dy, dz, hx, hy, hz, 50);
+        for (let k = 0; k < 24 && !out; k += 4) out = dx * pl[k] + dy * pl[k + 1] + dz * pl[k + 2] + Math.abs(pl[k]) * hx + Math.abs(pl[k + 1]) * hy + Math.abs(pl[k + 2]) * hz < pl[k + 3]; // 상자가 통째로 그 면의 바깥쪽인지
+        if (out) hide(m); }
+    } };
 }
 function drawRear(x, y, z, yaw, t) {
   // 뒤 2~30m, 옆 13m 안에 달리는 차가 있는지
@@ -1845,7 +1867,7 @@ function drawRear(x, y, z, yaw, t) {
   const kv = myKart.group.visible, sf = speedFx.obj.visible; myKart.group.visible = false; speedFx.obj.visible = false; fleetCount(fleet.back); // (내 차는 빼고)
   scene.matrixWorldAutoUpdate = false; // 자리는 방금 본 화면을 그리며 다 계산했음
   renderer.setViewport((gw - w) / 2, gh - top - h, w, h); renderer.setScissor((gw - w) / 2, gh - top - h, w, h); renderer.setScissorTest(true);
-  rear.mirror(true); renderer.render(scene, cam); rear.mirror(false);
+  rear.trim(); rear.mirror(true); renderer.render(scene, cam); rear.mirror(false); rear.back();
   renderer.setScissorTest(false); renderer.setViewport(0, 0, gw, gh);
   scene.matrixWorldAutoUpdate = true; fog.near = n0; fog.far = n1; myKart.group.visible = kv; speedFx.obj.visible = sf; fleetCount(fleet.n);
 }
