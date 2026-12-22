@@ -3,7 +3,7 @@
 //
 // 하는 일
 //  - 폰(play.html)과 메인 화면(host.html)에 파일을 보내 줌
-//  - 대기실: 참가 · 코스/바퀴 수 설정 · 시작
+//  - 대기실: 참가 · 코스/바퀴 수 설정 · 준비(모두 준비하면 저절로 시작) · 맵 밴(후보 10개에서 하나씩 빼고 남은 맵에서 추첨)
 //  - 경기: 각 폰이 보낸 자기 차 위치를 모아서 모두에게 다시 보냄 (초당 30번)
 //  - 판정: 바퀴 수 · 순위 · 결승 시각은 서버가 정함 (폰이 보낸 위치를 코스 위에서 따라가며 셈)
 //  - 충돌 전달: 한쪽 폰만 감지한 충돌을 상대 폰에 알려 줌 (거리 · 세기 · 횟수 검사)
@@ -16,11 +16,13 @@ const os = require('os');
 const { exec } = require('child_process');
 const { performance } = require('perf_hooks');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const qrcode = require('qrcode-generator');
 const Track = require('./public/track.js');
 const Kart = require('./public/kart.js'); // 봇은 서버가 폰과 같은 계산으로 직접 몰아요
 const Items = require('./public/items.js'); // 아이템전 규칙
+const MapView = require('./public/mapview.js'); // 코스 모양 그림 (맵 밴 후보에 씀)
 
 // ---------- 설정 (환경 변수로 바꿀 수 있음) ----------
 let port = Number(process.env.PORT) || 3000;
@@ -32,6 +34,10 @@ const COUNT_MS = Number(process.env.COUNT_MS) || 4500;           // 시작을 �
 const FINISH_GRACE_MS = (Number(process.env.GRACE_SEC) || 30) * 1000; // 1등이 들어온 뒤 나머지를 기다리는 시간
 const RACE_MAX_MS = 10 * 60 * 1000;                              // 경기가 이보다 길어지면 끝냄
 const RESULT_HOLD_MS = 1500;                                     // 모두 들어온 뒤 결과 화면으로 넘어가기까지
+// 맵 밴: 후보 PICK_N개(마지막 하나는 '기타 랜덤')를 보여 주고, PICK_MS 동안 한 사람이 하나씩 뺌 → DRAW_MS 동안 남은 맵에서 뽑는 모습을 보여 준 뒤 출발
+const PICK_N = 10, PICK_MS = Number(process.env.PICK_MS) || 5000, DRAW_MS = Number(process.env.DRAW_MS) || 3600; // (뽑는 모습의 앞 2.1초는 돌아가는 불빛: pickview.js ROLL_MS)
+const PICK_SKIP = 3;                                             // 최근에 한 코스 이만큼은 후보에 안 넣음
+const AUTO_MS = Number(process.env.AUTO_MS) || 3000;             // 모두 준비한 뒤 저절로 시작하기까지 (맵 밴일 때는 고르는 5초가 있어서 바로 넘어감)
 const DROP_AFTER_MS = 20000;                                     // 대기실에서 연결이 끊긴 사람을 지우기까지
 const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀
 const STATE_GAP_MS = 100;
@@ -106,13 +112,13 @@ function isLocal(sock) {
 const players = new Map(); // key → player
 const hosts = new Set();
 let nextId = 1;
-let phase = 'lobby';       // lobby → race → result
+let phase = 'lobby';       // lobby → (맵 밴이면 pick) → race → result → (모두 준비하면) pick · race …
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
-// random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
+// veto: 맵 밴 (후보 10개에서 하나씩 빼고 남은 맵에서 추첨) · random: 코스 랜덤 (시작할 때 서버가 고름). 둘 다 끄면 메인 화면에서 고른 코스 · bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
 let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
@@ -144,7 +150,7 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: massOf(p), bot: !!p.bot, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: massOf(p), bot: !!p.bot, ready: p.bot ? undefined : !!p.ready, veto: phase === 'pick' && p.veto != null ? p.veto : undefined, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
 // 상대 카트 종류는 숨김: 다른 사람(봇 포함)이 어떤 카트인지는 메인 화면에도, 다른 폰에도 보내지 않음.
 // 폰은 자기 카트 종류만 받음 (아래 mine). 차끼리 부딪힐 때 계산에 필요한 무게(m)만 경기 중 · 충돌 켬일 때 보냄 (화면에는 안 나옴)
@@ -161,9 +167,14 @@ function mine(p) {
   return { kt: ktOf(p), pbK: a && a.bestK && a.best && a.best[trackId] > 0 && Number.isInteger(a.bestK[trackId]) ? a.bestK[trackId] : null };
 }
 function snapshot() {
-  if (settings.random && phase === 'lobby' && !nextTrack) nextTrack = nextRandomTrack(); // 랜덤도 대기실에서 미리 뽑아 둠: 폰이 그 코스를 미리 지어 놓음 (화면에는 안 보여 줌)
+  // 다음 코스를 대기실에서 미리 정해 둠: 폰이 그 코스를 미리 지어 놓음 (화면에는 안 보여 줌). 맵 밴은 지금까지 안 빠진 맵 가운데 뽑힐 차례인 것 (빠지면 바뀜)
+  const waiting = phase !== 'race';
+  if (waiting && settings.random && !nextTrack) nextTrack = nextRandomTrack();
+  if (waiting && settings.veto && !cand) cand = makeCand();
   return {
-    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), next: settings.random && phase === 'lobby' ? nextTrack : null, laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), next: !waiting ? null : settings.veto ? candTrack(leader()) : settings.random ? nextTrack : null, autoAt: Math.round(autoAt),
+    cand: waiting && settings.veto ? cand.list : undefined, pick: phase === 'pick' ? { at: Math.round(pick.at), endAt: Math.round(pick.endAt), win: pick.win, real: pick.win == null ? null : candTrack(pick.win), out: vetoed() } : undefined, // 맵 밴: 후보 · 고르는 중(out: 빠진 것) · 뽑힌 것(win: 몇째, real: 진짜 코스)
+    laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
     net: netMs(), // 폰이 내 차 상태를 보내는 간격(ms)
@@ -350,7 +361,7 @@ function rateRace(order) {
 // 봇은 참가자 목록에 사람과 똑같이 들어가요 (연결만 없음). 사람이 들어와 자리가 모자라면 봇이 빠져요.
 function humans() { let n = 0; for (const p of players.values()) if (!p.bot) n++; return n; }
 function syncBots() {
-  if (phase !== 'lobby') return;
+  if (phase === 'race') return;
   const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot);
   const want = Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans()));
   while (bots.length > want) players.delete(bots.pop().key);
@@ -459,20 +470,87 @@ function nextRandomTrack() {
   return trackBag.pop();
 }
 
+// ---------- 준비 · 맵 밴 ----------
+// 모두(지금 들어와 있는 사람 전부) 준비를 누르면 저절로 시작. 봇은 안 셈. 방금 끊긴 사람(화면이 잠깐 꺼진 폰)은 20초까지는 기다려 줌
+let autoAt = 0; // 저절로 시작할 시각 (0 = 아직 다 준비 안 함)
+function everyoneReady() {
+  let n = 0;
+  for (const p of players.values()) {
+    if (p.bot || (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS)) continue;
+    if (!p.ready) return false;
+    if (p.connected) n++;
+  }
+  return n > 0;
+}
+function readyTick(t) {
+  if (!everyoneReady()) { if (autoAt) { autoAt = 0; broadcast(); } return; } // 누가 취소했거나 새로 들어옴
+  if (!autoAt) { autoAt = t + (settings.veto ? 0 : AUTO_MS); if (!settings.veto) broadcast(); }
+  if (t >= autoAt) begin();
+}
+function begin() { autoAt = 0; if (settings.veto) startPick(); else startRace(); }
+
+// 맵 밴의 후보: 최근에 한 코스를 빼고 무작위로 9개 + '기타 랜덤'('*': 후보에 없는 맵 가운데 하나). 신맵과 기타 랜덤은 못 뺌 → 다 빠지는 일이 없음
+// order: 뽑힐 차례. 미리 섞어 두고, 고르는 시간이 끝나면 안 빠진 것 가운데 맨 앞이 뽑힘 (남은 맵이 뽑힐 확률은 모두 같음)
+let cand = null, pick = null, recent = []; // cand: { list, other, order }, pick: 고르는 중 { at, endAt, win, people(사람이 있었는지) }, recent: 최근에 한 코스
+const FRESH = new Set(Track.list().filter((x) => x.fresh).map((x) => x.id));
+const canVeto = (id) => id !== '*' && !FRESH.has(id);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function makeCand() {
+  const ids = Track.list().map((x) => x.id), skip = recent.slice(-Math.max(1, Math.min(PICK_SKIP, ids.length - PICK_N)));
+  const pool = shuffle(ids.filter((id) => !skip.includes(id))), list = pool.slice(0, PICK_N - 1), other = pool[PICK_N - 1] || null;
+  list.sort((a, b) => canVeto(b) - canVeto(a)); // 뺄 수 있는 맵이 앞, 신맵이 뒤
+  if (other) list.push('*');
+  return { list, other, order: shuffle(list.map((_, i) => i)) };
+}
+const candTrack = (i) => (cand.list[i] === '*' ? cand.other : cand.list[i]);
+function vetoed() { const out = new Set(); if (phase === 'pick') for (const p of players.values()) if (p.veto != null) out.add(p.veto); return [...out].sort((a, b) => a - b); }
+function leader() { const out = vetoed(); return cand.order.find((i) => !out.includes(i)); }
+function startPick() {
+  for (const p of [...players.values()]) { p.racing = false; p.veto = null; if (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS) removePlayer(p); }
+  if (!cand) cand = makeCand();
+  const t = now(), people = [...players.values()].some((p) => !p.bot && p.connected);
+  phase = 'pick'; goAt = 0; endAt = 0; pick = { at: t, endAt: t + (people ? PICK_MS : 0), win: null, people }; // (봇만 있으면 뺄 사람이 없으니 바로 뽑음)
+  syncBots(); broadcast();
+}
+function pickTick(t) {
+  if (pick.win == null && t >= pick.endAt) {
+    const out = vetoed(); pick.win = leader();
+    console.log('맵 밴: ' + (out.map((i) => T_NAME(cand.list[i])).join(', ') || '없음') + ' 빼고 추첨 → ' + (cand.list[pick.win] === '*' ? '기타 랜덤 → ' : '') + T_NAME(candTrack(pick.win)));
+    broadcast();
+  }
+  if (pick.win == null || t < pick.endAt + DRAW_MS) return;
+  if (pick.people && ![...players.values()].some((p) => !p.bot && p.connected)) return toLobby(); // 고르는 사이에 모두 나감
+  startRace(candTrack(pick.win));
+}
+const T_NAME = (id) => (Track.DEFS[id] ? Track.DEFS[id].name : id);
+function onVeto(p, m) { // 폰: 이 맵을 뺌 (-1이면 취소). 시간이 끝날 때까지 바꿀 수 있고, 여럿이 같은 맵을 빼도 됨
+  if (phase !== 'pick' || pick.win != null || now() >= pick.endAt || !Number.isInteger(m.i)) return;
+  const v = m.i >= 0 && m.i < cand.list.length && canVeto(cand.list[m.i]) ? m.i : m.i === -1 ? null : undefined;
+  if (v === undefined || v === p.veto) return;
+  p.veto = v; broadcast();
+}
+function toLobby() {
+  phase = 'lobby'; goAt = 0; endAt = 0; autoAt = 0; pick = null;
+  for (const p of [...players.values()]) { p.racing = false; p.ready = false; p.veto = null; if (!p.connected) removePlayer(p); }
+  syncBots();
+  broadcast();
+}
+
 // ---------- 경기 ----------
-function startRace() {
+function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 또는 메인 화면에서 고른 코스)
   // 한참 전에 끊긴 사람은 데려가지 않음
   for (const p of [...players.values()]) if (!p.connected && Date.now() - (p.lostAt || 0) > DROP_AFTER_MS) removePlayer(p);
-  if (settings.random) { // 코스 랜덤: 모든 코스가 한 번씩 나올 때까지 겹치지 않게 뽑음. 바퀴 수는 그 코스의 기본값
-    trackId = nextTrack || nextRandomTrack(); nextTrack = null; T = Track.build(trackId); laps = T.laps;
-    console.log(`코스 랜덤 → ${T.name}`);
+  if (!id && settings.random) { id = nextTrack || nextRandomTrack(); nextTrack = null; console.log('코스 랜덤 → ' + T_NAME(id)); } // 코스 랜덤: 모든 코스가 한 번씩 나올 때까지 겹치지 않게 뽑음
+  if (id) { // 바퀴 수는 그 코스의 기본값
+    trackId = id; T = Track.build(trackId); laps = T.laps;
     sendState(); // 출발 자리를 알리기 전에 어느 코스인지 먼저 알림 (broadcast()는 모아서 나중에 보내므로 바로 보냄)
   }
   T = Track.build(trackId);
+  recent = recent.filter((x) => x !== trackId).concat(trackId).slice(-PICK_SKIP); cand = null; pick = null; autoAt = 0; // 다음 판 후보는 새로 뽑음
   // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
   const list = [...players.values()].filter((p) => p.connected);
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
-  for (const p of players.values()) p.racing = false;
+  for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
   T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
@@ -617,6 +695,8 @@ function onPlayerMessage(ws, m) {
   if (m.t === 'use') { if (p && IG && phase === 'race' && p.racing && p.finishT == null && now() >= goAt) Items.use(IG, p.id, m.i, m.k, m.u, now(), m.to); return; } // 아이템 쓰기
   if (m.t === 'items') { if (p && IG && phase === 'race' && p.racing) p.itemEv = Items.full(IG, p.id, now()); return; } // 주행 화면을 막 열었음: 지금 상자 · 바나나 · 내 칸을 통째로
   if (m.t === 'touch') { if (p && IG && phase === 'race' && p.racing && p.finishT == null) Items.touch(IG, p.id, m.id, m.b, now()); return; } // 떨어뜨린 바나나를 밟음
+  if (m.t === 'ready') { if (p && phase !== 'race' && phase !== 'pick' && typeof m.v === 'boolean' && !!p.ready !== m.v) { p.ready = m.v; broadcast(); } return; } // 준비 (대기실 · 결과 화면)
+  if (m.t === 'veto') { if (p) onVeto(p, m); return; } // 맵 밴
   if (m.t === 'kt') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < Kart.TYPES.length && p.kt !== m.v) { p.kt = m.v; broadcast(); } return; } // 카트 종류 (경기 중에 바꾸면 다음 판부터)
   if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
   if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
@@ -632,13 +712,13 @@ function onPlayerMessage(ws, m) {
     if (!name) return send(ws, { t: 'error', code: 'bad_name' });
     let q = players.get(m.key);
     if (!q) {
-      if (phase !== 'lobby') return send(ws, { t: 'error', code: 'in_game' });
+      if (phase === 'race') return send(ws, { t: 'error', code: 'in_game' }); // (맵을 고르는 중 · 결과 화면에서는 들어올 수 있음: 판이 저절로 이어져서, 안 그러면 들어올 틈이 없음)
       if (humans() >= MAX_PLAYERS) return send(ws, { t: 'error', code: 'full' });
       q = { id: nextId++, key: m.key, name: uniqueName(name, m.key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null };
       players.set(m.key, q);
       syncBots(); // 자리가 모자라면 봇이 빠짐
       console.log(`+ ${q.name} 참가 (${players.size}/${MAX_PLAYERS})`);
-    } else if (phase === 'lobby') q.name = uniqueName(name, m.key);
+    } else if (phase !== 'race') q.name = uniqueName(name, m.key);
     attach(ws, q);
     return broadcast();
   }
@@ -647,19 +727,19 @@ function onPlayerMessage(ws, m) {
 
 function onHostMessage(m) {
   if (m.t === 'start') {
-    if (phase !== 'race' && [...players.values()].some((p) => p.connected)) startRace();
+    if ((phase === 'lobby' || phase === 'result') && [...players.values()].some((p) => p.connected)) begin(); // 준비를 안 누른 사람이 있어도 바로 시작
   } else if (m.t === 'lobby') {
-    phase = 'lobby'; goAt = 0; endAt = 0;
-    for (const p of [...players.values()]) { p.racing = false; if (!p.connected) removePlayer(p); }
-    syncBots();
-    broadcast();
+    toLobby();
   } else if (m.t === 'track') {
-    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; settings.random = false; broadcast(); } // 코스를 직접 고르면 랜덤은 꺼짐
+    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; settings.random = settings.veto = false; broadcast(); } // 코스를 직접 고르면 맵 밴 · 랜덤은 꺼짐
   } else if (m.t === 'laps') {
-    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p && !settings.random) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번, 랜덤일 때는 코스 기본값
+    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p && !settings.random && !settings.veto) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번, 맵 밴 · 랜덤일 때는 코스 기본값
   } else if (m.t === 'set') {
     if (m.k === 'basic' && BASIC_LOCK) return; // 서버 설정(BASIC_KART=1)으로 고정됨
-    if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') { settings[m.k] = m.v; broadcast(); }
+    if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') {
+      settings[m.k] = m.v; if (m.v && m.k === 'veto') settings.random = false; if (m.v && m.k === 'random') settings.veto = false; // 코스 정하는 방법은 하나만
+      broadcast();
+    }
   } else if (m.t === 'bots') {
     if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); }
   } else if (m.t === 'botlevel') {
@@ -674,7 +754,8 @@ function onHostMessage(m) {
 // ---------- 위치 모아 보내기 ----------
 let phoneSentAt = 0;
 function tick() {
-  if (phase !== 'race') return;
+  if (phase === 'pick') return pickTick(now());
+  if (phase !== 'race') return readyTick(now());
   const t = now(), tm = Math.round(t), list = [];
   runBots(t);
   if (T.bananas.length) banTick(t);
@@ -719,6 +800,7 @@ function sendFile(res, file) {
     res.end(buf);
   });
 }
+const shapes = {}; // 한 번 그린 코스 모양은 기억해 둠
 const server = http.createServer((req, res) => {
   noteLocal(req.socket);
   let pathname;
@@ -745,6 +827,12 @@ const server = http.createServer((req, res) => {
     const qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make();
     res.writeHead(200, { 'Content-Type': TYPES['.svg'], 'Cache-Control': 'no-store' });
     return res.end(qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true }));
+  }
+  const shape = /^\/shape\/([a-z0-9]+)\.svg$/.exec(pathname); // 코스 모양 그림 (맵 밴 후보). 폰이 코스 10개를 직접 계산하면 오래 걸려서 서버가 그려 줌
+  if (shape && Object.prototype.hasOwnProperty.call(Track.DEFS, shape[1])) {
+    const zip = shapes[shape[1]] || (shapes[shape[1]] = zlib.gzipSync(MapView.svg(Track.build(shape[1]), 160, 90)));
+    res.writeHead(200, { 'Content-Type': TYPES['.svg'], 'Content-Encoding': 'gzip', 'Cache-Control': 'max-age=600' });
+    return res.end(zip);
   }
   const file = path.normalize(path.join(PUBLIC_DIR, pathname));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }

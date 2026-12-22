@@ -31,6 +31,7 @@
   .slot i { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; flex: none; background: #3a3e4d; }
   .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slot .tier { display: block; font-size: calc(1.05 * var(--u)); font-weight: 800; margin-top: .3vh; } /* 티어는 이름 아래 줄에 (그랜드마스터처럼 긴 이름도 안 잘리게) */
+  .slot .rdy { margin-left: auto; flex: none; padding: .3vh calc(.6 * var(--u)); border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: calc(.95 * var(--u)); font-weight: 900; } /* 준비를 누른 사람 */
   .slot button { position: absolute; right: calc(.5 * var(--u)); top: calc(.5 * var(--u)); width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; background: #3a3e4d; font-size: calc(.9 * var(--u)); display: none; }
   .slot.on:hover button { display: block; }
   .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.4vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: 1vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
@@ -39,14 +40,23 @@
   .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
   .opt:disabled { opacity: .6; cursor: default; }
+  /* 맵 밴 후보 (대기실 미리 보기) */
+  #cands { --f: calc(1.05 * var(--u)); flex-basis: 100%; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #cands .pv-t { height: calc(5.7 * var(--u)); }
+  #onecourse { flex-basis: 100%; display: flex; align-items: center; gap: calc(1.2 * var(--u)); }
+  [hidden] { display: none !important; }
+  #pick { position: relative; }
+  #pickbox { flex: 1; min-width: 0; height: calc(100% - 5vh); } /* (아래쪽은 전체화면 · 음악 · 대기실로 버튼 자리) */
+  #pickback { position: absolute; z-index: 5; right: 1vw; bottom: 1vh; padding: .7vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.9); color: #c9ccd8; font-weight: 800; font-size: 1vw; }
   /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
   #tracks { display: flex; gap: calc(.55 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
   #tracks .opt { padding: .75vh calc(.9 * var(--u)); font-size: calc(1.05 * var(--u)); }
   .step { display: flex; align-items: center; gap: calc(.8 * var(--u)); font-weight: 900; font-size: calc(1.6 * var(--u)); }
   .step button { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: #262936; font-size: calc(1.6 * var(--u)); font-weight: 900; }
   .note { color: #a9adbd; font-size: calc(1.05 * var(--u)); word-break: keep-all; }
-  #start { flex: none; padding: 2vh; border-radius: calc(1.4 * var(--u)); background: #ff3d8b; font-size: calc(2.4 * var(--u)); font-weight: 900; font-style: italic; }
+  #start { flex: none; padding: 1.3vh; min-height: 9.6vh; border-radius: calc(1.4 * var(--u)); background: #ff3d8b; font-size: calc(2.4 * var(--u)); font-weight: 900; font-style: italic; }
   #start:disabled { opacity: .35; cursor: default; }
+  #start small { display: block; margin-top: .3vh; font-size: calc(1.15 * var(--u)); font-style: normal; font-weight: 700; opacity: .85; }
   /* 경기 */
   #race { flex-direction: column; }
   .bar { display: flex; align-items: center; gap: 1.4vw; padding: 1.2vh 1.6vw; background: #1d1f29; }
@@ -86,6 +96,8 @@
   .rrow span { flex: 1; }
   .rrow em { font-style: normal; font-variant-numeric: tabular-nums; }
   .rrow small { color: #a9adbd; font-size: 1.05vw; width: 9vw; text-align: right; }
+  .rrow .rdy { padding: .2vh .6vw; border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: .95vw; font-weight: 900; margin-left: .6vw; }
+  #rready { margin-top: 1.6vh; text-align: center; font-size: 1.25vw; font-weight: 800; color: #c9ccd8; }
   .rbtns { display: flex; gap: 1vw; margin-top: 2vh; }
   .rbtns button { flex: 1; padding: 1.6vh; border-radius: 1vw; font-weight: 900; font-size: 1.6vw; background: #262936; }
   .rbtns #again { background: #ff3d8b; }
@@ -105,7 +117,8 @@
     <div class="right">
       <div class="mid">
       <div class="slots" id="slots"></div>
-      <div class="card"><h3>코스</h3><div id="tracks"></div><div style="flex:none;width:calc(14 * var(--u));text-align:center"><canvas id="prev" style="width:calc(14 * var(--u));height:calc(7.9 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div><div id="recs" style="flex-basis:100%;font-size:calc(1.05 * var(--u));font-weight:700;color:#c9cde0"></div></div>
+      <div class="card"><h3>코스</h3><button class="opt" id="cveto" title="모두 준비하면 후보 맵 10개에서 한 사람이 하나씩 빼고, 남은 맵 중에서 뽑아요">맵 밴</button><button class="opt" id="crandom" title="시작하면 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요">랜덤</button><button class="opt" id="cone">직접 고르기</button><span class="note" id="cnote" style="flex:1 1 0;min-width:0"></span><div id="recs" style="flex:1 1 0;min-width:0;font-size:calc(.95 * var(--u));line-height:1.35;font-weight:700;color:#c9cde0"></div><div id="cands"></div>
+        <div id="onecourse"><div id="tracks"></div><div style="flex:none;width:calc(12.4 * var(--u));text-align:center"><canvas id="prev" style="width:calc(12.4 * var(--u));height:calc(7 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div></div></div>
       <div class="card"><h3>경기 방식</h3><button class="opt" id="mspeed" title="드리프트로 부스터를 모아서 달려요">스피드전</button><button class="opt" id="mitem" title="선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 티어 점수와 코스 기록은 안 바뀌어요">아이템전</button>
         <h3 class="in">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
@@ -120,6 +133,8 @@
     </div>
   </div>
 
+  <div class="view" id="pick"><div id="pickbox"></div><button id="pickback">대기실로</button></div>
+
   <div class="view" id="race">
     <div class="bar"><b>KART PARTY</b><span class="pill" id="rtrack"></span><span class="pill" id="rlaps"></span><span id="clock">0:00.0</span><button id="back">대기실로</button></div>
     <div class="main">
@@ -128,7 +143,7 @@
     </div>
   </div>
 
-  <div id="result"><div class="rbox"><h2>결과</h2><div id="rrows"></div><div class="rbtns"><button id="again">한 판 더</button><button id="tolobby">대기실로</button></div></div></div>
+  <div id="result"><div class="rbox"><h2>결과</h2><div id="rrows"></div><div id="rready"></div><div class="rbtns"><button id="again">바로 한 판 더</button><button id="tolobby">대기실로</button></div></div></div>
 
 <button id="fullbtn">전체화면 (F)</button><button id="musicbtn">음악 켜짐</button>
 <script src="/hub.js"></script>
@@ -137,6 +152,7 @@
 <script src="/items.js"></script>
 <script src="/itemview.js"></script>
 <script src="/mapview.js"></script>
+<script src="/pickview.js"></script>
 <script src="/sfx.js"></script>
 <script>
 (function () {
@@ -144,6 +160,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var Track = window.Track, Kart = window.Kart;
   var ws = null, snap = null, retry = 300, T = null, fit = null, clockOff = Infinity, endLeft = -1;
+  var snapAt = 0; // 상태 소식을 받은 시각
   var cars = {}; // 번호 → { p: Proxy, lap, next, s }
   var cv = $('map'), ctx = cv.getContext('2d'), lastT = 0, lastRank = 0;
 
@@ -155,7 +172,7 @@
     ws.onopen = function () { retry = 300; send({ t: 'host' }); };
     ws.onmessage = function (ev) {
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.t === 'state') { snap = m; render(); }
+      if (m.t === 'state') { snap = m; snapAt = performance.now(); render(); }
       else if (m.t === 'w') onWorld(m);
       else if (m.t === 'items') itemEvents(m.e);
       else if (m.t === 'ban') { if (T && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1; }
@@ -181,9 +198,21 @@
   }).catch(function () { $('url').textContent = location.host; });
 
   // ---------- 대기실 ----------
+  var candGrid = PickView.grid($('cands')), pickScreen = PickView.screen($('pickbox'), { ticks: true });
+  function readyOf() { var hs = snap.players.filter(function (p) { return !p.bot && p.connected; }); return { n: hs.filter(function (p) { return p.ready; }).length, all: hs.length }; } // 준비한 사람 / 들어와 있는 사람 (봇은 안 셈)
+  function autoLeft() { return snap && snap.autoAt ? Math.max(0, Math.ceil((snap.autoAt - snap.now - (performance.now() - snapAt)) / 1000)) : null; } // 저절로 시작하기까지 (초)
+  function renderStart() { // 시작 버튼 · 결과 상자의 준비 안내 (초읽기가 있어서 따로 자주 그림)
+    if (!snap) return;
+    var n = snap.players.filter(function (q) { return q.connected; }).length, r = readyOf(), left = autoLeft(), b = $('start'), big, small = '';
+    if (n < 1) big = '참가자를 기다리는 중…'; else if (left != null) big = '모두 준비! ' + left + '초 뒤 시작해요'; else if (!r.all) big = '경기 시작 (' + n + '명)'; else { big = '바로 시작 (' + n + '명)'; small = '준비 ' + r.n + '/' + r.all + ' · 모두 폰에서 준비를 누르면 저절로 시작돼요'; }
+    if (b.dataset.k !== big + small) { b.dataset.k = big + small; b.textContent = big; if (small) { var sm = document.createElement('small'); sm.textContent = small; b.appendChild(sm); } }
+    b.disabled = n < 1;
+    var line = !r.all ? '' : left != null ? '모두 준비! ' + left + '초 뒤 시작해요' : '준비 ' + r.n + '/' + r.all + ' · 모두 폰에서 준비를 누르면 다음 판이 저절로 시작돼요'; if ($('rready').textContent !== line) $('rready').textContent = line;
+  }
+  setInterval(function () { if (snap && snap.autoAt) renderStart(); }, 200);
   function render() {
-    var racing = snap.phase !== 'lobby';
-    $('lobby').classList.toggle('on', !racing); $('race').classList.toggle('on', racing);
+    var picking = snap.phase === 'pick', racing = snap.phase !== 'lobby' && !picking;
+    $('lobby').classList.toggle('on', !racing && !picking); $('race').classList.toggle('on', racing); $('pick').classList.toggle('on', picking); pickScreen.update(snap);
     $('result').classList.toggle('on', snap.phase === 'result');
     if (!T || T.id !== snap.track) { T = Track.build(snap.track); fit = null; }
     if (!racing) { for (var k in cars) delete cars[k]; clockOff = Infinity; }
@@ -198,14 +227,18 @@
         if (p.tier) { var tg = tierTag(p.tier, p.tierC); tg.className = 'tier'; nm.appendChild(tg); }
       } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
+      if (p && p.ready) { var rd = document.createElement('em'); rd.className = 'rdy'; rd.style.fontStyle = 'normal'; rd.textContent = '준비'; d.appendChild(rd); }
       if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function () { send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
       slots.appendChild(d);
     }
+    // 코스 정하는 방법: 맵 밴(후보 10개에서 하나씩 빼고 추첨) · 랜덤(시작할 때 서버가 고름) · 직접 고르기
+    var veto = !!snap.settings.veto, rnd = veto || !!snap.settings.random; // rnd: 아직 코스가 안 정해짐
+    $('cveto').classList.toggle('sel', veto); $('crandom').classList.toggle('sel', !!snap.settings.random); $('cone').classList.toggle('sel', !rnd);
+    $('cnote').textContent = veto ? '모두 준비하면 5초 동안 하나씩 빼요' : rnd ? '시작하면 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요' : '';
+    $('cands').hidden = !veto; if (veto) candGrid.update(snap); $('onecourse').hidden = $('recs').hidden = rnd; $('cnote').hidden = !rnd;
     var tr = $('tracks'); tr.textContent = '';
-    var rnd = !!snap.settings.random, rb = document.createElement('button'); // 코스 랜덤: 시작할 때 서버가 고름
-    rb.className = 'opt' + (rnd ? ' sel' : ''); rb.textContent = '🎲 랜덤'; rb.id = 'trandom'; rb.onclick = function () { send({ t: 'set', k: 'random', v: !rnd }); }; tr.appendChild(rb);
     snap.tracks.forEach(function (t) {
-      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name;
+      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name; if (t.fresh) { var nw = document.createElement('small'); nw.textContent = ' NEW'; nw.style.cssText = 'color:#ffd23a;font-weight:900;font-size:.75em'; b.appendChild(nw); }
       b.onclick = function () { send({ t: 'track', id: t.id }); }; tr.appendChild(b);
     });
     $('laps').textContent = rnd ? '코스 기본' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
@@ -218,9 +251,7 @@
     $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
     $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
-    var ready = snap.players.filter(function (q) { return q.connected; }).length;
-    $('start').disabled = ready < 1;
-    $('start').textContent = ready < 1 ? '참가자를 기다리는 중…' : '경기 시작 (' + ready + '명)';
+    renderStart();
 
     $('rtrack').textContent = snap.trackName; $('rlaps').textContent = snap.p2p ? '편도' : snap.laps + '바퀴';
     if (snap.phase === 'result') {
@@ -229,7 +260,7 @@
         var row = document.createElement('div'); row.className = 'rrow';
         var b = document.createElement('b'); b.textContent = r.place;
         var c = document.createElement('i'); c.style.background = r.color;
-        var s = document.createElement('span'); s.textContent = r.name;
+        var s = document.createElement('span'); s.textContent = r.name; if (snap.players.some(function (q) { return q.id === r.id && q.ready; })) { var rd = document.createElement('u'); rd.className = 'rdy'; rd.style.textDecoration = 'none'; rd.textContent = '준비'; s.appendChild(rd); }
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '완주 못함';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
@@ -245,15 +276,18 @@
       snap.rank.slice(0, 4).forEach(function (r, k) { var d = document.createElement('div'); d.style.cssText = 'padding:.25vh 0;font-weight:700'; d.appendChild(document.createTextNode((k + 1) + '. ' + r.id + ' — ')); d.appendChild(tierTag(r.tier, r.tierC)); d.appendChild(document.createTextNode(' ' + r.rp + '점 (' + r.races + '전 ' + r.wins + '승)')); top.appendChild(d); });
     }
     // 지금 고른 코스의 기록 1~3등 (선에서 선까지 한 바퀴 시간, 편도 코스는 출발선에서 결승선까지): 코스 고르는 칸 아래에 한 줄로
-    // 코스 미리 보기 (랜덤이면 비움)
-    if (window.MapView) { var pv = $('prev'), key = rnd ? '?' : snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); if (rnd) { pv.getContext('2d').clearRect(0, 0, pv.width, pv.height); $('previnfo').textContent = '시작하면 정해져요'; } else { var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } } }
+    // 코스 미리 보기 (직접 고르기일 때만)
+    if (window.MapView && !rnd) { var pv = $('prev'), key = snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } }
     var recs = snap.records || [];
-    if (rnd) $('recs').textContent = '랜덤: 시작하면 코스가 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요.';
-    else $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.item ? '   · 아이템전에서는 안 남아요' : snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
+    $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.item ? '   · 아이템전에서는 안 남아요' : snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
     var rr = $('rrec'); if (rr) rr.textContent = recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };
   $('again').onclick = function () { send({ t: 'start' }); };
+  $('cveto').onclick = function () { send({ t: 'set', k: 'veto', v: true }); };
+  $('crandom').onclick = function () { send({ t: 'set', k: 'random', v: true }); };
+  $('cone').onclick = function () { if (snap && (snap.settings.veto || snap.settings.random)) send({ t: 'track', id: snap.track }); }; // (지난번에 달린 코스가 골라진 채로 목록이 나옴)
+  $('pickback').onclick = function () { send({ t: 'lobby' }); };
   $('back').onclick = function () { send({ t: 'lobby' }); };
   $('tolobby').onclick = function () { send({ t: 'lobby' }); };
   $('lapm').onclick = function () { if (snap && snap.laps > 1) send({ t: 'laps', n: snap.laps - 1 }); };
@@ -375,7 +409,7 @@
   function draw(t) {
     requestAnimationFrame(draw);
     var dt = Math.min(0.1, (t - lastT) / 1000 || 0); lastT = t;
-    if (!snap || snap.phase === 'lobby' || !T) return;
+    if (!snap || snap.phase === 'lobby' || snap.phase === 'pick' || !T) return;
     resize(); if (!fit) makeFit();
     var now = srvNow(), sc = fit.sc;
     ctx.fillStyle = (T.theme.ground && T.theme.ground[1]) || '#5fae58'; ctx.fillRect(0, 0, cv.width, cv.height);
