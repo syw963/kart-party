@@ -635,7 +635,7 @@ function buildCliffs(T, th, sunk, P3, land) {
     for (let i = Math.ceil(q.s0 / C.ds); i <= Math.floor(q.s1 / C.ds) && i < C.N - 1; i++) {
       if ((C.gap && C.gap[i]) || (C.shown && !C.shown[i])) continue;
       const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.3), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
-      if (land) { const sk = land.bank(C, i * C.ds); face(a, b, [a[0], Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
+      if (land) { const sk = land.bank(C, i * C.ds), thin = land.thin(C, i * C.ds); face(a, b, [a[0], thin ? a[1] - 0.9 : Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], thin ? b[1] - 0.9 : Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
       face(a, b, [a[0], a[1] - 0.9, a[2]], [b[0], b[1] - 0.9, b[2]], tc, dark, up);
     }
   }
@@ -696,7 +696,7 @@ function buildCliffs(T, th, sunk, P3, land) {
     const a = Math.ceil(gp.s0 / C.ds), b = Math.ceil(gp.s1 / C.ds), main = C === T, fy = sunk ? -DEEP : 0.02, my = sunk ? -MID : 0.02;
     const k = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N), e = (i, sg) => (sg > 0 ? C.hl : C.hr)[k(i)] + 0.7;
     if (land) { // 땅 모양이 따로 있는 코스: 골짜기는 땅이 이미 파여 있음 → 길판이 끊긴 면만
-      for (const [i, dir] of [[a, 1], [b, -1]]) { const L0 = P3(C, i, e(i, 1), 0), R0 = P3(C, i, -e(i, -1), 0), y = Math.max(land.foot(L0), land.foot(R0)), sk = land.bank(C, i * C.ds); face(L0, R0, [L0[0], Math.min(L0[1] - 1, y), L0[2]], [R0[0], Math.min(R0[1] - 1, y), R0[2]], sk[0], sk[1], [C.tx[k(i)] * dir, 0, C.tz[k(i)] * dir]); }
+      for (const [i, dir] of [[a, 1], [b, -1]]) { const L0 = P3(C, i, e(i, 1), 0), R0 = P3(C, i, -e(i, -1), 0), y = land.thin(C, i * C.ds) ? 1e9 : Math.max(land.foot(L0), land.foot(R0)), sk = land.bank(C, i * C.ds); face(L0, R0, [L0[0], Math.min(L0[1] - 1, y), L0[2]], [R0[0], Math.min(R0[1] - 1, y), R0[2]], sk[0], sk[1], [C.tx[k(i)] * dir, 0, C.tz[k(i)] * dir]); }
       continue;
     }
     const tA = [C.tx[k(a)], 0, C.tz[k(a)]], tB = [-C.tx[k(b)], 0, -C.tz[k(b)]];
@@ -1206,7 +1206,8 @@ function* worldSteps(id) {
   }
   yield; yield* addCut('walls', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), { position: [wp, 3], color: [wc, 3] }); // (이름: tools/wall-check.js가 그려진 벽을 찾을 때 씀)
   yield;
-  if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; };
+  if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; }; // (thin: 얇은 길판 옷을 입은 자리는 끊긴 끝 · 벽 없는 쪽의 옆면도 땅까지 안 내려감 → 아래층 길을 안 막음)
+  if (land) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
   if (T.hasCliff) buildCliffs(T, th, sunk, P3, land);
   yield;
 
