@@ -111,7 +111,7 @@ let laps = Track.build(trackId).laps;
 const settings = { bump: true, inf: false, ban: true, random: false, basic: BASIC_LOCK, lite: false, bots: 0, botLevel: 1 }; // ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
-// random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신
+// random: 코스 랜덤 (시작할 때 서버가 고름) · // bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
 let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
 let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
@@ -325,8 +325,8 @@ function onAccountMessage(ws, m) {
   bind(id); reply(Object.assign({ ok: true, token: a.token }, accInfo(id))); broadcast();
 }
 // 경기가 끝나면 로그인한 사람의 점수를 바꿈: 1등 +25 … 꼴찌 -15 (완주 못 하면 적어도 -10).
-// 상대가 봇뿐이면 봇 실력에 따라 덜 오르고(쉬움 30% · 보통 60% · 어려움 100% · 최강 130%), 내려갈 때는 절반만 내려감.
-const BOT_RP = [0.3, 0.6, 1, 1.3, 1.6, 2];
+// 상대가 봇뿐이면 봇 실력에 따라 덜 오르고(쉬움 30% · 보통 60% · 어려움 100% · 최강 130% · 지옥 160% · 신 200% · 초월 250% · 종말 300%), 내려갈 때는 절반만 내려감.
+const BOT_RP = [0.3, 0.6, 1, 1.3, 1.6, 2, 2.5, 3];
 function rateRace(order) {
   const n = order.length, people = order.filter((p) => !p.bot).length, out = new Map();
   if (n < 2) return out;
