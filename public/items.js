@@ -47,8 +47,9 @@
 
   // ---------- 상자 자리 ----------
   // 본 코스를 따라 약 ROW_GAP마다 한 줄. 점프 · 끊긴 길 · 레일 · 장애물 · 바나나 · 발판 근처와 갈림길 옆은 피해서, 가장 가까운 알맞은 자리로 옮김
+  // boxSteps(T): 조금씩 나눠 세는 것 (yield = 쉬는 자리). 폰은 대기실에서 미리 끝내 두고(출발하는 순간에 하면 멈칫함), boxes(T)는 그 답을 쓰거나 남은 것을 한 번에 셈. 답은 코스마다 한 번만 만듦
   const gOut = {};
-  function boxes(T) {
+  function* boxSteps(T) {
     if (T._boxes) return T._boxes;
     const out = [], n = Math.max(2, Math.round((T.p2p ? T.fin : T.len) / I.ROW_GAP)), gap = (T.p2p ? T.fin : T.len) / n;
     const span = (s, a, b) => s > a && s < b, near = (x, z, q, r) => Math.hypot(x - q.x, z - q.z) < r;
@@ -76,10 +77,10 @@
       for (const k of T.corners) if (span(s, k.s0 - 5, k.s1 + 5) && k.r < 60) c += 25; // 굽이보다는 곧은 길에
       return c;
     };
-    let last = -1e9;
+    let last = -1e9, tries = 0;
     for (let r = 0; r < n; r++) {
       const want = Math.max(110, (r + 0.45) * gap); let best = Infinity, at = 0;
-      for (let k = 0; k <= gap * 0.5; k += 2) for (const s of k ? [want + k, want - k] : [want]) { if (s - last < 120) continue; const c = cost(s) + k; if (c < best) { best = c; at = s; } }
+      for (let k = 0; k <= gap * 0.5 && k < best; k += 2) { for (const s of k ? [want + k, want - k] : [want]) { if (s - last < 120) continue; const c = cost(s) + k; if (c < best) { best = c; at = s; } } if (++tries % 8 === 0) yield; } // (k < best: 더 멀리 가면 멀어진 값만으로도 지금 것보다 나쁨)
       if (best === Infinity) continue;
       last = at;
       const i = Math.round(at / T.ds) % T.N, hl = T.hl[i], hr = T.hr[i], w = hl + hr, m = w < 11 ? 3 : 5, mid = (hl - hr) / 2, step = Math.min(3.8, (w - 4) / (m - 1));
@@ -88,8 +89,9 @@
         out.push({ x: g.x, z: g.z, y: Track.groundAt(T, g.x, g.z, null, gOut, g.y), yaw: g.yaw, s: at, d, row: r });
       }
     }
-    return (T._boxes = out);
+    return T._boxes || (T._boxes = out); // (나눠 세는 사이에 boxes가 먼저 끝냈으면 그것을 그대로: 이미 누가 들고 있음)
   }
+  function boxes(T) { if (T._boxes) return T._boxes; const it = boxSteps(T); let r; do r = it.next(); while (!r.done); return r.value; }
 
   // ---------- 경기 ----------
   // emit(소식, 차 번호 | null = 모두)
@@ -280,5 +282,5 @@
     if (c) out.push(slotMsg(c, t)); return out;
   }
 
-  return { ...I, boxes, create, off, join, move, tick, use, touch, on, target, wire, flags, full };
+  return { ...I, boxes, boxSteps, create, off, join, move, tick, use, touch, on, target, wire, flags, full };
 });
