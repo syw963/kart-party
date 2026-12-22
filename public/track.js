@@ -29,6 +29,8 @@
   //           gate: 셔터 { at: 지름길 위의 자리(m), open: 열려 있는 시간(초), shut: 닫혀 있는 시간, phase } — 닫혀 있으면 벽, 닫히는 순간 밑에 있으면 납작해짐
   //  trains:  기차 { from: [x, z], to: [x, z], period: 몇 초마다 한 대, speed, cars: 칸 수, phase } — 곧은 철길을 달림. 본 코스와 만나는 곳이 건널목 (닿으면 납작해짐)
   //  trucks:  화물차 { n: 대수, lap: 한 바퀴 도는 시간(초), lane: 달리는 줄(d), at: 첫 차의 출발 자리(s) } — 본 코스를 따라 느리게 도는 지형지물
+  //  belts:   자동 이동 다리 [시작 s, 끝 s, 속도(m/s)] — 올라서면 저절로 실려 가고, 방향키로 좌우 자리만 옮김 (본 코스에만)
+  //  ledge:   true면 떠 있는 길: 낭떠러지 밑에 골짜기를 파지 않고 길을 얇은 판으로 그림 (여러 층이 겹쳐 지나가는 코스)
   //  (기차 · 셔터 · 화물차는 '경기 시계'(출발 신호부터 흐른 시간)로 움직여서 경기마다 같은 박자로 시작함)
   const DEFS = {
     blue: {
@@ -2185,7 +2187,7 @@
       for (let i = 0; i < C.N - (C.open ? 1 : 0); i += 4) { if (C === T && hidden(T, i * T.ds)) continue; const un = C.uneven && (Math.abs(C.hl[i] - C.half) > 0.3 || Math.abs(C.hr[i] - C.half) > 0.3); if (un) ribbon(C, i - 1, i + 5, P); else if (near(i)) ribbon(C, i - 1, i + 5, Q); } }
     const path = (p) => { c.beginPath(); p.forEach((q, i) => { if (i) c.lineTo(X(q[0]), Y(q[1])); else c.moveTo(X(q[0]), Y(q[1])); }); c.closePath(); };
     c.save(); c.setLineDash([]); c.lineJoin = 'miter';
-    c.fillStyle = k.edge; c.strokeStyle = k.edge; c.lineWidth = k.bd; for (const p of P) { path(p); c.fill(); c.stroke(); }
+    c.fillStyle = k.edge; c.strokeStyle = k.edge; c.lineWidth = k.bd; P.forEach((p, i) => { c.lineJoin = i < T.areas.length ? 'miter' : 'round'; path(p); c.fill(); c.stroke(); }); // (길 조각은 작은 그림에서 아주 납작해져서, 뾰족하게 이으면 가시처럼 삐져나옴)
     c.fillStyle = k.road; c.strokeStyle = k.road; c.lineWidth = 0.6; for (const p of P.concat(Q)) { path(p); c.fill(); c.stroke(); }
     c.fillStyle = k.grass; c.strokeStyle = k.edge; c.lineWidth = Math.max(1, k.bd * 0.4); for (const A of T.islands) { path(A.pts); c.fill(); c.stroke(); }
     c.restore();

@@ -757,6 +757,13 @@ function rollJar(q) {
   q.mesh.rotation.set(((o.x - m.cx) * m.nx + (o.z - m.cz) * m.nz) / o.r, Math.atan2(m.nx, m.nz), 0, 'YXZ');
 }
 
+// 이 자리의 머리 위로 지나가는 길까지의 높이 (m). 없으면 Infinity. 층층이 겹친 코스에서 카메라가 위층 길을 뚫고 올라가지 않게
+function roadAbove(x, y, z) {
+  let best = Infinity; if (!T.ledge) return best;
+  for (const C of [T, ...T.links]) for (let i = 0; i < C.N; i += 2) { const up = C.ys[i] - y; if (up > 3 && up < best && Math.hypot(C.xs[i] - x, C.zs[i] - z) < Math.max(C.hl[i], C.hr[i]) + 2) best = up; }
+  return best;
+}
+
 // 매달린 종: 지금 자리(옆으로 오간 거리)만큼 줄이 기울어짐. 매단 자리는 길에서 BELL_L m 위
 const BELL_L = 9.2;
 function swingBell(q) {
@@ -1873,7 +1880,7 @@ function doReset() {
   if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
   resetAt = now;
   const rh = Math.max(0, T.hw[me.hi >= 0 ? me.hi : 0] - 2.5);
-  let p = Track.backAt(T, me.x, me.z, me.ly, me.s, me.d, Kart.clamp(me.d, -rh, rh) * 0.5), onLink = (!!p.link && T.layered) || T.selfX;
+  let p = Track.backAt(T, me.x, me.z, me.ly, me.s, me.d, Kart.clamp(me.d, -rh, rh) * 0.5), onLink = (!!p.link && T.layered) || !!T.ledge;
   Track.progress(T, me.x, me.z, me.ly, me.s, me.d, gTmp);
   if (gTmp.k >= 0) { // 위아래로 겹친 코스의 갈림길 위: 그 갈림길 가운데로 (가장 가까운 본 코스 자리는 다리 위 같은 엉뚱한 곳)
     const L = T.links[gTmp.k], k = Math.min(L.N - 1, Math.round(gTmp.ls / L.ds));
@@ -1992,8 +1999,8 @@ function frame() {
     if (me.ev & 512) { shake = Math.max(shake, 0.5); sfx('squash'); setText(els.toast, '납작!'); lapToastUntil = t + 1300; } // 기차 · 셔터에 깔림
     if (me.ev & 2048) { // 낭떠러지에서 떨어짐: 카메라가 떨어진 자리 바로 위로 올라가 골짜기로 떨어지는 차를 내려다봄
       const sp = Math.hypot(me.vx, me.vz), dx = sp > 2 ? me.vx / sp : Math.sin(me.yaw), dz = sp > 2 ? me.vz / sp : Math.cos(me.yaw);
-      fallFrom = camera.position.clone(); fallCam = new THREE.Vector3(me.x - dx * 3, me.y + 9, me.z - dz * 3); fallAt = t;
-      shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, me.ffl > -1e8 && !(T.gap && me.hi >= 0 && T.gap[me.hi]) ? '코스 밖!' : '추락!'); lapToastUntil = t + 1500;
+      fallFrom = camera.position.clone(); const fx = me.x - dx * 3, fz = me.z - dz * 3; fallCam = new THREE.Vector3(fx, me.y + Math.min(9, roadAbove(fx, me.y, fz) - 2.2), fz); fallAt = t;
+      shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, me.ffl > -1e8 && !T.ledge && !(T.gap && me.hi >= 0 && T.gap[me.hi]) ? '코스 밖!' : '추락!'); lapToastUntil = t + 1500;
     }
     if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
@@ -2001,7 +2008,8 @@ function frame() {
     if (me.ev & 4) sfx('gain');
     if (me.ev & 8) { shake = Math.max(shake, 0.3); sfx('land'); }
     if (me.ev & 16) sfx('jump');
-    if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
+    if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail && me.railOn !== me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
+    me.railOn = me.rail; // (컨베이어 위의 발판을 밟을 때는 다시 안 알림)
     if (me.ev & 128) { sfx('mini'); setText(els.toast, '슬립스트림!'); lapToastUntil = t + 1100; } // 앞차 뒤에 붙어서 가속이 걸림
     if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 부스터 버튼을 누르면 순간 부스터 (버튼이 '순간!'으로 반짝임)
     if (me.ev & 4096) { shake = Math.max(shake, 0.2); sfx('ib'); setText(els.toast, '순간 부스터!'); lapToastUntil = t + 900; }
