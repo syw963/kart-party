@@ -463,6 +463,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   const sa = k.spin ? (1 - (1 - k.spin) * (1 - k.spin)) * Math.PI * 4 : 0;
   k.fallA = flags & F.FALL ? (k.fallA || 0) + (dt || 0.016) : 0; // 떨어지는 동안 앞으로 고꾸라지며 굴러감 (보이는 모습만)
   const fa = k.fallA ? Math.min(1, k.fallA / 1.2) : 0;
+  if (k.fallA && T && T.theme.pit) y = Math.max(y, 0.5 - T.theme.pit.deep); // 얕은 구덩이(발굴장): 바닥에 내려앉아 있다가 다시 출발
   k.group.position.set(x, y, z); k.group.rotation.set(k.spin ? 0 : -k.pitch + fa * 1.3, yaw + sa, fa * 0.8, 'YXZ');
   // 기차 · 셔터에 깔리면 납작해짐 (다시 출발할 때 뿅 하고 부풂)
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
@@ -564,6 +565,7 @@ const pdO = { nx: 0, nz: 0, e: 0 };
 const inArea = (T, x, z, m) => T.areas.some((A) => Track.nearPoly(A, x, z, 0) && Track.polyDist(A, x, z, pdO) < -m); // 다각형 광장(폭이 뚝 바뀌는 자리 포함) 안쪽으로 m 넘게 들어온 곳인지
 function inPit(T, x, z, gap) {
   if (!T.hasCliff) return false;
+  for (const [x0, x1, z0, z1] of (T.theme.pit && T.theme.pit.rects) || []) if (x > x0 - gap && x < x1 + gap && z > z0 - gap && z < z1 + gap) return true; // (발굴장: 길에서 떨어진 네모 구덩이)
   const o = {};
   for (const C of [T, ...T.links]) {
     if (!C.cl || C.rail) continue;
@@ -577,10 +579,13 @@ function inPit(T, x, z, gap) {
 // 잔디는 깊이를 남기지 않고 맨 먼저 그려서(sunk) 땅속 구덩이가 그대로 보임. 구덩이를 바깥에서(땅 너머로) 볼 때는 둘레의 가림 면(mask)이 안쪽을 가림:
 //  색 없이 깊이만 남겨서 이미 그려 둔 잔디가 그대로 보임
 // 말린 길이 있는 코스(잔디가 깊이를 남김)는 구덩이를 땅 위에 판처럼 덮어 그림
+// 코스 테마의 pit: { deep, floor, side } = 바닥이 보이는 얕은 구덩이 (흙 발굴장): 깊이 deep(m), 바닥 색, 벽 색. 맞닿은 구덩이끼리는 사이의 벽을 빼서 하나로 이어지고, 파인 자리(1m 칸)를 pit.cells에 적어 장식이 그 안에 섬
+//  pit.rects: [[x0, x1, z0, z1]] = 길 벽 너머에 그림으로만 파 두는 네모 구덩이 (낭떠러지가 아님)
 function buildCliffs(T, th, sunk, P3) {
+  const pit = (sunk && th.pit) || null; if (pit) pit.cells = new Set();
   const pp = [], pc = [], mp = [], o = {};
   const rock = col((th.bank && th.bank[0]) || '#8d94a3'), rock2 = col((th.bank && th.bank[1]) || '#9aa1b0');
-  const MID = 9, dark = rock.clone().multiplyScalar(0.22), black = col('#030304'), B = { top: [rock, rock2] };
+  const DEEP = pit ? pit.deep : PIT_D, MID = pit ? pit.deep : 9, dark = pit ? col(pit.side).multiplyScalar(0.62) : rock.clone().multiplyScalar(0.22), black = col(pit ? pit.floor : '#030304'), B = { top: pit ? [col(pit.side), col(pit.side).multiplyScalar(0.94)] : [rock, rock2] };
   // 면 하나 (네 점 a b c d, 색은 위 · 아래 두 가지): want 쪽을 보는 면만 그려짐(뒷면은 안 그림)
   const quad = (a, b, c, d, want) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -592,6 +597,7 @@ function buildCliffs(T, th, sunk, P3) {
     const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, x = (b[0] - a[0]) / l * 0.15, z = (b[2] - a[2]) / l * 0.15, mv = (p, k) => [p[0] + x * k + want[0] * 0.08, p[1], p[2] + z * k + want[2] * 0.08];
     for (const q of quad(mv(a, -1), mv(b, 1), mv(c, -1), mv(d, 1), want)) mp.push(q[0], q[1], q[2]);
   };
+  const joined = (a, b, out) => !!pit && inPit(T, (a[0] + b[0]) / 2 + out[0] * 0.8, (a[2] + b[2]) / 2 + out[2] * 0.8, -0.1); // 얕은 구덩이: 벽 너머(out 쪽)도 다른 구덩이인지
   const far = (C, a, b) => { let d = Math.abs(a - b); if (!C.open) d = Math.min(d, C.N - d); return d > 3; };
   const blocked = (C, k, x, z) => { // 다른 길 · 광장 가까이 (구덩이를 거기까지 파면 안 됨). 내 길은 다른 구간(가장 가까운 점이 k 근처가 아닌 곳)일 때만
     for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + 2) return true;
@@ -604,7 +610,7 @@ function buildCliffs(T, th, sunk, P3) {
     const n = C.open ? C.N - 1 : C.N, main = C === T;
     for (const q of C.cliffs) for (const sg of [1, -1]) {
       if (!(q.side & (sg > 0 ? 1 : 2))) continue;
-      const fy = sunk ? -PIT_D : 0.02, my = sunk ? -MID : 0.02;
+      const fy = sunk ? -DEEP : 0.02, my = sunk ? -MID : 0.02;
       const i0 = Math.ceil(q.s0 / C.ds), i1 = Math.floor(q.s1 / C.ds) + 1, idx = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N);
       if (C.open && i0 >= n) continue;
       const hOf = (i) => ((sg > 0 ? C.hl : C.hr)[idx(i)]) + 0.3; // 길 끝(연석 바깥)
@@ -624,15 +630,21 @@ function buildCliffs(T, th, sunk, P3) {
         const m0 = [e0[0], Math.min(my, e0[1] - MID), e0[2]], m1 = [e1[0], Math.min(my, e1[1] - MID), e1[2]], lo0 = [e0[0], fy, e0[2]], lo1 = [e1[0], fy, e1[2]];
         if (sunk) { face(e0, e1, m0, m1, tc, dark, up); face(m0, m1, lo0, lo1, dark, black, up); } else face(e0, e1, lo0, lo1, tc, dark, up); // 절벽 면 (길 끝에서 아래로)
         const g0 = at(k0, i, ws[j], -0.03), g1 = at(k1, i + 1, ws[j + 1], -0.03), h0 = [g0[0], my, g0[2]], h1 = [g1[0], my, g1[2]], b0 = [g0[0], fy, g0[2]], b1 = [g1[0], fy, g1[2]];
+        if (pit) for (let a = 0; a <= ws[j]; a += 0.7) { const p = at(k0, i, a, 0); pit.cells.add(Math.round(p[0]) + ',' + Math.round(p[2])); }
         if (sunk) { // 골짜기 건너편 면 (안쪽은 바위 → 어둠, 바깥쪽은 가림 면)
-          face(g0, g1, h0, h1, tc, dark, down); face(h0, h1, b0, b1, dark, black, down);
-          mask(g0, g1, b0, b1, up);
+          if (!joined(g0, g1, up)) { face(g0, g1, h0, h1, tc, dark, down); face(h0, h1, b0, b1, dark, black, down);
+          mask(g0, g1, b0, b1, up); }
           if (!(C.gap && C.gap[k0])) mask([e0[0], Math.min(e0[1], 0), e0[2]], [e1[0], Math.min(e1[1], 0), e1[2]], lo0, lo1, down); // 길 건너편에서 볼 때
         }
         face(lo0, lo1, b0, b1, black, black, [0, 1, 0]); // 바닥 (깊어서 안 보임)
         for (const [end, ii, w, dir] of [[i === i0, i, ws[j], 1], [i === i1 - 1, i + 1, ws[j + 1], -1]]) { // 구덩이 앞뒤 끝 막음
           if (!end || !sunk) continue;
           const k = idx(ii), t = [C.tx[k] * dir, 0, C.tz[k] * dir], e = P3(C, ii, sg * hOf(ii), 0), g = at(k, ii, w, -0.03);
+          if (pit) { // 얕은 구덩이: 2m씩 나눠, 옆 구덩이와 이어지는 자리는 비움
+            const n = Math.max(1, Math.round(w / 2)), mix = (f) => [e[0] + (g[0] - e[0]) * f, 0, e[2] + (g[2] - e[2]) * f];
+            for (let q = 0; q < n; q++) { const a = mix(q / n), b = mix((q + 1) / n), a1 = [a[0], fy, a[2]], b1 = [b[0], fy, b[2]]; if (joined(a, b, [-t[0], 0, -t[2]])) continue; face(a, b, a1, b1, tc, dark, t); mask(a, b, a1, b1, [-t[0], 0, -t[2]]); }
+            continue;
+          }
           face([e[0], Math.min(e[1], 0), e[2]], g, [e[0], my, e[2]], [g[0], my, g[2]], tc, dark, t);
           face([e[0], my, e[2]], [g[0], my, g[2]], [e[0], fy, e[2]], [g[0], fy, g[2]], dark, black, t);
           mask([e[0], Math.min(e[1], 0), e[2]], g, [e[0], fy, e[2]], [g[0], fy, g[2]], [-t[0], 0, -t[2]]);
@@ -640,10 +652,14 @@ function buildCliffs(T, th, sunk, P3) {
       }
     }
   }
+  for (const [x0, x1, z0, z1] of (pit && pit.rects) || []) {
+    const y = -DEEP; face([x0, y, z0], [x1, y, z0], [x0, y, z1], [x1, y, z1], black, black, [0, 1, 0]); for (let x = Math.ceil(x0); x <= x1; x++) for (let z = Math.ceil(z0); z <= z1; z++) pit.cells.add(x + ',' + z);
+    for (const [ax, az, bx, bz, nx, nz] of [[x0, z0, x1, z0, 0, 1], [x0, z1, x1, z1, 0, -1], [x0, z0, x0, z1, 1, 0], [x1, z0, x1, z1, -1, 0]]) { const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2)); for (let q = 0; q < n; q++) { const p = (f, h) => [ax + (bx - ax) * f, h, az + (bz - az) * f], a = p(q / n, 0), b = p((q + 1) / n, 0), a1 = p(q / n, y), b1 = p((q + 1) / n, y); if (joined(a, b, [-nx, 0, -nz])) continue; face(a, b, a1, b1, B.top[(q >> 1) & 1], dark, [nx, 0, nz]); mask(a, b, a1, b1, [-nx, 0, -nz]); } }
+  }
   // 끊긴 길(gaps): 길 폭(+ 벽 자리)만큼 땅이 갈라진 골짜기. 앞뒤 끝은 길이 끊긴 면(길 높이에서 아래로), 양옆은 골짜기 벽(안쪽 바위, 바깥쪽 가림 면)
   for (const C of [T, ...T.links]) for (const gp of C.gaps || []) {
     if (C.rail) continue;
-    const a = Math.ceil(gp.s0 / C.ds), b = Math.ceil(gp.s1 / C.ds), main = C === T, fy = sunk ? -PIT_D : 0.02, my = sunk ? -MID : 0.02;
+    const a = Math.ceil(gp.s0 / C.ds), b = Math.ceil(gp.s1 / C.ds), main = C === T, fy = sunk ? -DEEP : 0.02, my = sunk ? -MID : 0.02;
     const k = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N), e = (i, sg) => (sg > 0 ? C.hl : C.hr)[k(i)] + 0.7;
     const tA = [C.tx[k(a)], 0, C.tz[k(a)]], tB = [-C.tx[k(b)], 0, -C.tz[k(b)]];
     const above = (i) => main && T.lv && (T.lv[k(i)] & 1); // 밑으로 본 코스의 다른 구간이 지나감 = 끊어진 다리: 골짜기를 파지 않고 다리 두께만큼의 면만 그림
