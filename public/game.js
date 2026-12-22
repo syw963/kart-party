@@ -634,6 +634,7 @@ function* buildCliffs(T, th, sunk, P3, land) {
   if (T.ledge || land) for (const C of [T, ...T.links]) for (const q of C.cliffs || []) for (const sg of [1, -1]) { // 떠 있는 길 · 땅 모양이 따로 있는 코스: 골짜기 없이 길판의 옆면만 (땅 모양이 있으면 그 땅까지)
     if (C.rail || !(q.side & (sg > 0 ? 1 : 2))) continue;
     for (let i = Math.ceil(q.s0 / C.ds); i <= Math.floor(q.s1 / C.ds) && i < C.N - 1; i++) {
+      if (!(i & 31)) yield;
       if ((C.gap && C.gap[i]) || (C.shown && !C.shown[i])) continue;
       const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.3), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
       if (land) { const sk = land.bank(C, i * C.ds), thin = land.thin(C, i * C.ds); face(a, b, [a[0], thin ? a[1] - 0.9 : Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], thin ? b[1] - 0.9 : Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
@@ -650,13 +651,15 @@ function* buildCliffs(T, th, sunk, P3, land) {
       if (C.open && i0 >= n) continue;
       const hOf = (i) => ((sg > 0 ? C.hl : C.hr)[idx(i)]) + 0.3; // 길 끝(연석 바깥)
       const W = [];
-      for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지
+      for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지 (오래 걸림: 진흙 요새는 통째로 하면 0.1초 가까이 멈춤)
+        if (!(i & 3)) yield;
         const k = idx(i), h = hOf(i); let w = PIT_W;
         for (let a = 1; a <= PIT_W + 1.5; a++) { const x = C.xs[k] + C.nx[k] * sg * (h + a), z = C.zs[k] + C.nz[k] * sg * (h + a); if (blocked(C, k, x, z)) { w = Math.max(0.5, a - 1.5); break; } }
         W.push(w);
       }
       const ws = W.map((_, j) => { let m = W[j]; for (let k = Math.max(0, j - 3); k <= Math.min(W.length - 1, j + 3); k++) m = Math.min(m, W[k]); return m; });
       for (let i = i0; i < i1; i++) {
+        if (!(i & 15)) yield;
         if (C.open && i >= n) break;
         if (main && Track.hidden(T, i * T.ds)) continue;
         const j = i - i0, k0 = idx(i), k1 = idx(i + 1), up = [C.nx[k0] * sg, 0, C.nz[k0] * sg], down = [-up[0], 0, -up[2]], tc = B.top[(i >> 2) & 1];
