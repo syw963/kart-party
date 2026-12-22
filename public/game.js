@@ -21,8 +21,9 @@ const MAX_PIXELS = 1.4e6, LITE_PIXELS = 0.8e6; // 그리는 점의 수 상한 (�
 const QUALITY_MIN = 0.3;     // 가장 낮은 선명도 배율
 const Q_SLOW_MS = 19.4;      // 최근 1초의 평균 간격이 이보다 길면(약 52fps 미만) '느림' → 2초 이어지면 낮춤
 const Q_OK_MS = 17.6;        // 이보다 짧으면(약 57fps 이상) '여유 있음' → 한동안 이어지면 한 칸 올려 봄
+const Q_DROP_MS = 25, Q_DROPS = 5; // 평균은 괜찮아도 이보다 긴 장면이 1초에 다섯 번 넘게 섞이면 '거칠음' → 3초 이어지면 한 칸 낮춤 (단, 0.64까지만. 두 칸을 낮춰도 그대로면 선명도 탓이 아니니 되돌림)
 const Q_DOWN = 0.12, Q_UP = 0.1; // 한 번에 낮추는 폭(많이 느리면 두 배) · 올려 보는 폭
-const Q_UP_WAIT = 6, Q_UP_WAIT_MAX = 96; // 올려 보기 전에 여유가 이어져야 하는 시간(초). 올렸다가 느려져서 되돌릴 때마다 두 배로 길어짐
+const Q_UP_WAIT = 6, Q_UP_WAIT_MAX = 96, Q_CAP = 150; // 올려 보기 전에 여유가 이어져야 하는 시간(초). 올렸다가 느려져서 되돌릴 때마다 두 배로 길어지고, 못 버틴 선명도는 이 시간(초) 동안 다시 안 해 봄
 const Q_HOLD = 120, Q_HOLD_MAX = 600;    // 낮춰도 소용없던 폰(계산이 느리거나 절전 모드)은 이 시간(초) 동안 다시 낮추지 않음. 되풀이되면 두 배씩
 // 멀리 보이는 거리(m): [안개 시작, 안개 끝(여기부터는 하늘색)]. rear = 뒤를 비추는 작은 화면 (손톱만 해서 멀리는 안 보임)
 const SEE = { full: { fog: [170, 640], rear: [90, 220] }, lite: { fog: [90, 330], rear: [60, 130] } };
@@ -39,7 +40,7 @@ const keyOf = (id, light) => id + (light ? '|lite' : '');
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let myKt = 0, basicOn = false; // 이번 판에 내가 탄 카트 종류 (서버가 grid 소식으로 알려 줌), 메인 화면의 '기본 카트만'
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
-let campus = null, rushing = false; // 원본 캠퍼스 (theme.campus, campus.js) · 기다릴 틈 없이 지금 다 지어야 하는지
+let campus = null, rushing = false, late = null; // 원본 캠퍼스 (theme.campus, campus.js) · 기다릴 틈 없이 지금 다 지어야 하는지 · 달리는 동안 마저 붙이는 중인 캠퍼스 { it, at }
 let townView = null;         // 사막 도시: 카메라에서 먼 자잘한 장식을 끄는 함수
 let spinners = [];           // 제자리에서 도는 장식 (바람개비)
 let flows = [];              // 흐르는 바닥 그림 (물길)
@@ -53,7 +54,12 @@ let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw =
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
-const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD };
+// drop · fast: 그 1초에 길었던 장면 · 아주 짧았던 장면의 수, rough: 거칠음이 이어진 횟수, cap · capT: 못 버틴 선명도와 그것을 잊을 때, key: 어느 코스의 것인지
+const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD, drop: 0, fast: 0, rough: 0, mix: 0, cap: 9, capT: 0, key: '' };
+let half = false, lastV = -1e9; // 120Hz 화면을 다 못 채우는 폰: 두 번에 한 번만 그려서 고르게 60장 (8ms와 16ms가 섞이면 떨려 보임)
+// 코스마다 알맞았던 선명도를 이 기기에 적어 두고, 다음에 그 코스를 달릴 때는 처음부터 그 값으로 (출발할 때마다 몇 초씩 느린 채로 찾지 않게)
+const qmem = (() => { try { return JSON.parse(localStorage.getItem('kart-quality')) || {}; } catch (e) { return {}; } })();
+const qkeep = () => { if (!worldKey) return; qmem[worldKey] = Math.round(quality * 100) / 100; try { localStorage.setItem('kart-quality', JSON.stringify(qmem)); } catch (e) { /* 못 적어도 됨 */ } };
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
@@ -127,10 +133,11 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
-#game .bL.tap, #game .bR.tap { border-color: #ffc21a; animation: kpTap .16s linear infinite alternate; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
 #game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
-@keyframes kpTap { from { box-shadow: 0 0 0 2px rgba(255,194,26,.45), 0 0 8px 2px rgba(255,194,26,.35); } to { box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); } }
+@keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -216,36 +223,45 @@ function applyQuality() {
   if (bufW === gw && bufH === gh && Math.abs(renderer.getPixelRatio() - ratio) <= 0.01) return;
   bufW = gw; bufH = gh; renderer.setDrawingBufferSize(gw, gh, ratio); // 크기와 배율을 한 번에 바꿈 (따로 바꾸면 그리는 판을 두 번 다시 만듦)
 }
+// 코스가 바뀌거나 새 판이 시작될 때: 그 코스에서 알맞았던 값부터
+function tuneFrom(key) {
+  Object.assign(qt, { key, n: 0, sum: 0, slow: 0, ok: 0, probe: null, from: null, drop: 0, fast: 0, rough: 0, mix: 0, cap: 9 }); half = false;
+  const q = qmem[key]; if (q >= QUALITY_MIN && q <= 1) quality = q; qt.wait = quality < 1 ? Q_UP_WAIT * 3 : Q_UP_WAIT; applyQuality();
+}
 // 매 화면 불림. 최근 약 1초의 평균 간격으로 판단함 (페인트볼과 같은 방식)
 function tuneQuality(ms1, t) {
+  if (qt.key !== worldKey) tuneFrom(worldKey);
   // 한 장이 크게 멈춘 것(코스 만들기 · 다른 앱에 갔다 옴)은 선명도와 상관없으니 세지 않고, 그 직후 잠깐도 건너뜀
-  if (ms1 > 250) { qt.n = 0; qt.sum = 0; qt.skip = t + 500; return; }
+  if (ms1 > 250) { qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 500; return; }
   if (t < qt.skip) return;
-  qt.n++; qt.sum += ms1;
+  qt.n++; qt.sum += ms1; if (ms1 > Q_DROP_MS) qt.drop++; if (ms1 < 10.5) qt.fast++;
   if (qt.sum < 1000) return;
-  const ms = qt.sum / qt.n; qt.n = 0; qt.sum = 0;
-  const slow = ms > Q_SLOW_MS, ok = ms < Q_OK_MS;
-  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; }; // 바꾼 직후 잠깐은 재지 않음
+  const ms = qt.sum / qt.n, drop = qt.drop, mix = qt.fast / qt.n; qt.n = qt.sum = qt.drop = qt.fast = 0;
+  if (!half && !castEl) { qt.mix = mix > 0.08 && mix < 0.8 ? qt.mix + 1 : 0; if (qt.mix >= 3) { half = true; qt.skip = t + 400; return; } }
+  const slow = ms > Q_SLOW_MS, rough = !slow && drop >= Q_DROPS, ok = ms < Q_OK_MS && drop <= 2;
+  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; qt.rough = 0; if (!qt.probe) qkeep(); }; // 바꾼 직후 잠깐은 재지 않음
   if (qt.probe) { // 한 칸 올려 보는 중: 3초 안에 느려지면 이 폰은 못 버티는 것 → 되돌리고 다음엔 더 오래 기다렸다가 해 봄
-    if (slow) { const back = qt.probe.back; qt.probe = null; qt.wait = Math.min(Q_UP_WAIT_MAX, qt.wait * 2); set(back); }
-    else if (--qt.probe.left <= 0) { qt.probe = null; qt.wait = Q_UP_WAIT; }
+    if (slow || rough) { const back = qt.probe.back; qt.probe = null; qt.wait = Math.min(Q_UP_WAIT_MAX, qt.wait * 2); qt.cap = quality; qt.capT = t + Q_CAP * 1000; set(back); }
+    else if (--qt.probe.left <= 0) { qt.probe = null; qt.wait = Q_UP_WAIT; qkeep(); }
     return;
   }
-  if (slow) {
-    qt.ok = 0;
-    if (++qt.slow < 2 || t < qt.hold) return;
-    if (quality > QUALITY_MIN) {
-      if (!qt.from) qt.from = { q: quality, ms }; // 낮추기 시작한 자리 (나중에 효과가 있었는지 견줌)
-      set(Math.max(QUALITY_MIN, quality - (ms > 25 ? Q_DOWN * 2 : Q_DOWN))); // 초당 40장도 안 되면 두 칸씩
-    } else if (qt.from) { // 바닥까지 낮췄는데도 빨라지지 않았으면 선명도 탓이 아님(계산이 느리거나 절전 모드) → 처음 선명도로 되돌리고 한동안 그대로 둠
-      const from = qt.from; qt.from = null;
-      if (ms > from.ms * 0.92) { qt.hold = t + qt.holdSec * 1000; qt.holdSec = Math.min(Q_HOLD_MAX, qt.holdSec * 2); set(from.q); }
+  if (slow || rough) {
+    qt.ok = 0; if (slow) qt.rough = 0; else qt.slow = 0;
+    if ((slow ? ++qt.slow < 2 : ++qt.rough < 3) || t < qt.hold) return;
+    const floor = slow ? QUALITY_MIN : 0.64, from = qt.from, back = () => { qt.from = null; qt.hold = t + qt.holdSec * 1000; qt.holdSec = Math.min(Q_HOLD_MAX, qt.holdSec * 2); set(from.q); };
+    if (rough && from && from.drop && from.q - quality > Q_DOWN * 1.5 && drop > from.drop * 0.6) return back(); // 두 칸을 낮춰도 여전히 거칠면 선명도 탓이 아님
+    if (quality > floor) {
+      if (!from) qt.from = { q: quality, ms, drop: rough ? drop : 0 }; // 낮추기 시작한 자리 (나중에 효과가 있었는지 견줌)
+      set(Math.max(floor, quality - (ms > 25 ? Q_DOWN * 2 : Q_DOWN))); // 초당 40장도 안 되면 두 칸씩
+    } else if (from && slow) { // 바닥까지 낮췄는데도 빨라지지 않았으면 선명도 탓이 아님(계산이 느리거나 절전 모드) → 처음 선명도로 되돌리고 한동안 그대로 둠
+      if (ms > from.ms * 0.92) back(); else qt.from = null;
     }
     return;
   }
-  qt.slow = 0; qt.from = null;
-  if (!ok) { qt.ok = 0; return; }
-  if (++qt.ok >= qt.wait && quality < 1) { qt.probe = { back: quality, left: 3 }; set(Math.min(1, quality + Q_UP)); }
+  qt.slow = 0; qt.rough = 0; if (!ok) { qt.ok = 0; if (ms < Q_OK_MS) qt.from = null; return; }
+  qt.from = null;
+  if (t > qt.capT) qt.cap = 9;
+  const up = Math.min(1, quality + Q_UP); if (++qt.ok >= qt.wait && quality < 1 && up < qt.cap - 0.005) { qt.probe = { back: quality, left: 3 }; set(up); }
 }
 
 // ---------- 3D 재료 ----------
@@ -1729,17 +1745,31 @@ function* worldSteps(id) {
   if (th.campus && window.Campus) yield* joinCampus(th.campus);
   worldKey = keyOf(id, lite);
 }
-// 원본 캠퍼스 붙이기: 묶음(몇 MB)을 받는 동안 기다렸다가 붙임. 못 기다리고 경기가 시작되면(rushing) 길부터 보여 주고 다 받는 대로 붙임
+// 원본 캠퍼스 붙이기: 묶음(몇 MB)을 받는 동안 기다렸다가 붙임. 다 못 붙이고 경기가 시작되면(rushing) 길부터 보여 주고, 나머지는 달리는 동안 조금씩 해서(late, chores) 다 되면 한 화면에 바꿈
 function* joinCampus(q) {
-  const mine = world, light = lite; let pack = null, bad = false, late = false;
-  const put = function* () { const v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light }); if (world !== mine) { v.dispose(); return; } v.dress(mine); v.group.traverse((o) => o.updateMatrix()); mine.add(v.group); v.group.updateMatrixWorld(true); yield; v.shadows(); campus = v;
+  const it = campusSteps(q.set, world, lite);
+  try { for (;;) { if (rushing) { late = { it, at: 0 }; return; } const r = it.next(); if (r.done) return; yield r.value; } } finally { if (!late || late.it !== it) it.return(); }
+}
+function* campusSteps(set, mine, light) {
+  let pack = null, bad = null, v = null, open = true, done = false;
+  try {
+    for (let n = 0; !pack; n++) { // 못 받으면 조금 뒤에 다시 (다섯 번까지)
+      bad = null; window.Campus.open(set).then((p) => { if (open) pack = p; else p.close(); }, (e) => { bad = e || true; });
+      while (!pack && !bad) yield 40;
+      if (bad) { console.warn('캠퍼스를 못 받음', bad); if (n >= 4) return; yield 1500 * (n + 1); }
+    }
+    v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light });
+    const G = v.group; G.name = 'campus-wait'; G.visible = false; G.traverse((o) => o.updateMatrix()); mine.add(G); G.updateMatrixWorld(true); yield;
+    yield* v.shade();
+    // 셰이더와 그래픽 카드로 보내기까지 미리 끝내 놓고, 다 되면 한 화면에 바꿈
+    const coat = v.paint(mine), all = []; G.traverse((o) => { if (o.isMesh) all.push(o); }); yield* warm(all, G); yield* warm(coat.list.map((q) => q[0]), null, new Map(coat.list));
+    coat.put(); G.name = 'campus'; G.visible = true; campus = v; done = true;
     scene.background = new THREE.Color().setRGB(...v.fogC, THREE.SRGBColorSpace); scene.fog.color.copy(scene.background); [scene.fog.near, scene.fog.far] = [420, light ? 1400 : 2600]; camera.far = v.far; camera.updateProjectionMatrix();
     if (mine.userData.fit) { yield; const gs = v.list.filter((q) => q && q.name === 'campus-ground'), ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), p = new THREE.Vector3(); yield* mine.userData.fit((x, z) => { ray.set(p.set(x, 1e3, z), dn); const h = ray.intersectObjects(gs, false); return h.length ? h[0].point.y : -1e9; }); } // 갈림길 이름판을 땅 높이에 맞춤
-  };
-  window.Campus.load(q.set).then((p) => { pack = p; if (late && world === mine) for (const it = put(); !it.next().done;); }, (e) => { bad = true; console.warn('캠퍼스를 못 받음', e); });
-  while (!pack && !bad && !rushing) yield 40;
-  if (pack) yield* put(); else late = true;
+  } catch (e) { if (done) throw e; console.warn('캠퍼스를 못 붙임', e); }
+  finally { open = false; if (!done) { if (v) { mine.remove(v.group); v.dispose(); } else if (pack) pack.close(); } }
 }
+const dropLate = () => { if (late) { late.it.return(); late = null; } };
 
 // 속도선: 화면 가장자리에서 뒤로 흐르는 흰 줄. 빠를수록 · 부스터 중일수록 진해짐
 let speedFx = null;
@@ -1816,6 +1846,10 @@ function initRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: PC || (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
   renderer.domElement.className = castEl ? 'cast' : 'view';
   (castEl || root).insertBefore(renderer.domElement, (castEl || root).firstChild);
+  // 그래픽 카드가 한 번 끊겼다 돌아옴(다른 앱에 갔다 온 폰): three가 거의 다 다시 보내지만, 캠퍼스 그림은 보낸 뒤 버렸으므로 그 코스는 다시 지음
+  renderer.domElement.addEventListener('webglcontextrestored', () => { if ((!campus && !late) || !T) return; const id = T.id; dropJob(); dropLate(); worldKey = warmed = ''; if (running) need(id, lite); else prepare(id, lite); });
+  renderer.debug.checkShaderErrors = !!window.__real; // 셰이더마다 오류를 물어보면 그래픽 카드가 다 할 때까지 멈춰 기다림 → 시험 도구(tools/browser.js)에서만
+  if (!castEl) makeRear();
   scene = new THREE.Scene();
   scene.background = col(SKY);
   scene.fog = new THREE.Fog(col(SKY), SEE.full.fog[0], SEE.full.fog[1]);
@@ -2083,12 +2117,14 @@ function showOther(o, back, t, dt) {
 }
 
 // ---------- 매 화면 ----------
-function frame() {
+function frame(v) {
   if (!running) return;
   raf = requestAnimationFrame(frame);
+  if (half && v - lastV < 12.5) return; lastV = v;
   const t = performance.now();
   const ms = t - lastT; lastT = t;
   let dt = ms / 1000; if (!(dt > 0)) dt = 0; if (dt > 0.25) dt = 0.25;
+  if (job || late) { chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
   if (ms > 0) tuneQuality(ms, t);
   if (ms > gapMax && ms < 3000) gapMax = ms;
   frames++;
@@ -2191,7 +2227,7 @@ function frame() {
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
-  if (townView) townView(camera, myKart.group.position);
+  camera.userData.rear = rearOn; if (townView) townView(camera, myKart.group.position); // (rear: 뒷거울을 켜 두었는지. cabledeco.js가 뒤쪽 객실도 놓을지 볼 때 씀)
   moveScenery(t);
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
@@ -2240,6 +2276,7 @@ function frame() {
   hud(t, now, sp);
   if (itemOn()) items.frame(t, dt, camera);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
+  if (brewing && goAt - now > 1200) return; // 막 짓고 출발한 코스: 미리 그려 보기가 끝날 때까지 하늘색 바탕에 숫자만 셈 (지금 그리면 셰이더 · 그림을 한 번에 다 보내느라 화면이 멈춤)
   drawFleet(); if (campus) campus.tick(camera);
   renderer.render(scene, camera);
   drawRear(x, y, z, yaw, t);
@@ -2470,32 +2507,57 @@ export function prepare(track, light) {
   dropJob();
   if (!root) buildDom();
   if (!built) { initRenderer(); built = true; }
-  job = { key, it: jobSteps(track, !!light) }; jobTimer = setTimeout(pump, 0);
+  job = { key, it: jobSteps(track, !!light), at: 0 }; jobTimer = setTimeout(pump, 0);
 }
-function* jobSteps(track, light) { const key = keyOf(track, light); lite = light; if (worldKey !== key) yield* worldSteps(track); yield* warmSteps(); warmed = key; if (cast) yield* cast.prepare(); }
+function* jobSteps(track, light) {
+  const key = keyOf(track, light), th = (Track.DEFS[track] || {}).theme; lite = light;
+  if (th && th.campus && window.Campus && (worldKey !== key || !campus)) window.Campus.prefetch(th.campus.set).catch(() => {}); // 캠퍼스 묶음은 길을 짓는 동안 미리 받기 시작
+  if (worldKey !== key) { dropLate(); yield* worldSteps(track); }
+  yield* warmSteps(); warmed = key; while (late) yield 60; if (cast) yield* cast.prepare();
+}
 function pump() {
-  if (!job || running) return;
-  const until = performance.now() + SLICE_MS; let r;
-  try { do r = job.it.next(); while (!r.done && !r.value && performance.now() < until); }
-  catch (e) { console.warn('미리 준비하다 멈춤 (시작할 때 다시 지음)', e); dropJob(); return; }
-  if (r.done) job = null; else jobTimer = setTimeout(pump, r.value || 4); // (yield 숫자 = 그만큼(ms) 쉬었다가)
+  if ((!job && !late) || running) return;
+  const wait = chores(SLICE_MS); if (job || late) jobTimer = setTimeout(pump, wait || 4); // (yield 숫자 = 그만큼(ms) 쉬었다가)
+}
+// 남은 준비를 ms만큼만 함: 대기실에서는 pump가, 달리는 동안은 frame이 부름. 다음에 할 때까지 쉬어도 되는 시간(ms)을 돌려줌
+function chores(ms) {
+  const until = performance.now() + ms; let wait = Infinity;
+  for (const q of [late, job]) { // (캠퍼스가 먼저)
+    if (!q) continue; let r = null, t = performance.now();
+    try { while (t >= q.at && t < until) { r = q.it.next(); t = performance.now(); if (r.done) break; if (r.value) q.at = t + r.value; } }
+    catch (e) { console.warn('미리 준비하다 멈춤 (시작할 때 다시 지음)', e); if (q === late) late = null; else dropJob(); continue; }
+    if (r && r.done) { if (q === late) late = null; else job = null; } else wait = Math.min(wait, Math.max(0, q.at - t));
+  }
+  return wait === Infinity ? 0 : wait;
 }
 function dropJob() { clearTimeout(jobTimer); if (job) { job.it.return(); job = null; } }
 export function preparing() { return job ? job.key : ''; } // (시험용)
+export function hurry() { for (let n = 0; late && n < 1e5; n++) { const r = late.it.next(); if (r.done) late = null; else if (r.value) break; } return !late; } // (시험용: 늦게 붙는 캠퍼스를 쉬지 않고 지음. 받거나 그림을 푸는 중이면 false)
 // 지어 둔 코스를 아주 작게(2×2점) 한 번씩 그려 봄: 셰이더 만들기 · 그래픽 카드로 보내기를 미리 끝냄 (안 하면 첫 화면에서 멈칫함).
 // 경기 중에 처음 나타나는 것(불꽃 · 이름표 · 빛기둥 등)은 samples에 견본을 두고 같이 그림. 견본을 계속 들고 있어서 그 셰이더는 지워지지 않음
 const WARM = 31; // 미리 그릴 것만 고르는 층(layers) 번호
-let samples = null;
+let samples = null, brewing = false; // brewing: 미리 그려 보는 중 (출발 전이면 frame이 그동안 진짜 그리기를 미룸)
 function* warmSteps() {
   if (!samples) samples = makeSamples();
-  const cam = new THREE.PerspectiveCamera(60, 2, 0.3, 2000); cam.layers.set(WARM);
-  renderer.compile(scene, cam); yield 150; // 셰이더는 그래픽 카드가 따로 만드니 잠깐 기다림
-  const list = []; scene.traverse((o) => { if (o.isMesh || o.isSprite) list.push(o); });
+  const list = [], done = campus && campus.group; scene.traverse((o) => { if (o.isMesh || o.isSprite) list.push(o); });
+  brewing = true; try { yield* warm(done ? list.filter((o) => o.parent !== done) : list); } finally { brewing = false; } // (캠퍼스는 붙이면서 이미 해 봄)
+}
+// list의 것만 그려 봄. home: 지금 숨겨 둔 묶음이면 그리는 동안만 켬, coat: 아직 안 입힌 새 재질(Map)이면 그리는 동안만 입힘
+function* warm(list, home = null, coat = null) {
+  const cam = new THREE.PerspectiveCamera(60, 2, 0.3, 2000), seen = new Set(), par = renderer.extensions.has('KHR_parallel_shader_compile'); cam.layers.set(WARM);
+  const wear = (o, f) => { if (!coat) return f(); const m = o.material; o.material = coat.get(o); try { f(); } finally { o.material = m; } };
+  for (const o of list) { // 셰이더 만들기를 걸어 둠 (그래픽 카드가 따로 만드니 기다렸다가 씀)
+    const m = coat ? coat.get(o) : o.material, k = [].concat(m).map((q) => q.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor + !!o.isSprite; if (seen.has(k)) continue; seen.add(k);
+    wear(o, () => renderer.compile(o, cam, scene)); yield;
+  }
+  if (par) for (let k = 0; k < 120 && !renderer.info.programs.every((p) => p.isReady()); k++) yield 33; else yield 150;
   for (let i = 0; i < list.length; i += 4) {
-    const some = list.slice(i, i + 4).map((o) => [o, o.visible, o.frustumCulled, o.count]);
-    for (const [o] of some) { o.visible = true; o.frustumCulled = false; o.layers.enable(WARM); if (o.isInstancedMesh && !o.count) o.count = 1; }
+    const some = list.slice(i, i + 4).map((o) => [o, o.visible, o.frustumCulled, o.count, o.geometry && o.geometry.instanceCount, o.material]), on = home && home.visible;
+    if (home) home.visible = true;
+    for (const [o, , , , n] of some) { o.visible = true; o.frustumCulled = false; o.layers.enable(WARM); if (o.isInstancedMesh && !o.count) o.count = 1; if (n === 0) o.geometry.instanceCount = 1; if (coat) o.material = coat.get(o); }
     renderer.setViewport(0, 0, 2, 2); renderer.render(scene, cam); renderer.setViewport(0, 0, gw || 300, gh || 150);
-    for (const [o, v, f, n] of some) { o.visible = v; o.frustumCulled = f; o.layers.disable(WARM); if (o.isInstancedMesh) o.count = n; }
+    for (const [o, v, f, c, n, m] of some) { o.visible = v; o.frustumCulled = f; o.layers.disable(WARM); if (o.isInstancedMesh) o.count = c; if (n === 0) o.geometry.instanceCount = 0; if (coat) o.material = m; }
+    if (home) home.visible = on;
     yield;
   }
 }
@@ -2503,6 +2565,14 @@ function makeSamples() {
   const g = new THREE.Group(), k = makeKart('#ffffff', '견본', 0, { tierC: '#ffffff', tierFx: 'bolt', all: true }); g.add(k.group); g.visible = true;
   g.traverse((o) => { if (o.isMesh || o.isSprite) o.visible = false; });
   scene.add(g); return g;
+}
+
+// 지금 달려야 하는 코스: 대기실에서 다 못 지었으면 길까지는 한 번에 짓고, 미리 그려 보기 · 캠퍼스는 달리는 동안 조금씩 마저 함 (frame의 chores)
+function need(id, light) {
+  const key = keyOf(id, light); clearTimeout(jobTimer);
+  if (!job && (worldKey !== key || warmed !== key)) job = { key, it: jobSteps(id, light), at: 0 };
+  lite = light; if (worldKey === key) return;
+  rushing = true; try { while (worldKey !== key && !job.it.next().done); } finally { rushing = false; } job.at = 0;
 }
 
 // ---------- 시작 / 끝 ----------
@@ -2514,9 +2584,7 @@ export function start(a) {
   const snap = api.snap();
   const light = !!snap.settings.lite || !!(api.lite && api.lite()), key = keyOf(snap.track, light); // 가벼운 그래픽: 메인 화면에서 모두에게 켰거나 이 폰에서 켰으면
   if (job && job.key !== key) dropJob(); // (미리 짓던 것이 다른 코스면 버림)
-  if (!job) lite = light;
-  if (worldKey !== key) { const it = job ? job.it : worldSteps(snap.track); rushing = true; while (worldKey !== key && !it.next().done); rushing = false; } // 대기실에서 다 못 지었으면 남은 것을 한 번에
-  dropJob();
+  need(snap.track, light); qt.key = '';
   root.hidden = false; layout();
   const mine = snap.players.find((p) => p.id === api.me().id), mySkin = mine ? mine.skin | 0 : 0;
   if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin || myKart.tier !== tierKey(mine) || myKart.lite !== lite)) { disposeKart(myKart); myKart = null; }
@@ -2534,6 +2602,7 @@ export function start(a) {
 export function stop() {
   running = false; setWatch(false); if (Sfx) Sfx.engineStop();
   clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
+  if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null;
   if (root) { root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
@@ -2551,7 +2620,7 @@ export const stage = {
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
   // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌
   draw({ now, go, dt, t, eye, aim }) {
-    castOn = true; castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
+    castOn = true; castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
     moveDevices(dt, t); moveScenery(t);
     for (const o of others.values()) {

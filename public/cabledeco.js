@@ -71,7 +71,7 @@
     const LEAD = 19, N0 = W0 - LEN - 0.9 - LEAD, WE = SW + 6.5, NC = Math.ceil((WE + zE - N0) / GAP), NG = Math.floor((C1 - C0) / GAP) + 1, fleet = (list, mat, uvs) => { let n = 0, ni = 0; for (const m of list) { m.at = n; n += m.v.length / 6; ni += m.idx.length; }
       const pos = new Float32Array(n * 3), col = uvs ? null : new Float32Array(n * 3), idx = new Uint16Array(ni), g = new THREE.BufferGeometry(); let k = 0; for (const m of list) { if (col) col.set(m.col, m.at * 3); for (const i of m.idx) idx[k++] = i + m.at; }
       const pa = new THREE.BufferAttribute(pos, 3); pa.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pa); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3)); else { const uv = new Float32Array(n * 2); for (const m of list) uv.set(m.uv, m.at * 2); const ua = new THREE.BufferAttribute(uv, 2); ua.setUsage(THREE.DynamicDrawUsage); g.setAttribute('uv', ua); } g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const q = {}, e = {}; let far = 0; sample((S0 + SW) / 2, q, 0); for (const s of [S0, C0, C1, WE]) { sample(s, e, 0); far = Math.max(far, Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2])); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q[0], q[1], q[2]), far + 32); const me = new THREE.Mesh(g, mat); me.name = 'mover'; world.add(me); return { me, pos, pa, list }; };
+      const q = {}, e = {}; let far = 0; sample((S0 + SW) / 2, q, 0); for (const s of [S0, C0, C1, WE]) { sample(s, e, 0); far = Math.max(far, Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2])); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q[0], q[1], q[2]), far + 32); const me = new THREE.Mesh(g, mat); me.name = 'mover'; world.add(me); me.onAfterRender = () => { for (const m of list) m.sent = m.told = true; }; return { me, pos, pa, list }; };
     const copy = (m) => ({ ...m, V: m.V || (m.V = new Float32Array(m.v)) }), fr = new Float64Array(80);
     // 건물 벽: 길은 벽 앞에서 아직 굽어 있고 벽은 길이 건물 안에서 뻗는 쪽을 똑바로 봄 → 객실을 길이 아니라 이 벽 면에서 자름 (안 그러면 한쪽은 벽 앞에 떠 있고 한쪽은 벽에 파묻힘)
     const kW = Math.round(B.s1 / ds), wall = []; sample(SW, wall, 0); wall.push(T.tx[kW], T.tz[kW], 0.55); // (0.55: 벽 겉면보다 조금 안쪽)
@@ -81,6 +81,9 @@
       if (w && s + zE + 7 > SW) { let i = 0; for (const c of m.sides) { const p0 = p; let over = 0; for (let j = 0; j < c; j++, i += 6) { const o = W[i] * 11, x = fr[o + 6], z = fr[o + 7], d = W[i + 2] * fr[o + 5] + W[i + 3], X = fr[o] + fr[o + 3] * d, Z = fr[o + 2] + fr[o + 4] * d, lim = (w[12] - (X - w[0]) * w[10] - (Z - w[2]) * w[11]) / (x * w[10] + z * w[11]); let dz = W[i + 1] * fr[o + 10]; if (dz > lim) { dz = lim; over++; }
         pos[p++] = X + x * dz; pos[p++] = fr[o + 1] + W[i + 4] + W[i + 5] * (fr[o + 9] - CH) + fr[o + 8] * dz; pos[p++] = Z + z * dz; } if (over === c) for (let k = p0; k < p; k++) pos[k] = pos[p0 + (k - p0) % 3]; } return; }
       for (let i = 0; i < n * 6; i += 6) { const o = W[i] * 11, dz = W[i + 1] * fr[o + 10], d = W[i + 2] * fr[o + 5] + W[i + 3]; pos[p++] = fr[o] + fr[o + 3] * d + fr[o + 6] * dz; pos[p++] = fr[o + 1] + W[i + 4] + W[i + 5] * (fr[o + 9] - CH) + fr[o + 8] * dz; pos[p++] = fr[o + 2] + fr[o + 4] * d + fr[o + 7] * dz; } };
+    // 화면(또는 뒷거울)에 들어올 만한 것만 자리를 셈하고, 바뀐 것만 그래픽 카드로 보냄. 안 보이는 것은 한 번 접어 둠 (자리는 P · Q에서 바로 나오니 다시 보일 때 그냥 놓으면 됨)
+    const mid = [], seen = (cam, g, c) => { sample(Math.max(Math.min(S0, C0), Math.min(Math.max(WE, C1), c)), mid, 0); const e = cam.matrixWorld.elements, x = mid[0] - e[12], y = mid[1] + 5 - e[13], z = mid[2] - e[14], d = Math.hypot(x, y, z); if (d < 60 || (g && Math.hypot(mid[0] - g.x, mid[2] - g.z) < 60)) return true; const f = -(x * e[8] + y * e[9] + z * e[10]); return f + 22 > d * 0.17 || (cam.userData.rear && d < 560); }; // (화면 가운데에서 80° 안: 화면 구석은 70°쯤, 나머지는 한 장 사이에 카메라가 도는 몫)
+    const put = (F, m, c, a, b, w) => { if (c === null && m.off) { if (!m.sent) F.pa.addUpdateRange(m.at * 3, m.v.length / 2); return; } m.off = c === null; m.sent = false; place(F, m, c, a, b, w); F.pa.addUpdateRange(m.at * 3, m.v.length / 2); }; // (v는 점마다 여섯 → 자리 셋이라 절반)
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), cabs = Array.from({ length: NC }, () => copy(core)), cars = Array.from({ length: NG }, () => copy(down[0])), FA = fleet([...cabs, ...cars], mat); yield;
 
     // 객실의 글자판: 앞 문틀 안쪽은 몇 층 높이인지 알려 주는 불빛 글자, 뒤는 이름
@@ -107,9 +110,10 @@
       else if (s >= 0) { const left = (S0 - s) / Math.max(26, sp * 0.93); off = wrap(S0 - V * left - P); want = V + clamp(off / Math.max(0.5, left), -20, 14) * clamp((sp - 12) / 10, 0, 1); } // 오는 중: 닿을 때 S0에 객실 한가운데가 오게 (서 있거나 기어가면 그냥 V)
       if (cut) { P += off; go = s < 0 ? V : Math.min(want, V); } else { go += (want - go) * (1 - Math.exp(-8 * dt)); P += go * dt; } P -= Math.floor((P - N0) / GAP) * GAP;
       Q = (Q + 15 * dt) % GAP; if (skin) { const v = 0.5 - P / GAP; skin.offset.y = v - Math.floor(v); } // (skin은 길 재질이 쓰는 바로 그 그림: 캠퍼스가 붙어 재질이 바뀌어도 같은 것)
-      for (let k = 0; k < NC; k++) { const c = shown(P + k * GAP), ok = c < WE + zE; place(FA, cabs[k], ok ? c : null, S0, WE, wall); place(FB, signs[k], ok ? c : null, S0, WE, wall); if (ok) { const r = uvOf(floorOf(T.ys[Math.min(iB, Math.round(c / ds))]) - F0), o = signs[k].at * 2; for (let i = 0; i < 8; i++) uvA.array[o + i] = r[i]; } }
-      for (let k = 0; k < NG; k++) { const c = C1 - Q - k * GAP; place(FA, cars[k], c < C0 ? null : c, C0, C1); }
-      FA.pa.needsUpdate = FB.pa.needsUpdate = uvA.needsUpdate = true; });
+      FA.pa.clearUpdateRanges(); FB.pa.clearUpdateRanges(); uvA.clearUpdateRanges();
+      for (let k = 0; k < NC; k++) { const c = shown(P + k * GAP), q = c < WE + zE && seen(cam, g, c) ? c : null, S = signs[k]; put(FA, cabs[k], q, S0, WE, wall); put(FB, S, q, S0, WE, wall); if (q === null) continue; const r = floorOf(T.ys[Math.min(iB, Math.round(c / ds))]) - F0; if (S.row !== r) { S.row = r; S.told = false; uvA.array.set(uvOf(r), S.at * 2); } if (!S.told) { uvA.addUpdateRange(S.at * 2, 8); uvA.needsUpdate = true; } } // (층 글자는 바뀔 때만)
+      for (let k = 0; k < NG; k++) { const c = C1 - Q - k * GAP; put(FA, cars[k], c < C0 || !seen(cam, g, c) ? null : c, C0, C1); }
+      for (const F of [FA, FB]) if (F.pa.updateRanges.length) F.pa.needsUpdate = true; });
 
     // ---------- 서 있는 것: 탑 · 줄 (햇빛을 받는 통) ----------
     const at = (s, d) => { const o = []; sample(s, o, 0); return frame(o[0] + o[3] * d, o[1], o[2] + o[4] * d, Math.atan2(o[6], o[7])); }, hw = (s) => T.hl[Math.round(s / ds)];
