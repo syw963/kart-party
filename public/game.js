@@ -2578,7 +2578,8 @@ function* jobSteps(track, light) {
   const key = keyOf(track, light), th = (Track.DEFS[track] || {}).theme; lite = light;
   if (th && th.campus && window.Campus && (worldKey !== key || !campus)) window.Campus.prefetch(th.campus.set).catch(() => {}); // 캠퍼스 묶음은 길을 짓는 동안 미리 받기 시작
   if (worldKey !== key) { dropLate(); yield* worldSteps(track); }
-  yield* warmSteps(); warmed = key; while (late) yield 60; if (cast) yield* cast.prepare();
+  yield* warmSteps(); warmed = key; if (window.Items && T.id === track) yield* window.Items.boxSteps(T); // (아이템 상자 자리도 미리 셈: 안 하면 출발하는 순간에 한 번에 셈)
+  while (late) yield 60; if (cast) yield* cast.prepare();
 }
 function pump() {
   if ((!job && !late) || running) return;
