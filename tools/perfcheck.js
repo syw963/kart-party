@@ -60,7 +60,7 @@ const stat = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length ||
 async function one(track) {
   const page = await B.open({ dsf: 2 }), cdp = await page.context().newCDPSession(page);
   if (SLOW > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW });
-  await page.evaluate(probe, { track, bots: BOTS, level: LVL, lite: E.LITE ? 1 : null, item: E.ITEM === '1' });
+  await page.evaluate(probe, { track, bots: BOTS, level: LVL, lite: E.LITE ? 1 : null, item: E.ITEM === '1' }); await B.settle(page);
   if (E.PROF) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 300 }); await cdp.send('Profiler.start'); }
   const total = Math.round((4.5 + SECS) * 60); let n = 0;
   while (n < total && await page.evaluate(([n, e]) => window.__pf.go(n, e), [60, EVERY])) n += 60;

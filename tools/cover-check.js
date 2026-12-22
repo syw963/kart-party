@@ -7,13 +7,14 @@ async function check(id) {
   const page = await B.open({});
   const out = await page.evaluate(async (id) => {
     const THREE = await import('/vendor/three.module.min.js'), g = window.__game, S = window.__practice.S, Tr = window.Track;
-    S.track = id; S.bots = 0; S.level = 1; S.laps = 1; window.__practice.watch(true); window.__practice.start();
+    S.track = id; S.bots = 0; S.level = 1; S.laps = 1; window.__practice.watch(true); window.__practice.start(); await window.__settle();
     let d = g.debug(); const real = d.renderer.render.bind(d.renderer); d.renderer.render = () => {};
     const world = d.scene.children.find((o) => o.children.some((c) => c.name === 'walls')), T = d.T, gl = d.renderer.getContext();
     // 땅 · 강: 그리는 순서와 깊이 설정은 그대로 두고 색만 형광 분홍으로 (이름이 없는 옛 판은 생김새로 찾음)
     for (const o of world.children) { const isGround = o.name === 'ground' || (o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width > 1000);
       const isRiver = o.name === 'river'; if (!isGround && !isRiver) continue;
       const m = o.material; m.map = null; m.vertexColors = false; m.color.set(0); if (m.emissive) m.emissive.set(0xff00ff); else m.color.set(0xff00ff); m.fog = false; m.needsUpdate = true; } // (재료를 바꿔 끼우면 그리는 순서가 달라지므로 같은 재료의 색만 바꿈)
+    { const c = world.children.find((o) => o.name === 'campus'), pink = new THREE.MeshBasicMaterial({ color: 0xff00ff, fog: false }); if (c) for (const o of c.children) if (o.name === 'campus-ground') o.material = pink; } // 원본 캠퍼스의 땅
     d.scene.fog = null;
     const v = new THREE.Vector3(), px = new Uint8Array(4), rows = [], AHEAD = [4, 8, 12, 16, 22, 28, 36, 46, 60]; let n = 0, pts = 0, bad = 0;
     for (let k = 0; k < 60 * 400; k++) {
@@ -22,7 +23,7 @@ async function check(id) {
       const me = d.me, cam = d.camera; if (me.hi < 0 || (T.wp && T.wp[me.hi]) || Math.abs(me.d) > T.hw[me.hi] + 1) continue;
       real(d.scene, cam); n++; const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; let here = 0;
       for (const a of AHEAD) { const i2 = ((Math.round((me.s + a) / T.ds) % T.N) + T.N) % T.N, hw = T.hw[i2] - 0.6;
-        if ((T.p2p && me.s + a > T.len) || Tr.hidden(T, me.s + a) || (T.wp && T.wp[i2])) continue;
+        if ((T.p2p && me.s + a > T.len) || Tr.hidden(T, me.s + a) || (T.wp && T.wp[i2]) || (T.gap && T.gap[i2])) continue; // (끊긴 자리에는 길이 없음)
         for (let q = -3; q <= 3; q++) { const dd = hw * q / 3, p = Tr.posAt(T, me.s + a, dd); if (Math.abs(p.y - me.y) > 12) continue;
           v.set(p.x, p.y + dd * (T.bk ? Tr.bankAt(T, me.s + a) : 0) + 0.02, p.z).project(cam); if (v.z > 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) continue;
           gl.readPixels(Math.round((v.x * 0.5 + 0.5) * (W - 1)), Math.round((v.y * 0.5 + 0.5) * (H - 1)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); pts++;

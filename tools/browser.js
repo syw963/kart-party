@@ -29,6 +29,8 @@ function initScript() {
   let vt = 1000, tid = 1, rafs = []; const timers = new Map();
   let seed = 12345; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const rnd = (() => { let s2 = 987654321; return () => { s2 = (s2 * 1103515245 + 12345) >>> 0; return s2 / 4294967296; }; })();
+  // 원본 캠퍼스를 얹는 코스(theme.campus): 묶음을 받아 붙일 때까지 (페이지 안에서 기다릴 때. fetch가 진짜 시간을 흘려 보냄)
+  window.__settle = async () => { for (let k = 0; k < 4000; k++) { const d = window.__game.debug(); if (!d.T || !d.T.theme || !d.T.theme.campus || !window.Campus || d.scene.getObjectByName('campus')) return; await (await fetch('/sw.js')).text(); } throw new Error('캠퍼스가 안 붙음'); };
   window.__real = performance.now.bind(performance); // (진짜 시계: tools/perfcheck.js가 계산 시간을 잴 때 씀)
   performance.now = () => vt; Date.now = () => 1.7e12 + vt;
   window.requestAnimationFrame = (cb) => { rafs.push({ id: tid, cb }); return tid++; };
