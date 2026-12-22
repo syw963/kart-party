@@ -5,7 +5,8 @@
 //    새 화면을 받았으면 게임 파일도 (끊기지 않는 한) 새것을 기다림. (예전 화면 + 새 kart.js가 섞이면 봇이 멈추는 등 고장남)
 //  - 웹(GitHub Pages)에 올렸을 때만 practice.html이 이 파일을 등록함. node server.js로 여는 게임에는 안 걸림.
 //  - 게임 파일을 새로 만들면 아래 FILES에 이름을 더해 주세요(안 더해도 인터넷이 될 때는 그냥 받아 씀).
-const CACHE = 'kart-practice-5'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
+const CACHE = 'kart-practice-6'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
+const BIG = 'kart-campus-1'; // 캠퍼스 묶음만 따로: 게임을 고쳐 위 번호가 바뀔 때마다 11MB를 다시 받지 않게 번호가 바뀌어도 남겨 둠 (묶음의 파일 이름이 바뀌어 옛 파일을 비워야 할 때만 이 번호를 올림)
 const FILES = [
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
   'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
@@ -16,16 +17,29 @@ const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
 const KEYS = new Set(FILES.map((f) => new URL(f, scope).href));
 const CAMPUS = new URL('campus/', scope).href; // 원본 캠퍼스 묶음(민사고 코스, 코스마다 약 11MB): 처음부터 다 받지 않고, 그 코스를 연 적이 있으면 저장해 둠
+const boxOf = (key) => key.startsWith(CAMPUS) ? BIG : CACHE;
+const same = (a, b) => { const t = a && a.headers.get('etag'); return !!t && t === b.headers.get('etag'); }; // 저장해 둔 것과 내용이 같음: 다시 쓰지 않음 (열 때마다 수 MB를 저장 공간에 다시 쓰면 그동안 화면이 버벅임)
 const keyOf = (url) => { const u = new URL(url); return u.origin + u.pathname; }; // ?v=…, ?t=…, ?next=… 는 떼고 저장
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => {
     const url = new URL(f, scope).href;
     return fetch(url, { cache: 'reload' }).then((r) => { if (r.ok) return c.put(url, r); }).catch(() => { /* 다음에 받을 때 저장 */ });
-  }))).then(() => self.skipWaiting()));
+  }))).then(moveBig).then(() => self.skipWaiting()));
 });
+// 예전 판은 캠퍼스 묶음도 번호 붙은 곳에 같이 저장했음: 지워지기 전에 옮겨 둠 (activate에서 하면 그동안 페이지의 요청이 모두 기다리므로 설치할 때. 한 파일씩, 못 옮긴 것은 다음에 받을 때 저장)
+async function moveBig() {
+  try {
+    const to = await caches.open(BIG);
+    for (const k of await caches.keys()) {
+      if (!k.startsWith('kart-practice-') || k === CACHE) continue;
+      const from = await caches.open(k);
+      for (const q of await from.keys()) if (q.url.startsWith(CAMPUS) && !await to.match(q.url)) await to.put(q.url, await from.match(q));
+    }
+  } catch (err) { /* 저장 공간이 모자람 등 */ }
+}
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('kart-practice-') && k !== CACHE).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => (k.startsWith('kart-practice-') || k.startsWith('kart-campus-')) && k !== CACHE && k !== BIG).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 const stale = new Set(); // 저장본 화면을 받은 페이지(client id): 그 페이지가 부르는 게임 파일도 저장본으로 줌
@@ -36,11 +50,13 @@ self.addEventListener('fetch', (e) => {
   if (!KEYS.has(key) && !key.startsWith(CAMPUS)) return; // 목록에 없는 것은 손대지 않음
   const nav = req.mode === 'navigate';
   if (!nav && e.clientId && stale.has(e.clientId)) { e.respondWith(caches.match(key).then((s) => s || fetch(req))); return; } // 저장본 화면: 같은 판의 저장본으로
-  const net = fetch(req).then((r) => {
-    if (r.ok && r.status === 200 && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+  const box = caches.open(boxOf(key)), have = box.then((c) => c.match(key)).catch(() => null);
+  let kept; // 저장이 끝나는 때
+  const net = fetch(req).then(async (r) => {
+    if (r.ok && r.status === 200 && r.type === 'basic' && !same(await have, r)) { const copy = r.clone(); kept = box.then((c) => c.put(key, copy)); }
     return r;
   });
-  e.waitUntil(net.catch(() => {})); // 늦게 와도 저장은 마저 함
+  e.waitUntil(net.then(() => kept).catch(() => {})); // 늦게 와도 저장은 마저 함
   e.respondWith((async () => {
     const saved = await caches.match(key);
     if (!saved) return net; // 아직 저장한 게 없음: 인터넷으로만
