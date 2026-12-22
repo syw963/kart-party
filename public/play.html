@@ -51,6 +51,7 @@
   /* 준비 버튼: 대기 화면을 어디까지 내려도 늘 아래에 보임 */
   #scr-wait { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
   #readybar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px calc(18px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); background: rgba(20, 21, 28, .94); border-top: 1px solid #2c2f3c; }
+  body.edit #readybar { display: none; } /* 버튼 위치를 옮기는 동안 */
   #readyinfo { flex: 0 1 190px; text-align: left; font-size: 13px; line-height: 1.4; font-weight: 700; color: #c9ccd8; word-break: keep-all; }
   #readyinfo b { display: block; font-size: 16px; color: #fff; }
   #ready { flex: 0 1 230px; width: auto; min-width: 0; padding: 14px 8px; font-size: 20px; }
@@ -160,19 +161,21 @@ window.__fs = (function () {
   var slot = (new URLSearchParams(location.search).get('p') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
   var KEY_NAME = 'kp_key' + slot, NAME_NAME = 'kp_name' + slot, TOKEN_NAME = 'kp_token' + slot, SKIN_NAME = 'kp_skin' + slot, KT_NAME = 'kp_kt' + slot;
   var SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'];
+  var mem = {}; // (저장을 막아 둔 브라우저에서도 이 화면이 떠 있는 동안은 기억함)
   var store = {
-    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장을 막아 둔 브라우저 */ } }
+    get: function (k) { var v = null; try { v = localStorage.getItem(k); } catch (e) { /* 막혀 있음 */ } return v == null && k in mem ? mem[k] : v; },
+    set: function (k, v) { mem[k] = String(v); try { localStorage.setItem(k, v); } catch (e) { /* 저장을 막아 둔 브라우저 */ } }
   };
-  // 이 기기의 이름: 폰 종류(브라우저가 알려 주는 이름)와 화면 크기로 만듦. 버튼 배치를 '계정 + 기기'로 기억하는 데 씀
-  // (주소가 바뀌면 폰에 저장한 것은 사라지지만, 이 이름은 같은 폰이면 언제나 같음)
-  var DEV = (function () {
-    var src = navigator.userAgent + '|' + Math.max(screen.width, screen.height) + 'x' + Math.min(screen.width, screen.height) + '@' + (window.devicePixelRatio || 1) + '|' + slot;
+  // 이 기기의 이름: 폰 종류(브라우저가 알려 주는 이름)와 화면 크기로 만듦. 버튼 배치를 '계정(로그인 안 했으면 닉네임) + 기기'로 기억하는 데 씀
+  // (주소가 바뀌면 폰에 저장한 것은 사라지지만, 이 이름은 같은 폰이면 언제나 같음. 브라우저 · 운영체제의 버전 숫자는 업데이트할 때마다 바뀌므로 뺌)
+  function devName(ua) {
+    var src = ua + '|' + Math.max(screen.width, screen.height) + 'x' + Math.min(screen.width, screen.height) + '@' + (window.devicePixelRatio || 1) + '|' + slot;
     var h1 = 2166136261, h2 = 5381;
     for (var i = 0; i < src.length; i++) { var c = src.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (Math.imul(h2, 33) + c) | 0; }
     return 'd' + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
-  })();
-  var LAYOUT_NAME = 'kp_layout', LITE_NAME = 'kp_lite';
+  }
+  var DEV = devName(navigator.userAgent.replace(/(\/|OS |Android |rv:)[\w.]*\d[\w.]*/g, '$1')), DEV0 = devName(navigator.userAgent); // DEV0: 버전 숫자를 빼기 전에 쓰던 이름 (그때 계정에 저장한 배치를 찾을 때만 씀)
+  var LAYOUT_NAME = 'kp_layout', LAYOUT_AT = 'kp_layout_at', LAYOUT_BY = 'kp_layout_by', LAYOUT_WHO = 'kp_layout_who', LITE_NAME = 'kp_lite'; // 버튼 배치 · 바꾼 때 · 바꾼 계정(로그인 안 했으면 '') · 바꾼 닉네임
   var key = store.get(KEY_NAME);
   if (!key || key.length < 8) {
     key = '';
@@ -183,7 +186,7 @@ window.__fs = (function () {
   var HUB = window.HUB || null, hubJoined = false; // 허브로 들어왔으면: 로그인은 허브 계정, 닉네임도 허브에서 정한 것
   $('name').value = (HUB && HUB.name) || store.get(NAME_NAME) || '';
 
-  var ws = null, me = null, snap = null, snapAt = 0, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '';
+  var ws = null, me = null, snap = null, snapAt = 0, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '', authing = false;
 
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   var api = {
@@ -197,9 +200,29 @@ window.__fs = (function () {
 
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-    ws.onopen = function () { retry = 300; send({ t: 'hello', key: key }); if (HUB) { if (HUB.token) send({ t: 'auth', hub: HUB.token, dev: DEV }); return; } var tk = store.get(TOKEN_NAME); if (tk) send({ t: 'auth', token: tk, dev: DEV }); };
+    ws.onopen = function () {
+      retry = 300; send({ t: 'hello', key: key });
+      var tk = HUB ? HUB.token : store.get(TOKEN_NAME); authing = !!tk;
+      if (tk) send(HUB ? { t: 'auth', hub: tk, dev: DEV, dev0: DEV0 } : { t: 'auth', token: tk, dev: DEV, dev0: DEV0 });
+    };
     ws.onmessage = onMessage;
     ws.onclose = function () { if (stopped) return; setTimeout(connect, retry); retry = Math.min(2000, retry * 1.6); };
+  }
+
+  // 버튼 배치: 이 폰에 있는 것과 서버에 있는 것 중 '나중에 바꾼 쪽'을 씀 (시각은 둘 다 이 폰의 시계). 서버에는 '계정 + 기기'와 '닉네임 + 기기' 두 곳에 있음:
+  //  컴퓨터 주소가 바뀌면 폰에 저장한 것도 로그인도 사라지므로, 로그인하지 않고 닉네임만 넣고 들어와도 돌아오게
+  function myLayout() { var v = null; try { v = JSON.parse(store.get(LAYOUT_NAME) || 'null'); } catch (e) { /* 깨진 것 */ } return v && typeof v === 'object' && Object.keys(v).length ? v : null; }
+  function syncLayout(id, v, at, by) { // id: 계정 (''이면 닉네임으로 기억한 것), v · at · by: 서버에 있는 배치 (없으면 null) · 바꾼 때 · 바꾼 계정
+    var mine = myLayout(), myBy = store.get(LAYOUT_BY) || '', same = id && myBy ? myBy === id : store.get(LAYOUT_WHO) === myName() && (!id || !!mine); // same: 같은 사람이 바꾼 것인지 (폰 하나를 여럿이 쓸 때 남이 바꾼 배치가 서버에 있는 내 것을 덮지 않게)
+    if (v && !(layoutAt() > (at || 0) && (same || !id))) { store.set(LAYOUT_NAME, JSON.stringify(v)); store.set(LAYOUT_AT, at || 0); store.set(LAYOUT_BY, by || ''); store.set(LAYOUT_WHO, myName()); if (game) game.setLayout(v, at); }
+    else if (v ? same : mine) { if (id) store.set(LAYOUT_BY, id); store.set(LAYOUT_WHO, myName()); putLayout(mine); } // (다른 닉네임으로 바꾼 것이면 폰에 있는 것을 그대로 쓰되, 서버에 있는 이 닉네임 것은 둠)
+  }
+  function myName() { return store.get(NAME_NAME) || ''; }
+  function layoutAt() { return Number(store.get(LAYOUT_AT)) || 0; }
+  function putLayout(v) { send({ t: 'layout', dev: DEV, name: myName(), v: v || {}, at: layoutAt(), by: store.get(LAYOUT_BY) || '' }); }
+  function shareLayout() { // 참가했거나 로그인 상태가 정해졌을 때: 로그인했으면 닉네임 쪽에도 남겨 두고, 안 했으면 이 닉네임으로 남겨 둔 것이 있는지 물어봄
+    if (!me || authing) return;
+    if (!acct) send({ t: 'getlayout', dev: DEV, name: myName() }); else if (myLayout()) putLayout(myLayout());
   }
 
   function onMessage(ev) {
@@ -207,18 +230,20 @@ window.__fs = (function () {
     try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.t === 'w' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb') { if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'grid') { lastGrid = m; if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'layout') { if (!acct && !authing) syncLayout('', m.v, m.at, m.by); return; }
     if (m.t === 'acct') { // 로그인 · 회원가입 · 로그아웃 결과
+      authing = false;
       if (m.ok && !m.out) {
         acct = m; if (m.token) store.set(TOKEN_NAME, m.token); acctMsg = '';
-        if (m.layout) { store.set(LAYOUT_NAME, JSON.stringify(m.layout)); if (game) game.setLayout(m.layout); } // 이 계정이 이 기기에서 쓰던 버튼 배치
-        else { var mine = null; try { mine = JSON.parse(store.get(LAYOUT_NAME) || 'null'); } catch (e) { mine = null; } if (mine && typeof mine === 'object' && Object.keys(mine).length) send({ t: 'layout', dev: DEV, v: mine }); } // 계정에 아직 없으면 지금 배치를 올려 둠
+        syncLayout(m.id, m.layout, m.layoutAt, m.id); // 이 계정이 이 기기에서 쓰던 버튼 배치
       }
       else if (m.ok) { acct = null; store.set(TOKEN_NAME, ''); acctMsg = ''; }
       else { if (m.code === 'expired') store.set(TOKEN_NAME, ''); if (!m.quiet) acctMsg = { bad_id: '아이디는 2~16자 (한글 · 영문 · 숫자 · _)', bad_pw: '비밀번호를 입력해 주세요', taken: '이미 있는 아이디예요', wrong: '아이디나 비밀번호가 달라요', in_use: '다른 폰에서 쓰고 있는 계정이에요', full: '계정을 더 만들 수 없어요', hub: '로그인은 게임 고르는 화면(허브)에서 해요' }[m.code] || '다시 시도해 주세요'; }
-      render(); return;
+      shareLayout(); render(); return;
     }
     if (m.t === 'you') {
       me = m.id ? m : null;
+      shareLayout();
       if (me) { send({ t: 'skin', v: Number(store.get(SKIN_NAME)) || 0 }); send({ t: 'kt', v: myKt() }); } // 이 폰에서 골라 둔 카트 모양과 종류
       if (!me && joinLater) join();
       if (!me && m.reason === 'kicked') joinMsg = '메인 화면에서 내보냈어요';
@@ -236,18 +261,20 @@ window.__fs = (function () {
   function loadGame() {
     if (game || loading) return;
     loading = true;
-    Promise.all([import('/game.js'), import('/cast.js').catch(function (e) { console.warn('중계를 못 켬', e); })]).then(function (got) { game = got[0]; window.__game = game; window.__cast = got[1]; if (got[1]) game.useCast(got[1]); loading = false; syncGame(); prep(); }) // (cast.js: 들어온 뒤 보는 중계와 명장면. 못 받아도 게임은 됨)
+    Promise.all([import('/game.js'), import('/cast.js').catch(function (e) { console.warn('중계를 못 켬', e); })]).then(function (got) { game = got[0]; game.setLayout(myLayout() || {}, layoutAt()); /* (받는 동안 서버에서 온 배치) */ window.__game = game; window.__cast = got[1]; if (got[1]) game.useCast(got[1]); loading = false; syncGame(); prep(); }) // (cast.js: 들어온 뒤 보는 중계와 명장면. 못 받아도 게임은 됨)
       .catch(function (e) { loading = false; joinMsg = '게임을 불러오지 못했어요: ' + (e && e.message); render(); });
   }
   // 경기에 들어가 있으면 3D 화면을 켜고, 대기실로 돌아오면 끔
   var joinLater = false;
+  var onTrack = ''; // 주행 화면을 켠 코스
   var held = false; // 경기 결과에서 바로 맵 밴으로 넘어옴 = 폰을 가로로 쥐고 있음 (화면 회전을 잠근 폰은 맵 밴 화면도 주행 화면처럼 돌려서 그림)
   function syncGame() {
     var racing = !!(me && snap && snap.phase !== 'lobby' && snap.players.some(function (p) { return p.id === me.id && p.racing; }));
     if (racing && !gameOn) {
       if (!game) { loadGame(); return; }
-      gameOn = true; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
+      gameOn = true; onTrack = snap.track; window.scrollTo(0, 0); game.start(api); // (대기 화면을 내려 둔 채 시작하면 주소창이 숨었다가 경기 중에 다시 나오며 화면이 줄어듦 → 맨 위로 올려서 주소창이 나온 크기로 시작)
     } else if (!racing && gameOn) { gameOn = false; game.stop(); held = true; }
+    else if (racing && snap.phase === 'race' && snap.track !== onTrack) { onTrack = snap.track; game.stop(); game.start(api); } // 코스 랜덤: 결과 화면에서 바로 다른 코스로 넘어감 → 새 코스로 다시 켬 (안 하면 앞 코스가 그대로 보임)
     if (!snap || snap.phase !== 'pick') held = false;
     renderReady();
   }
@@ -404,8 +431,11 @@ window.__fs = (function () {
   $('go').addEventListener('click', join);
   $('name').addEventListener('keydown', function (e) { if (e.key === 'Enter') join(); });
   $('leave').addEventListener('click', function () { send({ t: 'leave' }); });
-  // 버튼 배치: 게임 화면의 버튼을 띄워 놓고 옮기거나 크기를 바꿈 (이 폰에만 저장)
-  $('btnedit').addEventListener('click', function () { if (game) game.editLayout(); else loadGame(); });
+  // 버튼 배치: 게임 화면의 버튼을 띄워 놓고 옮기거나 크기를 바꿈 (이 폰과 서버에 저장)
+  $('btnedit').addEventListener('click', function () { // (옮기는 동안에는 아래쪽 준비 줄을 치움: 버튼을 가려서 못 잡음)
+    if (!game) return loadGame();
+    if (game.editLayout(function () { document.body.classList.remove('edit'); })) document.body.classList.add('edit');
+  });
   // 닉네임 바꾸기: 대기실에 있을 때만 (경기 중에는 서버가 바꾸지 않음)
   $('renbtn').addEventListener('click', function () { $('renbtn').hidden = true; $('renform').hidden = false; $('newname').value = me ? me.name : ''; $('newname').focus(); $('newname').select(); });
   function rename() {
@@ -419,8 +449,8 @@ window.__fs = (function () {
   $('newname').addEventListener('keydown', function (e) { if (e.key === 'Enter') rename(); });
   $('retry').addEventListener('click', function () { location.reload(); });
   function fmtRec(ms) { var cs = Math.floor(Math.max(0, ms) / 10), m = Math.floor(cs / 6000); return m + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0'); }
-  function account(kind) { acctMsg = ''; send({ t: kind, id: $('aid').value.trim(), pw: $('apw').value, dev: DEV }); $('apw').value = ''; }
-  window.addEventListener('kp-layout', function (e) { if (acct) send({ t: 'layout', dev: DEV, v: e.detail || {} }); }); // 버튼을 옮기면 계정에도 저장
+  function account(kind) { acctMsg = ''; send({ t: kind, id: $('aid').value.trim(), pw: $('apw').value, dev: DEV, dev0: DEV0 }); $('apw').value = ''; }
+  window.addEventListener('kp-layout', function (e) { store.set(LAYOUT_NAME, JSON.stringify(e.detail.v)); store.set(LAYOUT_AT, e.detail.at); store.set(LAYOUT_BY, acct ? acct.id : ''); store.set(LAYOUT_WHO, myName()); putLayout(e.detail.v); }); // 버튼을 옮기면 서버(계정 · 닉네임)에도 저장
   $('alogin').addEventListener('click', function () { account('login'); });
   $('asignup').addEventListener('click', function () { account('signup'); });
   $('apw').addEventListener('keydown', function (e) { if (e.key === 'Enter') account('login'); });

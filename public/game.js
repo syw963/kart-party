@@ -113,6 +113,7 @@ const CSS = `
 #game.edit .editbar { display: flex; }
 #game.edit canvas.view, #game.edit .big, #game.edit .warn, #game.edit .toast, #game.edit .result, #game.edit .keys, #game.edit .perf, #game.edit .time, #game.edit .lap, #game.edit .place { display: none !important; }
 #game.edit .btn { display: grid !important; }
+#game.edit .bItem2 { display: none !important; } /* (아이템전의 둘째 칸은 부스터 버튼 안에 붙어 있음) */
 #game.edit .btn.sel { outline: 3px dashed #ffd23a; outline-offset: 5px; }
 #game { --dir: min(136px, 17vmax); } /* 방향키 크기: 화면 긴 쪽의 17% (최대 136px) */
 #game .bL, #game .bR { width: var(--dir); height: var(--dir); bottom: calc(16px + var(--sb)); font-size: 52px; border-radius: 28px; }
@@ -137,7 +138,8 @@ const CSS = `
 #game.pc .keys { display: block; }
 #game .time.hurry { top: calc(8px + var(--st)); font-size: 23px; background: rgba(255,61,60,.92); } /* 1등이 들어온 뒤: 이 안에 못 들어오면 리타이어 */
 /* 중계 · 다시 보기 · 결과가 나오는 동안에는 주행 화면의 버튼과 계기를 치움 */
-#game.watch .btn, #game.watch .ui:not(.result), #game.res .btn, #game.res .ui:not(.result) { display: none !important; }
+#game.watch .ui:not(.result), #game.res .ui:not(.result) { display: none !important; }
+#game.watch .btn, #game.res .btn { visibility: hidden !important; } /* (display: none으로 치우면 크기가 0으로 재져서, 그동안 applyLayout이 불릴 때 옮겨 둔 버튼이 기본 자리로 돌아감) */
 /* 결과: 뒤의 다시 보기가 비치게 투명하게, 오른쪽에. 순위가 길면 순위만 굴리고 준비 버튼은 늘 보임 */
 #game .result { inset: 0; display: none; align-items: center; justify-content: flex-end; padding: calc(8px + var(--st)) calc(12px + var(--sr)) calc(8px + var(--sb)) 0; background: linear-gradient(90deg, rgba(10,12,18,0) 38%, rgba(10,12,18,.42)); pointer-events: auto; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 #game .result.on { display: flex; }
@@ -1756,16 +1758,18 @@ const itemOn = () => !!(items && items.on);
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
 // 버튼마다 { x, y, s }: 가운데 위치(게임 화면 가로 · 세로에 대한 비율)와 크기 배율. 없는 버튼은 기본 자리.
 const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake'];
-let custom = {}, editing = false, editSel = null, editDrag = null, editDone = null;
-try { const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); if (v && typeof v === 'object') custom = v; } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
-function saveCustom(quiet) {
-  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(custom)); } catch (e) { /* 무시 */ }
-  if (!quiet) window.dispatchEvent(new CustomEvent('kp-layout', { detail: custom })); // 로그인해 있으면 play.html이 서버(계정)에도 저장
+let custom = {}, savedAs = '{}', savedAt = 0, editing = false, editSel = null, editDrag = null, editDone = null; // savedAs · savedAt: 마지막으로 저장한 내용과 바꾼 때
+try { const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); if (v && typeof v === 'object') { custom = v; savedAs = JSON.stringify(v); } savedAt = Number(localStorage.getItem(LAYOUT_KEY + '_at')) || 0; } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
+function saveCustom() { // 버튼을 옮기거나 크기를 바꿨을 때. 바꾼 때도 같이 적어 둠 (서버에 있는 것과 어느 쪽이 나중 것인지 견줄 때 씀)
+  const s = JSON.stringify(custom); if (s === savedAs) return; // (편집 화면을 열었다가 그대로 닫은 것은 바꾼 것이 아님)
+  savedAs = s; savedAt = Math.max(Date.now(), savedAt + 1); // (폰의 시계를 앞으로 돌려 놓고 바꾼 적이 있어도, 새로 바꾼 것이 언제나 더 나중)
+  try { localStorage.setItem(LAYOUT_KEY, s); localStorage.setItem(LAYOUT_KEY + '_at', String(savedAt)); localStorage.removeItem(LAYOUT_KEY + '_by'); } catch (e) { /* 무시 */ }
+  window.dispatchEvent(new CustomEvent('kp-layout', { detail: { v: custom, at: savedAt } })); // play.html이 누가 바꿨는지 적고 서버(계정 · 닉네임)에도 저장
 }
-// 계정에 저장돼 있던 버튼 배치를 받아서 씀 (로그인했을 때)
-export function setLayout(v) {
-  if (!v || typeof v !== 'object' || JSON.stringify(v) === JSON.stringify(custom)) return;
-  custom = v; saveCustom(true);
+// 서버에 저장돼 있던 버튼 배치를 받아서 씀 (이 폰의 저장소에는 play.html이 이미 적어 둠)
+export function setLayout(v, at) {
+  savedAt = at || 0; if (!v || typeof v !== 'object' || JSON.stringify(v) === JSON.stringify(custom)) return;
+  custom = v; savedAs = JSON.stringify(v);
   if (root && !root.hidden) layout();
 }
 function applyLayout() {
@@ -2251,6 +2255,7 @@ function drawMap(x, z, yaw) {
   c.lineJoin = 'round'; c.lineWidth = 3; c.fillStyle = api.me().color; c.fill(); c.strokeStyle = '#fff'; c.stroke();
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
+function resultOn(v) { els.result.classList.toggle('on', v); root.classList.toggle('res', v); }
 function showResult(snap) {
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id), mineKt = snap.mine && snap.mine.kt != null ? snap.mine.kt | 0 : myKt; // mine.kt: 서버가 이 폰에만 알려 주는 내 카트 종류
   els.rTitle.textContent = mine ? mine.place + '등' : '경기 끝';
@@ -2278,7 +2283,7 @@ function showResult(snap) {
     els.rReady.classList.toggle('on', mp.ready); els.rReady.textContent = mp.ready ? '준비 완료 ✓' : '다음 판 준비';
     els.rInfo.textContent = snap.autoAt ? '모두 준비했어요. 곧 시작해요!' : `준비 ${hs.filter((p) => p.ready).length}/${hs.length} · ` + (mp.ready ? '다른 사람을 기다려요 (누르면 취소)' : '모두 누르면 다음 판이 저절로 시작돼요');
   }
-  els.result.classList.add('on'); root.classList.add('res');
+  resultOn(true);
 }
 
 // ---------- 서버 소식 ----------
@@ -2309,7 +2314,7 @@ function applyGrid(m) {
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
-  els.result.classList.remove('on'); root.classList.remove('res');
+  resultOn(false);
 }
 export function onMessage(m) {
   if (!built) return;
@@ -2364,7 +2369,8 @@ function applyState(snap) {
   phase = snap.phase; goAt = snap.goAt; lapsTotal = snap.laps; bumpOn = !!snap.settings.bump; infOn = !!snap.settings.inf; basicOn = !!snap.settings.basic;
   syncOthers(snap);
   finishedBefore(snap);
-  if (phase === 'result') showResult(snap); else { els.result.classList.remove('on'); root.classList.remove('res'); }
+  if (phase === 'race' && !finished) setWatch(false); // (출발 자리 소식과 이 소식 사이에 화면이 한 장 그려지면, 아직 결과인 줄 알고 다시 보기로 돌아가 있음 → 그대로 두면 다음 판 내내 버튼 없이 중계만 보임)
+  if (phase === 'result') showResult(snap); else resultOn(false);
 }
 function finishedBefore(snap) { // 들어온 뒤에 새로 고침했거나 다시 접속했을 때
   const my = api.me(), mine = my && snap.players.find((p) => p.id === my.id); if (phase === 'race' && me && !finished && mine && mine.fin != null) { finish(mine.place, mine.fin); finAt = -1e9; }
@@ -2454,7 +2460,7 @@ export function stop() {
   clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null;
-  if (root) root.hidden = true;
+  if (root) { root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
 }
 // ---------- 중계 화면 (cast.js가 씀. 메인 화면은 늘, 폰은 watching일 때) ----------
 // 메인 화면에는 '내 차'가 없음. 코스 · 차 · 장치 · 아이템 그림은 폰과 똑같은 것을 쓰고, 어느 시각을 어디서 볼지는 cast.js가 정함.

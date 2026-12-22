@@ -1,5 +1,5 @@
 // 준비 → 저절로 시작 → 맵 밴 → 추첨 → 경기 → 결과 → 다음 판까지를 진짜 서버 + 진짜 화면(메인 화면 1 · 폰 3, 헤드리스 크로미움)으로 돌려 봄
-//   node tools/pick-live.js [사진 폴더]     (PART=1: 맵 밴부터 출발까지 · 직접 고르기, PART=2: 결과 화면에서 다음 판으로. 둘 다 40초 안쪽)
+//   node tools/pick-live.js [사진 폴더]     (PART=1: 맵 밴부터 출발까지 · 직접 고르기, PART=2: 결과 화면에서 다음 판으로, PART=3: 코스 랜덤으로 결과 화면에서 다음 판으로. 저마다 40초 안쪽)
 //   폰 1은 세로, 폰 2는 가로, 폰 3은 작은 세로 폰. 경기는 끝까지 달리지 않음: 폰 셋이 한꺼번에 끊기면 서버가 경기를 끝내는 것을 써서 결과 화면으로 감
 const { spawn } = require('child_process'), path = require('path'), { chromium } = require('playwright');
 const dir = process.argv[2] || '', part = Number(process.env.PART) || 0, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,4 +51,12 @@ async function two() {
   await phones[0].locator('#scr-pick .pv-t').nth(1).tap(); await wait(100); s = await snap(); ok(s.pick.out.join() === '1', '돌려 그린 맵 밴 화면(세로 폰)에서도 누른 칸이 맞음', s.pick.out.join()); await shot(phones[0], 'next-phone1'); await shot(phones[1], 'next-phone2');
   ok(await until(async () => await phase() === 'race', 8000) >= 0 && (await snap()).players.every((p) => p.racing), '넷이 다음 경기 시작'); await end();
 }
-(async () => { if (part !== 2) await one(); if (part !== 1) await two(); process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); srvs.forEach((s) => s.kill()); process.exit(1); });
+async function three() {
+  const { url, host, phones, snap, phase, until, end } = await room(3933, { COUNT_MS: '600' }, 0);
+  await host.evaluate(() => { window.__host.send({ t: 'set', k: 'random', v: true }); window.__host.send({ t: 'start' }); }); ok(await until(async () => await phase() === 'race', 8000) >= 0, '코스 랜덤으로 시작'); await wait(900); const t0 = (await snap()).track;
+  await Promise.all(phones.map((p) => p.goto('about:blank'))); await wait(100); await Promise.all(phones.map((p) => p.goto(url + '/')));
+  ok(await until(async () => await phase() === 'result', 8000) >= 0, '경기 끝: 결과 화면'); await Promise.all(phones.map((p) => p.waitForSelector('#game .result.on .rdy', { state: 'visible', timeout: 25000 })));
+  for (const p of phones) await p.tap('#game .result .rdy'); ok(await until(async () => await phase() === 'race', 8000) >= 0, '모두 준비: 바로 다음 경기'); await wait(600); const t1 = (await snap()).track;
+  const seen = await Promise.all(phones.map((p) => p.waitForFunction((id) => { const d = window.__game.debug(); return d.running && d.phase === 'race' && d.T && d.T.id === id; }, t1, { timeout: 15000 }).then(() => t1, () => p.evaluate(() => window.__game.debug().T.id)))); ok(t1 !== t0 && seen.every((x) => x === t1), '폰 셋 모두 새 코스가 보임', t0 + ' → ' + t1 + ' · 폰: ' + seen.join()); await end();
+}
+(async () => { if (!part || part === 1) await one(); if (!part || part === 2) await two(); if (!part || part === 3) await three(); process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); srvs.forEach((s) => s.kill()); process.exit(1); });
