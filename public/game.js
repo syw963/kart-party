@@ -841,7 +841,7 @@ function* worldSteps(id) {
   //  말린 길이 있는 코스(신들의 탑)만 예외: 통의 아랫부분이 땅속에 묻혀 있어서 잔디가 가려 줘야 함 (그 코스의 길은 땅에서 3m 넘게 떠 있음)
   const sunk = !T.hasRoll;
   // 땅 모양이 따로 있는 코스 (theme.terrain, icedeco.js): 평평한 잔디 대신 길 높이를 따라 솟은 땅과 바다. land.h(x, z) = 땅 높이, land.foot([x, y, z]) = 그 자리 길 옆면이 내려갈 높이
-  const land = th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, box: [x0, x1, z0, z1] }) : null;
+  const land = th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, lite, box: [x0, x1, z0, z1] }) : null;
   const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
   if (ground) { ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); } // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
@@ -857,7 +857,7 @@ function* worldSteps(id) {
   const road = pair(th.road, '#565b68', '#5f6472'), kerb = pair(th.kerb, '#e23d3d', '#f4f4f4'), white = col('#e4e6ec'), dash = col('#d9dbe2');
   // 구역마다 다른 옷 (theme.skins · skinAt · skinArea, 그림은 towndeco.js): 바닥 그림과 연석 · 벽 색. 없는 코스 · 없는 자리는 위의 색 그대로
   const town = th.town && window.TownDeco ? window.TownDeco : null, skins = {}, floors = {};
-  if (town) for (const k in th.skins) { const q = th.skins[k]; skins[k] = { floor: q.floor, kerb: pair(q.kerb), wall: pair(q.wall), top: pair(q.top), bank: pair(q.bank), grass: q.grass ? pair(q.grass) : null, zone: q.zone, ramp: q.ramp ? [...pair(q.ramp.slice(0, 2)), q.ramp[2] || 2] : null }; } // (ramp: [색, 색, 줄무늬 한 칸 m] = 이 옷을 입은 점프대의 줄무늬)
+  if (town) for (const k in th.skins) { const q = th.skins[k]; skins[k] = { floor: q.floor, kerb: pair(q.kerb), wall: pair(q.wall), top: pair(q.top), bank: pair(q.bank), grass: q.grass ? pair(q.grass) : null, zone: q.zone, thin: !!q.thin, ramp: q.ramp ? [...pair(q.ramp.slice(0, 2)), q.ramp[2] || 2] : null }; } // (thin: 땅 모양이 있는 코스의 떠 있는 길에서 땅까지 옹벽을 안 세우고 얇은 길판만. ramp: [색, 색, 줄무늬 한 칸 m] = 이 옷을 입은 점프대의 줄무늬)
   const skinRows = new Map(), skinRow = (C) => { let r = skinRows.get(C); if (!r) { const k = C === T ? -1 : T.links.indexOf(C); r = town ? (th.skinAt || []).filter((q) => q[0] === k) : []; skinRows.set(C, r); } return r; };
   const skinOf = (C, s) => { for (const q of skinRow(C)) if (s >= q[1] && s < q[2]) return skins[q[3]]; return null; }, skinA = town && skins[th.skinArea], skinFor = (A) => (town && skins[A.skin]) || skinA; // skinFor: 광장 · 섬 하나하나의 옷 (areas · islands의 skin, 없으면 skinArea)
   const shade = town ? town.shades(T, th.town) : null;
@@ -872,7 +872,7 @@ function* worldSteps(id) {
   const launchAt = (C, s) => C.jumps.some((j) => (j[3] > 0 || j[4] > 0) && s >= j[0] - 0.5 && s < j[1] + 0.5); // 점프존(속도를 정해 날려 보내는 발판): 빨강/흰 줄무늬
   const launchC = [col('#ff3b3b'), col('#fff4f0')];
   const rampAt = (C, s) => { const r = skinOf(C, s); return r && r.ramp ? r.ramp[Math.floor(s / r.ramp[2]) % 2] : (launchAt(C, s) ? launchC : rampC)[Math.floor(s / 2) % 2]; }; // 점프대 줄무늬 색
-  const zoneC = { boost: [col('#ff8a1f'), col('#ffc93a')], slow: [col('#6b4a2b'), col('#7d5a36')], ice: [col('#d8f3ff'), col('#aee0f7')], grass: [col('#7cc45f'), col('#8bd06c')] }; // 지대 색: 가속(주황 · 노랑) · 감속(진흙) · 빙판 · 풀밭
+  const zoneC = { boost: [col('#ff8a1f'), col('#ffc93a')], slow: [col('#6b4a2b'), col('#7d5a36')], ice: [col('#d8f3ff'), col('#aee0f7')], grass: [col('#7cc45f'), col('#8bd06c')] }; for (const k in th.zoneC) zoneC[k] = pair(th.zoneC[k]); // 지대 색: 가속(주황 · 노랑) · 감속(진흙) · 빙판 · 풀밭 (theme.zoneC로 바꿀 수 있음)
   // 네거리(평면 교차): 본 코스의 i번 자리 근처의 점 (x, z)가 가로지르는 다른 구간의 길 안(m만큼 안쪽)인지. 그런 자리에는 벽 · 연석 · 선을 안 그림
   const xo = {}, hasX = T.xings.length > 0;
   const inCross = (i, x, z, m) => {
@@ -1088,7 +1088,8 @@ function* worldSteps(id) {
   flows = [];
   for (const k in floors) { // 구역마다 다른 바닥 그림
     yield;
-    const f = floors[k], tex = canvasTex(512, 512, f.def.draw); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy()); // (길바닥이 화면의 절반이라 폰에는 2면 충분)
+    const f = floors[k], fp = (lite && th.liteFloor) || 512, tex = canvasTex(fp, fp, (c) => { if (fp !== 512) c.scale(fp / 512, fp / 512); f.def.draw(c, 512, 512); }); // (theme.liteFloor: 바닥 그림이 많은 코스는 가벼운 그래픽에서 작게 그림)
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy()); // (길바닥이 화면의 절반이라 폰에는 2면 충분)
     if (f.def.flow) flows.push({ tex, k: f.def.flow / f.def.l }); // 흐르는 바닥(물길): 1초에 flow m씩 앞으로
     yield* addCut('road', new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide }), { position: [f.p, 3], uv: [f.u, 2], color: [f.c, 3] });
   }
@@ -1139,7 +1140,7 @@ function* worldSteps(id) {
       const dr = C === T && doorOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2);
       quad(a, b, up(a, WH), up(b, WH), dr ? doorC[i % 2] : wallC[k], wp, wc);
       quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), dr ? doorC[(i + 1) % 2] : topC[k], wp, wc);
-      if (T.ledge && Math.min(a[1], b[1]) > 2.5) quad(up(a2, -DECK), up(b2, -DECK), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 떠 있는 길: 길판 두께만큼만
+      if (T.ledge && Math.min(a[1], b[1]) > 2.5 && (!land || (sk && sk.thin))) quad(up(a2, -DECK), up(b2, -DECK), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 떠 있는 길: 길판 두께만큼만
       else if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) quad(up(a2, -0.8), up(b2, -0.8), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 다리 옆판
       else if (a[1] > 0.06 || b[1] > 0.06) quad(low(a2), low(b2), up(a2, WH), up(b2, WH), bankC[k], wp, wc);
     }
@@ -1215,7 +1216,7 @@ function* worldSteps(id) {
     for (let k = 0; k < 3; k++) { const x = 10 + k * 38; c.beginPath(); c.moveTo(x, 8); c.lineTo(x + 16, 8); c.lineTo(x + 34, 32); c.lineTo(x + 16, 56); c.lineTo(x, 56); c.lineTo(x + 18, 32); c.closePath(); c.fill(); }
   });
   // (표지판은 카메라 눈높이(차 위 2.3m)보다 위에 둠: 눈높이에 있으면 바깥쪽으로 붙어 돌 때 화면의 1/4을 가림 → 기둥 위로 올려서 길을 안 가리게)
-  const turn = th.sign === 'turn', turnTex = () => canvasTex(128, 128, (c) => { // theme.sign: 'turn' = 꺾인 화살표를 그린 네모 판 (기본은 붉은 갈매기 판)
+  const noSign = th.sign === 'none', turn = th.sign === 'turn', turnTex = () => canvasTex(128, 128, (c) => { // theme.sign: 'turn' = 꺾인 화살표를 그린 네모 판 (기본은 붉은 갈매기 판. 'none' = 장식이 굽이 화살표를 직접 세우는 코스)
     c.fillStyle = '#2f86b4'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#16181d'; c.fillRect(9, 26, 110, 93); for (let k = 0; k < 6; k++) { c.fillStyle = k % 2 ? '#16181d' : '#f5c81e'; c.beginPath(); c.moveTo(k * 24 - 8, 22); c.lineTo(k * 24 + 4, 4); c.lineTo(k * 24 + 28, 4); c.lineTo(k * 24 + 16, 22); c.fill(); }
     c.fillStyle = '#f5c81e'; c.beginPath(); for (const [x, y] of [[34, 110], [34, 52], [74, 52], [74, 34], [108, 63], [74, 92], [74, 74], [56, 74], [56, 110]]) c.lineTo(x, y); c.fill();
   });
@@ -1225,7 +1226,7 @@ function* worldSteps(id) {
     for (let s = c.s0 + 3; s < c.s1 + 5; s += 9) { const i = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))), p = Track.posAt(L, s, sg * ((sg > 0 ? L.hl : L.hr)[i] + 1.8)), q = Track.posAt(L, Math.max(0, s - 16), 0); if (inOther(L, p.x, p.z, L.ys[i])) continue; boards.push([p.x, L.ys[i] + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg, L.cl && L.cl[i] && th.pit ? L.ys[i] + th.pit.deep : 0]); }
   }
   for (const c of T.corners) {
-    if (c.r > 32 || Math.abs(c.turn) < 1.2 || Track.hidden(T, c.s0)) continue;
+    if (noSign || c.r > 32 || Math.abs(c.turn) < 1.2 || Track.hidden(T, c.s0)) continue;
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
     for (let s = c.s0 + 2; s < c.s1 + 5; s += turn ? 21 : 6.5) {
       const p = Track.posAt(T, s, sg * ((sg > 0 ? T.hl : T.hr)[((Math.round(s / T.ds) % N) + N) % N] + (turn ? 0.35 : 1.4))), q = Track.posAt(T, s - 16, 0);
@@ -1376,7 +1377,7 @@ function* worldSteps(id) {
     parts.push({ geo: B(0.7, 7, 0.7), color: '#2b2e38', m: mat4(l.x, c.y + 3.5, l.z, c.yaw) }, { geo: B(0.7, 7, 0.7), color: '#2b2e38', m: mat4(r.x, c.y + 3.5, r.z, c.yaw) },
       { geo: B(2 * G + 2.8, 1.5, 0.6), color, m: mat4(c.x, c.y + 7.2, c.z, c.yaw) }, { geo: B(2 * G + 2.8, 0.3, 0.66), color: '#f4f4f4', m: mat4(c.x, c.y + 6.35, c.z, c.yaw) });
   };
-  gate(0, th.gate || '#ff3d8b');
+  if (th.gate !== 'none') gate(0, th.gate || '#ff3d8b'); // ('none' = 장식이 출발문을 직접 세우는 코스)
   if (doorHits.length) { // 레일의 문틀: 벽을 지나는 자리의 바깥쪽(길 밖)에 기둥 둘 + 가로대. 들어가는 문에는 이름판
     doorHits.sort((p, q) => (p.L === q.L ? p.s - q.s : T.links.indexOf(p.L) - T.links.indexOf(q.L)));
     const groups = []; for (const h of doorHits) { const g = groups[groups.length - 1]; if (g && g.L === h.L && h.s - g.s1 < 6) g.s1 = h.s; else groups.push({ L: h.L, s0: h.s, s1: h.s }); }
@@ -1524,7 +1525,7 @@ function* worldSteps(id) {
     const off = 4.5 + rnd() * 4, p = Track.posAt(T, s + rnd() * 5, sg * (hwAt(s) + off));
     if (free(p.x, p.z, 3.6)) spots.push([p.x, p.z, 0.75 + rnd() * 0.6, off]);
   }
-  for (let k = 0; k < 900 && spots.length < ((th.tree && th.tree.max) || 300) * (lite ? 0.55 : 1); k++) {
+  for (let k = 0; k < 900 && spots.length < (th.tree && th.tree.max != null ? th.tree.max : 300) * (lite ? 0.55 : 1); k++) {
     if (!(k & 15)) yield;
     const x = x0 - 70 + rnd() * (x1 - x0 + 140), z = z0 - 70 + rnd() * (z1 - z0 + 140);
     if (free(x, z, 8)) spots.push([x, z, 0.9 + rnd() * 1.1]);

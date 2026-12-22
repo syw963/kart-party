@@ -456,15 +456,15 @@
     // 모은 것을 가까운 것끼리 한 덩어리로 (game.js의 addCut)
     //  햇빛은 여기서 색에 미리 구워 넣음 (해 쪽은 노르스름하게, 그늘은 불그스름하게): 폰은 빛 계산 없이 색만 칠하면 됨
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), sun = [0.431, 0.862, 0.287];
-    const near = [], swaps = []; // swaps: [가까이서 볼 자세한 것, 멀리서 볼 단순한 것] (dragondeco.js의 숲)
+    const near = [], swaps = [], views = []; // swaps: [가까이서 볼 자세한 것, 멀리서 볼 단순한 것] (dragondeco.js의 숲). views: 매 화면 부르는 함수들 (kmladeco.js가 건물 안을 켜고 끔). bins: 색 세모 통
     const bake = (n, c) => { for (let i = 0; i < c.length; i += 3) { const u = 0.5 + 0.5 * n[i + 1], l = Math.max(0, n[i] * sun[0] + n[i + 1] * sun[1] + n[i + 2] * sun[2]); c[i] *= 0.52 + 0.04 * u + 0.6 * l; c[i + 1] *= 0.42 + 0.13 * u + 0.52 * l; c[i + 2] *= 0.4 + 0.2 * u + 0.4 * l; } };
-    yield; for (const f of PARTS) yield* f({ ...ctx, tw, Track, rnd, seeded, C, dim, frame, at, half, beside, look, clear, plate, person, bake, swaps });
+    yield; for (const f of PARTS) yield* f({ ...ctx, tw, Track, rnd, seeded, C, dim, frame, at, half, beside, look, clear, plate, person, bake, swaps, near, bins, views });
     for (const [kind, max] of [['lit', 3000], ['fine', 1200], ['glow', 6000]]) { // (max: 한 덩어리의 세모 수. 자잘한 것은 가까운 것만 그리니 더 잘게)
       const { p, n, c } = bins[kind]; if (!p.length) continue; yield;
       if (kind !== 'glow') bake(n, c);
-      yield; const ms = yield* addCut('props', mat, { position: [p, 3], color: [c, 3] }, max); if (kind === 'fine') near.push(...ms);
+      yield; const ms = yield* addCut('props', mat, { position: [p, 3], color: [c, 3] }, max); for (const m of ms) m.userData.kind = kind; if (kind === 'fine') near.push(...ms);
     }
-    return (cam) => { for (const m of near) { const q = m.geometry.boundingSphere; m.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR; } for (const [a, b] of swaps) { const q = a.boundingSphere; b.visible = !(a.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR * 0.2); } }; // 매 화면: 먼 칸의 자잘한 것은 안 그림
+    return (cam) => { for (const m of near) { const q = m.geometry.boundingSphere; m.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR; } for (const [a, b] of swaps) { const q = a.boundingSphere; b.visible = !(a.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR * 0.2); } for (const f of views) f(cam); }; // 매 화면: 먼 칸의 자잘한 것은 안 그림
   }
 
   window.TownDeco = { FLOORS, shades, build, parts: PARTS, art: { seeded, blocks, specks, poly, diamond, star, bandV, wave } };
