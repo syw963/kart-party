@@ -3,7 +3,7 @@
 const CLEAR = 4.35, SIDE = 0.75, UNDER = 1.1; // 길 위로 비울 높이(카메라 2.3 + 여유. 원본 덕고관의 천장이 4.8이라 그보다 낮게: 천장이 그대로 남음), 옆 여유(벽 두께 0.6 포함), 길 밑으로 비울 깊이(바닥판이 길과 겹치지 않게)
 function corridors(T) {
   const out = [], roads = [T, ...T.links.filter((l) => !l.rail)];
-  roads.forEach((C, ci) => { const N = C.N, n = C.open ? N - 1 : N, y = Float32Array.from(C.ys), top = new Float32Array(N), bot = new Float32Array(N), at = (i) => C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N;
+  const W = roads.map((C, ci) => { const N = C.N, n = C.open ? N - 1 : N, y = Float32Array.from(C.ys), top = new Float32Array(N), bot = new Float32Array(N), at = (i) => C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N;
     for (let i = 0; i < N; i++) { const g = Math.abs(C.ys[at(i + 8)] - C.ys[at(i - 8)]) / (16 * C.ds), dn = Math.max(0, C.ys[at(i)] - C.ys[at(i + 14)]); top[i] = y[i] + CLEAR + Math.min(2, g * 4); bot[i] = y[i] - UNDER; }
     // 날아가는 구간. 내려앉을 자리(far)가 정해진 발사대는 게임과 똑같이 날려 봄(kart.js launchStep의 포물선 + game.js의 뒤따라오는 카메라: 떨어질 때 늦게 내려옴. 카메라에서 차까지 보이는 줄도 비움). 나머지는 가장 빠른 차까지 넉넉히
     for (const [s0, s1, h = 0, v = 0, , far = 0] of C.jumps || []) { const i1 = Math.round(s1 / C.ds), y1 = C.ys[at(i1)], up = (h || 1) + 3.2, raise = (x, v) => { const i = at(i1 + Math.floor(x / C.ds)), j = at(i1 + Math.ceil(x / C.ds)); top[i] = Math.max(top[i], v); top[j] = Math.max(top[j], v); };
@@ -11,6 +11,11 @@ function corridors(T) {
       else { const D = Math.max(far, 20) + 14; for (let k = -6; k * C.ds < D; k++) { const i = at(i1 + k), t = Math.max(0, k * C.ds) / D, arc = y1 + up * 4 * t * (1 - t) * .9 + 1.2; top[i] = Math.max(top[i], Math.max(arc, C.ys[i]) + CLEAR); } } }
     // 더 비울 구간 (theme.campus.room: [[처음 s, 끝 s, 위로, 옆으로]], 본 길): 케이블카 칸처럼 길보다 큰 것이 지나가는 자리
     const side = new Float32Array(N); if (!ci) for (const [s0, s1, up, out] of (T.theme && T.theme.campus && T.theme.campus.room) || []) for (let i = Math.round(s0 / C.ds); i <= s1 / C.ds; i++) { top[at(i)] = Math.max(top[at(i)], y[at(i)] + up); side[at(i)] = out; }
+    return { C, ci, N, n, y, top, bot, side, at }; });
+  // 위아래로 겹친 두 길 사이에 얇게(2.2m 안) 끼어 남는 지붕 띠는 아래 길 쪽에서 마저 비움
+  { const cell = new Map(), Q = 4; for (const w of W) for (let i = 0; i < w.N; i += 2) for (const e of [-1, -.5, 0, .5, 1]) { const d = e * (e > 0 ? w.C.hl[i] : w.C.hr[i]), k = Math.floor((w.C.xs[i] + w.C.nx[i] * d) / Q) * 10007 + Math.floor((w.C.zs[i] + w.C.nz[i] * d) / Q); let a = cell.get(k); if (!a) cell.set(k, a = []); a.push(w.bot[i]); }
+    for (const w of W) { const up = w.top.slice(); for (let i = 0; i < w.N; i++) for (const e of [-1, -.5, 0, .5, 1]) { const d = e * (e > 0 ? w.C.hl[i] : w.C.hr[i]); for (const b of cell.get(Math.floor((w.C.xs[i] + w.C.nx[i] * d) / Q) * 10007 + Math.floor((w.C.zs[i] + w.C.nz[i] * d) / Q)) || []) if (b > w.top[i] && b < w.top[i] + 2.2) up[i] = Math.max(up[i], b + .1); } w.top.set(up); } }
+  W.forEach(({ C, ci, N, n, y, top, bot, side, at }) => {
     let i = 0; while (i < n) { let j = i + 1; const dev = (a, b) => { for (let k = a + 1; k < b; k++) { const f = (k - a) / (b - a), q = at(k), A = at(a), B = at(b); if (Math.hypot(C.xs[A] + (C.xs[B] - C.xs[A]) * f - C.xs[q], C.zs[A] + (C.zs[B] - C.zs[A]) * f - C.zs[q]) > .06) return true; for (const v of [y, top, bot, C.hl, C.hr, side]) if (Math.abs(v[A] + (v[B] - v[A]) * f - v[q]) > .09) return true; } return false; };
       while (j < n && j - i < 24 && !dev(i, j + 1)) j++; const A = at(i), B = at(j), gap = !!(C.gap && (C.gap[A] || C.gap[at(j - 1)]));
       const L = (k, m) => [C.xs[k] + C.nx[k] * (C.hl[k] + side[k] + m), C.zs[k] + C.nz[k] * (C.hl[k] + side[k] + m)], R = (k, m) => [C.xs[k] - C.nx[k] * (C.hr[k] + side[k] + m), C.zs[k] - C.nz[k] * (C.hr[k] + side[k] + m)];
