@@ -1259,7 +1259,7 @@ function* worldSteps(id) {
     if (ob.kind === 'tail') continue; // (화물차의 짐칸 쪽 원: 그림은 머리 원에 같이 붙어 있음)
     const mp = []; obParts(ob, 0, 0, 0, mp);
     const mesh = new THREE.Mesh(merge(mp), vcMat); for (const q of mp) q.geo.dispose();
-    mesh.position.set(ob.x, ob.y, ob.z); world.add(mesh); movers.push({ ob, mesh });
+    mesh.position.set(ob.x, ob.y, ob.z); mesh.name = 'mover'; world.add(mesh); movers.push({ ob, mesh });
   }
   const hwAt = (s) => { const k = ((Math.round(s / T.ds) % N) + N) % N; return Math.max(T.hl[k], T.hr[k]); };
   const gate = (sAt, color) => { // 길 위에 걸친 문 (그 자리의 폭만큼)

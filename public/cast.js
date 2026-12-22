@@ -24,7 +24,7 @@ const FIGHT = 26;            // 두 차의 거리(m)가 이보다 가까우면 '
 const CLIPS = 3;             // 다시 보기 장면 수
 const LOOPS = 3;             // 다시 보기를 되풀이하는 횟수 (그 뒤에는 멈춰서 컴퓨터를 쉬게 함)
 const SLOW_RATE = 0.4;       // 다시 보기에서 결정적인 순간의 빠르기
-const TOO_SLOW = 70;         // 선명도를 다 낮췄는데도 한 장에 이보다 오래(ms) 걸리면 → 가벼운 그래픽 → 그래도 느리면 지도
+const TOO_SLOW = 60, SLOW_FOR = 9; // 한 장에 60ms보다 오래 걸리는 것이 9초쯤 이어지면 → 가벼운 그래픽 → 그래도 느리면 지도
 
 let api = null, ui = null, on = true, light = false, shown = false, rec = null, director = null, reel = null, sight = null, items = null;
 let lastT = 0, viewT = -Infinity, prepKey = '', prepAt = 0, slowSec = 0, eye = null, lost = '';
@@ -107,7 +107,7 @@ function itemsAt(t) {
 
 // ========== 시야: 카메라와 차 사이가 막혔는지 ==========
 // 코스의 세모(길 · 벽 · 집 · 나무 …)를 위에서 본 8m 칸에 나눠 담아 두고, 선이 지나는 칸의 세모만 봄 (한 번에 0.02ms쯤)
-const SEE_THROUGH = /^(ground|river|sky|shafts|skid|cliffs|cliffMask|bananas|xfence|train|xarm|shutter|press|obstacles|vane)$/; // 가리는 것으로 안 치는 것 (땅 · 물 · 하늘 · 움직이는 것)
+const SEE_THROUGH = /^(ground|river|sky|shafts|skid|cliffs|cliffMask|bananas|xfence|train|xarm|shutter|press|obstacles|mover)$/; // 가리는 것으로 안 치는 것 (땅 · 물 · 하늘 · 움직이는 것)
 class Sight {
   constructor(key) { this.key = key; this.done = false; this.it = this.build(); }
   *build() {
@@ -161,6 +161,15 @@ const onMain = (p) => Math.abs(p.rd) <= T_().hw[p.hi] + 0.8 && Math.abs(p.gy - T
 const zoom = (cam, deg, dt, first, k = 4) => { cam.fov = first ? deg : cam.fov + (deg - cam.fov) * ease(dt, k); cam.updateProjectionMatrix(); };
 const pack = (s) => { const A = P(s.a), B = s.b != null && alive(s.b) ? P(s.b) : null; return B && A.distanceTo(B) < 45 ? B : null; }; // 같이 보는 차가 아직 가까이 있으면 그 자리
 
+// 두 차를 같이 보는 방향: a를 보되 b 쪽으로 share만큼(많아야 lim 라디안) 돌림. 너무 벌어져 있으면 a만 봄. 돌려주는 것: b까지 담는 데 필요한 화면의 반쪽 각도 (b를 못 담으면 0)
+function pairAim(out, cx, cz, a, b, share, lim) {
+  out.set(a.x, a.y + 0.85, a.z); if (!b) return 0; const x = a.x - cx, z = a.z - cz, d = wrap(Math.atan2(b.x - cx, b.z - cz) - Math.atan2(x, z)), w = clamp((44 - a.distanceTo(b)) / 14, 0, 1) * clamp((1.3 - Math.abs(d)) / 0.4, 0, 1), k = clamp(d * share, -lim, lim) * w;
+  out.set(cx + x * Math.cos(k) + z * Math.sin(k), mix(out.y, b.y + 0.85, share * w), cz + z * Math.cos(k) - x * Math.sin(k)); return Math.abs(d - k) * w;
+}
+const roadOk = (T, s) => { // 앞에서 돌아보는 카메라가 달릴 수 있는 길인지 (터널 속 숨은 길 · 말린 길 · 끊긴 길 · 편도의 끝은 안 됨)
+  if (T.p2p && (s > T.len - 4 || s < 0)) return false; const k = ((Math.round(s / T.ds) % T.N) + T.N) % T.N; return !Track.hidden(T, ((s % T.len) + T.len) % T.len) && !(T.wp && T.wp[k]) && !(T.gap && T.gap[k]);
+};
+
 const CAM = {
   // 뒤따라가기: 차 뒤에서 낮게. b(앞차)가 있으면 그쪽도 조금 봄. 떨어지면 그 자리에 멈춰 골짜기를 내려다봄
   chase: {
@@ -190,31 +199,41 @@ const CAM = {
       let e = at - s.s; if (!T.p2p) { if (e > T.len / 2) e -= T.len; else if (e < -T.len / 2) e += T.len; } s.s += along * dt + e * ease(dt, 4);
       const k = ((Math.round(s.s / T.ds) % T.N) + T.N) % T.N; s.d += (clamp(lead.rd * 0.5 + (s.d > lead.rd ? 1.4 : -1.4), -(T.hr[k] - 1.8), T.hl[k] - 1.8) - s.d) * ease(dt, 2.2);
       const q = Track.posAt(T, s.s, s.d), y = q.y + (T.bk ? Track.bankAt(T, s.s) * s.d : 0); s.y = first ? y : s.y + (y - s.y) * ease(dt, 9);
-      cam.up.set(0, 1, 0); cam.position.set(q.x, s.y + 2.1, q.z); v2.copy(g).setY(g.y + 0.9); if (G) v2.lerp(v3.copy(G).setY(G.y + 0.9), 0.35); if (first) s.look = v2.clone(); else s.look.lerp(v2, ease(dt, 14)); cam.lookAt(s.look); zoom(cam, 56, dt, first);
+      cam.up.set(0, 1, 0); cam.position.set(q.x, s.y + 2.1, q.z); pairAim(v2, q.x, q.z, g, G, 0.4, 0.24); if (first) s.look = v2.clone(); else { s.look.x += A.vx * dt; s.look.z += A.vz * dt; s.look.lerp(v2, ease(dt, 9)); } cam.lookAt(s.look); zoom(cam, 56, dt, first);
     },
     ok(s) {
-      const T = T_(), A = car(s.a), p = A.p, at = s.s != null ? s.s : p.rs + 10, k = ((Math.round(at / T.ds) % T.N) + T.N) % T.N;
-      if (A.rolled || !onMain(p) || p.flags & (F.FALL | F.RAIL) || Track.hidden(T, at) || (T.wp && T.wp[k]) || (T.p2p && at > T.len - 4) || (T.gap && T.gap[k] && !(p.flags & F.AIR))) return false;
+      const T = T_(), A = car(s.a), p = A.p, at = s.s != null ? s.s : p.rs + 10;
+      if (A.rolled || !onMain(p) || p.flags & (F.FALL | F.RAIL) || !roadOk(T, at)) return false;
       const q = Track.posAt(T, at, s.d || p.rd * 0.5); if (T.islands.length && Track.islandDist(T, q.x, q.z, q.y) < 1.6) return false;
       for (const [id, o] of stage.others) if (id !== s.a && o.p.t >= 0 && Math.hypot(o.p.dx - q.x, o.p.dz - q.z) < 3.4 && Math.abs(o.p.y - q.y) < 3) return false; // (다른 차가 카메라를 들이받음)
       return Math.hypot(p.dx - q.x, p.dz - q.z) > 3.6;
+    },
+    ahead(s) { // 앞으로 2.4초 동안 쓸 수 있는지: 길이 이어지고, 점프대 · 언덕 너머로 넘어가 차가 안 보이게 되지 않는지 (고를 때 한 번)
+      const T = T_(), p = car(s.a).p; return [0.4, 0.8, 1.2, 1.6, 2, 2.4].every((k) => { const at = p.rs + p.sp * k; if (!roadOk(T, at + 10)) return false; const c = Track.posAt(T, at + 10, 0), q = Track.posAt(T, at, p.rd * 0.5); return see({ x: q.x, y: q.y + 0.9, z: q.z }, c.x, c.y + 2.1, c.z); });
     },
   },
   // 하늘에서: 뒤쪽 위에서 여러 대를 한꺼번에
   heli: {
     aim(s, cam, dt, first) {
       const T = T_(), p = car(s.a).p, A = P(s.a), B = pack(s), M = v1.copy(A); if (B) M.lerp(B, 0.5); const i = clamp(p.hi, 0, T.N - 1), dir = p.sp > 5 ? Math.atan2(p.vx, p.vz) : Math.atan2(T.tx[i], T.tz[i]);
-      if (first) { s.M = M.clone(); s.yaw = dir + s.side * 0.5; s.back = 20 + (B ? A.distanceTo(B) * 0.45 : 0); }
-      s.M.x += p.vx * dt; s.M.z += p.vz * dt; s.M.lerp(M, ease(dt, 3)); s.yaw += wrap(dir + s.side * 0.5 - s.yaw) * ease(dt, 1.1); s.back += (20 + (B ? A.distanceTo(B) * 0.45 : 0) - s.back) * ease(dt, 1);
-      cam.up.set(0, 1, 0); cam.position.set(s.M.x - Math.sin(s.yaw) * s.back, s.M.y + s.back * 0.62, s.M.z - Math.cos(s.yaw) * s.back); v2.copy(s.M); v2.x += Math.sin(s.yaw) * 5; v2.z += Math.cos(s.yaw) * 5; cam.lookAt(v2); zoom(cam, 46, dt, first);
+      if (first) { s.M = M.clone(); s.yaw = dir + s.side * 0.5; s.back = 20 + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0); s.fwd = B ? 1 : 5; }
+      s.M.x += p.vx * dt; s.M.z += p.vz * dt; s.M.lerp(M, ease(dt, 3)); s.yaw += wrap(dir + s.side * 0.5 - s.yaw) * ease(dt, 1.1); s.back += (20 + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0) - s.back) * ease(dt, 1.4); s.fwd += ((B ? 1 : 5) - s.fwd) * ease(dt, 1.4);
+      cam.up.set(0, 1, 0); cam.position.set(s.M.x - Math.sin(s.yaw) * s.back, s.M.y + s.back * 0.62, s.M.z - Math.cos(s.yaw) * s.back); v2.copy(s.M); v2.x += Math.sin(s.yaw) * s.fwd; v2.z += Math.cos(s.yaw) * s.fwd; cam.lookAt(v2); zoom(cam, 46, dt, first);
     },
     ok: (s) => !car(s.a).rolled && !(car(s.a).p.flags & F.FALL),
+    ahead(s) { // 앞으로 2.4초 동안 다리 · 지붕 · 언덕에 안 가리는지. 한쪽이 막히면 반대쪽에서
+      const T = T_(), p = car(s.a).p, clear = (side) => [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9, z: q.z }, q.x - Math.sin(a) * 20, q.y + 12.4, q.z - Math.cos(a) * 20); });
+      const side = s.side || (Math.random() < 0.5 ? -1 : 1); s.side = clear(side) ? side : clear(-side) ? -side : 0; return s.side !== 0;
+    },
   },
   // 길가 카메라: 한자리에 서서 지나가는 차를 따라 돌아봄. 멀면 당겨 찍음
   spot: {
     aim(s, cam, dt, first) {
-      const A = P(s.a), B = pack(s); v2.copy(A).setY(A.y + 0.8); if (B) v2.lerp(v3.copy(B).setY(B.y + 0.8), 0.4); if (first) s.look = v2.clone(); else { const p = car(s.a).p; s.look.x += p.vx * dt; s.look.z += p.vz * dt; s.look.lerp(v2, ease(dt, 10)); }
-      const D = s.pos.distanceTo(s.look), wide = 8 + D * 0.06 + (B ? Math.min(14, A.distanceTo(B) * 0.7) : 0); cam.up.set(0, 1, 0); cam.position.copy(s.pos); cam.lookAt(s.look); zoom(cam, clamp(2 * Math.atan(wide / 2 / Math.max(4, D)) * 57.3, 15, 66), dt, first, 6); s.near = Math.min(s.near == null ? D : s.near, D); s.D = D;
+      const A = P(s.a), B = pack(s), p = car(s.a).p, half = pairAim(v2, s.pos.x, s.pos.z, A, B, 0.4, 0.3); cam.up.set(0, 1, 0);
+      if (!first && s.who !== s.a) { s.q0 = cam.quaternion.clone(); s.u = 0; s.look = null; } s.who = s.a; // (결승선: 다음 차로 눈을 돌림)
+      if (first || !s.look) s.look = v2.clone(); else { s.look.x += p.vx * dt; s.look.z += p.vz * dt; s.look.lerp(v2, ease(dt, 10)); }
+      cam.position.copy(s.pos); cam.lookAt(s.look); if (s.q0) { if (!s.u) s.pan = clamp(s.q0.angleTo(cam.quaternion) / 3.4, 0.35, 0.85); s.u = Math.min(1, s.u + dt / s.pan); cam.quaternion.slerpQuaternions(s.q0, cam.quaternion.clone(), s.u * s.u * (3 - 2 * s.u)); if (s.u >= 1) s.q0 = null; }
+      const D = s.pos.distanceTo(s.look), tall = Math.atan((4 + D * 0.03) / Math.max(4, D)), wide = half ? Math.atan(Math.tan(Math.min(1, half + 2.5 / Math.max(6, D))) / cam.aspect) : 0; zoom(cam, clamp(2 * Math.max(tall, wide) * 57.3, 15, 66), dt, first, 6); s.near = Math.min(s.near == null ? D : s.near, D); s.D = D;
     },
     ok: (s, t) => !(car(s.a).p.flags & F.FALL) && !car(s.a).rolled && !(s.D > s.near + 34) && !(s.D > 170) && !(t - s.at > 1500 && s.near > 120),
   },
@@ -239,9 +258,13 @@ const CAM = {
   // 이긴 차 둘레를 천천히 돎
   orbit: {
     aim(s, cam, dt, first) {
-      const A = P(s.a); if (first) { s.w = car(s.a).p.dyaw - 0.9; // (앞모습부터)
-        let best = -1; for (let k = 0; k < 8; k++) { const a = s.w + k * 0.785; let n = 0; for (let j = 0; j < 5; j++) if (see(A.clone().setY(A.y + 0.9), A.x + Math.sin(a + j * 0.2) * 6, A.y + 2.4, A.z + Math.cos(a + j * 0.2) * 6)) n++; if (n > best) { best = n; s.a0 = a; } } s.w = s.a0; }
-      s.w += dt * 0.42; cam.up.set(0, 1, 0); cam.position.set(A.x + Math.sin(s.w) * 5.6, A.y + 2.2, A.z + Math.cos(s.w) * 5.6); cam.lookAt(A.x, A.y + 0.75, A.z); zoom(cam, 46, dt, first);
+      const A = P(s.a), R = 5.6, H = 2.4;
+      if (first) { // 앞모습부터. 벽 · 집 · 다른 차에 안 가리는 쪽에서 시작
+        const w0 = car(s.a).p.dyaw - 0.9, others = [...stage.others].filter(([id, o]) => id !== s.a && o.p.t >= 0).map(([, o]) => o.kart.group.position); let best = -1;
+        const open = (a) => { const x = A.x + Math.sin(a) * R, z = A.z + Math.cos(a) * R; if (!see({ x: A.x, y: A.y + 0.9, z: A.z }, x, A.y + H, z)) return 0; for (const q of others) { const u = clamp(((q.x - A.x) * (x - A.x) + (q.z - A.z) * (z - A.z)) / (R * R), 0.25, 1.3); if (Math.hypot(A.x + (x - A.x) * u - q.x, A.z + (z - A.z) * u - q.z) < 1.9) return 0; } return 1; };
+        for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) { const a = w0 + k * 0.785; let n = 0; for (let j = 0; j < 5; j++) n += open(a + j * 0.25); if (n > best) { best = n; s.w = a; } }
+      }
+      s.w += dt * 0.42; cam.up.set(0, 1, 0); cam.position.set(A.x + Math.sin(s.w) * R, A.y + H, A.z + Math.cos(s.w) * R); cam.lookAt(A.x, A.y + 0.75, A.z); zoom(cam, 46, dt, first);
     },
     ok: () => true,
   },
@@ -268,6 +291,9 @@ function finishSpot() { // 결승선 너머
 // ========== 2. 감독: 경기 중에 무엇을 볼지 ==========
 const total = (id) => car(id).p.total, finishAt = () => (T_().p2p ? T_().fin : rec.laps * T_().len);
 const person = (id) => { const q = api.snap().players.find((p) => p.id === id); return !!q && !q.bot; };
+// 그 장면의 첫 화면에서 차가 안 가리는지 (그리지는 않고 카메라만 놓아 봄)
+const probe = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700);
+function inView(s, t) { const q = { ...s, at: t, side: s.side || 1 }, A = P(s.a); probe.aspect = stage.camera.aspect; aimShot(q, probe, 0, true, t); return see(probe.position, A.x, A.y + 0.9, A.z); }
 class Director {
   constructor() { this.shot = null; this.order = []; this.swap = new Map(); this.was = new Map(); this.seen = new Map(); this.news = null; this.lastType = ''; this.hidden = 0; this.capAt = 0; this.hitAt = 0; this.shotAt = 0; this.moved = new Map(); this.said = new Map(); this.saidAt = -1e9; }
   done(id, t) { const f = rec.fin.get(id); return !!f && f.ms <= t; }
@@ -277,7 +303,7 @@ class Director {
     if (this.order.length !== live.length) { this.order = live.sort((a, b) => f(a) - f(b) || total(b) - total(a)); return; }
     for (let i = 0; i + 1 < this.order.length; i++) {
       const a = this.order[i], b = this.order[i + 1], k = b + '>' + a, fa = f(a), fb = f(b), ahead = fa !== fb ? fb < fa : !Number.isFinite(fa) && total(b) > total(a) + 1.2;
-      if (!ahead) { this.swap.delete(k); continue; } const since = this.swap.get(k); if (since == null) this.swap.set(k, t); else if (t - since > 250) { this.swap.delete(k); this.order[i] = b; this.order[i + 1] = a; if (t > 3000 && fa === fb) this.tell(t, 'pass', b, a, i + 1); }
+      if (!ahead) { this.swap.delete(k); continue; } const since = this.swap.get(k); if (since == null && fa === fb) this.swap.set(k, t); else if (t - since > 250 || fa !== fb) { this.swap.delete(k); this.order[i] = b; this.order[i + 1] = a; if (t > 3000 && fa === fb) this.tell(t, 'pass', b, a, i + 1); }
     }
   }
   tell(t, kind, a, b, place) { // 방금 일어난 일
@@ -307,28 +333,29 @@ class Director {
         const s = { type, a, b }; if (type === 'chase' && b != null) { s.a = b; s.b = a; } // (뒤따라가기는 쫓는 차 뒤에서)
         if (type === 'spot') { if (!sight || !sight.done || !onMain(p) || p.sp < 14 || car(a).rolled) continue; const T = T_(), s0 = Math.round((p.rs + p.sp * 1.75) / 12) * 12; if (T.p2p ? s0 > T.fin - 6 : false) continue; const q = spotAt(s0); if (!q || !see(q.pos, p.dx, p.y + 0.8, p.dz)) continue; s.pos = q.pos; }
         if (type === 'heli' && T_().roof.some((r) => p.rs > r[0] - 30 && p.rs < r[1] + 5)) continue;
-        if (!CAM[type].ok(s, t)) continue; opts.push([v * LIKE[type] * (type === this.lastType ? AGAIN : 1) * (0.8 + Math.random() * 0.4) * (b == null && type === 'front' ? 0.6 : 1), s]);
+        if (!CAM[type].ok(s, t) || (CAM[type].ahead && !CAM[type].ahead(s))) continue; opts.push([v * LIKE[type] * (type === this.lastType ? AGAIN : 1) * (0.8 + Math.random() * 0.4) * (b == null && type === 'front' ? 0.6 : 1), s]);
       }
     };
     all.forEach((id, i) => {
       add(id, null, (i === 0 ? 0.5 : 0.34) * worth(id) + fair(id) * 0.8); // 혼자 달리는 차
       const n = all[i + 1]; if (n == null) return; const gap = total(id) - total(n); if (gap < FIGHT && P(id).distanceTo(P(n)) < FIGHT + 12) add(id, n, (0.55 + (1 - gap / FIGHT) * 0.5) * (i === 0 ? 1.45 : 1 - i * 0.04) * Math.max(worth(id), worth(n)) * (person(id) && person(n) ? 1.2 : 1) + Math.max(fair(id), fair(n)) * 0.6);
     });
-    opts.sort((a, b) => b[0] - a[0]); this.cut(t, opts.length ? opts[0][1] : { type: 'chase', a: all[0], b: null });
+    opts.sort((a, b) => b[0] - a[0]); const best = opts.find((o) => inView(o[1], t)); this.cut(t, best ? best[1] : { type: 'chase', a: all[0], b: null });
   }
   update(t, dt, cam) {
     this.rank(t); this.watch(t); const T = T_(), s0 = this.shot, age = s0 ? t - s0.at : Infinity;
     if (s0 && !alive(s0.a)) this.shot = null;
-    if (t < 2300 && this.order.length) { // 출발 줄 → 출발
+    if (t < 2300 && this.order.length && !(t > 900 && s0 && s0.type === 'launch' && alive(s0.a) && total(s0.a) > 34)) { // (앞차가 카메라를 지나 멀어지면 끝)
+        // 출발 줄 → 출발
       const want = t < -1150 ? 'grid' : 'launch'; if (!this.shot || (this.shot.type !== want && ['grid', 'launch'].includes(this.shot.type)) || (t < 0 && this.shot.type !== want)) this.cut(t, { type: want, a: this.order[0], b: null, side: this.shot ? -this.shot.side : 1 });
     } else {
-      const next = this.order.find((id) => !this.done(id, t)), left = next != null ? finishAt() - total(next) : Infinity, close = left < Math.max(70, car(next) ? car(next).p.sp * 2.3 : 0), S = this.shot; // 곧 들어올 차
+      const next = this.order.find((id) => !this.done(id, t)), left = next != null ? finishAt() - total(next) : Infinity, sp = next != null ? car(next).p.sp : 0, close = left < Math.max(70, sp * 2.3), soon = left < Math.max(110, sp * 4.4), S = this.shot; // 곧 들어올 차
       if (S && S.type === 'finish') { if (close && this.done(S.a, t) && next !== S.a && t - rec.fin.get(S.a).ms > 350) { S.a = next; } else if (!close && this.done(S.a, t) && t - rec.fin.get(S.a).ms > 1500) this.pick(t); }
-      else if (close && next != null && !car(next).rolled && (this.order.indexOf(next) < 3 || person(next))) { const pos = finishSpot(); if (pos) this.cut(t, { type: 'finish', a: next, b: null, pos }); }
-      else if (!S || age > LEN[S.type] || !S.type || (S.type !== 'chase' && !CAM[S.type].ok(S, t) && age > 300) || (S.type === 'launch') || (this.done(S.a, t) && next != null && t - rec.fin.get(S.a).ms > 900) || this.hidden > 0.4) this.pick(t);
-      else if (this.rocket) { const h = this.rocket; this.rocket = null; if (age > MIN_MS && alive(h.to) && alive(h.by) && S.a !== h.to) { const q = { type: 'front', a: h.to, b: h.by }; this.cut(t, CAM.front.ok(q, t) ? q : { type: 'chase', a: h.to, b: null }); } }
+      else if (close && next != null && !car(next).rolled && (this.order.indexOf(next) < 3 || person(next))) { if (!this.goal) this.goal = finishSpot(); const g = P(next); if (this.goal && (left < 25 || see(this.goal, g.x, g.y + 0.9, g.z))) this.cut(t, { type: 'finish', a: next, b: null, pos: this.goal }); }
+      else if (!S || (age > LEN[S.type] && !soon) || !S.type || (S.type !== 'chase' && !CAM[S.type].ok(S, t) && age > 300) || (S.type === 'launch') || (this.done(S.a, t) && next != null && t - rec.fin.get(S.a).ms > 900) || this.hidden > 0.4) this.pick(t);
+      else if (this.rocket) { const h = this.rocket; this.rocket = null; if (age > MIN_MS && alive(h.to) && alive(h.by) && S.a !== h.to) { const q = { type: 'front', a: h.to, b: h.by }; this.cut(t, CAM.front.ok(q, t) && inView(q, t) ? q : { type: 'chase', a: h.to, b: null }); } }
       else if (this.news && t - this.news.t > 500) this.news = null;
-      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; this.cut(t, { type: n.kind === 'pass' ? (car(n.a).rolled ? 'chase' : 'heli') : 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text); if (n.kind === 'pass') this.said.set(Math.min(n.a, n.b) + ',' + Math.max(n.a, n.b), this.saidAt = t); }
+      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; const q = { type: 'heli', a: n.a, b: n.b }; this.cut(t, n.kind === 'pass' && CAM.heli.ok(q) && CAM.heli.ahead(q) ? q : { type: 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text); if (n.kind === 'pass') this.said.set(Math.min(n.a, n.b) + ',' + Math.max(n.a, n.b), this.saidAt = t); }
       else if (S.b != null && total(S.a) !== undefined && alive(S.b) && Math.abs(total(S.a) - total(S.b)) > FIGHT * 1.8 && age > MIN_MS) this.pick(t); // 다툼이 끝남
     }
     const s = this.shot; if (!s) return; aimShot(s, cam, dt, this.fresh, t); this.fresh = false; eye = car(s.a).p; if (s.type !== 'grid' && s.type !== 'launch') this.seen.set(s.a, (this.seen.get(s.a) || 0) + dt * 1000);
@@ -339,8 +366,8 @@ class Director {
     const lead = this.order[0], T = T_(); ui.last.classList.toggle('on', !T.p2p && rec.laps > 1 && lead != null && !this.done(lead, t) && total(lead) >= (rec.laps - 1) * T.len);
     if (s.type === 'grid' || s.type === 'launch') return caption(null); const i = this.order.indexOf(s.a), place = (k) => (k === 0 ? '선두' : k + 1 + '등');
     if (this.done(s.a, t)) return caption(i + 1 + '등 골인', s.a);
-    if (s.b == null || !pack(s)) return caption(s.type === 'finish' ? '결승선 앞' : place(i), s.a);
-    const j = this.order.indexOf(s.b), up = Math.min(i, j), g = Math.abs(total(s.a) - total(s.b)), v = Math.max(12, car(s.a).p.sp); caption(Math.abs(i - j) === 1 ? up + 1 + '등 다툼' : place(i), i < j ? s.a : s.b, i < j ? s.b : s.a, g / v < 0.1 ? '나란히' : (g / v).toFixed(1) + '초 차');
+    const j = s.b == null ? -1 : this.order.indexOf(s.b); if (j < 0 || Math.abs(i - j) > 1 || !pack(s)) return caption(s.type === 'finish' ? '결승선 앞' : place(i), s.a);
+    const up = Math.min(i, j), g = Math.abs(total(s.a) - total(s.b)), v = Math.max(12, car(s.a).p.sp); caption(up + 1 + '등 다툼', i < j ? s.a : s.b, i < j ? s.b : s.a, g / v < 0.1 ? '나란히' : (g / v).toFixed(1) + '초 차');
   }
 }
 function aimShot(s, cam, dt, first, t) { cam.near = 0.3; CAM[s.type].aim(s, cam, dt, first, t); }
@@ -383,18 +410,19 @@ class Reel {
     }
     let best = null;
     for (const [w, s] of tries) {
-      s.side = s.side || 1; s.at = q.t0; let n = 0, good = 0, bad = 0, first = true; const cam = this.cam; cam.aspect = stage.camera.aspect;
+      s.side = s.side || 1; s.at = q.t0; let n = 0, good = 0, bad = 0, first = true, vis = Infinity; const cam = this.cam; cam.aspect = stage.camera.aspect;
       for (let t = q.t0; t <= q.t1; t += 100) {
         set(t); if (car(q.a).rolled !== null && T.hasRoll && T.wp[car(q.a).p.hi]) { if (s.type !== 'chase') bad++; n++; good += s.type === 'chase' ? 1 : 0; continue; }
         if (!first && s.type !== 'chase' && s.type !== 'finish' && s.type !== 'spot' && !CAM[s.type].ok(s, t)) { bad++; n++; continue; }
         aimShot(s, cam, first ? 0 : 0.1, first, t); first = false; cam.updateMatrixWorld(); n++;
         const near = Math.abs(t - q.key) < 700 ? 2 : 1, A = P(q.a); v1.copy(A).setY(A.y + 0.6).project(cam); let v = see(cam.position, A.x, A.y + 0.9, A.z) && Math.abs(v1.x) < 0.95 && Math.abs(v1.y) < 0.95 && v1.z < 1 ? 1 : 0;
-        if (q.b != null) { const B = P(q.b); v2.copy(B).setY(B.y + 0.6).project(cam); v = v * 0.7 + (Math.abs(v2.x) < 0.95 && Math.abs(v2.y) < 0.95 && v2.z < 1 && see(cam.position, B.x, B.y + 0.9, B.z) ? 0.3 : 0); } good += v * near; n += near - 1;
+        if (v && t < vis) vis = t; if (q.b != null) { const B = P(q.b); v2.copy(B).setY(B.y + 0.6).project(cam); v = v * 0.7 + (Math.abs(v2.x) < 0.95 && Math.abs(v2.y) < 0.95 && v2.z < 1 && see(cam.position, B.x, B.y + 0.9, B.z) ? 0.3 : 0); } good += v * near; n += near - 1;
       }
-      const v = w * Math.pow(Math.max(0, good) / Math.max(1, n), 2) * (bad ? 0.35 : 1) * (s.type === this.lastType && s.type !== 'finish' ? 0.75 : 1); if (!best || v > best.v) best = { v, s: { type: s.type, a: s.a, b: s.b, pos: s.pos, side: s.side } };
+      const v = w * Math.pow(Math.max(0, good) / Math.max(1, n), 2) * (bad ? 0.35 : 1) * (s.type === this.lastType && s.type !== 'finish' ? 0.75 : 1); if (!best || v > best.v) best = { v, vis, s: { type: s.type, a: s.a, b: s.b, pos: s.pos, side: s.side } };
       yield;
     }
-    q.shot = best.s; this.lastType = best.s.type;
+    q.shot = best.s; if (best.vis > q.t0 && best.vis < Infinity) q.t0 = Math.min(best.vis, q.key - 1200); // (차가 보이기 시작할 때부터)
+    this.lastType = best.s.type;
   }
   update(ms) { // 이번 화면에 보여 줄 시각을 정함. 돌려주는 것: 흐른 경기 시간(초)
     if (!this.list) { this.list = highlights(); this.job = 0; }
@@ -409,6 +437,7 @@ class Reel {
     const q = this.list && this.list[this.i], first = !this.shot;
     if (first) { this.shot = q ? { ...q.shot, at: q.t0 } : { type: this.win != null ? 'orbit' : 'grid', a: this.win, b: null, side: 1, at: t }; ui.rep.textContent = q ? '다시 보기 ' + (this.i + 1) + ' / ' + this.list.length : ''; ui.last.classList.remove('on'); if (q) caption(q.title, q.kind === 'pass' || q.b == null ? q.a : q.a, q.b, q.kind === 'finish' && q.gap < 1500 ? (q.gap / 1000).toFixed(2) + '초 차' : ''); else if (this.win != null) caption('우승', this.win); }
     if (q && !first && this.shot.type !== 'chase' && !CAM[this.shot.type].ok(this.shot, t) && this.shot.type !== 'spot' && this.shot.type !== 'finish') { this.shot = { type: 'chase', a: q.a, b: q.b, at: t }; aimShot(this.shot, cam, dt, true, t); return; }
+    if (q && q.kind === 'finish' && q.b != null && this.shot.a === q.a && t > q.key + 200) { this.shot.a = q.b; this.shot.b = null; } // 먼저 들어온 차가 지나가면 다음 차로
     aimShot(this.shot, cam, dt, first, t); eye = this.shot.a != null ? car(this.shot.a).p : null;
   }
 }
@@ -480,17 +509,17 @@ function labels(cam) {
   const k = Math.tan(cam.fov * Math.PI / 360), only = reel && reel.i < 0;
   for (const o of stage.others.values()) { const L = o.kart.label, d = o.kart.group.position.distanceTo(cam.position); L.visible = !only && d > 5 && d < 190; const s = 0.3 * k; L.scale.set(s, s / 4, 1); L.position.y = 1.75 + d * s * 0.13; }
 }
-// 선명도를 바닥까지 낮췄는데도 느린 컴퓨터: 가벼운 그래픽으로 다시 짓고, 그래도 느리면 지도로
+// 선명도를 낮춰도(stage.slow, 앞의 몇 초) 계속 느린 컴퓨터: 가벼운 그래픽으로 다시 짓고, 그래도 느리면 지도로
 function tooSlow(ms) {
-  if (ms > 1000 || stage.quality > 0.45) { slowSec = 0; return; } slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < 5) return; slowSec = 0;
-  if (!light) { light = true; try { localStorage.setItem('kp_cast_lite', '1'); } catch (e) { /* */ } } else { lost = 'slow'; setOn(false, true); }
+  if (ms > 1000) return; slowSec = ms > TOO_SLOW ? slowSec + ms / 1000 : Math.max(0, slowSec - ms / 500); if (slowSec < SLOW_FOR) return; slowSec = 0; // (1초 넘게 멈춘 것은 다른 창에 갔다 온 것)
+  if (!light) light = true; else { lost = 'slow'; setOn(false, true); }
 }
 function prepare(track) { game.prepare(track, light); }
 
 // ========== 밖에서 부르는 것 ==========
 // a = { el: 그림을 넣을 칸, snap(): 서버의 마지막 상태, now(): 지금 서버 시각, send(소식), changed(): 켜짐 · 꺼짐이 바뀜 }
 export function open(a) {
-  api = a; try { on = localStorage.getItem('kp_cast') !== '0'; light = localStorage.getItem('kp_cast_lite') === '1'; } catch (e) { /* 저장 공간을 못 쓰는 브라우저 */ }
+  api = a; try { on = localStorage.getItem('kp_cast') !== '0'; } catch (e) { /* 저장 공간을 못 쓰는 브라우저 */ }
   makeUi(a.el); stage.open(a.el, PIXELS); lastT = performance.now(); requestAnimationFrame(loop); api.changed();
 }
 export function message(m) { // 서버 소식
