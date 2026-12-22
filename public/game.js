@@ -606,6 +606,7 @@ function buildCliffs(T, th, sunk, P3) {
   const far = (C, a, b) => { let d = Math.abs(a - b); if (!C.open) d = Math.min(d, C.N - d); return d > 3; };
   const blocked = (C, k, x, z) => { // 다른 길 · 광장 가까이 (구덩이를 거기까지 파면 안 됨). 내 길은 다른 구간(가장 가까운 점이 k 근처가 아닌 곳)일 때만
     for (const pl of T.plazas) if (Math.hypot(x - pl.x, z - pl.z) < pl.r + 2) return true;
+    if (pit) for (const A of T.areas) if (!A.C && Track.nearPoly(A, x, z, 2) && Track.polyDist(A, x, z, pdO) < 1) return true; // (얕은 구덩이: 각진 광장 밑도 안 팜)
     Track.locate(T, x, z, null, 0, o); if (Math.abs(o.d) < sideOf(T, o) + 2 && (C !== T || far(T, o.i, k))) return true;
     for (const L of T.links) { if (L.rail) continue; Track.locate(L, x, z, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) + 2 && (C !== L || far(L, o.i, k))) return true; }
     return false;
@@ -1177,6 +1178,10 @@ function* worldSteps(id) {
     c.fillStyle = '#f5c81e'; c.beginPath(); for (const [x, y] of [[34, 110], [34, 52], [74, 52], [74, 34], [108, 63], [74, 92], [74, 74], [56, 74], [56, 110]]) c.lineTo(x, y); c.fill();
   });
   const boards = [], SIGN_Y = 3.9, posts = []; // [x, y, z, 보는 방향, 좌우(1 그대로, -1 뒤집음)]
+  for (const L of T.links) if (L.signs) for (const c of L.corners) { // 갈림길도 links[k].signs: true 면 굽이마다 (벽 없는 길은 기둥이 구덩이 바닥에서 올라옴)
+    if (c.r > 32 || Math.abs(c.turn) < 1.2) continue; const sg = c.turn > 0 ? 1 : -1;
+    for (let s = c.s0 + 3; s < c.s1 + 5; s += 9) { const i = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))), p = Track.posAt(L, s, sg * ((sg > 0 ? L.hl : L.hr)[i] + 1.8)), q = Track.posAt(L, Math.max(0, s - 16), 0); if (inOther(L, p.x, p.z, L.ys[i])) continue; boards.push([p.x, L.ys[i] + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg, L.cl && L.cl[i] && th.pit ? L.ys[i] + th.pit.deep : 0]); }
+  }
   for (const c of T.corners) {
     if (c.r > 32 || Math.abs(c.turn) < 1.2 || Track.hidden(T, c.s0)) continue;
     const sg = c.turn > 0 ? 1 : -1; // 오른쪽으로 도는 굽이의 바깥은 왼쪽(d > 0)
@@ -1191,11 +1196,13 @@ function* worldSteps(id) {
     const im = new THREE.InstancedMesh(turn ? new THREE.PlaneGeometry(2.3, 2.3) : new THREE.PlaneGeometry(3.4, 1.6), new THREE.MeshBasicMaterial({ map: turn ? turnTex() : arrow(), side: THREE.DoubleSide }), boards.length);
     boards.forEach(([x, y, z, ry, sg], i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), qt.setFromEuler(ev.set(0, ry, 0)), new THREE.Vector3(sg, 1, 1))));
     im.name = 'signs'; world.add(im);
-    for (const [x, y, z, ry] of boards) for (const e of turn ? [-0.95, 0.95] : [-1.45, 1.45]) posts.push([x + Math.cos(ry) * e, y - SIGN_Y, z - Math.sin(ry) * e]);
+    const backs = boards.filter((b) => b.length > 5); // 갈림길 표지판은 뒷면을 막음: 굽이가 이어진 곳에서 다른 굽이의 화살표가 거꾸로 비쳐 보이지 않게
+    if (backs.length) { const bm = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 1.6), new THREE.MeshBasicMaterial({ color: '#4a5563' }), backs.length); backs.forEach(([x, y, z, ry], i) => bm.setMatrixAt(i, m.compose(new THREE.Vector3(x - Math.sin(ry) * 0.05, y, z - Math.cos(ry) * 0.05), qt.setFromEuler(ev.set(0, ry + Math.PI, 0)), one))); bm.name = 'signs'; world.add(bm); }
+    for (const [x, y, z, ry, , down] of boards) for (const e of turn ? [-0.95, 0.95] : [-1.45, 1.45]) posts.push([x + Math.cos(ry) * e, y - SIGN_Y, z - Math.sin(ry) * e, down || 0]);
   }
   if (posts.length) { // 표지판 기둥
     const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, SIGN_Y - 0.6, 0.16), new THREE.MeshBasicMaterial({ color: 0x3a3d48 }), posts.length);
-    posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, m.compose(new THREE.Vector3(x, y + (SIGN_Y - 0.6) / 2, z), qt.identity(), one)));
+    posts.forEach(([x, y, z, down], i) => pm.setMatrixAt(i, m.compose(new THREE.Vector3(x, y + (SIGN_Y - 0.6 - down) / 2, z), qt.identity(), down ? new THREE.Vector3(1, 1 + down / (SIGN_Y - 0.6), 1) : one)));
     pm.name = 'signs'; world.add(pm);
   }
 
