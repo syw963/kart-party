@@ -422,6 +422,7 @@ public/sfx.js      소리 (효과음 · 엔진 · 배경 음악)
 | `train-check.js` | 경기 시계로 움직이는 장치(기차 · 셔터 · 화물차)가 있는 코스: 화물차가 기차 · 다른 화물차 · 출발 줄과 겹치지 않는지, 봇이 여러 출발 박자에서 다 완주하는지 · 몇 번 납작해지는지 · 얼마나 기다리는지, 브레이크만 누르고 있어도 건널목 앞에 서 있는지 |
 | `surface-check.js` · `kink-check.js` | 길 바닥의 높이 끊김 · 폭이 확 바뀌는 곳 · V자로 꺾인 곳 |
 | `wall-check.js` | 화면에 그려진 벽과 실제로 막히는 벽이 같은 자리인지(안 보이는 벽 · 지나가지는 가짜 벽). 네거리에서는 벽 대신 세운 화살표 띠가 막히는 자리와 맞는지 |
+| `pass-check.js` | 길 위에 걸쳐 있는데 부딪히지는 않는 그림(지나가지는 장식 벽 · 표지판)을 코스마다 찾음. `wall-check`는 길 벽만 보니, 장식 파일이나 표지판을 고치면 이것도 돌릴 것 |
 | `perfcheck.js` | 한 화면을 그리는 데 드는 일(그리기 명령 · 삼각형 · 계산 시간)과 코스 짓는 시간을 코스마다 표로. `KART_ROOT=예전 판/public`으로 앞뒤 비교, `LITE=1`은 가벼운 그래픽, `SLOW=4`는 느린 폰 흉내 |
 | `locate-check.js` | 차 위치 찾기(`Track.locate`)의 빠른 길이 처음부터 다 뒤진 답과 똑같은지 |
 | `fps-check.js` | 화면 주사율 10~240Hz · 들쭉날쭉 · 멈칫에서 주행이 똑같은지 |
@@ -442,7 +443,7 @@ public/sfx.js      소리 (효과음 · 엔진 · 배경 음악)
 | `shots.js` · `plot.js` | 코스의 한 자리를 3D 화면 · 위에서 본 그림으로 저장 |
 | `hud-shot.js` | 주행 중인 폰 화면을 화면 위 표시(미니맵 등)까지 그대로 저장 |
 
-`perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).
+`perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `pass-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).
 
 ## 다음 단계
 
