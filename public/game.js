@@ -1276,6 +1276,7 @@ function* worldSteps(id) {
     for (const [x, y, z, ry, , down] of boards) for (const e of turn ? [-0.95, 0.95] : [-1.45, 1.45]) posts.push([x + Math.cos(ry) * e, y - SIGN_Y, z - Math.sin(ry) * e, down || 0]);
   }
   if (rails.length) { // 길벽 위의 화살표 판: 앞면(그림) + 뒷면과 받침(짙은 색)
+    const nearFade = (s) => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() {\n  float nz = 1. / gl_FragCoord.w; if (nz < 6. && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) > (nz - 4.) * .5) discard;'); }; // 벽을 긁으며 돌 때 카메라 바로 옆을 스치는 판은 6m부터 옅어져 4m에서 사라짐 (화면을 덮지 않게)
     const fp = [], fu = [], bp = [];
     for (const [, , , , sg, A, B] of rails) {
       const [l, r] = sg > 0 ? [A, B] : [B, A], w = Math.hypot(r[0] - l[0], r[2] - l[2]), ox = (r[2] - l[2]) / w, oz = (l[0] - r[0]) / w; // 길에서 볼 때의 왼 끝 · 오른 끝, 길 밖 방향
@@ -1283,7 +1284,7 @@ function* worldSteps(id) {
       put(fp, 0, 1, RY, RY + 1.6, 0); const u0 = sg > 0 ? 0 : 1, u1 = 1 - u0; fu.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
       put(bp, 0, 1, RY, RY + 1.6, 0.04, true); for (const f of [0.14, 0.86]) for (const back of [false, true]) put(bp, f - 0.03, f + 0.03, WH - 0.05, RY, 0.02, back);
     }
-    for (const [p, mt] of [[fp, { map: arrow() }], [bp, { color: '#4a5563' }]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (mt.map) g.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); const rm = new THREE.Mesh(g, new THREE.MeshBasicMaterial(mt)); rm.name = 'signs'; world.add(rm); }
+    for (const [p, mt] of [[fp, { map: arrow() }], [bp, { color: '#4a5563' }]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (mt.map) g.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); const M = new THREE.MeshBasicMaterial(mt); M.onBeforeCompile = nearFade; const rm = new THREE.Mesh(g, M); rm.name = 'signs'; world.add(rm); }
   }
   if (posts.length) { // 표지판 기둥
     const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, SIGN_Y - 0.6, 0.16), new THREE.MeshBasicMaterial({ color: 0x3a3d48 }), posts.length);
