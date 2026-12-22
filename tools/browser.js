@@ -107,6 +107,8 @@ async function open(o = {}) {
   for (let k = 0; ; k++) { if (await page.evaluate(() => !!(window.__practice && window.__game))) break; if (k > 400) throw new Error('연습 화면이 안 뜸: ' + errors.join(' | ')); await new Promise((r) => setTimeout(r, 50)); }
   page.errors = errors; return page;
 }
+// 원본 캠퍼스를 얹는 코스(theme.campus)는 묶음을 받아 붙일 때까지 기다림
+async function settle(page) { for (let k = 0; k < 600; k++) { if (await page.evaluate(() => { const d = window.__game.debug(); return !d.T || !d.T.theme || !d.T.theme.campus || !window.Campus || !!d.scene.getObjectByName('campus'); })) return; await new Promise((r) => setTimeout(r, 50)); } throw new Error('캠퍼스가 안 붙음: ' + page.errors.join(' | ')); }
 // 한 판 달리기. o = { track, bots, level, laps, watch, pat, net, render, maxSec, others }
 async function run(o) {
   const page = o.page || await open(o);
@@ -116,6 +118,7 @@ async function run(o) {
     window.__practice.watch(o.watch !== false); window.__practice.start();
     if (!o.render) { const r = window.__game.debug().renderer; r.render = () => {}; }
   }, o);
+  if (o.render) await settle(page);
   const pat = o.pat || { kind: 'fixed', ms: 1000 / 60 }, rec = [], oth = []; let frames = 0, done = false;
   const avg = pat.kind === 'fixed' ? pat.ms : pat.kind === 'jitter' ? (pat.lo + pat.hi) / 2 : pat.ms * (1 - pat.p) + pat.spike * pat.p, max = Math.ceil((o.maxSec || 400) * 1000 / avg);
   while (!done && frames < max) {
@@ -130,4 +133,4 @@ async function run(o) {
 }
 async function close() { if (browser) await browser.close(); if (srv) srv.close(); browser = srv = null; }
 const col = (r, name) => { const k = COLS.indexOf(name), W = COLS.length, out = new Float64Array(r.n); for (let i = 0; i < r.n; i++) out[i] = r.rec[i * W + k]; return out; };
-module.exports = { open, run, close, col, COLS, initScript, MIME, ROOT };
+module.exports = { open, settle, run, close, col, COLS, initScript, MIME, ROOT };

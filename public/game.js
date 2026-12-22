@@ -39,6 +39,7 @@ const keyOf = (id, light) => id + (light ? '|lite' : '');
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let myKt = 0, basicOn = false; // 이번 판에 내가 탄 카트 종류 (서버가 grid 소식으로 알려 줌), 메인 화면의 '기본 카트만'
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
+let campus = null, rushing = false; // 원본 캠퍼스 (theme.campus, campus.js) · 기다릴 틈 없이 지금 다 지어야 하는지
 let townView = null;         // 사막 도시: 카메라에서 먼 자잘한 장식을 끄는 함수
 let spinners = [];           // 제자리에서 도는 장식 (바람개비)
 let flows = [];              // 흐르는 바닥 그림 (물길)
@@ -815,7 +816,7 @@ function canvasTex(w, h, draw) {
 // 코스 하나를 짓는 일. 큰 코스는 느린 폰에서 몇 초가 걸리므로 'yield'마다 쉬었다 갈 수 있게 나눔: 대기실에서는 prepare가 7ms씩 조금씩 돌리고,
 // 다 못 지은 채로 경기가 시작되면 start가 남은 것을 한 번에 끝냄. (새 그림을 더할 때: 오래 걸리는 반복문 안에 yield를 하나 넣으면 됨)
 function* worldSteps(id) {
-  worldKey = '';
+  worldKey = ''; if (campus) { campus.dispose(); campus = null; }
   if (world) { world.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && !o.material.userData.keep) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); scene.remove(world); }
   T = Track.build(id); yield;
   world = new THREE.Group();
@@ -841,7 +842,8 @@ function* worldSteps(id) {
   //  말린 길이 있는 코스(신들의 탑)만 예외: 통의 아랫부분이 땅속에 묻혀 있어서 잔디가 가려 줘야 함 (그 코스의 길은 땅에서 3m 넘게 떠 있음)
   const sunk = !T.hasRoll;
   // 땅 모양이 따로 있는 코스 (theme.terrain, icedeco.js): 평평한 잔디 대신 길 높이를 따라 솟은 땅과 바다. land.h(x, z) = 땅 높이, land.foot([x, y, z]) = 그 자리 길 옆면이 내려갈 높이
-  const land = th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, lite, box: [x0, x1, z0, z1] }) : null;
+  // 원본 캠퍼스를 얹는 코스 (theme.campus, campus.js): 땅 · 건물 · 나무는 다 지은 뒤 joinCampus가 붙임
+  const land = th.campus && window.Campus ? window.Campus.land(T) : th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, lite, box: [x0, x1, z0, z1] }) : null;
   const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
   if (ground) { ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); } // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
@@ -1140,7 +1142,7 @@ function* worldSteps(id) {
       const dr = C === T && doorOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2);
       quad(a, b, up(a, WH), up(b, WH), dr ? doorC[i % 2] : wallC[k], wp, wc);
       quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), dr ? doorC[(i + 1) % 2] : topC[k], wp, wc);
-      if (T.ledge && Math.min(a[1], b[1]) > 2.5 && (!land || (sk && sk.thin))) quad(up(a2, -DECK), up(b2, -DECK), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 떠 있는 길: 길판 두께만큼만
+      if (T.ledge && Math.min(a[1], b[1]) > 2.5 && (!land || land.slim || (sk && sk.thin))) quad(up(a2, -DECK), up(b2, -DECK), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 떠 있는 길: 길판 두께만큼만
       else if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) quad(up(a2, -0.8), up(b2, -0.8), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 다리 옆판
       else if (a[1] > 0.06 || b[1] > 0.06) quad(low(a2), low(b2), up(a2, WH), up(b2, WH), bankC[k], wp, wc);
     }
@@ -1207,7 +1209,7 @@ function* worldSteps(id) {
   yield; yield* addCut('walls', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), { position: [wp, 3], color: [wc, 3] }); // (이름: tools/wall-check.js가 그려진 벽을 찾을 때 씀)
   yield;
   if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; }; // (thin: 얇은 길판 옷을 입은 자리는 끊긴 끝 · 벽 없는 쪽의 옆면도 땅까지 안 내려감 → 아래층 길을 안 막음)
-  if (land) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
+  if (land && !land.slim) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
   if (T.hasCliff) buildCliffs(T, th, sunk, P3, land);
   yield;
 
@@ -1522,7 +1524,7 @@ function* worldSteps(id) {
   townView = town ? yield* town.build({ THREE, T, th, world, spinners, flows, vcMat, canvasTex, built, spots, free, hwAt, addCut, lite, land }) : null; // 사막 도시 (towndeco.js)
   yield;
   yield* addMerged('props', parts);
-  for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
+  if (!th.campus) for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
     if (sg > 0) yield;
     if (Track.hidden(T, s)) continue;
     if (sg > 0 && (s > T.len - 110 || s < 14)) continue; // 관중석 자리
@@ -1667,7 +1669,17 @@ function* worldSteps(id) {
   }
   { const X = mapFit.ox - T.xs[0] * sc, Y = mapFit.oz - T.zs[0] * sc, nx = T.tz[0] * T.hw[0] * sc, ny = -T.tx[0] * T.hw[0] * sc; c.lineCap = 'butt'; c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(X - nx, Y - ny); c.lineTo(X + nx, Y + ny); c.stroke(); c.lineCap = 'round'; } // 출발선: 길을 가로지르는 흰 줄
   if (T.p2p) { const k = Math.round(T.fin / T.ds); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(mapFit.ox - T.xs[k] * sc, mapFit.oz - T.zs[k] * sc, 11, 0, 6.283); c.fill(); c.lineWidth = 3; c.strokeStyle = '#20222b'; c.stroke(); } // 결승점
+  if (th.campus && window.Campus) yield* joinCampus(th.campus);
   worldKey = keyOf(id, lite);
+}
+// 원본 캠퍼스 붙이기: 묶음(몇 MB)을 받는 동안 기다렸다가 붙임. 못 기다리고 경기가 시작되면(rushing) 길부터 보여 주고 다 받는 대로 붙임
+function* joinCampus(q) {
+  const mine = world, light = lite; let pack = null, bad = false, late = false;
+  const put = function* () { const v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light }); if (world !== mine) { v.dispose(); return; } v.dress(mine); v.group.traverse((o) => o.updateMatrix()); mine.add(v.group); v.group.updateMatrixWorld(true); yield; v.shadows(); campus = v;
+    scene.background = new THREE.Color().setRGB(...v.fogC, THREE.SRGBColorSpace); scene.fog.color.copy(scene.background); [scene.fog.near, scene.fog.far] = [420, light ? 1400 : 2600]; camera.far = v.far; camera.updateProjectionMatrix(); };
+  window.Campus.load(q.set).then((p) => { pack = p; if (late && world === mine) for (const it = put(); !it.next().done;); }, (e) => { bad = true; console.warn('캠퍼스를 못 받음', e); });
+  while (!pack && !bad && !rushing) yield 40;
+  if (pack) yield* put(); else late = true;
 }
 
 // 속도선: 화면 가장자리에서 뒤로 흐르는 흰 줄. 빠를수록 · 부스터 중일수록 진해짐
@@ -1731,7 +1743,7 @@ function drawRear(x, y, z, yaw, t) {
   if (els.rear.style.width !== w + 'px') { els.rear.style.width = w + 'px'; els.rear.style.height = h + 'px'; }
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
   cam.position.set(x - sy * 0.6, y + 1.7, z - cy * 0.6); cam.lookAt(x - sy * 12, y + 0.9, z - cy * 12);
-  [fog.near, fog.far] = (lite ? SEE.lite : SEE.full).rear; cam.far = fog.far + 5; cam.updateProjectionMatrix();
+  [fog.near, fog.far] = (lite ? SEE.lite : SEE.full).rear; cam.far = fog.far + 5; if (campus) { [fog.near, fog.far] = [n0, n1]; cam.far = lite ? 260 : 520; } cam.updateProjectionMatrix();
   cam.projectionMatrix.elements[0] *= -1; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); // 거울처럼
   const kv = myKart.group.visible, sf = speedFx.obj.visible; myKart.group.visible = false; speedFx.obj.visible = false; fleetCount(fleet.back); // (내 차는 빼고)
   scene.matrixWorldAutoUpdate = false; // 자리는 방금 본 화면을 그리며 다 계산했음
@@ -2169,7 +2181,7 @@ function frame() {
   hud(t, now, sp);
   if (itemOn()) items.frame(t, dt, camera);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
-  drawFleet();
+  drawFleet(); if (campus) campus.tick(camera);
   renderer.render(scene, camera);
   drawRear(x, y, z, yaw, t);
 }
@@ -2444,7 +2456,7 @@ export function start(a) {
   const light = !!snap.settings.lite || !!(api.lite && api.lite()), key = keyOf(snap.track, light); // 가벼운 그래픽: 메인 화면에서 모두에게 켰거나 이 폰에서 켰으면
   if (job && job.key !== key) dropJob(); // (미리 짓던 것이 다른 코스면 버림)
   if (!job) lite = light;
-  if (worldKey !== key) { const it = job ? job.it : worldSteps(snap.track); while (worldKey !== key && !it.next().done); } // 대기실에서 다 못 지었으면 남은 것을 한 번에
+  if (worldKey !== key) { const it = job ? job.it : worldSteps(snap.track); rushing = true; while (worldKey !== key && !it.next().done); rushing = false; } // 대기실에서 다 못 지었으면 남은 것을 한 번에
   dropJob();
   root.hidden = false; layout();
   const mine = snap.players.find((p) => p.id === api.me().id), mySkin = mine ? mine.skin | 0 : 0;
@@ -2491,7 +2503,7 @@ export const stage = {
     aim(camera); camera.updateMatrixWorld();
     if (townView) townView(camera);
     skidFlush(); if (itemOn()) items.frame(t, dt, camera);
-    drawFleet(); renderer.render(scene, camera); castOn = false;
+    drawFleet(); if (campus) campus.tick(camera, true); renderer.render(scene, camera); castOn = false;
   },
 };
 // 테스트용

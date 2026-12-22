@@ -1,0 +1,8 @@
+// 실제 게임 화면으로 봇이 달리는 모습: node ride.js 저장이름 lite(0/1) dsf s,s,...
+const B = require('../browser.js');
+(async () => { const [out, lite, dsf, at, id = 'kmla', bots = 5] = process.argv.slice(2), page = await B.open({ w: 844, h: 390, dsf: +dsf });
+  await page.evaluate(([lite, id, bots]) => { const S = window.__practice.S; S.track = id; S.bots = bots; S.laps = 1; S.lite = !!+lite; window.__practice.watch(true); window.__practice.start(); const r = window.__game.debug().renderer; window.__render = r.render; }, [lite, id, +bots]);
+  await B.settle(page);
+  await page.evaluate(() => { const r = window.__game.debug().renderer; r.render = () => {}; for (let k = 0; k < 260; k++) window.__adv(1000 / 60); const c = r.domElement; c.id = 'thegame'; const st = document.createElement('style'); st.textContent = 'body *{visibility:hidden!important} #thegame{visibility:visible!important}'; document.head.appendChild(st); });
+  for (const s of at.split(',').map(Number)) { const info = await page.evaluate((s) => { const g = window.__game.debug(), q = () => { const m = window.__game.debug().me; return m.s; }; let n = 0; while (n < 12000 && !(q() >= s && q() < s + 60)) { window.__adv(1000 / 60); n++; } g.renderer.render = window.__render; window.__adv(1000 / 60); window.__adv(1000 / 60); const m = g.me, r = [n, m.s.toFixed(0), m.d.toFixed(1), m.y.toFixed(0), +m.air]; const R = g.renderer; R.setScissorTest(false); R.setViewport(0, 0, g.gw, g.gh); R.render(g.scene, g.camera); r.push(R.info.render.calls, R.info.render.triangles); g.renderer.render = () => {}; return r; }, s); await page.screenshot({ path: `${out}-${s}.png` }); console.log(s, String(info)); }
+  console.log(page.errors.filter((e) => !/GPU stall/.test(e)).slice(0, 3)); await B.close(); })();

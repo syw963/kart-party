@@ -1,5 +1,5 @@
 // 케이블카 (theme.town.cable): 저절로 가는 구간(belts[0])을 달리는 차를 태우고 가는 객실 줄 + 탑 + 줄 + 옆 줄로 내려가는 빈 곤돌라
-//  town.cable = { wall: 객실이 들어가 사라지는 건물 벽의 s, towers: [탑의 s, ...], down: [내려가는 줄의 아래 끝 s, 위 끝 s], to: 앞 글자판('덕고관 12층행'), name: 뒤 글자판, floors: [첫 층, 끝 층] }
+//  town.cable = { wall: 객실이 들어가 사라지는 건물 벽의 s, towers: [탑의 s, ...], down: [내려가는 줄의 아래 끝 s, 위 끝 s], feet: 탑마다 다리 넷이 땅에 닿는 높이(원본 캠퍼스 위에서. tools/cable-feet.js가 셈. 없으면 land.h), to: 앞 글자판('덕고관 12층행'), name: 뒤 글자판, floors: [첫 층, 끝 층] }
 //  객실은 belts의 빠르기로 차와 같이 감 → 내 차가 객실 안에 서 있는 것처럼 보임. 바닥 그림(FLOORS.cbfloor, 길 옷 skins의 floor)도 객실에 맞물려 같이 흐름
 //  그림일 뿐이라 차와 부딪히지 않음. 색은 민사고 원본 모형에 맞춤: 남색 기와 · 흰 벽 · 나무 바닥
 (function () {
@@ -112,8 +112,8 @@
     const disc = (F, a, h, f, r, t, n, col, rim) => { for (let i = 0; i < n; i++) { const A = i / n * TAU, D = (i + 1) / n * TAU, p = (x, q) => [x, h + Math.cos(q) * r, f + Math.sin(q) * r]; F.face(p(a - t, D), p(a + t, D), p(a + t, A), p(a - t, A), rim); F.tri([a + t, h, f], p(a + t, A), p(a + t, D), C(col)); F.tri([a - t, h, f], p(a - t, D), p(a - t, A), C(col)); } }; // 옆을 보는 바퀴
     // 다리가 다른 길(위아래로 겹친 층 포함)에 걸리는지
     const hits = (p) => [T, ...T.links].some((R) => { for (let i = 0; i < R.N; i += 2) { const dx = p[0] - R.xs[i], dz = p[2] - R.zs[i]; if (dx * dx + dz * dz > 900) continue; const d = dx * R.nx[i] + dz * R.nz[i], a = dx * R.tx[i] + dz * R.tz[i]; if (Math.abs(a) < 2.5 && Math.abs(d) < (d > 0 ? R.hl[i] : R.hr[i]) + 1.7 && p[1] < R.ys[i] + 7.6 && p[1] > R.ys[i] - 1) return true; } return false; });
-    const bad = []; for (const s of TW) { yield; const F = at(s, 0), w = hw(s), XR = w + 4.7;
-      for (const sg of [1, -1]) for (const e of [1, -1]) { const top = [sg * XR, 15.2, e * 0.7], foot = (h) => [sg * (XR + (15.2 - h) * 0.05), h, e * (0.7 + (15.2 - h) * 0.055)]; let h = -10; for (let k = 0; k < 5; k++) { const f = foot(h), p = F.pt(f); h = ground(p[0], p[2]) - F.y; } const b = foot(h);
+    const bad = []; for (const s of TW) { yield; const F = at(s, 0), w = hw(s), XR = w + 4.7, FT = Q0.feet && Q0.feet[TW.indexOf(s)]; let leg = 0;
+      for (const sg of [1, -1]) for (const e of [1, -1]) { const top = [sg * XR, 15.2, e * 0.7], foot = (h) => [sg * (XR + (15.2 - h) * 0.05), h, e * (0.7 + (15.2 - h) * 0.055)]; let h = FT ? FT[leg++] - F.y : -10; for (let k = 0; k < 5 && !FT; k++) { const f = foot(h), p = F.pt(f); h = ground(p[0], p[2]) - F.y; } const b = foot(h);
         for (let y = h; y < 14; y += 3) if (hits(F.pt(foot(y)))) bad.push([s, sg, e, Math.round(y)]);
         const mid = foot(h * 0.45); strut(F, foot(h - 1.5), mid, 1.7, 1.35, GREY, WHITE); strut(F, mid, top, 1.35, 1.05, WHITE, WHITE); F.box(b[0], h - 1.5, b[2], 3.2, 2.4, 3.2, '#b9b8b2', { top: '#cfcec8' }); const q = F.pt(b); base.built.push([q[0], q[2], 4]);
         if (e > 0) for (let y = 11; y > h + 5; y -= 8.5) { const f = foot(y); F.box(f[0], y, 0, 0.6, 0.7, f[2] * 2, WHITE); const g = foot(y - 8.5); if (!lite && y - 8.5 > h + 3) strut(F, [g[0], y - 8.5, g[2]], [f[0], y, -f[2]], 0.36, 0.36, GREY); } } // 두 다리 사이의 가로대와 빗대
