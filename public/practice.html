@@ -178,7 +178,7 @@ if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost'
 try { sessionStorage.removeItem('kp-practice-fresh'); } catch (e) { /* 저장을 못 쓰는 브라우저 */ }
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
-const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = ['쉬움', '보통', '어려움', '최강', '지옥', '신'];
+const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = Kart.BOT.LEVELS.map((l, i) => l.name || '실력 ' + (i + 1)); // 봇 실력 이름 (kart.js)
 const COUNT_MS = 4500, GRACE_MS = 30000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000;
 const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kart.js의 Kart.BOT)
 
@@ -188,6 +188,7 @@ const list = Track.list();
 const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, basic: false, bump: true, ban: true, lite: false, item: false }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
+if (!LEVELS[S.level]) S.level = 1;
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
 const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];

@@ -217,7 +217,7 @@
     $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
     $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
     $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
-    $('bots').textContent = snap.settings.bots; $('botlv').textContent = ['쉬움', '보통', '어려움', '최강', '지옥', '신'][snap.settings.botLevel] || '보통';
+    $('bots').textContent = snap.settings.bots; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
     var ready = snap.players.filter(function (q) { return q.connected; }).length;
     $('start').disabled = ready < 1;
     $('start').textContent = ready < 1 ? '참가자를 기다리는 중…' : '경기 시작 (' + ready + '명)';
@@ -267,7 +267,7 @@
   $('basic').onclick = function () { if (snap && !snap.basicLock) send({ t: 'set', k: 'basic', v: !snap.settings.basic }); };
   $('botm').onclick = function () { if (snap) send({ t: 'bots', n: Math.max(0, snap.settings.bots - 1) }); };
   $('botp').onclick = function () { if (snap) send({ t: 'bots', n: Math.min(snap.max - 1, snap.settings.bots + 1) }); };
-  $('botlv').onclick = function () { if (snap) send({ t: 'botlevel', v: (snap.settings.botLevel + 1) % 6 }); };
+  $('botlv').onclick = function () { if (snap) send({ t: 'botlevel', v: (snap.settings.botLevel + 1) % Kart.BOT.LEVELS.length }); };
 
   // ---------- 경기: 위치 받기 ----------
   function onWorld(m) {
