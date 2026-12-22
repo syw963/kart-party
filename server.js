@@ -31,7 +31,7 @@ const MAX_PLAYERS = 8;
 const NAME_MAX = 10;
 const TICK_MS = Number(process.env.TICK_MS) || 16;                   // 위치를 모아 보내는 간격 (초당 60번)
 const COUNT_MS = Number(process.env.COUNT_MS) || 4500;           // 시작을 누른 뒤 출발까지 (3 · 2 · 1 · 출발)
-const FINISH_GRACE_MS = (Number(process.env.GRACE_SEC) || 30) * 1000; // 1등이 들어온 뒤 나머지를 기다리는 시간
+const FINISH_GRACE_MS = (Number(process.env.GRACE_SEC) || 10) * 1000; // 1등이 들어온 뒤 나머지를 기다리는 시간
 const RACE_MAX_MS = 10 * 60 * 1000;                              // 경기가 이보다 길어지면 끝냄
 const RESULT_HOLD_MS = 1500;                                     // 모두 들어온 뒤 결과 화면으로 넘어가기까지
 // 맵 밴: 후보 PICK_N개(마지막 하나는 '기타 랜덤')를 보여 주고, PICK_MS 동안 한 사람이 하나씩 뺌 → DRAW_MS 동안 남은 맵에서 뽑는 모습을 보여 준 뒤 출발
@@ -584,7 +584,7 @@ function endRace() {
   for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierC: x.tierC, tierUp: x.up, tierDown: x.down }); }
   lastOrder = order.map((p) => p.id);
   phase = 'result';
-  console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (완주 못함)'}`).join(', '));
+  console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (리타이어)'}`).join(', '));
   broadcast();
 }
 
@@ -656,7 +656,7 @@ function finish(p, cross, t, exact) {
   p.place = racers().filter((q) => q.finishT != null).length;
   console.log(`  ${p.place}등 ${p.name} ${(p.finishT / 1000).toFixed(2)}초`);
   sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
-  if (!endAt) endAt = t + FINISH_GRACE_MS * (T.p2p ? 2 : 1); // 긴 편도 코스는 뒤에 오는 사람을 더 오래 기다림
+  if (!endAt) endAt = t + FINISH_GRACE_MS; // 이 안에 못 들어오면 리타이어 (편도 코스도 같음)
   broadcast();
 }
 
@@ -761,13 +761,12 @@ function tick() {
   if (T.bananas.length) banTick(t);
   if (IG) itemTick(t);
   const r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
-  let allDone = true, any = false, people = 0;
-  for (const p of players.values()) if (p.racing && !p.bot && p.connected) people++;
+  let allDone = true, any = false;
   for (const p of players.values()) {
     if (!p.racing) continue;
     any = true;
     const st = p.st, done = p.finishT != null;
-    if (!done && p.connected && (!p.bot || people === 0)) allDone = false; // 사람이 모두 들어오면 봇은 기다리지 않음 (봇만 달리는 경기는 봇을 기다림)
+    if (!done && p.connected) allDone = false; // 봇까지 모두 들어오거나 리타이어할 때까지 (길어야 1등 뒤 FINISH_GRACE_MS. 먼저 들어온 사람은 그동안 폰으로 중계를 봄)
     // [번호, x, z, 방향, 속도x, 속도z, 회전 속도, 깃발, 묵은 시간(ms), 바퀴, 구간 진행 next, 코스 위 거리, 높이, 위아래 속도]
     list.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w),
       st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST) | (IG ? Items.flags(IG, p.id, t) : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
