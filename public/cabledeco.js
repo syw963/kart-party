@@ -21,18 +21,18 @@
   });
 
   TD.parts.push(function* cable(base) {
-    const { THREE, T, C, dim, land, lite, world, flows, canvasTex, tw, frame, Track } = base, B = T.belts && T.belts[0], Q0 = tw.cable; if (!Q0 || !B) return;
-    const ds = T.ds, S0 = B.s0, SW = Q0.wall, W0 = S0 + LEN / 2 + 0.4, TW = Q0.towers, NODE = [S0, ...TW, SW], SIDE = -1, ROPE = 10, [C0, C1] = Q0.down, [F0, F1] = Q0.floors, ground = land && land.h ? (x, z) => land.h(x, z) : () => 0; // W0: 첫 객실이 기다리는 자리, SIDE · ROPE: 내려가는 줄의 쪽과 길 끝에서의 거리
+    const { THREE, T, C, dim, land, lite, world, flows, canvasTex, tw, frame } = base, B = T.belts && T.belts[0], Q0 = tw.cable; if (!Q0 || !B) return;
+    const ds = T.ds, S0 = B.s0, SW = Q0.wall, W0 = S0 + LEN / 2 + 0.4, TW = Q0.towers, NODE = [S0, ...TW, SW], SIDE = -1, ROPE = 10, [C0, C1] = Q0.down, [F0, F1] = Q0.floors, zE = LEN / 2, ground = land && land.h ? (x, z) => land.h(x, z) : () => 0; // W0: 객실이 승강장에 다 나와 서는 자리, SIDE · ROPE: 내려가는 줄의 쪽과 길 끝에서의 거리
     // 길 위의 자리: o = [x, y, z, 왼쪽 x, 왼쪽 z, 반폭, 앞 x, 앞 z, 비탈, 줄 높이]
     const cab = (s) => { for (let k = 0; k + 1 < NODE.length; k++) if (s <= NODE[k + 1]) { const u = Math.max(0, (s - NODE[k]) / (NODE[k + 1] - NODE[k])); return CH - 5.2 * u * (1 - u); } return CH; }; // (탑 사이에서 1.3m 처짐)
     const sample = (s, o, k) => { const u = s / ds, i = Math.floor(u), t = u - i, j = i + 1, L = (A) => A[i] + (A[j] - A[i]) * t; o[k] = L(T.xs); o[k + 1] = L(T.ys); o[k + 2] = L(T.zs); o[k + 3] = L(T.nx); o[k + 4] = L(T.nz); o[k + 5] = L(T.hl); o[k + 6] = L(T.tx); o[k + 7] = L(T.tz); o[k + 8] = (T.ys[j] - T.ys[i]) / ds; o[k + 9] = cab(s); };
 
     // ---------- 움직이는 것의 틀: 점마다 [앞뒤 z, 옆 u × 길 반폭, + v, 높이 h, 1이면 줄을 따라 오르내림]. 길이 굽으면 객실도 같이 휘어짐 ----------
     const mould = (Z) => {
-      const v = [], col = [], idx = [], uv = [], st = (z) => { let b = 0; for (let i = 1; i < Z.length; i++) if (Math.abs(Z[i] - z) < Math.abs(Z[b] - z)) b = i; return b; };
+      const v = [], col = [], idx = [], uv = [], sides = [], st = (z) => { let b = 0; for (let i = 1; i < Z.length; i++) if (Math.abs(Z[i] - z) < Math.abs(Z[b] - z)) b = i; return b; };
       const put = (p, q) => { const k = st(p[0]); v.push(k, p[0] - Z[k], p[1], p[2], p[3], p[4] || 0); col.push(q[0], q[1], q[2]); return v.length / 6 - 1; };
-      const quad = (a, b, c, d, q0, q1) => { q0 = C(q0); q1 = q1 ? C(q1) : q0; const i = put(a, q0); put(b, q0); put(c, q1); put(d, q1); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); };
-      const tri = (a, b, c, q) => { q = C(q); const i = put(a, q); put(b, q); put(c, q); idx.push(i, i + 1, i + 2); };
+      const quad = (a, b, c, d, q0, q1) => { q0 = C(q0); q1 = q1 ? C(q1) : q0; const i = put(a, q0); put(b, q0); put(c, q1); put(d, q1); sides.push(4); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+      const tri = (a, b, c, q) => { q = C(q); const i = put(a, q); put(b, q); put(c, q); sides.push(3); idx.push(i, i + 1, i + 2); };
       // 상자: 앞뒤 z0~z1, 옆 L0~L1([u, v], L1이 왼쪽), 높이 h0~h1. q = { l 왼, r 오른, t 위, b 밑, f 앞, k 뒤 } 색 (없으면 안 그림). 길면 자리마다 끊어서 굽이를 따라감
       const box = (z0, z1, L0, L1, h0, h1, q, c = 0) => { const cut = [z0, ...Z.filter((z) => z > z0 + 0.6 && z < z1 - 0.6), z1], P = (z, L, h) => [z, L[0], L[1], h, c];
         if (q.f) quad(P(z1, L0, h0), P(z1, L1, h0), P(z1, L1, h1), P(z1, L0, h1), q.f); if (q.k) quad(P(z0, L1, h0), P(z0, L0, h0), P(z0, L0, h1), P(z0, L1, h1), q.k);
@@ -42,9 +42,9 @@
       const all = (q) => ({ l: dim(q, 0.92), r: dim(q, 0.8), t: dim(q, 1.05), b: dim(q, 0.62), f: dim(q, 0.78), k: dim(q, 0.9) });
       // 비스듬한 막대: (옆 d0, 높이 h0) → (d1, h1). c0 · c1: 줄을 따라가는지
       const beam = (z, w, u, d0, h0, c0, d1, h1, c1, col2) => { const q = all(col2), P = (e, g, d, h, c) => [z + e * w, u, d + g * w, h, c], A = (e, g) => P(e, g, d0, h0, c0), D = (e, g) => P(e, g, d1, h1, c1); quad(A(-1, 1), A(-1, -1), D(-1, -1), D(-1, 1), q.k); quad(A(1, -1), A(1, 1), D(1, 1), D(1, -1), q.f); quad(A(1, 1), A(-1, 1), D(-1, 1), D(1, 1), q.l); quad(A(-1, -1), A(1, -1), D(1, -1), D(-1, -1), q.r); };
-      return { v, col, idx, uv, box, side, quad, tri, all, beam, Z };
+      return { v, col, idx, uv, sides, box, side, quad, tri, all, beam, Z }; // (sides: 면마다 점의 수)
     };
-    const zE = LEN / 2, Zs = [0, 1, 2, 3, 4, 5, 6].map((k) => -zE + k * LEN / 6); // 창살 자리 일곱
+    const Zs = [0, 1, 2, 3, 4, 5, 6].map((k) => -zE + k * LEN / 6); // 창살 자리 일곱
 
     // 객실: 나무 옆바닥 + 붉은 옆판(노란 띠) + 흰 창틀 + 빨간 지붕(위에서만 막혀 보이고, 안에서 올려다보면 유리 천장처럼 트임) + 줄에 매달린 팔
     const core = mould(Zs); { const { box, side, quad, tri, all, beam } = core;
@@ -68,14 +68,18 @@
     yield;
 
     // 떼: 틀마다 몇 개씩 한 덩어리로. 매 화면 자리만 다시 셈
-    const NC = Math.ceil((SW - S0 + LEN) / GAP) + 1, NG = Math.floor((C1 - C0) / GAP) + 1, fleet = (list, mat, uvs) => { let n = 0, ni = 0; for (const m of list) { m.at = n; n += m.v.length / 6; ni += m.idx.length; }
+    const LEAD = 19, N0 = W0 - LEN - 0.9 - LEAD, WE = SW + 6.5, NC = Math.ceil((WE + zE - N0) / GAP), NG = Math.floor((C1 - C0) / GAP) + 1, fleet = (list, mat, uvs) => { let n = 0, ni = 0; for (const m of list) { m.at = n; n += m.v.length / 6; ni += m.idx.length; }
       const pos = new Float32Array(n * 3), col = uvs ? null : new Float32Array(n * 3), idx = new Uint16Array(ni), g = new THREE.BufferGeometry(); let k = 0; for (const m of list) { if (col) col.set(m.col, m.at * 3); for (const i of m.idx) idx[k++] = i + m.at; }
       const pa = new THREE.BufferAttribute(pos, 3); pa.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pa); if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3)); else { const uv = new Float32Array(n * 2); for (const m of list) uv.set(m.uv, m.at * 2); const ua = new THREE.BufferAttribute(uv, 2); ua.setUsage(THREE.DynamicDrawUsage); g.setAttribute('uv', ua); } g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const q = {}; sample((S0 + SW) / 2, q, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q[0], q[1], q[2]), 230); const me = new THREE.Mesh(g, mat); me.name = 'mover'; world.add(me); return { me, pos, pa, list }; };
+      const q = {}, e = {}; let far = 0; sample((S0 + SW) / 2, q, 0); for (const s of [S0, C0, C1, WE]) { sample(s, e, 0); far = Math.max(far, Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2])); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(q[0], q[1], q[2]), far + 32); const me = new THREE.Mesh(g, mat); me.name = 'mover'; world.add(me); return { me, pos, pa, list }; };
     const copy = (m) => ({ ...m, V: m.V || (m.V = new Float32Array(m.v)) }), fr = new Float64Array(80);
-    // 틀 하나를 길 위의 자리 s에 놓음. a~b를 벗어난 쪽은 그 끝에 접어 넣음(승강장 · 벽 속으로 사라짐)
-    const place = (F, m, s, a, b) => { const { pos } = F, W = m.V, Z = m.Z, n = W.length / 6; let p = m.at * 3; if (s === null) { for (let i = 0; i < n * 3; i++) pos[p + i] = 0; return; }
+    // 건물 벽: 길은 벽 앞에서 아직 굽어 있고 벽은 길이 건물 안에서 뻗는 쪽을 똑바로 봄 → 객실을 길이 아니라 이 벽 면에서 자름 (안 그러면 한쪽은 벽 앞에 떠 있고 한쪽은 벽에 파묻힘)
+    const kW = Math.round(B.s1 / ds), wall = []; sample(SW, wall, 0); wall.push(T.tx[kW], T.tz[kW], 0.55); // (0.55: 벽 겉면보다 조금 안쪽)
+    // 틀 하나를 길 위의 자리 s에 놓음. a~b를 벗어난 쪽은 그 끝에 접어 넣음(승강장으로 사라짐). w가 있으면 벽 면에서 자르고, 통째로 벽을 넘어간 면은 없앰 (안에서 돌아봐도 안 보이게)
+    const place = (F, m, s, a, b, w) => { const { pos } = F, W = m.V, Z = m.Z, n = W.length / 6; let p = m.at * 3; if (s === null) { for (let i = 0; i < n * 3; i++) pos[p + i] = 0; return; }
       for (let k = 0; k < Z.length; k++) { const z = s + Z[k], q = z < a ? a : z > b ? b : z; sample(q, fr, k * 11); fr[k * 11 + 10] = q === z ? 1 : 0; }
+      if (w && s + zE + 7 > SW) { let i = 0; for (const c of m.sides) { const p0 = p; let over = 0; for (let j = 0; j < c; j++, i += 6) { const o = W[i] * 11, x = fr[o + 6], z = fr[o + 7], d = W[i + 2] * fr[o + 5] + W[i + 3], X = fr[o] + fr[o + 3] * d, Z = fr[o + 2] + fr[o + 4] * d, lim = (w[12] - (X - w[0]) * w[10] - (Z - w[2]) * w[11]) / (x * w[10] + z * w[11]); let dz = W[i + 1] * fr[o + 10]; if (dz > lim) { dz = lim; over++; }
+        pos[p++] = X + x * dz; pos[p++] = fr[o + 1] + W[i + 4] + W[i + 5] * (fr[o + 9] - CH) + fr[o + 8] * dz; pos[p++] = Z + z * dz; } if (over === c) for (let k = p0; k < p; k++) pos[k] = pos[p0 + (k - p0) % 3]; } return; }
       for (let i = 0; i < n * 6; i += 6) { const o = W[i] * 11, dz = W[i + 1] * fr[o + 10], d = W[i + 2] * fr[o + 5] + W[i + 3]; pos[p++] = fr[o] + fr[o + 3] * d + fr[o + 6] * dz; pos[p++] = fr[o + 1] + W[i + 4] + W[i + 5] * (fr[o + 9] - CH) + fr[o + 8] * dz; pos[p++] = fr[o + 2] + fr[o + 4] * d + fr[o + 7] * dz; } };
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), cabs = Array.from({ length: NC }, () => copy(core)), cars = Array.from({ length: NG }, () => copy(down[0])), FA = fleet([...cabs, ...cars], mat); yield;
 
@@ -84,23 +88,26 @@
     const map = canvasTex(tw2, th, (c) => ROWS.forEach((q, i) => { const x = i < 6 ? 0 : 512, y = (i % 6) * 85; rect(c, x, y, 512, 85, NAVY); rect(c, x + 4, y + 4, 504, 3, '#ffffff'); rect(c, x + 4, y + 78, 504, 3, '#ffffff'); if (q === 'name' || q === 'to') { word(c, q === 'to' ? Q0.to : Q0.name, x + 256, y + 44, 54, '#ffffff', 470); return; }
       word(c, Q0.to, x + 24, y + 45, 40, '#dfe6f2', 270, 'left'); poly(c, [[x + 322, y + 60], [x + 344, y + 26], [x + 366, y + 60]], '#ffffff'); word(c, q + '층', x + 436, y + 45, 60, '#ffffff', 124); })); // (글자판 칸은 12개까지: 층은 열 개)
     map.anisotropy = 4; const uvOf = (i) => { const u = (i < 6 ? 0 : 512) / tw2, v = 1 - ((i % 6) * 85 + 84) / th; return [u + 0.002, v, u + 0.498, v, u + 0.498, v + 83 / th, u + 0.002, v + 83 / th]; };
-    const label = () => { const m = mould(Zs), put = (z, w, h0, h1, face, row) => { m.quad([z, 0, -face * w, h0], [z, 0, face * w, h0], [z, 0, face * w, h1], [z, 0, -face * w, h1], '#ffffff'); m.uv.push(...uvOf(row)); }; put(zE - 0.5, 4.9, 7.9, 9.55, -1, 0); put(-zE - 0.02, 4.9, 7.9, 9.55, -1, NF); put(zE + 0.1, 4.9, 7.9, 9.55, 1, NF + 1); m.V = new Float32Array(m.v); return m; };
+    const label = () => { const m = mould(Zs), put = (z, w, h0, h1, face, row) => { m.quad([z, 0, -face * w, h0], [z, 0, face * w, h0], [z, 0, face * w, h1], [z, 0, -face * w, h1], '#ffffff'); m.uv.push(...uvOf(row)); }; put(zE - 0.6, 4.9, 7.9, 9.55, -1, 0); put(-zE - 0.2, 4.9, 7.9, 9.55, -1, NF); put(zE + 0.2, 4.9, 7.9, 9.55, 1, NF + 1); // (문틀에서 0.15m 띄움)
+      m.V = new Float32Array(m.v); return m; };
     const signs = Array.from({ length: NC }, label), FB = fleet(signs, new THREE.MeshBasicMaterial({ map }), true), uvA = FB.me.geometry.attributes.uv; yield;
 
     // ---------- 매 화면: 객실 줄을 옮김 ----------
     const flow = flows.findIndex((q) => Math.abs(q.k - V / GAP) < 1e-6), skin = flow >= 0 ? flows.splice(flow, 1)[0].tex : null; // 바닥 그림은 game.js의 시계 대신 객실 자리에 맞물림
-    const iA = Math.round((S0 - 150) / ds), iB = Math.round((SW + 30) / ds), SEE = lite ? 300 : 480; let P = W0, Q = 0, last = -1;
-    base.views.push((cam) => {
-      const t = performance.now(), dt = last < 0 ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000)), { x, y, z } = cam.position; last = t;
-      let on = -1, far = 1e9; for (let i = iA; i <= iB; i++) { const dx = x - T.xs[i], dz = z - T.zs[i], q = dx * dx + dz * dz, up = y - T.ys[i]; if (q < far) { far = q; on = up > -1 && up < 9 ? i : -1; } }
-      const s = on < 0 ? 0 : on * ds + (x - T.xs[on]) * T.tx[on] + (z - T.zs[on]) * T.tz[on], car = s + 5.8, ride = on >= 0 && far < 150 && car > S0 - 105; // car: 카메라 앞의 내 차
-      if (ride && car < W0 - 12.5) P = W0; // 승강장으로 다가가는 동안: 첫 객실이 멈춰 서서 기다림
-      else if (ride && car < SW + 20) { P += Math.round((car - P) / GAP) * GAP; P += Math.max(0, Math.min(80, V + 3.6 * (car - P))) * dt; } // 탔음: 내 차가 객실 한가운데에 오도록 따라감 (발판으로 빨라지면 조금 앞으로 갔다가 돌아옴)
-      else P += V * dt;
-      Q = (Q + 15 * dt) % GAP; if (P > W0 + 1e4 * GAP) P -= 1e4 * GAP; if (skin) { const v = 0.5 - P / GAP; skin.offset.y = v - Math.floor(v); }
-      const hid = far > SEE * SEE; FA.me.visible = FB.me.visible = !hid; if (hid) return; // 멀면 안 그림
-      const base = P - Math.floor((P - (S0 - zE)) / GAP) * GAP;
-      for (let k = 0; k < NC; k++) { const c = base + k * GAP, ok = c < SW + zE; place(FA, cabs[k], ok ? c : null, S0, SW); place(FB, signs[k], ok ? c : null, S0, SW); if (ok) { const r = uvOf(floorOf(T.ys[Math.min(iB, Math.round(c / ds))]) - F0), o = signs[k].at * 2; for (let i = 0; i < 8; i++) uvA.array[o + i] = r[i]; } }
+    // 줄 전체가 하나로 늘 V쯤으로 흐름(P: 맨 아래 객실의 자리, N0부터 GAP 사이를 되풀이). 멈추거나 건너뛰지 않음:
+    //  보는 차가 승강장으로 오는 동안(150m) 닿을 시각을 어림해서 그때 객실이 맞아떨어지게 줄을 조금 빠르게 · 느리게 하고, 타고 나면 그 차를 따라감. 중계에서 화면이 다른 차로 바뀌는 순간에만 바로 맞춤
+    //  승강장의 객실은 제자리보다 앞서 나와 천천히 감(shown) → 차가 들어설 때 객실이 거의 다 나와 있음. 66m 뒤부터는 제자리라 바닥 그림과 맞물림
+    const iA = Math.round((S0 - 150) / ds), iB = Math.round((SW + 20) / ds), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = (e) => e - Math.round((e + 4) / GAP) * GAP, shown = (n) => { const u = Math.min(1, (n - N0) / 66); return n + LEAD * (1 - u * u * (3 - 2 * u)); };
+    const along = (p) => { let k = -1, m = 1e9; for (let i = iA; i <= iB; i++) { const u = p.y - T.ys[i]; if (u < -2 || u > 4) continue; const dx = p.x - T.xs[i], dz = p.z - T.zs[i], q = dx * dx + dz * dz; if (q < m) { m = q; k = i; } } return k < 0 || m > 225 ? -1 : k * ds + (p.x - T.xs[k]) * T.tx[k] + (p.z - T.zs[k]) * T.tz[k]; };
+    let P = W0, Q = 0, go = V, sp = V, last = -1e9, who = null, s0 = -1; const cam0 = new THREE.Vector3();
+    base.views.push((cam, g) => { // g: 보는 차의 자리 (주행 화면은 내 차, 중계는 비추는 차. game.js · cast.js가 넘겨줌)
+      const t = performance.now(), ms = t - last, dt = clamp(ms / 1000, 0, 0.1), s = g ? along(g) : -1, cut = g !== who || ms > 400 || cam.position.distanceTo(cam0) > 14; last = t; who = g; cam0.copy(cam.position);
+      if (s >= 0 && s0 >= 0 && !cut) { if (dt) sp += (clamp((s - s0) / dt, 0, 70) - sp) * (1 - Math.exp(-10 * dt)); } else sp = V; s0 = s; // sp: 보는 차의 빠르기
+      let want = V, off = 0; if (s >= S0) { off = wrap(s - P); want = Math.min(sp, V) + clamp(3.6 * off, -20, 14); } // 탔음: 내 차가 객실 한가운데에 오도록 (발판으로 빨라지면 조금 앞으로 갔다가 돌아옴)
+      else if (s >= 0) { const left = (S0 - s) / Math.max(26, sp * 0.93); off = wrap(S0 - V * left - P); want = V + clamp(off / Math.max(0.5, left), -20, 14) * clamp((sp - 12) / 10, 0, 1); } // 오는 중: 닿을 때 S0에 객실 한가운데가 오게 (서 있거나 기어가면 그냥 V)
+      if (cut) { P += off; go = s < 0 ? V : Math.min(want, V); } else { go += (want - go) * (1 - Math.exp(-8 * dt)); P += go * dt; } P -= Math.floor((P - N0) / GAP) * GAP;
+      Q = (Q + 15 * dt) % GAP; if (skin) { const v = 0.5 - P / GAP; skin.offset.y = v - Math.floor(v); } // (skin은 길 재질이 쓰는 바로 그 그림: 캠퍼스가 붙어 재질이 바뀌어도 같은 것)
+      for (let k = 0; k < NC; k++) { const c = shown(P + k * GAP), ok = c < WE + zE; place(FA, cabs[k], ok ? c : null, S0, WE, wall); place(FB, signs[k], ok ? c : null, S0, WE, wall); if (ok) { const r = uvOf(floorOf(T.ys[Math.min(iB, Math.round(c / ds))]) - F0), o = signs[k].at * 2; for (let i = 0; i < 8; i++) uvA.array[o + i] = r[i]; } }
       for (let k = 0; k < NG; k++) { const c = C1 - Q - k * GAP; place(FA, cars[k], c < C0 ? null : c, C0, C1); }
       FA.pa.needsUpdate = FB.pa.needsUpdate = uvA.needsUpdate = true; });
 
@@ -116,7 +123,7 @@
       for (const sg of [1, -1]) for (const e of [1, -1]) { const top = [sg * XR, 15.2, e * 0.7], foot = (h) => [sg * (XR + (15.2 - h) * 0.05), h, e * (0.7 + (15.2 - h) * 0.055)]; let h = FT ? FT[leg++] - F.y : -10; for (let k = 0; k < 5 && !FT; k++) { const f = foot(h), p = F.pt(f); h = ground(p[0], p[2]) - F.y; } const b = foot(h);
         for (let y = h; y < 14; y += 3) if (hits(F.pt(foot(y)))) bad.push([s, sg, e, Math.round(y)]);
         const mid = foot(h * 0.45); strut(F, foot(h - 1.5), mid, 1.7, 1.35, GREY, WHITE); strut(F, mid, top, 1.35, 1.05, WHITE, WHITE); F.box(b[0], h - 1.5, b[2], 3.2, 2.4, 3.2, '#b9b8b2', { top: '#cfcec8' }); const q = F.pt(b); base.built.push([q[0], q[2], 4]);
-        if (e > 0) for (let y = 11; y > h + 5; y -= 8.5) { const f = foot(y); F.box(f[0], y, 0, 0.6, 0.7, f[2] * 2, WHITE); const g = foot(y - 8.5); if (!lite && y - 8.5 > h + 3) strut(F, [g[0], y - 8.5, g[2]], [f[0], y, -f[2]], 0.36, 0.36, GREY); } } // 두 다리 사이의 가로대와 빗대
+        if (e > 0) for (let y = 11; y > h + 5; y -= 8.5) { const f = foot(y); F.box(f[0], y, 0, 0.6, 0.7, f[2] * 2 - 1, WHITE, { g: 1 }); const g = foot(y - 8.5); if (!lite && y - 8.5 > h + 3) strut(F, [g[0], y - 8.5, g[2] - 0.4], [f[0], y, 0.4 - f[2]], 0.36, 0.36, WHITE); } } // 두 다리 사이의 가로대와 빗대 (끝은 다리 안쪽 면을 0.2m쯤 파고든 자리까지만. 색은 다리와 같게: 멀리서 다리 둘이 겹쳐 한 면으로 보일 때 어두운 금처럼 안 보임)
       F.box(0, -2.7, 0, XR * 2 + 1.6, 1.5, 1.7, GREY, { under: true, top: WHITE }); // 길판을 받치는 들보
       const a0 = SIDE < 0 ? -(w + ROPE + 3) : -XR - 1.6, a1 = SIDE < 0 ? XR + 1.6 : w + ROPE + 3; tube(F, a0, a1, 15.4, 0, 1.05, 8, WHITE, NAVY);
       for (const [a, big] of [[-6.5, 1], [6.5, 1], [SIDE * (w + ROPE), 0]]) { const L = big ? 5.6 : 4; F.box(a, 13.7, 0, 0.5, 1, 0.9, STEEL); F.box(a, 13.15, 0, 0.34, 0.6, L, STEEL, { under: true }); for (let k = 0; k < (lite ? 2 : 4); k++) { const f = (k / (lite ? 1 : 3) - 0.5) * (L - 0.9); disc(F, a, CH + 0.52, f, 0.5, 0.2, 8, GREY, '#33383f'); } } } // 줄을 받치는 도르래 줄

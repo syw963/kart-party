@@ -170,6 +170,8 @@ function pairAim(out, cx, cz, a, b, share, lim) {
   out.set(a.x, a.y + 0.85, a.z); if (!b) return 0; const x = a.x - cx, z = a.z - cz, d = wrap(Math.atan2(b.x - cx, b.z - cz) - Math.atan2(x, z)), w = clamp((44 - a.distanceTo(b)) / 14, 0, 1) * clamp((1.3 - Math.abs(d)) / 0.4, 0, 1), k = clamp(d * share, -lim, lim) * w;
   out.set(cx + x * Math.cos(k) + z * Math.sin(k), mix(out.y, b.y + 0.85, share * w), cz + z * Math.cos(k) - x * Math.sin(k)); return Math.abs(d - k) * w;
 }
+// 케이블카(theme.town.cable) 객실 안인지: 지붕에 가리므로 하늘에서 보는 카메라는 안 씀 (객실은 움직여서 시야 검사에 안 들어감)
+const inCabin = (T, s) => { const q = T.theme.town && T.theme.town.cable, B = q && T.belts && T.belts[0]; return !!B && s > B.s0 - 15 && s < q.wall + 5; };
 const roadOk = (T, s) => { // 앞에서 돌아보는 카메라가 달릴 수 있는 길인지 (터널 속 숨은 길 · 말린 길 · 끊긴 길 · 편도의 끝은 안 됨)
   if (T.p2p && (s > T.len - 4 || s < 0)) return false; const k = ((Math.round(s / T.ds) % T.N) + T.N) % T.N; return !Track.hidden(T, ((s % T.len) + T.len) % T.len) && !(T.wp && T.wp[k]) && !(T.gap && T.gap[k]);
 };
@@ -207,7 +209,7 @@ const CAM = {
     },
     ok(s) {
       const T = T_(), A = car(s.a), p = A.p, at = s.s != null ? s.s : p.rs + 10;
-      if (A.rolled || !onMain(p) || p.flags & (F.FALL | F.RAIL) || !roadOk(T, at)) return false;
+      if (A.rolled || !onMain(p) || p.flags & (F.FALL | F.RAIL) || !roadOk(T, at) || inCabin(T, p.rs)) return false;
       const q = Track.posAt(T, at, s.d || p.rd * 0.5); if (T.islands.length && Track.islandDist(T, q.x, q.z, q.y) < 1.6) return false;
       for (const [id, o] of stage.others) if (id !== s.a && o.p.t >= 0 && Math.hypot(o.p.dx - q.x, o.p.dz - q.z) < 3.4 && Math.abs(o.p.y - q.y) < 3) return false; // (다른 차가 카메라를 들이받음)
       return Math.hypot(p.dx - q.x, p.dz - q.z) > 3.6;
@@ -224,9 +226,9 @@ const CAM = {
       s.M.x += p.vx * dt; s.M.z += p.vz * dt; s.M.lerp(M, ease(dt, 3)); s.yaw += wrap(dir + s.side * 0.5 - s.yaw) * ease(dt, 1.1); s.back += (20 + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0) - s.back) * ease(dt, 1.4); s.fwd += ((B ? 1 : 5) - s.fwd) * ease(dt, 1.4);
       cam.up.set(0, 1, 0); cam.position.set(s.M.x - Math.sin(s.yaw) * s.back, s.M.y + s.back * 0.62, s.M.z - Math.cos(s.yaw) * s.back); v2.copy(s.M); v2.x += Math.sin(s.yaw) * s.fwd; v2.z += Math.cos(s.yaw) * s.fwd; cam.lookAt(v2); zoom(cam, 46, dt, first);
     },
-    ok: (s) => !car(s.a).rolled && !(car(s.a).p.flags & F.FALL),
+    ok: (s) => !car(s.a).rolled && !(car(s.a).p.flags & F.FALL) && !inCabin(T_(), car(s.a).p.rs),
     ahead(s) { // 앞으로 2.4초 동안 다리 · 지붕 · 언덕에 안 가리는지. 한쪽이 막히면 반대쪽에서
-      const T = T_(), p = car(s.a).p, clear = (side) => [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9, z: q.z }, q.x - Math.sin(a) * 20, q.y + 12.4, q.z - Math.cos(a) * 20); });
+      const T = T_(), p = car(s.a).p, clear = (side) => [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); if (inCabin(T, at)) return false; const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9, z: q.z }, q.x - Math.sin(a) * 20, q.y + 12.4, q.z - Math.cos(a) * 20); });
       const side = s.side || (Math.random() < 0.5 ? -1 : 1); s.side = clear(side) ? side : clear(-side) ? -side : 0; return s.side !== 0;
     },
   },
@@ -411,7 +413,7 @@ class Reel {
     else {
       if (sight && sight.done && onMain(pa)) { const pts = [], base = pa.rs; for (let t = q.key - 1900; t <= q.key + 900; t += 250) { set(t); const g = P(q.a); pts.push([g.x, g.y + 0.8, g.z]); } for (const o of [10, 24, 0, 38]) { const sp = spotAt(T.p2p ? clamp(base + o, 0, T.len - 2) : (base + o + T.len) % T.len, pts); if (sp) { tries.push([1.1, { type: 'spot', a: q.a, b: q.b, pos: sp.pos }]); break; } } }
       if (q.kind !== 'fall') tries.push([q.kind === 'pass' ? 1.15 : 1, { type: 'front', a: q.b != null && q.kind === 'pass' ? q.b : q.a, b: q.kind === 'pass' ? q.a : q.b }]);
-      tries.push([0.8, { type: 'heli', a: q.a, b: q.b, side: 1 }], [q.kind === 'fall' ? 1 : 0.75, { type: 'chase', a: q.a, b: q.b }]);
+      if (!inCabin(T, pa.rs)) tries.push([0.8, { type: 'heli', a: q.a, b: q.b, side: 1 }]); tries.push([q.kind === 'fall' ? 1 : 0.75, { type: 'chase', a: q.a, b: q.b }]);
     }
     let best = null;
     for (const [w, s] of tries) {
@@ -522,7 +524,7 @@ export function frame(t, ms) { // 한 장 그리기. 보여 줄 것이 없으면
   } else { cover = 0; const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return true; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); if (phone) set(ui.wait, api.waiting()); }
   for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p);
   if (rec.item) items.set(itemsAt(now)); drawn = stage.size;
-  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); } });
+  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); const s = (reel || director).shot; return s && s.a != null ? P(s.a) : null; } });
   return true;
 }
 // 결과가 오른쪽을 가리는 동안: 그림의 가운데를 왼쪽으로 옮김 (화면은 가득 채운 채로)
