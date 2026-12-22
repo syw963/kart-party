@@ -2054,7 +2054,9 @@
     c.fillStyle = k.grass; c.strokeStyle = k.edge; c.lineWidth = Math.max(1, k.bd * 0.4); for (const A of T.islands) { path(A.pts); c.fill(); c.stroke(); }
     c.restore();
   }
-  function list() { return Object.keys(DEFS).map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt })); }
+  // 코스 목록. fresh = 신맵: 가장 최근에 넣은 코스 NEW_COURSES개 (맵 밴에서 못 뺌). DEFS의 맨 뒤에 새 코스를 더하면 저절로 신맵이 되고, 가장 오래된 신맵은 보통 맵이 됨
+  const NEW_COURSES = 3;
+  function list() { const ids = Object.keys(DEFS); return ids.map((id, k) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt, fresh: k >= ids.length - NEW_COURSES })); }
 
   // 펼친 길 위의 자리(점 번호 k, 가운데에서 옆으로 d, 면에서 뜬 높이 h) → 화면에 그릴 3D 자리(o.x, o.y, o.z)와 그 면의 축(위 o.ux.., 왼쪽 o.lx.., 앞 o.tx..)
   function surfI(T, k, d, h, o) {
