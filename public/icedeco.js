@@ -13,18 +13,16 @@
   //   air: [[길 번호(-1 = 본 코스), s0, s1]] 땅이 받쳐 올리지 않는 구간(높이 떠서 지나가는 길 · 다리: 그 밑은 들판),
   //   shoulder: 길 양옆으로 길 높이 그대로 이어지는 땅의 너비(m, 없으면 0), flats: [[x, z, 높이, 반지름]] 평평하게 돋운 터(마을 자리),
   //   cuts: [[s0, s1, 바닥 높이, 반폭]] 본 코스 아래로 파인 골짜기(다리 밑 · 발사대 밑), peaks: [[x, z, 높이, 반지름]] 따로 솟은 봉우리 }
-  //   grid: 이름을 주면 들판 · 바다 대신 정해진 땅 높이표를 씀 (TD.grids[이름] = { h(x, z): 높이, cap(x, z): 이보다 높으면 안 되는 자리(건물 안), tex: 땅 그림, tint: 그림 밖의 색 }, kmladeco.js)
   // 땅의 높이 = 길이 받쳐 올린 산비탈과 들판 가운데 높은 쪽. 다만 어느 길이든 그 둘레에서는 길바닥보다 늘 낮게 눌러서, 땅이 길을 뚫고 나오는 일이 없음
-  TD.land = function* ({ THREE, T, th, world, addCut, canvasTex, box, lite }) {
-    const q = th.terrain, Track = window.Track, cell = q.cell || 8, k2 = q.slope || 1, G = q.grid ? TD.grids[q.grid] : null, seaP = q.sea ? Track.poly(q.sea) : null, pd = {}, offSea = (x, z) => (seaP ? Track.polyDist(seaP, x, z, pd) : 1e3);
+  TD.land = function* ({ THREE, T, th, world, addCut, canvasTex, box }) {
+    const q = th.terrain, Track = window.Track, cell = q.cell || 8, k2 = q.slope || 1, sea = Track.poly(q.sea), pd = {};
     const line = (a, b) => { const v = []; for (const e of [620, 330, 170, 90, 40]) v.push(a - 110 - e); for (let x = a - 110; x <= b + 110; x += cell) v.push(x); const m = v[v.length - 1]; for (const e of [40, 90, 170, 330, 620]) v.push(m + e); return v; }; // 코스 둘레는 촘촘히, 그 밖은 성기게
     const X = line(box[0], box[1]), Z = line(box[2], box[3]), nx = X.length, nz = Z.length, n = nx * nz, H = new Float32Array(n), cap = new Float32Array(n).fill(1e9), wet = new Float32Array(n);
     const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
     const noise = (x, z) => { const a = Math.floor(x), b = Math.floor(z), u = x - a, v = z - b, e = u * u * (3 - 2 * u), f = v * v * (3 - 2 * v), p = hash(a, b), r = hash(a + 1, b), s = hash(a, b + 1), t = hash(a + 1, b + 1); return p + (r - p) * e + (s - p) * f + (p - r - s + t) * e * f; };
     const rough = new Float32Array(n);
     for (let j = 0; j < nz; j++) { yield; for (let i = 0; i < nx; i++) { // 바다까지의 거리 · 울퉁불퉁함 · 들판
-      const k = j * nx + i, x = X[i], z = Z[j], d = offSea(x, z); wet[k] = d; rough[k] = noise(x / 34, z / 34) * 0.65 + noise(x / 13 + 9, z / 13) * 0.35;
-      if (G) { H[k] = G.h(x, z); cap[k] = G.cap(x, z); continue; }
+      const k = j * nx + i, x = X[i], z = Z[j], d = Track.polyDist(sea, x, z, pd); wet[k] = d; rough[k] = noise(x / 34, z / 34) * 0.65 + noise(x / 13 + 9, z / 13) * 0.35;
       H[k] = d < 0 ? Math.max(-14, -0.6 + d * 0.35) : Math.min(q.plain || 6, Math.max(0, d - 7) * 0.09) + rough[k] * Math.min(9, Math.max(0, d - 14) * 0.08);
     } }
     const span = (v, a, b) => { let lo = 0, hi = v.length - 1; while (lo < hi && v[lo] < a) lo++; while (hi > lo && v[hi] > b) hi--; return [lo, hi]; };
@@ -39,7 +37,7 @@
       const x = C.xs[i], z = C.zs[i], w = Math.max(C.hl[i], C.hr[i]), y = Math.min(C.ys[i], C.ys[Math.min(C.N - 1, i + 3)]), c = C === T && cutAt(i * C.ds);
       if (c) { around(x, z, c[3] + 90, (k, d, dx, dz) => { const e = Math.hypot(dx * C.tx[i] + dz * C.tz[i], Math.max(0, Math.abs(dx * C.nx[i] + dz * C.nz[i]) - c[3])), h = c[2] + rough[k] * 5 + e * 3.2; if (h < cap[k]) cap[k] = h; }); continue; }
       if (C.gap && C.gap[i]) continue;
-      press(x, z, y, w); if (offSea(x, z) > 0 && !(m & 1) && !inAir(C, i * C.ds)) lift(x, z, y - 0.9, w + 1.5 + (q.shoulder || 0));
+      press(x, z, y, w); if (Track.polyDist(sea, x, z, pd) > 0 && !(m & 1) && !inAir(C, i * C.ds)) lift(x, z, y - 0.9, w + 1.5 + (q.shoulder || 0));
     }
     for (const A of T.areas) for (const p of A.pts) press(p[0], p[1], A.C ? Track.stripY(A, p[0], p[1]) : A.y, 3); // 옆으로 난 홈
     for (let k = 0; k < n; k++) if (cap[k] < H[k]) H[k] = cap[k];
@@ -54,11 +52,9 @@
 
     // 그리기: 눈 덮인 완만한 곳은 밝게, 가파른 곳은 푸른 바위. 햇빛은 색에 미리 구워 넣음
     const hex = (s) => { const c = new THREE.Color(s); return [c.r, c.g, c.b]; }, [snow, shade, rock, rock2] = (q.colors || ['#e4edfb', '#c3d3ef', '#8296c4', '#6f83b4']).map(hex), sun = [0.431, 0.862, 0.287], pos = [], cols = [];
-    const tp = [], tu = [], tc = [], B = G && G.box; // (땅 그림이 있는 코스: 그림 안쪽은 그림 × 햇빛)
     const tri = (a, b, c) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let ax = uy * vz - uz * vy, ay = uz * vx - ux * vz, az = ux * vy - uy * vx; const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
       const r = hash(Math.round(a[0] + c[0]), Math.round(a[2] + b[2])), e = ay > 0.66 ? snow : ay > 0.48 ? shade : r < 0.5 ? rock : rock2, L = (0.66 + 0.4 * Math.max(0, ax * sun[0] + ay * sun[1] + az * sun[2])) * (0.97 + r * 0.06);
-      if (G) { const x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3, w = G.tint(x, z, ay, r); if (x > B[0] && x < B[1] && z > B[2] && z < B[3]) { tp.push(...a, ...b, ...c); for (const p of [a, b, c]) tu.push((B[1] - p[0]) / (B[1] - B[0]), (p[2] - B[2]) / (B[3] - B[2])); for (let t = 0; t < 3; t++) tc.push(w[3] * L, w[4] * L, w[5] * L); } else { pos.push(...a, ...b, ...c); for (let t = 0; t < 3; t++) cols.push(w[0] * L, w[1] * L, w[2] * L); } return; }
       pos.push(...a, ...b, ...c); for (let t = 0; t < 3; t++) cols.push(Math.min(1, e[0] * L), Math.min(1, e[1] * L), Math.min(1, e[2] * L));
     };
     for (let j = 0; j + 1 < nz; j++) { yield; for (let i = 0; i + 1 < nx; i++) {
@@ -67,8 +63,6 @@
       if (slash(a, b, c, d)) { tri(A, D, B); tri(A, C, D); } else { tri(A, C, B); tri(B, C, D); }
     } }
     yield* addCut('land', new THREE.MeshBasicMaterial({ vertexColors: true }), { position: [pos, 3], color: [cols, 3] }, 1600);
-
-    if (G) { const map = G.tex(canvasTex, lite); yield; yield* addCut('land', new THREE.MeshBasicMaterial({ map, vertexColors: true }), { position: [tp, 3], uv: [tu, 2], color: [tc, 3] }, 1600); return { h, foot, free, SLAB, wet: () => false }; }
 
     // 바다: 짙은 파랑 위에 물결 몇 줄
     const tex = canvasTex(512, 512, (c, m) => { const r = seeded(611); c.fillStyle = q.water || '#2f6bb1'; c.fillRect(0, 0, m, m); for (let e = 0; e < 26; e++) { c.fillStyle = e % 2 ? 'rgba(70,132,204,.22)' : 'rgba(22,74,140,.2)'; c.beginPath(); c.ellipse(r() * m, r() * m, 30 + r() * 70, 8 + r() * 16, 0, 0, TAU); c.fill(); }
@@ -79,7 +73,7 @@
     const fp = [], S = q.sea.slice(0, q.shore || 0), side = (i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
     for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1], u = side(i), v = side(i + 1), P = (p, m, e) => [p[0] + m[0] * e, 0.35, p[1] + m[1] * e], c = [P(a, u, 4.5), P(a, u, -4.5), P(b, v, 4.5), P(b, v, -4.5)]; for (const e of [0, 1, 2, 1, 3, 2]) fp.push(...c[e]); }
     if (fp.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#eef6ff', side: THREE.DoubleSide })); m.name = 'river'; world.add(m); }
-    return { h, foot, free, SLAB, wet: (x, z) => offSea(x, z) < 0 };
+    return { h, foot, free, SLAB, wet: (x, z) => Track.polyDist(sea, x, z, pd) < 0 };
   };
 
   // ---------- 바닥 그림 (n = 512px, w m × l m) ----------
