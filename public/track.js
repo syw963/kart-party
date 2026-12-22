@@ -996,7 +996,34 @@
     icesea: {
       name: '설산 얼음 바다', width: 34.3, laps: 1, sectors: 7, iceGrip: 0.45,
       theme: {
-        sky: '#bfe0f7', ground: ['#eef5fb', '#e3eef8'], road: ['#f4f8fc', '#e8eff7'], kerb: ['#3d7fc4', '#ffffff'], wall: ['#d5e6f5', '#bdd5ea'], wallTop: ['#ffffff', '#eaf3fb'], bank: ['#c9dcee', '#b9cfe6'], pillar: '#b9cfe6', pillarTop: '#ffffff', stand: false, tree: { leaf: '#4f8a83', trunk: '#7a5a3c', r: 2.4, h: 6.5, seg: 7 },
+        sky: '#b9ccf1', ground: ['#dbe6f7', '#cfdcf2'], road: ['#f7faff', '#e8eff9'], kerb: ['#34466b', '#425882'], wall: ['#dfeafa', '#c3d5f0'], wallTop: ['#ffffff', '#f1f6fe'], bank: ['#b9cdea', '#a9c0e2'], pillar: '#b9cfe6', pillarTop: '#ffffff', stand: false, gate: '#2f7fd6', line: ['#ffffff', '#2f7fd6', 3, 3], tree: { shape: 'pine', leaf: '#4f8a8a', trunk: '#6b4a30', snow: '#f6fbff', r: 2.7, h: 8, seg: 6, max: 460 }, skinArea: 'snow',
+        terrain: { cell: 8, slope: 1.7, plain: 7, sea: [[68.9, -588.4], [19.4, -516.4], [0.5, -475.9], [-11.7, -446.6], [-19.4, -421.9], [-22.9, -385.9], [-33.3, -338.6], [-42.3, -311.6], [-52.6, -289.6], [-65.3, -266.6], [-78.3, -250.9], [-90.9, -243.2], [-115.7, -236.9], [-142.7, -235.1], [-196.7, -234.7], [-243.9, -236.5], [-261.9, -232.9], [-277.7, -226.1], [-293.4, -214.9], [-311.4, -198.2], [-324.9, -187], [-351.9, -164.9], [-372.2, -153.2], [-392.4, -146.9], [-412.7, -144.2], [-430.7, -144.7], [-453.2, -149.6], [-475.7, -159.5], [-493.7, -170.3], [-513.9, -185.2], [-534.1, -198.7], [-554.4, -205.9], [-574.6, -211.3], [-637.6, -212.2], [-772.6, -210.4], [-1222.7, -228.4], [-1222.7, -1128.4], [68.9, -1128.4]], shore: 35, cuts: [[4133, 4200, 62, 52], [2742, 2814, 1.5, 34]], peaks: [[-25.7, 113.6, 262, 330], [-178.7, 104.6, 236, 300], [149.8, 95.6, 240, 320], [-336.2, 100.1, 232, 280], [-502.7, 100.1, 196, 280], [289.4, -30.4, 200, 260], [302.9, -201.4, 168, 240], [311.9, -363.4, 120, 220], [-673.6, -61.9, 150, 240], [-202.1, -198.7, 50, 60]] }, // 길 높이를 따라 솟은 땅과 바다 (icedeco.js)
+        skins: {
+          snow: { floor: 'isnow', kerb: ['#34466b', '#425882'], wall: ['#dfeafa', '#c3d5f0'], top: ['#ffffff', '#f1f6fe'], bank: ['#b9cdea', '#a9c0e2'] },
+          ice: { floor: 'iice', kerb: ['#34466b', '#3f6d99'], wall: ['#a5edfb', '#7fdcf2'], top: ['#ffffff', '#e3faff'], bank: ['#2fb0d6', '#279fc8'], zone: false },
+          wood: { floor: 'iwood', kerb: ['#5b3b20', '#6f4a2a'], wall: ['#c98b4e', '#b47a40'], top: ['#f4faff', '#e3b27c'], bank: ['#9a6a3c', '#865a30'] },
+          ramp: { floor: 'isnow', kerb: ['#34466b', '#34466b'], wall: ['#ff8a2a', '#474f66'], top: ['#ffffff', '#ffffff'], bank: ['#8a94ad', '#7b86a2'], ramp: ['#ff8a1f', '#4a5068', 6] },
+          glass: { floor: 'iglass', kerb: ['#1f5fae', '#2a72c4'], wall: ['#5bb6f6', '#3f9fea'], top: ['#e9f6ff', '#cfe9ff'], bank: ['#1e62ad', '#1a5599'], zone: false, ramp: ['#ffd23a', '#2f9ae8', 2] },
+        },
+        skinAt: [[-1, 0, 151, 'snow'], [-1, 151, 178, 'ice'], [-1, 178, 262, 'snow'], [-1, 262, 291, 'ice'], [-1, 291, 383, 'snow'], [-1, 383, 415, 'ice'], [-1, 415, 784, 'snow'], [-1, 784, 815, 'ice'], [-1, 815, 904, 'snow'], [-1, 904, 933, 'ice'], [-1, 933, 1192, 'snow'], [-1, 1192, 1286, 'wood'], [-1, 1286, 1335, 'snow'], [-1, 1335, 1388, 'ice'], [-1, 1388, 1464, 'snow'], [-1, 1464, 2740, 'ice'], [-1, 2740, 2820, 'wood'], [-1, 2820, 2967, 'snow'], [-1, 2967, 2998, 'ice'], [-1, 2998, 3123, 'snow'], [-1, 3123, 3151, 'ice'], [-1, 3151, 3503, 'snow'], [-1, 3503, 3534, 'ice'], [-1, 3534, 3688, 'snow'], [-1, 3688, 3716, 'ice'], [-1, 3716, 3966, 'snow'], [-1, 3966, 4085, 'ice'], [-1, 4085, 4137, 'ramp'], [-1, 4137, 4235, 'snow'], [0, 0, 999, 'snow'], [1, 0, 21, 'snow'], [1, 21, 77, 'ice'], [1, 77, 999, 'snow'], [2, 0, 999, 'glass']],
+        // 그림만 있는 장식 (형식은 towndeco.js · icedeco.js). 부딪히지 않음
+        town: {
+          sky: ['#b9ccf1', '#a3b9ea', '#7f98dc', '#5f7bcb', '#5571c4'],
+          sun: [2.2, 250],
+          clouds: ['#ffffff', '#c9d8f4'],
+          skyline: 'snow',
+          ice: {
+            cave: [1586, 1716, 9],
+            hoops: [2387, 2414, 2442, 2534, 2558],
+            castle: [-202.1, -201.4, 3.14, 1],
+            bridges: [[-1, 1196, 1284, 14.6], [-1, 2742, 2814, 12]],
+            heli: [66.2, 183, -34, 1.57],
+            arrows: [[-1, 70, 1560, 74, '#f0503c'], [-1, 1770, 4060, 74, '#f0503c'], [0, 60, 80, 60, '#f0503c'], [1, 60, 80, 60, '#f0503c'], [2, 60, 190, 60, '#ffd23a'], [2, 280, 420, 60, '#ffd23a']],
+            floes: [-628.6, -52.6, -511.9, -255.4, 34],
+            snowmen: [[-1, 28, -2.6, 1], [-1, 505, -2.6, 1], [-1, 3990, -2.6, 1], [-1, 90, 3.2, 1.2]],
+            signs: [[-1, 1586, 0, 11.6, '얼음 동굴', '#0f8fb8', 13], [-1, 4070, 7, 9, '발사대 대점프', '#2b3a62', 13]],
+          },
+        },
       },
       corners: [ // [x, z, 굽이 반지름]
         [0, 0, 0], [-87.7, -1.6, 15.5], [-94.1, -4.1, 19.8], [-121.9, -31.5, 33.9], [-154.5, -35.2, 27.3], [-180.5, 31.5, 30.7], [-225.9, 13.9, 26.7], [-227, -49.2, 26.9],
@@ -2015,6 +2042,12 @@
   // 갈림길 가장자리 바로 밖(EDGE까지): 멀리 있는 본 코스 높이로 뚝 바뀌지 않게 그 갈림길 높이를 씀 (벽 없는 가장자리에서 차 · 그림이 튀지 않게)
   const EDGE = 4;
   function edgeY(T, x, z, y) { const k = linkAt(T, x, z, tmpL, EDGE); if (k < 0) return y; fine(T.links[k], tmpL, x, z); return yAt(T.links[k], FS); }
+  // 폭이 뚝 바뀌는 자리(A.C의 strip)의 바닥 높이 = 그 길의 높이. 옆으로 길게 난 홈의 끝은 그 길보다 옆을 지나는 다른 구간에 더 가까울 수 있음 → 그럴 때는 홈이 난 구간에서 다시 찾음 (다른 구간의 높이로 솟지 않게)
+  function stripY(A, x, z) {
+    const C = A.C, s0 = A.strip[0][0], s1 = A.strip[A.strip.length - 1][0], m = (s0 + s1) / 2, w = (s1 - s0) / 2 + 20; locate(C, x, z, null, 0, tmpL);
+    if (!C.open) { const e = Math.abs(tmpL.s - m); if (Math.min(e, C.len - e) > w) locate(C, x, z, ((Math.round(m / C.ds) % C.N) + C.N) % C.N, Math.ceil(w / C.ds), tmpL); }
+    fine(C, tmpL, x, z); return yAt(C, FS);
+  }
   function groundAt(T, x, z, hint, out, yRef) {
     where(T, x, z, hint, out, yRef);
     fine(T, out, x, z);
@@ -2027,7 +2060,7 @@
     const over = Math.abs(out.d) - T.half;
     if (over > 0 && T.plazas.length) { const k = plazaAt(T, x, z); if (k >= 0) { y += (T.plazas[k].y - y) * ease(over / 3); out.y = y; return y; } } // 광장 안: 광장 바닥 높이
     if (over > 0 && T.areas && T.areas.length) { const k = areaAt(T, x, z), A = k >= 0 ? T.areas[k] : null; // 다각형 광장 안: 그 바닥 높이 (폭을 채우는 조각은 그 길의 높이)
-      if (A && !(T.layered && yRef != null && !A.C && Math.abs(A.y - yRef) > LAYER)) { let ya = A.y; if (A.C) { locate(A.C, x, z, null, 0, tmpL); fine(A.C, tmpL, x, z); ya = yAt(A.C, FS); } y += (ya - y) * ease(over / 3); out.y = y; return y; } }
+      if (A && !(T.layered && yRef != null && !A.C && Math.abs(A.y - yRef) > LAYER)) { let ya = A.y; if (A.C) ya = stripY(A, x, z); y += (ya - y) * ease(over / 3); out.y = y; return y; } }
     if (T.layered) {
       const k = linkAt(T, x, z, tmpL);
       if (k >= 0) {
@@ -2176,5 +2209,5 @@
     for (const f of ['x', 'y', 'z', 'ux', 'uy', 'uz', 'lx', 'ly', 'lz', 'tx', 'ty', 'tz']) o[f] = sA[f] + (sB[f] - sA[f]) * t;
     return o;
   }
-  return { DEFS, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
 });
