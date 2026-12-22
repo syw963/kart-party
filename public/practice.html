@@ -88,6 +88,7 @@
     <canvas id="map" style="width:100%;height:230px;display:block;margin-top:12px;background:#14151c;border-radius:12px"></canvas>
     <div id="mapinfo" style="font-size:13px;color:#c9cde0;margin-top:8px"></div><div id="rec"></div></div>
   <div class="card">
+    <div class="row"><label>경기 방식</label><button class="opt" id="mspeed">스피드전</button><button class="opt" id="mitem">아이템전</button><span id="modeinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
     <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
     <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
       <button class="opt" id="lv">보통</button></div>
@@ -100,7 +101,7 @@
     <div class="row"><label>그래픽</label><button class="opt" id="lite">보통</button><span style="font-size:12px;color:#8b90a3">폰이 버벅이면 ‘가볍게’: 먼 배경과 자잘한 장식을 줄여요 (달리는 느낌은 똑같아요)</span></div>
     <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
   </div>
-  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <button id="quit" hidden>나가기</button>
@@ -160,15 +161,15 @@ window.__fs = (function () {
 // 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
 // 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['track.js', 'kart.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
 const game = await import('./game.js' + window.__kpV);
-const Track = window.Track, Kart = window.Kart, P = Kart.P, Sfx = window.Sfx || null;
+const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
-if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf'].every((k) => Kart[k])) {
+if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut'].every((k) => Kart[k]) || !Items || !window.ItemView) {
   let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
   if (!tried) location.replace(location.pathname + '?t=' + Date.now());
   else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
@@ -184,7 +185,7 @@ const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kar
 // ---------- 설정 (이 기기에 기억) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kp-practice-' + k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 진행 */ } } };
 const list = Track.list();
-const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, basic: false, bump: true, ban: true, lite: false }, store.get('set', {}));
+const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, basic: false, bump: true, ban: true, lite: false, item: false }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
@@ -205,6 +206,8 @@ function renderLobby() {
   $('laps').textContent = T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p;
   $('bots').textContent = S.bots; $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
   renderKts();
+  $('mspeed').classList.toggle('sel', !S.item); $('mitem').classList.toggle('sel', !!S.item);
+  $('modeinfo').textContent = S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('lite').textContent = S.lite ? '가볍게' : '보통'; $('lite').classList.toggle('sel', !!S.lite);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban); $('banwrap').hidden = !T0.bananas.length;
@@ -244,6 +247,7 @@ $('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp
 $('botm').onclick = () => { S.bots = Math.max(0, S.bots - 1); save(); }; $('botp').onclick = () => { S.bots = Math.min(7, S.bots + 1); save(); };
 $('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
 $('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
+$('mspeed').onclick = () => { S.item = false; save(); }; $('mitem').onclick = () => { S.item = true; save(); };
 $('basic').onclick = () => { S.basic = !S.basic; save(); };
 $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };
 $('lite').onclick = () => { S.lite = !S.lite; save(); };
@@ -251,9 +255,9 @@ $('lite').onclick = () => { S.lite = !S.lite; save(); };
 // ---------- 경기 (서버 대신) ----------
 const now = () => performance.now(), loc = {}, loc2 = {};
 let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
-let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false;
+let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false, IG = null, itemEv = []; // IG: 아이템전이면 이번 판의 아이템 상태 (items.js), itemEv: 주행 화면에 아직 안 알려 준 아이템 소식
 const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
-const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
 const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, backlog: () => 0, lite: () => !!S.lite };
 const tell = (m) => { if (on) game.onMessage(m); };
 
@@ -266,13 +270,15 @@ function startRace() {
   goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차)
   T.banGone.fill(S.ban ? 0 : 1);
+  itemEv = []; IG = null;
+  if (S.item) { IG = Items.create(T, laps, (e, id) => { if (id == null || id === 1) itemEv.push(e); }); for (const p of players) Items.join(IG, p.id, p.bot ? S.level : null); } else Items.off(T);
   players.forEach((p, k) => {
     const g = Track.grid(T, k);
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: g.y || 0, vy: 0, f: 0, T: now() };
     p.ps = Track.newProgress(); p.prev = null; p.secAt = 0; p.lapStart = goAt; p.best = null; p.finishT = null; p.place = null;
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt };
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); if (IG) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt, item: IG ? 1 : 0 };
   });
   phase = 'race';
   $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').textContent = watch ? '구경 끝내기' : '나가기';
@@ -282,7 +288,7 @@ function startRace() {
   // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
   api.auto = null;
   if (watch) {
-    const cfg = botConfig(S.bots, S.level); let started = false, sx = 0, sz = 0, sAt = 0;
+    const cfg = botConfig(S.bots, S.level); if (IG) cfg.gauge = 1; let started = false, sx = 0, sz = 0, sAt = 0;
     api.auto = {
       before(c, inp) {
         if (!inp.go) return;
@@ -397,9 +403,9 @@ function finish(p, cross, t) {
   tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
   if (!endAt) endAt = t + GRACE_MS * (T.p2p ? 2 : 1);
 }
-function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 · 구경은 안 침)
+function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 · 아이템전 · 구경은 안 침)
   ms = Math.round(ms);
-  if (watch || !(ms > 3000) || (!S.ban && T.bananas.length)) return;
+  if (watch || IG || !(ms > 3000) || (!S.ban && T.bananas.length)) return;
   const prev = best[S.track] || 0;
   if (prev && ms >= prev) return;
   best[S.track] = ms; store.set('best', best);
@@ -411,8 +417,10 @@ function tick() {
   const t = now(), r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, c = [];
   try { runBots(t); } catch (e) { if (!botErr) { botErr = true; console.error('봇 계산 오류', e); } } // (오류가 나도 경기 진행 · 결과는 이어감)
   if (S.ban) for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) T.banGone[i] = 0;
-  for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
-  tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1 });
+  if (IG) { for (const p of players) Items.move(IG, p.id, p.st, p.s, p.finishT != null ? laps * T.len : Track.total(T, p.ps, p.s), t >= goAt && p.finishT == null, p.bot ? p.car : null); if (t >= goAt) Items.tick(IG, t); }
+  for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0) | (IG ? Items.flags(IG, p.id, t) : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
+  const e = itemEv; itemEv = [];
+  tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined, e: e.length ? e : undefined });
   if (t < goAt) return;
   if ((endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
   if (me.finishT != null) { if (!endAt || endAt > t + HOLD_MS) endAt = t + HOLD_MS; } // 내가 들어오면 봇은 기다리지 않음
@@ -422,6 +430,9 @@ function onClient(m) {
   if (!m || phase === 'lobby') return;
   if (m.t === 's') { if (Array.isArray(m.p) && m.p.every(Number.isFinite)) onCar(me, m.p, m.f, Number.isFinite(m.ts) ? m.ts : now()); }
   else if (m.t === 'ban') banHit(m.i, now());
+  else if (m.t === 'use') { if (IG && phase === 'race' && me.finishT == null && now() >= goAt) Items.use(IG, 1, m.i, m.k, m.u, now(), m.to); }
+  else if (m.t === 'items') { if (IG) itemEv = Items.full(IG, 1, now()); }
+  else if (m.t === 'touch') { if (IG && phase === 'race' && me.finishT == null) Items.touch(IG, 1, m.id, m.b, now()); }
   else if (m.t === 'ping') setTimeout(() => tell({ t: 'pong', c: m.c }), 0);
   else if (m.t === 'bump') { const to = players.find((p) => p.id === m.to); if (S.bump && to && to.bot && to.finishT == null && Array.isArray(m.j) && m.j.every(Number.isFinite)) { to.car.vx += m.j[0]; to.car.vz += m.j[1]; } }
 }

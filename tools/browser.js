@@ -57,7 +57,7 @@ function initScript() {
     if (m.t === 'w') {
       for (const a of m.c) { let h = window.__truth.get(a[0]); if (!h) window.__truth.set(a[0], h = []); h.push(m.tm - a[8], a[1], a[2], a[12]); }
       if (!c) return deliver(m);
-      const out = { t: 'w', tm: m.tm, left: m.left, c: [] };
+      const out = { t: 'w', tm: m.tm, left: m.left, c: [], r: m.r, e: m.e };
       for (const a of m.c) {
         let h = hist.get(a[0]); if (!h) hist.set(a[0], h = { q: [], last: -1e9, upAt: 0, cur: null });
         const T0 = m.tm - a[8];

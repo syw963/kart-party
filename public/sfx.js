@@ -124,9 +124,16 @@
     fall: function (c, o, t) { tone(c, o, t, { f: 820, f2: 110, dur: 1.0, type: 'triangle', vol: 0.2 }); tone(c, o, t + 0.04, { f: 1100, f2: 160, dur: 0.9, type: 'sine', vol: 0.08 }); }, // 휘이잉 (낭떠러지에서 떨어짐)
     ib: function (c, o, t) { tone(c, o, t, { f: 520, f2: 1400, dur: 0.2, type: 'sawtooth', vol: 0.12 }); burst(c, o, t, { f: 1300, f2: 4400, q: 0.9, dur: 0.32, vol: 0.2, attack: 0.008 }); }, // 순간 부스터: 짧고 날카로운 슉
     ibcue: function (c, o, t) { tone(c, o, t, { f: 1760, dur: 0.05, type: 'triangle', vol: 0.09 }); }, // 틱 (순간 부스터를 누를 때)
+    box: function (c, o, t) { tone(c, o, t, { f: 620, f2: 1240, dur: 0.12, type: 'triangle', vol: 0.2 }); tone(c, o, t + 0.07, { f: 930, f2: 1860, dur: 0.14, type: 'triangle', vol: 0.14 }); }, // 뽁 (선물 상자)
+    drop: function (c, o, t) { tone(c, o, t, { f: 420, f2: 190, dur: 0.18, type: 'triangle', vol: 0.2 }); }, // 툭 (바나나를 떨어뜨림)
+    rocket: function (c, o, t) { burst(c, o, t, { f: 700, f2: 3600, q: 0.9, dur: 0.6, vol: 0.26, attack: 0.02 }); tone(c, o, t, { f: 260, f2: 1300, dur: 0.45, type: 'sawtooth', vol: 0.1, attack: 0.02 }); }, // 슈웅
+    alarm: function (c, o, t) { tone(c, o, t, { f: 1480, dur: 0.07, type: 'square', vol: 0.13 }); }, // 삐 (로켓이 오는 중. 가까울수록 자주)
+    boom: function (c, o, t) { tone(c, o, t, { f: 170, f2: 34, dur: 0.42, vol: 0.46 }); burst(c, o, t, { f: 900, f2: 180, type: 'lowpass', dur: 0.4, vol: 0.36 }); tone(c, o, t + 0.1, { f: 980, f2: 260, dur: 0.45, type: 'triangle', vol: 0.14 }); }, // 펑 (로켓에 맞음)
+    shield: function (c, o, t) { tone(c, o, t, { f: 440, f2: 990, dur: 0.3, type: 'sine', vol: 0.2, attack: 0.02 }); tone(c, o, t + 0.05, { f: 660, f2: 1480, dur: 0.32, type: 'sine', vol: 0.12, attack: 0.02 }); }, // 위잉 (방패를 켬)
+    block: function (c, o, t) { tone(c, o, t, { f: 1320, dur: 0.35, type: 'triangle', vol: 0.22 }); tone(c, o, t, { f: 1980, dur: 0.25, type: 'triangle', vol: 0.12 }); burst(c, o, t, { f: 3200, q: 3, dur: 0.06, vol: 0.16 }); }, // 팅 (막음)
     bell: function (c, o, t) { tone(c, o, t, { f: 1568, dur: 0.2, type: 'triangle', vol: 0.1 }); tone(c, o, t, { f: 2349, dur: 0.12, type: 'sine', vol: 0.05 }); }, // 땡 (건널목 종)
   };
-  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40, bell: 300, squash: 300, fall: 600, ib: 150, ibcue: 150 }, lastAt = {};
+  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40, bell: 300, squash: 300, fall: 600, ib: 150, ibcue: 150, box: 250, alarm: 60, boom: 200, block: 200, rocket: 150 }, lastAt = {};
   function play(name) {
     if (!ready() || !FX[name]) return;
     var now = ctx.currentTime * 1000;
