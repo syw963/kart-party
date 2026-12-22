@@ -763,10 +763,10 @@ function roundGeo(tr) {
     const a = j / n * 6.2832, b = (j + 1) / n * 6.2832, p = (t, r, y) => [cx + Math.cos(t) * r, cy + y, cz + Math.sin(t) * r], A = p(a, r0, y0), B = p(b, r0, y0), C = p(a, r1, y1), D = p(b, r1, y1), sl = Math.hypot(r1 - r0, y1 - y0) || 1;
     const put = (q, t, k) => { pos.push(q[0], q[1] - H / 2, q[2]); nor.push(Math.cos(t) * (y1 - y0) / sl, (r0 - r1) / sl, Math.sin(t) * (y1 - y0) / sl); cols.push(k.r, k.g, k.b); };
     if (r0 > 0.01) { put(A, a, k0); put(D, b, k1); put(B, b, k0); } if (r1 > 0.01) { put(A, a, k0); put(C, a, k1); put(D, b, k1); } } };
-  ring(0, 0, 0, 0.34, 0, 0.2, H * 0.5, 5, bark, bark);
+  ring(0, 0, 0, 0.34, 0, tr.pads ? 0.12 : 0.2, H * (tr.pads ? 0.84 : 0.5), 5, bark, bark);
   const lo = col('#a8a090'), hi = col('#fffaf0');
-  for (const [x, y, z, r] of [[0, H * 0.62, 0, R], [R * 0.55, H * 0.5, R * 0.3, R * 0.66], [-R * 0.5, H * 0.54, -R * 0.35, R * 0.6]].slice(0, lite ? 1 : 3)) { // (가벼운 그래픽: 잎 뭉치 하나만)
-    const v = H * 0.38 * r / R; ring(x, y, z, 0, -v, r * 0.85, -v * 0.4, 6, lo, lo); ring(x, y, z, r * 0.85, -v * 0.4, r * 0.8, v * 0.45, 6, lo, hi); ring(x, y, z, r * 0.8, v * 0.45, 0, v, 6, hi, hi); }
+  for (const [x, y, z, r] of (tr.pads ? [[0, H * 0.86, 0, R * 0.78], [R * 0.6, H * 0.64, R * 0.2, R * 0.8], [-R * 0.62, H * 0.5, -R * 0.2, R * 0.86]] : [[0, H * 0.62, 0, R], [R * 0.55, H * 0.5, R * 0.3, R * 0.66], [-R * 0.5, H * 0.54, -R * 0.35, R * 0.6]]).slice(0, lite ? 1 : 3)) { // (가벼운 그래픽: 잎 뭉치 하나만. tree.pads: 잎이 구름처럼 층층이 납작한 소나무)
+    const v = tr.pads ? r * 0.3 : H * 0.38 * r / R; ring(x, y, z, 0, -v, r * 0.85, -v * 0.4, 6, lo, lo); ring(x, y, z, r * 0.85, -v * 0.4, r * 0.8, v * 0.45, 6, lo, hi); ring(x, y, z, r * 0.8, v * 0.45, 0, v, 6, hi, hi); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); return g;
 }
 function bananaGeo() { // 바나나 껍질 (코스의 것 · 아이템전에서 떨어뜨린 것)
