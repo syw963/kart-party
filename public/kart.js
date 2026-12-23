@@ -580,7 +580,7 @@
     c.hit *= 0.9;
     // 위아래로 겹친 곳(고가도로)이 있는 코스: 내 층(높이)에 있는 길만 '길 안'으로 침 → 다리 밑에서는 다리 위 길의 폭으로 빠져나갈 수 없음
     const nL = T.links.length, lay = T.layered && !c.snap, ly = c.ly;
-    const flying = c.air && c.y > c.ly + P.WALL_CLEAR; // 점프 중 벽보다 높이 떠 있음: 벽이 안 막음 (벽을 넘어감)
+    const flying = c.air && c.y > c.ly + P.WALL_CLEAR && !(T.indoor && c.hi >= 0 && T.indoor[c.hi]); // 점프 중 벽보다 높이 떠 있음: 벽이 안 막음 (벽을 넘어감). 건물 안(T.indoor)은 천장까지 벽이라 막음
     for (let q = 0; q < 2 && !flying; q++) {
       const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, px = c.x + rx, pz = c.z + rz;
       // 이 원이 들어 있을 수 있는 길(본 코스 · 지름길 · 광장)마다 '그 길 밖으로 나간 거리'와 그 벽의 방향을 구해서, 가까운 것 둘(W)을 남김.
