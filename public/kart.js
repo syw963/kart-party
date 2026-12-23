@@ -287,7 +287,7 @@
       if (ov < best) { best = ov; open = !!gp || !!(L.cl && (L.cl[lk.i] & (lk.d > 0 ? 1 : 2))); fo.k = k; fo.s = lk.s; fo.y = Track.yAt(L, lk.s); }
     }
     for (let k = 0; k < T.plazas.length; k++) { const pl = T.plazas[k]; if (lay && Math.abs(pl.y - ly) > Track.LAYER) continue; if (Math.hypot(x - pl.x, z - pl.z) <= pl.r + m) return false; }
-    for (let k = 0; k < T.areas.length; k++) { const A = T.areas[k]; if (lay && !A.C && Math.abs(A.y - ly) > Track.LAYER) continue; if (Track.nearPoly(A, x, z, m) && Track.polyDist(A, x, z, pn) <= m) return false; }
+    for (let k = 0; k < T.areas.length; k++) { const A = T.areas[k]; if (Track.nearPoly(A, x, z, m) && !(lay && Math.abs((A.C ? Track.stripY(A, x, z) : A.y) - ly) > Track.LAYER) && Track.polyDist(A, x, z, pn) <= m) return false; }
     return open;
   }
   // 점프 중 벽을 넘어 코스 밖으로 나갔는지: 내 층의 어느 길 · 광장 안에도 없고, 가장 가까운 길에서 벽 바깥면(+ 차 반지름)보다 더 나감. 맞으면 fo에 그 길 · 자리 · 높이
@@ -304,7 +304,7 @@
       if (ov < best) { best = ov; fo.k = k; fo.s = lk.s; fo.y = Track.yAt(L, lk.s); }
     }
     for (let k = 0; k < T.plazas.length; k++) { const pl = T.plazas[k]; if (lay && Math.abs(pl.y - ly) > Track.LAYER) continue; if (Math.hypot(x - pl.x, z - pl.z) <= pl.r + m) return false; }
-    for (let k = 0; k < T.areas.length; k++) { const A = T.areas[k]; if (lay && !A.C && Math.abs(A.y - ly) > Track.LAYER) continue; if (Track.nearPoly(A, x, z, m) && Track.polyDist(A, x, z, pn) <= m) return false; }
+    for (let k = 0; k < T.areas.length; k++) { const A = T.areas[k]; if (Track.nearPoly(A, x, z, m) && !(lay && Math.abs((A.C ? Track.stripY(A, x, z) : A.y) - ly) > Track.LAYER) && Track.polyDist(A, x, z, pn) <= m) return false; }
     return best < 1e8;
   }
   // 떨어지기 시작함: 조작이 안 되고 그대로 떨어지다가(FALL_T초) 다시 출발할 자리(떨어진 길에서 FALL_BACK m 뒤의 가운데)로 옮겨짐.
@@ -393,6 +393,7 @@
     if (go && vf > -1 && vf < on.v) { c.vx += sy * (on.v - vf); c.vz += cy * (on.v - vf); if (!(c.padT > 0)) c.ev |= 32; c.padT = Math.max(c.padT, 0.5); }
     c.lift = vf > 3 ? on.lift : 0;
     c.toss = 0;
+    if (on.land && c.vy < 0) c.vy = 0; // 높은 데서 막 내려앉아 떨어지던 속도가 남아 있어도 발사대에서는 뜨게
     if (on.land && vf > 3) { // 발사대: 지금 빠르기로 land m 앞, drop m 아래에 내려앉으려면 떠야 하는 속도. 발판 위에서 차 머리와 가는 방향을 내려앉을 자리 쪽으로 돌려 줌
       const L = on.C, d = J0(on, c), q = Math.round((on.s1 + on.land) / L.ds), i = L.open ? Math.min(L.N - 1, q) : q % L.N, e = clamp(d * 0.6, -Math.max(0, L.hr[i] - 3), Math.max(0, L.hl[i] - 3));
       const ax = L.xs[i] + L.nx[i] * e - c.x, az = L.zs[i] + L.nz[i] * e - c.z, far = Math.hypot(ax, az), t = clamp(wrap(Math.atan2(ax, az) - Math.atan2(c.vx, c.vz)), -P.TOSS_W * P.H, P.TOSS_W * P.H), cs = Math.cos(t), sn = Math.sin(t), vx = c.vx;
@@ -605,7 +606,7 @@
         if (dd > 1e-6) addWall(dd - (pl.r - P.R), ax / dd, az / dd); else addWall(-pl.r, 1, 0);
       }
       for (let m = 0; m < T.areas.length && W.o1 > 0; m++) { // 다각형 광장 · 폭이 뚝 바뀌는 자리: 그 안이면 길 안
-        const A = T.areas[m]; if (!Track.nearPoly(A, px, pz, 3) || (lay && Math.abs((A.C ? ly : A.y) - ly) > Track.LAYER)) continue;
+        const A = T.areas[m]; if (!Track.nearPoly(A, px, pz, 3) || (lay && Math.abs((A.C ? Track.stripY(A, px, pz) : A.y) - ly) > Track.LAYER)) continue;
         const dd = Track.polyDist(A, px, pz, pn); addWall(dd + P.R, pn.nx, pn.nz, A);
       }
       if (W.o1 <= 0 || W.op <= 0 || W.o1 > 1e8) continue; // (내 층에 길이 하나도 없으면 건드리지 않음)

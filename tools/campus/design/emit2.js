@@ -4,7 +4,7 @@ const S = (v) => { if (typeof v === 'string') { const m = /^c(\d+)([ab]?)([+-][\
 def.theme = S(def.theme); for (const q of def.theme.campus.bare) if (q[0] < 0 && q[2] > g.len) q[2] = +g.len.toFixed(1); (def.links || []).forEach((l, k) => { l.mainLabel = D.links[k].mainLabel; });
 const n = (v) => String(Math.round(v * 100) / 100 + 0), J = (v) => Array.isArray(v) ? '[' + v.map(J).join(', ') + ']' : v && typeof v === 'object' ? '{ ' + Object.keys(v).filter((k) => v[k] !== undefined).map((k) => k + ': ' + J(v[k])).join(', ') + ' }' : typeof v === 'string' ? "'" + v + "'" : typeof v === 'number' ? n(v) : String(v);
 const rows = (a, ind, w = 190) => { const o = []; let l = ''; for (const q of a) { const s = J(q) + ','; if ((l + ' ' + s).length > w) { o.push(l); l = ''; } l += (l ? ' ' : '') + s; } if (l) o.push(l); return '[\n' + o.map((x) => ind + '  ' + x).join('\n') + '\n' + ind + ']'; };
-const I = '      ', d = def, { campus, skins, skinAt, town, ...th } = d.theme, { bare, ...cam } = campus;
+const I = '      ', d = def, { campus, skins, skinAt, town, ...th } = d.theme, { bare, ...cam } = campus, OF = __dirname + '/kmla2.open.json', OPEN = fs.existsSync(OF) ? JSON.parse(fs.readFileSync(OF, 'utf8')) : [];
 let t = `    // 민사고 케이블카 — 민사고 캠퍼스(kmla와 같은 지도)의 두 번째 길. 주차장 → 충무관 · 다산관을 1층 · 2층 · 3층으로 누빔(구름다리 · 창문 점프 · 큰 점프) → 케이블카를 타고 저절로 덕고관 12층
     //  → 식당 → 남쪽 창문으로 다이브 → 뒷산 길(솔숲 샛길) → 구름다리 → 기숙사를 7층에서 1층까지 세 번 뛰어내림 → 앞마당 → 진짜 차도 꼬불길(벼랑 지름길) → 주차장. 2바퀴. 설계: tools/campus/design/kmla2.js
     kmla2: {
@@ -13,6 +13,7 @@ let t = `    // 민사고 케이블카 — 민사고 캠퍼스(kmla와 같은 �
         ${J(th).slice(2, -2)},
         campus: { ${J(cam).slice(2, -2)},
           bare: ${rows(bare, '          ', 180)}, // 트랙을 걷어낸 구간 (Track.bareAt)
+          open: ${rows(OPEN, '          ', 180)}, // '-'(진짜 벽)인데 문 · 복도라 비어 있는 칸: 안내 줄 (tools/campus/open.js)
         },
         skins: ${J(skins)}, skinAt: ${J(skinAt)},
         town: ${J(town)},
