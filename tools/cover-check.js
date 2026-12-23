@@ -24,6 +24,7 @@ async function check(id) {
       real(d.scene, cam); n++; const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; let here = 0;
       for (const a of AHEAD) { const i2 = ((Math.round((me.s + a) / T.ds) % T.N) + T.N) % T.N, hw = T.hw[i2] - 0.6;
         if ((T.p2p && me.s + a > T.len) || Tr.hidden(T, me.s + a) || (T.wp && T.wp[i2]) || (T.gap && T.gap[i2])) continue; // (끊긴 자리에는 길이 없음)
+        { const b = Tr.bareAt && Tr.bareAt(T, T, me.s + a); if (b && b.kind !== 'in') continue; } // 트랙을 걷어내고 진짜 땅 · 도로를 달리는 구간은 땅이 곧 길
         for (let q = -3; q <= 3; q++) { const dd = hw * q / 3, p = Tr.posAt(T, me.s + a, dd); if (Math.abs(p.y - me.y) > 12) continue;
           v.set(p.x, p.y + dd * (T.bk ? Tr.bankAt(T, me.s + a) : 0) + 0.02, p.z).project(cam); if (v.z > 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) continue;
           gl.readPixels(Math.round((v.x * 0.5 + 0.5) * (W - 1)), Math.round((v.y * 0.5 + 0.5) * (H - 1)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); pts++;

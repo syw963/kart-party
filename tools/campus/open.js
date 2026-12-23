@@ -1,0 +1,15 @@
+// 걷어낸 구간에서 '-'(진짜 벽)라고 적은 가장자리마다 정말 벽이 있는지 원본 모델에 선을 쏴서 보고, 비어 있는 칸(문 · 복도 입구)을 theme.campus.open 형식으로 적어 줌
+//   node tools/campus/open.js [코스id] [저장할 json]     (길 · 굽기를 다 한 뒤에. 나온 목록을 track.js의 theme.campus.open에 넣으면 그 칸에는 안내 줄이 서요)
+const B = require('../browser.js'), fs = require('fs');
+(async () => { const id = process.argv[2] || 'kmla', out = process.argv[3], page = await B.open({});
+  await page.evaluate((id) => { const S = window.__practice.S; Track.DEFS[id].theme.campus.open = []; S.track = id; S.bots = 0; S.laps = 1; window.__practice.watch(true); window.__practice.start(); window.__game.debug().renderer.render = () => {}; }, id); await B.settle(page);
+  const list = await page.evaluate(async () => { const THREE = await import('/vendor/three.module.min.js'), g = window.__game.debug(), T = g.T, L = [], ray = new THREE.Raycaster(), O = new THREE.Vector3(), D = new THREE.Vector3(); let G = []; ray.far = 14;
+    g.scene.traverse((m) => { if (m.userData.guides) G = m.userData.guides; if (m.isMesh && /^campus-(int|ext|cut|glass)/.test(m.name) && !m.geometry.isInstancedBufferGeometry) { m.updateWorldMatrix(true, false); L.push(m); } });
+    const inside = (x, z, y) => { const c = Track.locate(T, x, z, null, 0, {}, y); return (Math.abs(Track.yAt(T, c.s) - y) < 2 && c.d < T.hl[c.i] - .5 && c.d > .5 - T.hr[c.i]) || T.areas.some((A) => A.C !== T && Math.abs(A.y - y) < 2 && Track.nearPoly(A, x, z, 0) && Track.polyDist(A, x, z, {}) < 0) || Track.linkAt(T, x, z, {}) >= 0; };
+    const o = []; for (const q of G) { if (!q[5]) continue; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2, ex = q[2] - q[0], ez = q[3] - q[1], l = Math.hypot(ex, ez); if (l < .05) continue; const nx = ez / l, nz = -ex / l, sg = inside(mx + nx, mz + nz, q[4]) ? 1 : inside(mx - nx, mz - nz, q[4]) ? -1 : 0; if (!sg) continue;
+      let gap = 99; for (const h of [.5, .9, 1.4]) { ray.set(O.set(mx + nx * sg * 1.2, q[4] + h, mz + nz * sg * 1.2), D.set(-nx * sg, 0, -nz * sg)); const r = ray.intersectObjects(L, false)[0]; if (r) gap = Math.min(gap, r.distance - 1.2); }
+      o.push([q[6], q[7], +gap.toFixed(1), Math.round(mx), Math.round(mz), Math.round(q[4])]); } return o; });
+  const runs = [], by = new Map(); for (const r of list) { if (!by.has(r[0])) by.set(r[0], []); by.get(r[0]).push(r); }
+  for (const [k, a] of by) { a.sort((p, q) => p[1] - q[1]); let c = null; for (const r of a) { if (r[2] <= 1.1) continue; if (c && r[1] - c[2] <= 4) { c[2] = r[1]; c[3].push(r); } else runs.push(c = [k, r[1], r[1], [r]]); } }
+  for (const r of runs) console.log(r[0], r[1] + '~' + r[2], '자리', r[3][0].slice(3).join(','), '벽까지', r[3].map((q) => (q[2] > 90 ? '-' : q[2])).join(' ').slice(0, 90));
+  const open = runs.map((r) => [r[0], Math.max(0, r[1] - 1), r[2] + 1]); console.log(list.length + '칸 가운데 빈 곳 ' + runs.length + '군데'); if (out) fs.writeFileSync(out, '[' + open.map((r) => JSON.stringify(r)).join(', ') + ']\n'); else console.log(JSON.stringify(open)); await B.close(); })().catch((e) => { console.error(e); process.exit(1); });
