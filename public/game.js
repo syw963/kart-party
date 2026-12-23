@@ -1398,6 +1398,7 @@ function* worldSteps(id) {
       for (const sg of [1, -1]) { // 이름판이 본 코스 위에 걸치면(비스듬히 갈라지는 어귀) 두 길이 벌어지는 데까지 안쪽으로 물림
         const off = sg * (L.half + 1.6 + 1.2 * k), w = 2.3 * k * sg, at = (q, f) => [L.xs[q] + L.nx[q] * f, L.ys[q], L.zs[q] + L.nz[q] * f];
         let q = j; while (q < Math.min(L.N - 1, j + 40) && [off - w, off, off + w].some((f) => overMain(...at(q, f)))) q++;
+        if (th.campus && L.mainLabel && q !== j) continue; // 비스듬히 갈라져서 어귀를 지난 자리로 밀린 판은 안 세움 (바깥쪽 판이 이미 어귀에 있음)
         const [x, y, z] = at(q, off); board(L.label, x, y, z, q === j ? back : Math.atan2(-L.tx[q], -L.tz[q]), k, L.nx[q] * sg, L.nz[q] * sg, Math.abs(off) - (sg > 0 ? L.hl : L.hr)[q]);
       }
       if (!L.mainLabel) continue;
