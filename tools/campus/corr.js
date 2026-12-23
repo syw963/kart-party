@@ -24,6 +24,8 @@ function corridors(T) {
   // 걷어낸 광장 (areas의 bare: 'in' · 'gr'): 다각형을 볼록한 조각(세모)으로
   for (const A of T.areas || []) { if (A.C || !A.bare) continue; const y = A.y, E = (m) => Track.polyOffset(A, A.edge === '-' || (!A.edge && A.bare === 'in') ? Math.min(m, WALL) : m);
     for (const t of ears(A.pts)) out.push({ fl: true, area: true, c: -1, i0: 0, i1: 0, s: 0, gap: false, y0: y, y1: y, t0: y + (A.clear || CLEAR), t1: y + (A.clear || CLEAR), b0: y - LOW, b1: y - LOW, quad: (m) => { const P = E(m), [a, b, c] = t.map((i) => P[i]); return [a, b, [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], c]; }, cx: A.pts[t[0]][0], cz: A.pts[t[0]][1] }); }
+  // 네모반듯하게 더 비울 상자 (theme.campus.cut: [아래 y, 위 y, 네 귀퉁이 x, z ...]): 길이 뚫은 자리의 들쭉날쭉한 끝 · 걸친 지붕 토막을 상자째 치움
+  for (const q of (T.theme && T.theme.campus && T.theme.campus.cut) || []) { const P = [[q[2], q[3]], [q[4], q[5]], [q[6], q[7]], [q[8], q[9]]], cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2; out.push({ cut: true, fl: false, area: true, c: -1, i0: 0, i1: 0, s: 0, gap: false, y0: q[0], y1: q[0], t0: q[1], t1: q[1], b0: q[0], b1: q[0], quad: () => P, cx, cz }); }
   return out; }
 const Track = require('../../public/track.js');
 function ears(P) { const I = P.map((_, i) => i), out = [], X = (a, b, c) => (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]); let ar = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; }); const sg = Math.sign(ar); let guard = 999;
