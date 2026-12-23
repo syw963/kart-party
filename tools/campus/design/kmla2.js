@@ -1,8 +1,6 @@
 // 민사고 케이블카 2판: 건물 바닥 · 마당 · 진짜 차도를 그대로 달리고, 트랙은 문턱 · 점프대 · 케이블카만. [동, 북, 굽이 반지름(게임 m)]. 쓰는 법은 emit2.js
 //  건물 안 자리는 건물 기준(실제 m): ch(x, z) 충무관 · da(x, z) 다산관 · dk(x, z) 덕고관
-const R = (v) => +v.toFixed(2), P = (q, r) => [R(q[0]), R(q[1]), r];
-const loc = ([E, N, fE, fN]) => { const th = Math.atan2(fE, -fN), c = Math.cos(th), s = Math.sin(th); return (x, z, r) => { const q = [R(E + x * c + z * s), R(N + x * s - z * c)]; if (r !== undefined) q.push(r); return q; }; };
-const ch = loc([113, 22, -.967, .256]), da = loc([112.5, 108.5, -.971, -.24]), dk = loc([252.5, -90.5, .035, 1]);
+const { R, P, ch, da, dk, bx, hole, lid, room } = require('./parts.js');
 const meet = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], k = r[0] * s[1] - r[1] * s[0], t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / k; return [a[0] + r[0] * t, a[1] + r[1] * t]; }; // 두 직선이 만나는 점
 const ease = (s0, s1, y0, y1, n = 8) => [s0, s1, Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return y0 + (y1 - y0) * (t * .45 + t * t * (3 - 2 * t) * .55); })]; // 처음과 끝이 부드러운 비탈
 // 2층 유턴(c와 다음 굽이, 반지름 14.5)의 바깥쪽 폭: 네모난 창문 벽까지 넓히되 1m에 .56m까지만 (모서리만 조금 남음). 굽이에서는 갈매기 판이 벽 앞에 서도록 벽에서 .55m. A · B: 굽이 가운데에서 옆 벽 · 앞 벽까지
@@ -11,10 +9,7 @@ const turn = (c, k, A = 22.8, B = 25.4) => { const n = 30, h = 14.5 * Math.PI / 
 const G0 = 25, C1 = 26.46, C2 = 37.42, C3 = 43.83, F = (n) => (n === 1 ? 86.86 : 88 + 2 * (4.32 + 3.06 * (n - 2)) - 2 + .04); // 층마다의 바닥 높이
 const W1 = 10, E1 = -8.4, W2 = 6.75, E2 = -8.1, DX = -12.6, KZ = 3.05; // 교실동 1층 · 2층의 서쪽 줄 · 동쪽 줄(진짜 바깥벽과 중정 사이 가운데), 충무관 뒷문 줄, 덕고관 12층 식당의 가운데 줄
 // 마감 상자: f = ch · da · dk, 자리는 건물 안 실제 m [처음, 끝], 높이는 게임 y [아래, 위]. bx = trim 한 줄, hole = cut 한 줄, lid = 등 달린 천장(아랫면 y)
-const quad4 = (f, [x0, x1], [z0, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].flatMap(([x, z]) => { const [E, N] = f(x, z); return [-2 * E, 2 * N]; });
-const bx = (f, x, z, [y0, y1], k = 'wall') => [k, y0, y1, ...quad4(f, x, z)], hole = (f, x, z, [y0, y1]) => [y0, y1, ...quad4(f, x, z)];
-const lid = (f, x, z, y, k = 'ceil', nx = Math.max(1, Math.round((x[1] - x[0]) / 4)), nz = Math.max(1, Math.round((z[1] - z[0]) / 4))) => [bx(f, x, z, [y, y + .3], k), ...Array.from({ length: nx * nz }, (_, i) => { const cx = x[0] + (i % nx + .5) * (x[1] - x[0]) / nx, cz = z[0] + (Math.floor(i / nx) + .5) * (z[1] - z[0]) / nz; return bx(f, [cx - .6, cx + .6], [cz - .15, cz + .15], [y - .06, y + .02], 'lamp'); })];
-const garden = meet(ch(0, W1), ch(-10, W1), da(0, W1), da(10, W1)), room = (f, pts) => pts.map((q) => f(...q));
+const garden = meet(ch(0, W1), ch(-10, W1), da(0, W1), da(10, W1));
 const H1 = [184, -58.6], HB = [228, -28], H2 = [256.3, -5.6], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], CS = mix(H1, HB, .286), CX = mix(H1, HB, .47); // 원본 차도의 가운데 줄
 const LOT = 24, Z0 = -33; // 원본 주차장 바닥 높이, 출발 줄 자리(충무관 기준. 주차장 서쪽 끝)
 // 기숙사 복도 (덕고관, 구역 사): 자리는 건물 안 동서 x(실제 m, 동쪽 벽 -41.3 ~ 서쪽 벽 40.7). hall(x, d) = 그 자리의 s + d. LIP: 아래층으로 뛰어내리는 자리(4 → 3 → 2 → 1층)
