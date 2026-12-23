@@ -3,7 +3,7 @@
 //  - 가짜 벽: 벽이 그려져 있는데 차가 그냥 지나감 (판의 어느 쪽에 차를 대도 안 밀림)
 // node tools/wall-check.js [코스id...]
 const B = require('./browser.js'), Track = require('../public/track.js');
-function inPage() {
+async function inPage() {
   const g = window.__game.debug(), T = g.T, Track = window.Track, Kart = window.Kart;
   // 이름이 같은 모델(여러 덩어리로 나뉘어 있음)의 세모를 죽 늘어놓은 점 목록으로 (순서표가 있으면 풀어서)
   const soup = (name) => { const out = []; g.scene.traverse((m) => { if (m.name !== name) return; const p = m.geometry.attributes.position.array, ix = m.geometry.index; if (ix) for (const i of ix.array) out.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); else for (const v of p) out.push(v); }); return out; };
@@ -25,6 +25,11 @@ function inPage() {
   const walls = faces.length; let fences = 0;
   g.scene.traverse((m) => { if (m.name !== 'xfence') return; const w = m.geometry.parameters.width / 2, cx = Math.cos(m.rotation.y) * w, cz = -Math.sin(m.rotation.y) * w, y = m.position.y - 0.75;
     faces.push([m.position.x - cx, m.position.z - cz, m.position.x + cx, m.position.z + cz, y, y + 1.1]); fences++; });
+  // 트랙을 걷어낸 구간(theme.campus.bare)의 가장자리: 연석 · 가드레일 같은 물건은 그려진 벽으로 치고, '-'(원본 건물의 진짜 벽)는 그 자리에 정말 벽이 있는지 원본 모델에 광선을 쏴서 봄
+  let guides = []; g.scene.traverse((m) => { if (m.userData && m.userData.guides) guides = m.userData.guides; }); const real = guides.filter((q) => q[5]); for (const q of guides) faces.push([q[0], q[1], q[2], q[3], q[4], q[4] + 1.1]);
+  const bareOpen = []; if (real.length) { const THREE = await import('/vendor/three.module.min.js').catch(() => import('./vendor/three.module.min.js')), solid = []; g.scene.traverse((m) => { if (m.isMesh && /^campus-(int|ext|cut|glass)/.test(m.name) && !m.geometry.isInstancedBufferGeometry) { m.updateWorldMatrix(true, false); solid.push(m); } });
+    const ray = new THREE.Raycaster(), O = new THREE.Vector3(), D = new THREE.Vector3(); ray.far = 3; for (const q of real) { const ex = q[2] - q[0], ez = q[3] - q[1], l = Math.hypot(ex, ez); if (l < .05) continue; const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2; let sg = 0; for (const s of [1, -1]) { const c = Track.locate(T, mx + ez / l * s, mz - ex / l * s, null, 0, {}, q[4]); const i = c.i, inside = c.d < T.hl[i] - .5 && c.d > -T.hr[i] + .5; if (inside || Track.areaAt(T, mx + ez / l * s, mz - ex / l * s, q[4]) >= 0) sg = s; } if (!sg) continue;
+      let hit = 1e9; for (const h of [.5, .9, 1.8]) { O.set(mx + ez / l * sg * 1.2, q[4] + h, mz - ex / l * sg * 1.2); D.set(-ez / l * sg, 0, ex / l * sg); ray.set(O, D); const r = ray.intersectObjects(solid, false)[0]; if (r) hit = Math.min(hit, r.distance - 1.2); } if (hit > 1.4 || hit < -.7) bareOpen.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +q[4].toFixed(1), gap: hit > 1e8 ? null : +hit.toFixed(2) }); } }
   const N = T.N, nearX = (i) => (T.xings || []).some((q) => [q.i, q.j].some((a) => { const d = Math.abs(i - a); return Math.min(d, N - d) <= T.width + 8; })); // 네거리 근처: 그 구간을 달리는 차로 놓고 봄 (가장 가까운 길을 찾으면 가로지르는 길로 잡힘)
   // 격자에 담아 두고 가까운 판 찾기
   const CELL = 4, grid = new Map(), key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
@@ -35,7 +40,7 @@ function inPage() {
     const c = Kart.create(x, z, yaw); c.y = c.ly = y; c.snap = 0; if (hint != null) c.hi = hint; else { Track.locate(T, x, z, null, 0, c.loc || (c.loc = {}), y); c.hi = c.loc.i; } inp.go = false; T.now = 0;
     Kart.step(c, inp, T); return Math.hypot(c.x - x, c.z - z);
   };
-  const out = { faces: walls, fences, invisible: [], fake: [], checked: 0 };
+  const out = { faces: walls, fences, real: real.length, bareOpen, invisible: [], fake: [], checked: 0 };
   // 1) 안 보이는 벽: 길 가장자리 선마다, 벽에서 0.5m 안쪽에 둔 차가 밀려나면 '진짜 벽' → 그 선 근처(0.9m 안)에 그려진 판이 있어야 함
   const edge = (x, z, nx, nz, tx, tz, y, tag, hint) => { // (x, z): 가장자리 선 위, (nx, nz): 길 안쪽을 향함
     const p = pushed(x + nx * 0.5, z + nz * 0.5, Math.atan2(tx, tz), y, hint); if (p < 0.15 || p > 0.45) return; // 0.3m 밀려야 그 벽이 막는 것 (다른 벽이 미는 경우는 뺌)
@@ -68,7 +73,8 @@ function inPage() {
     console.log(id + ': 그려진 벽 판 ' + r.faces + '개' + (r.fences ? '(+ 네거리 빛 울타리 ' + r.fences + '개)' : '') + ', 막히는 가장자리 ' + r.checked + '곳 확인 → 안 보이는 벽 ' + r.invisible.length + ', 가짜 벽 ' + r.fake.length);
     if (r.invisible.length) console.log('   안 보이는 벽: ' + grp(r.invisible, (e) => e.tag.replace(/s=(\d+)/, (m, s) => 's≈' + Math.round(s / 10) * 10)));
     if (r.fake.length) console.log('   가짜 벽: ' + grp(r.fake, (e) => '(' + Math.round(e.x / 5) * 5 + ',' + Math.round(e.z / 5) * 5 + ')'));
-    if (process.env.VERBOSE) console.log(JSON.stringify({ fake: r.fake, invisible: r.invisible }));
+    if (r.real) console.log('   진짜 벽에 기댄 가장자리 ' + r.real + '칸 가운데 그 자리에 벽이 없거나(또는 길 안으로 들어와 있음) 한 곳 ' + r.bareOpen.length + (r.bareOpen.length ? ': ' + grp(r.bareOpen, (e) => '(' + Math.round(e.x / 5) * 5 + ',' + Math.round(e.z / 5) * 5 + ' y' + Math.round(e.y) + ' ' + (e.gap == null ? '없음' : e.gap > 0 ? '멀리' : '안쪽') + ')') : ''));
+    if (process.env.VERBOSE) console.log(JSON.stringify({ fake: r.fake, invisible: r.invisible, bareOpen: r.bareOpen }));
     bad += r.invisible.length + r.fake.length;
   }
   console.log('합계 ' + bad); await B.close();
