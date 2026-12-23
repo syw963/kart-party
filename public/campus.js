@@ -225,5 +225,37 @@
   }
   // 길을 지을 때 쓰는 땅: 길판은 얇게(땅까지 옹벽을 안 세움). 땅과 받침 기둥은 묶음에 들어 있음
   const land = () => ({ slim: true, h: () => 0, foot: (q) => q[1] - .9, thin: () => true });
-  window.Campus = { prefetch, hush, open, load, make, steps, land };
+  // ---------- 트랙을 걷어낸 구간의 길가 (theme.campus.bare, Track.bareAt): 장난감 벽 대신 학교에 있을 법한 물건 ----------
+  //  EDGE[이름](P, i, Q): 길 가장자리를 따라 1m 한 칸. P(m, e, h) = 앞으로 m(0~1) · 밖으로 e · 위로 h인 자리, i = 몇 번째 칸, Q(그림 이름, 왼아래, 오른아래, 왼위, 오른위, 색, [네 점의 그림 자리])
+  const face = (P, Q, tx, m0, m1, e0, h0, e1, h1, c, uv) => Q(tx, P(m0, e0, h0), P(m1, e0, h0), P(m0, e1, h1), P(m1, e1, h1), c, uv);
+  const post = (P, Q, m, e, w, h0, h1, c, top) => { for (const [a, b] of [[[-w, -w], [w, -w]], [[w, -w], [w, w]], [[w, w], [-w, w]], [[-w, w], [-w, -w]]]) Q(0, P(m + a[0], e + a[1], h0), P(m + b[0], e + b[1], h0), P(m + a[0], e + a[1], h1), P(m + b[0], e + b[1], h1), c); Q(0, P(m - w, e - w, h1), P(m + w, e - w, h1), P(m - w, e + w, h1), P(m + w, e + w, h1), top || c); };
+  const box = (P, Q, tx, i, h, w, c, top, k = 1) => { const u = (v, y) => [v / k, y / k]; face(P, Q, tx, 0, 1, .02, -.06, .02, h, c, [u(i, 0), u(i + 1, 0), u(i, h), u(i + 1, h)]); face(P, Q, tx, 0, 1, .02, h, w, h, top || c, [u(i, h), u(i + 1, h), u(i, h + w), u(i + 1, h + w)]); face(P, Q, tx, 0, 1, w, h, w, -.4, c, [u(i, h), u(i + 1, h), u(i, 0), u(i + 1, 0)]); };
+  const EDGE = {
+    curb(P, i, Q) { box(P, Q, 'stone', i, .4, .5, '#f1efe9', '#ffffff', 2); }, // 돌 연석
+    guard(P, i, Q) { const s = '#c3c9cf', d = '#8f979f'; box(P, Q, 'stone', i, .16, .3, '#e6e3dc', '#f4f2ec', 2); [[.5, .3, .6, .2, d], [.6, .2, .72, .31, s], [.72, .31, .84, .2, d], [.84, .2, .94, .3, '#e3e7ea']].forEach(([h0, e0, h1, e1, c]) => face(P, Q, 0, 0, 1, e0, h0, e1, h1, c)); if (i % 4 === 0) post(P, Q, .5, .42, .08, -.3, 1, '#9aa2aa'); }, // 가드레일
+    hedge(P, i, Q) { const h = .95 + ((i * 7919) % 5) * .035, c = ['#ffffff', '#e9f2df', '#f6f4e2'][i % 3]; box(P, Q, 'leaf', i, h, 1.1, c, c, 2); }, // 다듬은 산울타리
+    wood(P, i, Q) { for (const h of [.42, .86]) { face(P, Q, 0, 0, 1, .16, h, .16, h + .15, '#9a7248'); face(P, Q, 0, 0, 1, .16, h + .15, .28, h + .15, '#b98d5c'); face(P, Q, 0, 0, 1, .28, h + .15, .28, h, '#7d5a37'); } if (i % 3 === 0) post(P, Q, .5, .22, .11, -.4, 1.12, '#86613c', '#c39a69'); }, // 통나무 난간
+    panel(P, i, Q) { face(P, Q, 0, 0, 1, .03, 0, .03, .2, '#7a5430'); face(P, Q, 0, 0, 1, .03, .2, .03, .84, '#ece8de'); face(P, Q, 0, 0, 1, .0, .84, .0, .92, '#a87443'); face(P, Q, 0, 0, 1, .0, .92, .2, .92, '#c08a55'); face(P, Q, 0, 0, 1, .18, .92, .18, 0, '#ddd8cc'); if (i % 3 === 0) face(P, Q, 0, .47, .53, .02, .2, .02, .84, '#a87443'); }, // 실내 낮은 칸막이
+    rope(P, i, Q) { face(P, Q, 0, 0, 1, .15, .72, .15, .86, '#27496b'); if (i % 3 === 0) { post(P, Q, .5, .15, .05, .06, 1, '#c9a24a', '#f0d58a'); post(P, Q, .5, .15, .22, 0, .07, '#8f7432', '#c9a24a'); } }, // 줄 기둥
+    cone(P, i, Q) { if (i % 2) return; const ring = (r, h) => [0, 1, 2, 3, 4, 5].map((k) => P(.5 + Math.cos(k * 1.0472) * r, .35 + Math.sin(k * 1.0472) * r, h)), L = [[.3, .04, '#e8641f'], [.2, .38, '#f7f5f0'], [.145, .58, '#e8641f'], [.05, .92]].map((q) => [ring(q[0], q[1]), q[2]]); post(P, Q, .5, .35, .34, 0, .05, '#d2561a', '#e8641f'); for (let n = 0; n < 3; n++) for (let k = 0; k < 6; k++) { const j = (k + 1) % 6; Q(0, L[n][0][k], L[n][0][j], L[n + 1][0][k], L[n + 1][0][j], L[n][1]); } }, // 고깔
+    stone(P, i, Q) { const u = (a, b) => [a / 3, b / 3]; face(P, Q, 'wall', 0, 1, .05, -.1, .05, .9, '#ffffff', [u(i, 0), u(i + 1, 0), u(i, 1), u(i + 1, 1)]); face(P, Q, 'wall', 0, 1, .65, .9, .65, -.4, '#ffffff', [u(i, 1), u(i + 1, 1), u(i, 0), u(i + 1, 0)]); face(P, Q, 0, 0, 1, -.08, .88, .35, 1.16, i % 2 ? '#2b3a4d' : '#33455b'); face(P, Q, 0, 0, 1, .35, 1.16, .78, .88, i % 2 ? '#2b3a4d' : '#33455b'); face(P, Q, 0, 0, 1, -.08, .82, -.08, .88, '#e9e6de'); }, // 기와 얹은 돌담
+  };
+  let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const specks = (c, n, list, a = 1, b = 3) => { for (let k = 0; k < n; k++) { c.fillStyle = list[Math.floor(rnd() * list.length)]; const w = a + rnd() * (b - a); c.fillRect(rnd() * 512, rnd() * 512, w, w); } };
+  const TEX = {
+    stone(c) { c.fillStyle = '#b9b7b0'; c.fillRect(0, 0, 256, 256); specks(c, 5200, ['#a9a7a1', '#c7c5bf', '#9c9a95', '#d2d0ca']); c.fillStyle = 'rgba(70,68,64,.55)'; for (const x of [0, 128]) c.fillRect(x, 0, 3, 256); },
+    leaf(c) { c.fillStyle = '#3c5a26'; c.fillRect(0, 0, 256, 256); for (let k = 0; k < 2600; k++) { const x = rnd() * 256, y = rnd() * 256, r = 3 + rnd() * 5; c.fillStyle = ['#4d7030', '#5d8439', '#6f9845', '#456628', '#83a955', '#35501f'][Math.floor(rnd() * 6)]; for (const dx of [-256, 0, 256]) { c.beginPath(); c.ellipse(x + dx, y, r, r * .55, rnd() * 3, 0, 7); c.fill(); } } },
+    wall(c) { c.fillStyle = '#8c857a'; c.fillRect(0, 0, 256, 256); for (let r = 0; r < 6; r++) for (let k = -1; k < 6; k++) { const w = 46, x = k * w + (r % 2) * 23, y = r * 43; c.fillStyle = ['#b9b2a5', '#c7c0b2', '#aca598', '#d0cabd'][Math.floor(rnd() * 4)]; c.beginPath(); c.roundRect ? c.roundRect(x + 3, y + 3, w - 5, 37, 9) : c.rect(x + 3, y + 3, w - 5, 37); c.fill(); } },
+  };
+  // 포장: 가로 = 길 폭 전체, 세로 = 16m. 원본 도로처럼 바퀴 자국이 옅게 짙고 가장자리는 밝음
+  const PAVE = (c) => { c.fillStyle = '#a5a39d'; c.fillRect(0, 0, 512, 512); specks(c, 26000, ['#9b9993', '#b0aea8', '#94928c', '#bab8b1', '#a09e98'], 1, 2.6); const g = c.createLinearGradient(0, 0, 512, 0), q = (x, a) => g.addColorStop(x, 'rgba(58,60,66,' + a + ')'); q(0, 0); q(.06, .02); q(.17, .2); q(.27, .22); q(.4, .06); q(.5, .02); q(.6, .06); q(.73, .22); q(.83, .2); q(.94, .02); q(1, 0); c.fillStyle = g; c.fillRect(0, 0, 512, 512);
+    c.strokeStyle = 'rgba(60,60,62,.32)'; c.lineWidth = 1.4; for (let k = 0; k < 7; k++) { let x = rnd() * 512, y = 40 + rnd() * 400; c.beginPath(); c.moveTo(x, y); for (let n = 0; n < 9; n++) c.lineTo(x += (rnd() - .5) * 34, y += (rnd() - .4) * 16); c.stroke(); } c.fillStyle = 'rgba(70,70,74,.16)'; c.fillRect(300, 210, 120, 92); c.fillRect(60, 400, 84, 60); };
+  const TONE = { '': '#ffffff', a: '#ffffff', z: '#e6e7ea', g: '#c3c7d0', y: '#a3a7b0', d: '#d8c39b' }; // 원본 도로 종류마다의 색 (GUIDE의 y · z · a · g · d)
+  // 바닥 채우기 (bare의 'in'에 적는 색): size = 그림 한 장이 덮는 게임 m
+  const FLOOR = {
+    tile: { size: 8, draw(c) { c.fillStyle = '#d6d2c8'; c.fillRect(0, 0, 512, 512); specks(c, 9000, ['#cbc7bd', '#e2ded5', '#c2beb4', '#dad3c4'], 1, 3); c.strokeStyle = 'rgba(120,114,104,.5)'; c.lineWidth = 3; for (let k = 0; k <= 4; k++) { c.beginPath(); c.moveTo(k * 128, 0); c.lineTo(k * 128, 512); c.moveTo(0, k * 128); c.lineTo(512, k * 128); c.stroke(); } } },
+    wood: { size: 8, draw(c) { for (let r = 0; r < 16; r++) for (let k = -1; k < 3; k++) { c.fillStyle = ['#caa06c', '#c0945f', '#d3ab79', '#c79a64', '#bb8e59'][Math.floor(rnd() * 5)]; c.fillRect(k * 200 + (r * 73) % 200, r * 32, 200, 32); } c.fillStyle = 'rgba(80,52,26,.4)'; for (let r = 0; r < 16; r++) { c.fillRect(0, r * 32, 512, 2); for (let k = -1; k < 3; k++) c.fillRect(k * 200 + (r * 73) % 200, r * 32, 2, 32); } } },
+  };
+  const CHEVRON = (c) => { c.fillStyle = '#f7c71d'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#17181b'; for (let k = 0; k < 2; k++) { const x = 16 + k * 52; c.beginPath(); c.moveTo(x, 7); c.lineTo(x + 20, 7); c.lineTo(x + 44, 32); c.lineTo(x + 20, 57); c.lineTo(x, 57); c.lineTo(x + 24, 32); c.closePath(); c.fill(); } c.strokeStyle = '#17181b'; c.lineWidth = 3; c.strokeRect(2, 2, 124, 60); }; // 갈매기 표지 (노랑 · 검정)
+  window.Campus = { prefetch, hush, open, load, make, steps, land, edges: { EDGE, TEX, PAVE, TONE, FLOOR, CHEVRON } };
 })();
