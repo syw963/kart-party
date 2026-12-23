@@ -5,7 +5,7 @@ const { bareAt } = require('../../public/track.js'), LOW = .3, WALL = .12; // �
 function corridors(T) {
   const out = [], roads = [T, ...T.links.filter((l) => !l.rail)];
   const W = roads.map((C, ci) => { const N = C.N, n = C.open ? N - 1 : N, y = Float32Array.from(C.ys), top = new Float32Array(N), bot = new Float32Array(N), bare = Array.from({ length: N }, (_, i) => bareAt(T, C, i * C.ds)), at = (i) => C.open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N;
-    for (let i = 0; i < N; i++) { const g = Math.abs(C.ys[at(i + 8)] - C.ys[at(i - 8)]) / (16 * C.ds), dn = Math.max(0, C.ys[at(i)] - C.ys[at(i + 14)]); top[i] = y[i] + CLEAR + Math.min(2, g * 4); bot[i] = y[i] - (bare[i] ? LOW : UNDER); }
+    for (let i = 0; i < N; i++) { const g = Math.abs(C.ys[at(i + 8)] - C.ys[at(i - 8)]) / (16 * C.ds), dn = Math.max(0, C.ys[at(i)] - C.ys[at(i + 14)]); top[i] = y[i] + CLEAR + Math.min(2, g * 4); bot[i] = y[i] - (bare[i] && bare[i].kind !== 'glass' ? LOW : UNDER); }
     // 날아가는 구간. 내려앉을 자리(far)가 정해진 발사대는 게임과 똑같이 날려 봄(kart.js launchStep의 포물선 + game.js의 뒤따라오는 카메라: 떨어질 때 늦게 내려옴. 카메라에서 차까지 보이는 줄도 비움). 나머지는 가장 빠른 차까지 넉넉히
     for (const [s0, s1, h = 0, v = 0, , far = 0] of C.jumps || []) { const i1 = Math.round(s1 / C.ds), y1 = C.ys[at(i1)], up = (h || 1) + 3.2, raise = (x, v) => { const i = at(i1 + Math.floor(x / C.ds)), j = at(i1 + Math.ceil(x / C.ds)); top[i] = Math.max(top[i], v); top[j] = Math.max(top[j], v); };
       if (far && v) { const G = 28 * (T.grav || 1), drop = y1 - C.ys[at(i1 + Math.round(far / C.ds))]; for (const f of [v * .92, v, v * 1.2, v * 1.45, 62]) { let cam = y1, vy = Math.max(.1, G * far / f / 2 - drop * f / far); const t = 1 / 60; for (let k = 0; k * t * f < far + 40; k++) { const x = k * t * f, e = k * t, air = x < far, y = air ? y1 + vy * e - G * e * e / 2 : C.ys[at(i1 + Math.round(x / C.ds))]; cam += (y - cam) * (1 - Math.exp(-t * (air ? 5 : 11))); for (let q = 0; q <= 1; q += .125) raise(x + 3 - 10.6 * q, y + 2.8 + (cam + .2 - y) * Math.min(1, q * 1.3)); } } }
@@ -24,6 +24,8 @@ function corridors(T) {
   // 걷어낸 광장 (areas의 bare: 'in' · 'gr'): 다각형을 볼록한 조각(세모)으로
   for (const A of T.areas || []) { if (A.C || !A.bare) continue; const y = A.y, E = (m) => Track.polyOffset(A, A.edge === '-' || (!A.edge && A.bare === 'in') ? Math.min(m, WALL) : m);
     for (const t of ears(A.pts)) out.push({ fl: true, area: true, c: -1, i0: 0, i1: 0, s: 0, gap: false, y0: y, y1: y, t0: y + (A.clear || CLEAR), t1: y + (A.clear || CLEAR), b0: y - LOW, b1: y - LOW, quad: (m) => { const P = E(m), [a, b, c] = t.map((i) => P[i]); return [a, b, [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], c]; }, cx: A.pts[t[0]][0], cz: A.pts[t[0]][1] }); }
+  // 네모반듯하게 더 비울 상자 (theme.campus.cut: [아래 y, 위 y, 네 귀퉁이 x, z ...]): 길이 뚫은 자리의 들쭉날쭉한 끝 · 걸친 지붕 토막을 상자째 치움
+  for (const q of (T.theme && T.theme.campus && T.theme.campus.cut) || []) { const P = [[q[2], q[3]], [q[4], q[5]], [q[6], q[7]], [q[8], q[9]]], cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2; out.push({ cut: true, fl: false, area: true, c: -1, i0: 0, i1: 0, s: 0, gap: false, y0: q[0], y1: q[0], t0: q[1], t1: q[1], b0: q[0], b1: q[0], quad: () => P, cx, cz }); }
   return out; }
 const Track = require('../../public/track.js');
 function ears(P) { const I = P.map((_, i) => i), out = [], X = (a, b, c) => (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]); let ar = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; ar += p[0] * q[1] - q[0] * p[1]; }); const sg = Math.sign(ar); let guard = 999;
