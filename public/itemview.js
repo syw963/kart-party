@@ -17,18 +17,21 @@ const CSS = `
 #game.item .speed .gauge, #game.item .speed .pips { display: none; }
 #game.item:not(.edit) .bBoost { border-color: rgba(255,255,255,.65); background: rgba(20,22,30,.42); }
 #game.item:not(.edit) .bBoost .lb { display: none; }
-#game.item:not(.edit) .bBoost .ic { display: block; width: 62%; height: 62%; }
-#game .bBoost .ic svg, #game .bItem2 svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+#game.item:not(.edit) .bBoost .ic { display: block; position: relative; width: 62%; height: 62%; }
+#game .bBoost .ic svg, #game .bItem2 svg { width: 100%; height: 100%; display: block; visibility: hidden; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+#game .bBoost .ic svg { position: absolute; left: 0; top: 0; }
+#game .bBoost .ic svg.on, #game .bItem2 svg.on { visibility: inherit; }
 #game.item:not(.edit) .bBoost.has { border-color: #ffc21a; }
 #game.item:not(.edit) .bBoost.roll .ic, #game.item .bItem2.roll svg { opacity: .55; }
 #game.item:not(.edit) .bBoost.on { background: rgba(255,255,255,.45); }
 #game.item:not(.edit) .bBoost .sub { display: block; position: absolute; left: 50%; top: calc(100% + 5px); transform: translateX(-50%); font-size: 13px; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 #game.item:not(.edit) .bBoost.many .cnt { display: grid; place-items: center; position: absolute; right: -4px; bottom: -2px; min-width: 24px; height: 24px; border-radius: 12px; background: #ffc21a; color: #20222b; font-size: 15px; text-shadow: none; }
-#game.item:not(.edit) .bBoost.guard { border-color: #fff; background: rgba(79,210,255,.45); animation: kpGuard .18s linear infinite alternate; }
+#game.item:not(.edit) .bBoost.guard { border-color: #fff; background: rgba(79,210,255,.45); box-shadow: 0 0 0 3px rgba(79,210,255,.6), 0 0 12px 3px rgba(79,210,255,.5); }
+#game.item:not(.edit) .bBoost.guard::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 6px rgba(79,210,255,.8), 0 0 28px 9px rgba(79,210,255,.85); animation: kpGuard .18s linear infinite alternate; pointer-events: none; }
 #game.item:not(.edit) .bBoost.guard .sub { font-size: 17px; text-shadow: 0 0 7px #4fd2ff, 0 1px 3px #000; }
-@keyframes kpGuard { from { box-shadow: 0 0 0 3px rgba(79,210,255,.6), 0 0 12px 3px rgba(79,210,255,.5); } to { box-shadow: 0 0 0 6px rgba(79,210,255,.85), 0 0 28px 9px rgba(79,210,255,.85); } }
+@keyframes kpGuard { from { opacity: 0; } to { opacity: 1; } }
 #game.item:not(.edit) .bItem2 { display: grid; width: 56%; height: 56%; left: -40%; top: -28%; border-radius: 50%; border-width: 2.5px; background: rgba(20,22,30,.5); }
-#game.item .bItem2 svg { width: 68%; height: 68%; margin: auto; }
+#game.item .bItem2 svg { grid-area: 1 / 1; width: 68%; height: 68%; margin: auto; }
 #game.item:not(.edit) .bItem2.none { opacity: .45; }
 #game .rear.alarm { border-color: #ff3d3c; box-shadow: 0 0 16px 3px rgba(255,61,60,.9); }
 #game .rear.alarm span { font-size: 14px; background: #ff3d3c; padding: 3px 10px; border-radius: 999px; text-shadow: none; left: 5px; top: 5px; }
@@ -72,6 +75,11 @@ function make(K) {
 
   // ---------- 상태 ----------
   const ico = els.boost.querySelector('.ic'), sub = els.boost.querySelector('.sub'), cnt = els.boost.querySelector('.cnt'), two = els.boost.querySelector('.bItem2'), rearT = els.rear.querySelector('span');
+  const icons = (el) => { // 그림 넷을 처음에 한 번만 만들어 두고 보일 것만 바꿈 (칸이 도는 동안 0.085초마다 SVG를 새로 읽으면 하필 바쁜 때에 화면이 끊김). 돌려주는 것: 보일 아이템을 정하는 함수
+    el.innerHTML = KINDS.map((k) => ICON[k]).join(''); const all = [...el.children]; let now = -1;
+    return (k) => { const i = KINDS.indexOf(k); if (i === now) return; if (now >= 0) all[now].classList.remove('on'); if (i >= 0) all[i].classList.add('on'); now = i; };
+  };
+  const icoShow = icons(ico), twoShow = icons(two);
   const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
   function start(use) {
     on = !!use; root.classList.toggle('item', on);
@@ -191,8 +199,8 @@ function make(K) {
       if (K.auto()) auto(now);
     }
     // 상자: 둥둥 떠서 돎. 다시 생길 때는 작게 시작해서 커짐
-    let n = 0; const cx = cam.position.x, cz = cam.position.z;
-    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; put(giftM, n++, b.x, b.y + 1.45 + Math.sin(t * 0.003 + i) * 0.12, b.z, b.yaw + t * 0.0011 + i * 0.4, 1.08 * Math.min(1, 0.2 - g / 300)); }
+    let n = 0; const cx = cam.position.x, cz = cam.position.z, A = giftM.instanceMatrix.array; // (매 화면 수십 개라 행렬을 바로 적음: 위로 돌고 고르게 커지기만 하므로 자리는 여덟뿐)
+    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; const o = n++ * 16, s = 1.08 * Math.min(1, 0.2 - g / 300), w = b.yaw + t * 0.0011 + i * 0.4, c = Math.cos(w) * s, d = Math.sin(w) * s; A[o] = A[o + 10] = c; A[o + 2] = -d; A[o + 8] = d; A[o + 5] = s; A[o + 12] = b.x; A[o + 13] = b.y + 1.45 + Math.sin(t * 0.003 + i) * 0.12; A[o + 14] = b.z; A[o + 15] = 1; }
     show(giftM, n);
     n = 0; for (const q of drops) if (n < dropM.instanceMatrix.count) put(dropM, n++, q.x, q.y + 0.03, q.z, q.id * 1.3, 2.1 * Math.min(1, 0.3 + (t - q.a) / 200)); show(dropM, n);
     // 로켓: 받은 자리 · 속도로 지금 자리를 이어 계산하고, 튀지 않게 부드럽게 따라감
@@ -203,7 +211,7 @@ function make(K) {
     if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75, me.z, 0, pulse);
     for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75, o.p.dz, 0, pulse);
     show(bubM, n);
-    n = 0; booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0.6 : 0.8), q.z, t * 0.01, (q.small ? 1.1 : 2.6) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
+    n = 0; if (booms.length) booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0.6 : 0.8), q.z, t * 0.01, (q.small ? 1.1 : 2.6) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
     aimS.visible = !!aim; if (aim) { aimS.position.set(aim.o.p.dx, aim.o.p.y + 0.7, aim.o.p.dz); const s = 0.17 + 0.012 * Math.sin(t * 0.012); aimS.scale.set(s, s, 1); }
     hud(t, now, live);
   }
@@ -216,8 +224,7 @@ function make(K) {
     const sig = a + '|' + (A ? A.n : 0) + '|' + c + '|' + (C ? C.n : 0) + '|' + (roll ? 1 : 0) + (roll2 ? 1 : 0) + (g >= 0 ? 1 : 0);
     if (sig !== shown) {
       shown = sig;
-      if (ico.dataset.k !== a) { ico.dataset.k = a; ico.innerHTML = ICON[a] || ''; } if (two.dataset.i !== c) { two.dataset.i = c; two.innerHTML = ICON[c] || ''; }
-      setText(cnt, A ? String(A.n) : ''); const cl = els.boost.classList; cl.toggle('has', !!A); cl.toggle('many', !!A && !roll && A.n > 1); cl.toggle('roll', !!roll); cl.toggle('guard', g >= 0); two.classList.toggle('none', !C); two.classList.toggle('roll', !!roll2);
+      icoShow(a); twoShow(c); setText(cnt, A ? String(A.n) : ''); const cl = els.boost.classList; cl.toggle('has', !!A); cl.toggle('many', !!A && !roll && A.n > 1); cl.toggle('roll', !!roll); cl.toggle('guard', g >= 0); two.classList.toggle('none', !C); two.classList.toggle('roll', !!roll2);
     }
     setText(sub, label);
     const al = !!threat; if (al !== els.rear.classList.contains('alarm')) els.rear.classList.toggle('alarm', al); setText(rearT, al ? '로켓이 와요!' : '뒤');

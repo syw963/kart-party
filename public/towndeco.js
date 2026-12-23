@@ -431,8 +431,8 @@
     yield;
     // ----- 하늘: 위는 짙은 파랑, 지평선은 모랫빛. 해 · 엷은 구름 · 먼 바위산과 먼 도시의 그림자. 카메라를 따라다녀서 아무리 달려도 멀어지거나 가까워지지 않음 -----
     if (tw.sky) {
-      const p = [], c = [], R = 600, tri = (a, b, d, ca, cb, cd) => { p.push(...a, ...b, ...d); c.push(...ca, ...cb, ...cd); }, S = (a, h) => [Math.sin(a) * R, h, Math.cos(a) * R], rows = [[-120, tw.sky[0]], [0, tw.sky[0]], [70, tw.sky[1]], [210, tw.sky[2]], [520, tw.sky[3]]].map(([h, q]) => [h, C(q)]), N = 28;
-      for (let k = 0; k + 1 < rows.length; k++) for (let j = 0; j < N; j++) { const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, [h0, c0] = rows[k], [h1, c1] = rows[k + 1]; tri(S(a0, h0), S(a1, h0), S(a1, h1), c0, c0, c1); tri(S(a0, h0), S(a1, h1), S(a0, h1), c0, c1, c1); }
+      const p = [], c = [], R = 600, tri = (a, b, d, ca, cb, cd) => { p.push(...a, ...b, ...d); c.push(...ca, ...cb, ...cd); }, S = (a, h) => [Math.sin(a) * R, h, Math.cos(a) * R], rows = [[-120, tw.sky[0]], [0, tw.sky[0]], [70, tw.sky[1]], [210, tw.sky[2]], [520, tw.sky[3]]].map(([h, q]) => [h, C(q)]), N = 28; // (지평선 아래 첫 띠는 바탕색과 같은 코스에서는 안 그림: 어차피 땅이 덮을 자리)
+      for (let k = tw.sky[0] === th.sky ? 1 : 0; k + 1 < rows.length; k++) for (let j = 0; j < N; j++) { const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, [h0, c0] = rows[k], [h1, c1] = rows[k + 1]; tri(S(a0, h0), S(a1, h0), S(a1, h1), c0, c0, c1); tri(S(a0, h0), S(a1, h1), S(a0, h1), c0, c1, c1); }
       for (let j = 0; j < N; j++) tri(S(j / N * TAU, 520), S((j + 1) / N * TAU, 520), [0, 700, 0], rows[4][1], rows[4][1], C(tw.sky[4]));
       const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), hz = C(tw.sky[0]), disc = (a, h, r, q, t) => { const e = C(q); for (let k = 0; k < 20; k++) { const g = (n) => S(a + Math.cos(n / 20 * TAU) * r / R, h + Math.sin(n / 20 * TAU) * r); const bg = (y) => { let i = 0; while (i < 3 && y > rows[i + 1][0]) i++; return mix(rows[i][1], rows[i + 1][1], Math.max(0, Math.min(1, (y - rows[i][0]) / (rows[i + 1][0] - rows[i][0])))); }, p0 = g(k), p1 = g(k + 1); tri(S(a, h), p0, p1, mix(bg(h), e, t), t < 1 ? bg(p0[1]) : e, t < 1 ? bg(p1[1]) : e); } };
       const [sa, sh] = tw.sun || [0.9, 170], [cl0, cl1] = tw.clouds || ['#fffaf0', '#fffaf0']; // 해 [방향, 높이] · 구름 [밝은 쪽, 어두운 쪽]
@@ -449,6 +449,8 @@
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false })); m.renderOrder = -11; m.frustumCulled = false; m.name = 'sky';
+      // 땅 모양이 있는 코스: 산과 집이 하늘을 거의 다 가리므로 맨 나중에, 아무것도 안 그려진 점에만 칠함 (가장 먼 깊이 z = w로 밀어 두고 깊이를 견줌). 평평한 코스는 잔디가 깊이를 안 남겨서 이렇게 하면 하늘이 잔디를 덮음
+      if (th.terrain && land) { m.renderOrder = 2; m.material.depthTest = true; m.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z = gl_Position.w;'); }; }
       m.onBeforeRender = (r, sc, cam) => { const k = (cam.far - 5) / 930; m.scale.setScalar(k); m.position.set(cam.position.x, cam.position.y * (1 - 0.4 * k), cam.position.z); m.updateMatrixWorld(); }; world.add(m); // (k: 카메라가 보는 거리 안에 다 들어오게 줄임. 카메라를 따라다녀서 크기는 똑같이 보임)
     }
 
@@ -456,15 +458,15 @@
     // 모은 것을 가까운 것끼리 한 덩어리로 (game.js의 addCut)
     //  햇빛은 여기서 색에 미리 구워 넣음 (해 쪽은 노르스름하게, 그늘은 불그스름하게): 폰은 빛 계산 없이 색만 칠하면 됨
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true }), sun = [0.431, 0.862, 0.287];
-    const near = [], swaps = [], views = []; // swaps: [가까이서 볼 자세한 것, 멀리서 볼 단순한 것] (dragondeco.js의 숲). views: 매 화면 부르는 함수들 (카메라, 보는 차의 자리). bins: 색 세모 통
+    const near = [], swaps = [], views = [], before = []; // swaps: { near: 가까이서 볼 자세한 것, close: 지금 가까운지 } (dragondeco.js의 숲. 멀 때의 단순한 것은 거기서 한 덩어리로 그림). before: 한 장 그리기 직전마다 부르는 함수들 (그 화면의 카메라. 뒤를 비추는 작은 화면도). views: 매 화면 부르는 함수들 (카메라, 보는 차의 자리). bins: 색 세모 통
     const bake = (n, c) => { for (let i = 0; i < c.length; i += 3) { const u = 0.5 + 0.5 * n[i + 1], l = Math.max(0, n[i] * sun[0] + n[i + 1] * sun[1] + n[i + 2] * sun[2]); c[i] *= 0.52 + 0.04 * u + 0.6 * l; c[i + 1] *= 0.42 + 0.13 * u + 0.52 * l; c[i + 2] *= 0.4 + 0.2 * u + 0.4 * l; } };
-    yield; for (const f of PARTS) yield* f({ ...ctx, tw, Track, rnd, seeded, C, dim, frame, at, half, beside, look, clear, plate, person, bake, swaps, near, bins, views });
+    yield; for (const f of PARTS) yield* f({ ...ctx, tw, Track, rnd, seeded, C, dim, frame, at, half, beside, look, clear, plate, person, bake, swaps, near, bins, views, before }); if (before.length) world.userData.before = (cam) => { for (const f of before) f(cam); };
     for (const [kind, max] of [['lit', 3000], ['fine', 1200], ['glow', 6000]]) { // (max: 한 덩어리의 세모 수. 자잘한 것은 가까운 것만 그리니 더 잘게)
       const { p, n, c } = bins[kind]; if (!p.length) continue; yield;
       if (kind !== 'glow') bake(n, c);
       yield; const ms = yield* addCut('props', mat, { position: [p, 3], color: [c, 3] }, max); for (const m of ms) m.userData.kind = kind; if (kind === 'fine') near.push(...ms);
     }
-    return (cam, who) => { for (const m of near) { const q = m.geometry.boundingSphere; m.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR; } for (const [a, b] of swaps) { const q = a.boundingSphere; b.visible = !(a.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR * 0.2); } for (const f of views) f(cam, who); }; // 매 화면: 먼 칸의 자잘한 것은 안 그림
+    return (cam, who) => { for (const m of near) { const q = m.geometry.boundingSphere; m.visible = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR; } for (const c of swaps) { const q = c.near.boundingSphere; c.near.visible = c.close = Math.hypot(cam.position.x - q.center.x, cam.position.z - q.center.z) < q.radius + FAR * 0.2; } for (const f of views) f(cam, who); }; // 매 화면: 먼 칸의 자잘한 것은 안 그림
   }
 
   window.TownDeco = { FLOORS, shades, build, parts: PARTS, art: { seeded, blocks, specks, poly, diamond, star, bandV, wave } };

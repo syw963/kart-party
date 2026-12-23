@@ -22,7 +22,7 @@ function scan() {
   };
   g.scene.traverse((m) => {
     if (!m.isMesh || SKIP.includes(m.name)) return;
-    for (let p = m; p; p = p.parent) if (p === g.myKart.group) return;
+    for (let p = m; p; p = p.parent) if (p === g.myKart.group || p.name === 'samples') return; // (samples: 미리 그려 보려고 숨겨 둔 견본)
     const pos = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : pos.count, M = m.matrixWorld.clone(), copies = m.isInstancedMesh ? m.count : 1;
     if (n * copies > 4e6) return;
     for (let q = 0; q < copies; q++) {

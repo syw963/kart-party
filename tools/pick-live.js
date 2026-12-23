@@ -45,7 +45,7 @@ async function two() {
   await host.click('#start'); ok(await until(async () => await phase() === 'race', 8000) >= 0, '준비 없이 메인 화면에서 바로 시작'); await wait(900);
   await Promise.all(phones.map((p) => p.goto('about:blank'))); await wait(100); await Promise.all(phones.map((p) => p.goto(url + '/')));
   ok(await until(async () => await phase() === 'result', 8000) >= 0, '경기 끝: 결과 화면'); await Promise.all(phones.map((p) => p.waitForSelector('#game .result.on .rdy', { state: 'visible', timeout: 25000 })));
-  const late = await join('늦은사람', 390, 844); await wait(500); let s = await snap(); ok(s.players.length === 4, '결과 화면에서도 새로 들어올 수 있음', s.players.map((p) => p.name).join());
+  const late = await join('늦은사람', 390, 844); await until(async () => (await snap()).players.length === 4, 4000); let s = await snap(); ok(s.players.length === 4, '결과 화면에서도 새로 들어올 수 있음', s.players.map((p) => p.name).join());
   for (const p of phones.slice(0, 2)) await p.tap('#game .result .rdy'); await wait(400); ok(await phase() === 'result', '2/4명 준비: 결과 화면 그대로'); ok((await Promise.all(phones.map((p) => p.isVisible('#readybar')))).every((v) => !v), '결과 상자 위에 대기 화면의 준비 줄이 안 겹침'); await shot(phones[0], 'result-phone1'); await shot(phones[1], 'result-phone2'); await shot(phones[2], 'result-phone3'); await shot(host, 'result-host');
   await phones[2].tap('#game .result .rdy'); await late.tap('#ready'); const t3 = await until(async () => await phase() === 'pick', 3000); ok(t3 >= 0, '넷 모두 준비: 바로 다음 맵 밴', t3 + 'ms'); await wait(250);
   await phones[0].locator('#scr-pick .pv-t').nth(1).tap(); await wait(100); s = await snap(); ok(s.pick.out.join() === '1', '돌려 그린 맵 밴 화면(세로 폰)에서도 누른 칸이 맞음', s.pick.out.join()); await shot(phones[0], 'next-phone1'); await shot(phones[1], 'next-phone2');

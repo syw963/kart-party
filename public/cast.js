@@ -99,7 +99,7 @@ const itemState = { gone: [], drops: [], rockets: new Map() };
 function itemsAt(t) {
   const s = itemState; s.gone.length = 0;
   for (let i = rec.boxes.length - 1; i >= 0; i--) { const b = rec.boxes[i]; if (b[0] < t - 1500) break; if (b[0] <= t && !(s.gone[b[1]] > b[2] + rec.go)) s.gone[b[1]] = b[2] + rec.go; }
-  s.drops = rec.drops.filter((q) => q.from <= t && t < q.to).map((q) => ({ id: q.id, x: q.x, y: q.y, z: q.z, a: performance.now() - (t - q.from) }));
+  s.drops.length = 0; for (const q of rec.drops) if (q.from <= t && t < q.to) { q.a = performance.now() - (t - q.from); s.drops.push(q); } // (매 화면 새로 만들지 않고 적어 둔 것을 그대로 넘김. a: 떨어뜨린 화면 시각)
   s.rockets.clear(); const R = rec.rockets; if (!R.length) return s;
   let lo = 0, hi = R.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R[m][0] <= t) lo = m; else hi = m - 1; }
   const A = R[lo], B = R[lo + 1]; if (A[0] > t || t - A[0] > 90) return s;
@@ -109,42 +109,60 @@ function itemsAt(t) {
 }
 
 // ========== 시야: 카메라와 차 사이가 막혔는지 ==========
-// 코스의 세모(길 · 벽 · 집 · 나무 …)를 위에서 본 8m 칸에 나눠 담아 두고, 선이 지나는 칸의 세모만 봄 (한 번에 0.02ms쯤)
+// 코스의 세모(길 · 벽 · 집 · 나무 …)를 위에서 본 8m 칸에 나눠 담아 두고, 선이 지나는 칸의 세모만 봄.
+// 원본 캠퍼스는 한 칸에 여러 층이 쌓여 세모가 천 개를 넘기도 하므로, 칸마다 낮은 것부터 늘어놓고 세모의 높이 범위(256단)를 옆에 적어 두어 선이 그 칸을 지나는 높이의 것만 계산함 (층층이 쌓인 곳에서 7분의 1)
 const SEE_THROUGH = /^(ground|river|sky|shafts|skid|cliffs|cliffMask|bananas|xfence|train|xarm|shutter|press|obstacles|mover)$/; // 가리는 것으로 안 치는 것 (땅 · 물 · 하늘 · 움직이는 것)
 class Sight {
-  constructor(key) { this.key = key; this.done = false; this.it = this.build(); }
+  constructor(key) { this.key = key; this.done = false; this.n = 0; this.it = this.build(); }
   *build() {
-    const T = T_(), C = this.C = 8, tris = [], M = new THREE.Matrix4(), I = new THREE.Matrix4(), v = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0;
-    for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.xs[i]); x1 = Math.max(x1, T.xs[i]); z0 = Math.min(z0, T.zs[i]); z1 = Math.max(z1, T.zs[i]); }
-    x0 -= 70; z0 -= 70; const nx = this.nx = Math.ceil((x1 + 70 - x0) / C), nz = this.nz = Math.ceil((z1 + 70 - z0) / C); this.x0 = x0; this.z0 = z0;
-    const list = []; stage.world.traverse((o) => { if (o.isMesh && !SEE_THROUGH.test(o.name) && !(o.material.transparent && o.material.opacity < 0.7)) list.push(o); });
+    const T = T_(), C = this.C = 8, M = new THREE.Matrix4(), I = new THREE.Matrix4(), v = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9, most = 0, n = 0, work = 0;
+    for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.xs[i]); x1 = Math.max(x1, T.xs[i]); z0 = Math.min(z0, T.zs[i]); z1 = Math.max(z1, T.zs[i]); y0 = Math.min(y0, T.ys[i]); y1 = Math.max(y1, T.ys[i]); }
+    x0 -= 70; z0 -= 70; const nx = this.nx = Math.ceil((x1 + 70 - x0) / C), nz = this.nz = Math.ceil((z1 + 70 - z0) / C); this.x0 = x0; this.z0 = z0; this.y0 = y0 - 10; this.L = 256 / (y1 - y0 + 50); // (L: 1m가 몇 단인지. 아래 끝 · 위 끝 바깥은 첫 단 · 끝 단에)
+    const list = [], own = new Map(); stage.world.traverse((o) => { if (o.isMesh && !SEE_THROUGH.test(o.name) && !(o.material.transparent && o.material.opacity < 0.7)) list.push(o); });
+    // 세모 수부터 세서 담을 곳을 한 번에 잡음 (따로 모았다가 옮기면 잠깐 두 배로 들어서, 메모리가 적은 폰은 화면이 다시 열리기도 함)
     for (const o of list) {
-      if (o.userData.sight !== undefined) { const q = o.userData.sight && o.userData.sight(); if (q) { tris.push(q); n += q.length / 9; } yield; continue; } // 셰이더가 자리를 정하는 것(원본 캠퍼스의 나무 · 하늘)은 스스로 알려 준 모양으로
+      if (o.userData.sight !== undefined) { const q = o.userData.sight && o.userData.sight(); if (q) { own.set(o, q); most += q.length / 9; } yield; continue; } // 셰이더가 자리를 정하는 것(원본 캠퍼스의 나무 · 하늘)은 스스로 알려 준 모양으로
+      const g = o.geometry; most += Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.instanceMatrix.count : 1);
+    }
+    const all = this.tri = new Float32Array(most * 9), lo = new Uint8Array(most), hi = new Uint8Array(most), start = this.start = new Uint32Array(nx * nz + 1), rank = new Uint32Array(257); let i0 = 0, i1 = 0, j0 = 0, j1 = 0;
+    const cells = (o) => { // 세모가 걸치는 칸 (i0..i1, j0..j1). 하나도 없으면 거짓
+      const ax = Math.min(all[o], all[o + 3], all[o + 6]), bx = Math.max(all[o], all[o + 3], all[o + 6]), az = Math.min(all[o + 2], all[o + 5], all[o + 8]), bz = Math.max(all[o + 2], all[o + 5], all[o + 8]);
+      i0 = Math.max(0, Math.floor((ax - x0) / C)); i1 = Math.min(nx - 1, Math.floor((bx - x0) / C)); j0 = Math.max(0, Math.floor((az - z0) / C)); j1 = Math.min(nz - 1, Math.floor((bz - z0) / C)); return i0 <= i1 && j0 <= j1;
+    };
+    const keep = () => { // 방금 n번째 자리에 적은 세모를 셈. 칸 바깥의 것(먼 산 · 먼 땅)은 볼 일이 없으므로 그 자리에 다음 것을 덮어씀
+      const o = n * 9; if (!cells(o)) return; const a = lo[n] = this.level(Math.min(all[o + 1], all[o + 4], all[o + 7])); hi[n] = this.level(Math.max(all[o + 1], all[o + 4], all[o + 7])); rank[a + 1]++; n++;
+      for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) start[j * nx + k + 1]++;
+    };
+    for (const o of list) {
+      if (o.userData.sight !== undefined) { const q = own.get(o); if (q) for (let i = 0; i < q.length; i += 9) { for (let k = 0; k < 9; k++) all[n * 9 + k] = q[i + k]; keep(); if (++work % 2000 === 0) yield; } own.delete(o); yield; continue; }
       const pos = o.geometry.attributes.position, idx = o.geometry.index, cnt = Math.floor((idx ? idx.count : pos.count) / 3) * 3, copies = o.isInstancedMesh ? o.instanceMatrix.count : 1; o.updateWorldMatrix(true, false);
-      const out = new Float32Array(cnt * 3 * copies); let k = 0;
       for (let c = 0; c < copies; c++) {
         if (o.isInstancedMesh) { o.getMatrixAt(c, I); M.multiplyMatrices(o.matrixWorld, I); } else M.copy(o.matrixWorld);
-        for (let i = 0; i < cnt; i++) { v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(M); out[k++] = v.x; out[k++] = v.y; out[k++] = v.z; if (i % 6000 === 5999) yield; }
+        for (let i = 0; i < cnt; i += 3) {
+          for (let k = 0, q = n * 9; k < 3; k++) { v.fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(M); all[q++] = v.x; all[q++] = v.y; all[q++] = v.z; }
+          keep(); if (++work % 2000 === 0) yield;
+        }
       }
-      tris.push(out); n += k / 9; yield;
+      yield;
     }
-    const all = this.tri = new Float32Array(n * 9); let at = 0; for (const a of tris) { all.set(a, at); at += a.length; } this.n = n; yield;
-    const cells = (i, f) => { const o = i * 9, ax = Math.min(all[o], all[o + 3], all[o + 6]), bx = Math.max(all[o], all[o + 3], all[o + 6]), az = Math.min(all[o + 2], all[o + 5], all[o + 8]), bz = Math.max(all[o + 2], all[o + 5], all[o + 8]);
-      const i0 = Math.max(0, Math.floor((ax - x0) / C)), i1 = Math.min(nx - 1, Math.floor((bx - x0) / C)), j0 = Math.max(0, Math.floor((az - z0) / C)), j1 = Math.min(nz - 1, Math.floor((bz - z0) / C)); for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) f(j * nx + k); };
-    const start = this.start = new Uint32Array(nx * nz + 1); for (let i = 0; i < this.n; i++) { cells(i, (c) => { start[c + 1]++; }); if (i % 4000 === 3999) yield; }
-    for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c]; const fill = start.slice(), ids = this.ids = new Uint32Array(start[nx * nz]);
-    for (let i = 0; i < this.n; i++) { cells(i, (c) => { ids[fill[c]++] = i; }); if (i % 4000 === 3999) yield; }
-    this.done = true;
+    // 낮은 것부터 차례로 칸에 넣음 → 칸마다 저절로 낮은 순서가 됨 (선보다 높은 것이 나오면 거기서 그만 봄)
+    this.n = n; for (let k = 0; k < 256; k++) rank[k + 1] += rank[k]; const order = new Uint32Array(n); for (let i = 0; i < n; i++) { order[rank[lo[i]]++] = i; if (i % 40000 === 39999) yield; }
+    for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c]; const m = start[nx * nz], fill = start.slice(), ids = this.ids = new Uint32Array(m), A = this.lo = new Uint8Array(m), B = this.hi = new Uint8Array(m); yield;
+    for (let q = 0; q < n; q++) { const i = order[q]; cells(i * 9); for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) { const e = fill[j * nx + k]++; ids[e] = i; A[e] = lo[i]; B[e] = hi[i]; } if (q % 4000 === 3999) yield; }
+    this.done = true; this.it = null; // (짓는 동안만 쓰던 것도 같이 버림)
   }
+  level(y) { const q = Math.floor((y - this.y0) * this.L); return q < 0 ? 0 : q > 255 ? 255 : q; }
   step(ms) { if (this.done) return; const until = performance.now() + ms; while (!this.done && performance.now() < until) this.it.next(); }
   // 점 a와 점 b 사이에 무엇이 끼었는지 (아직 다 못 지었으면 안 막힌 것으로)
   blocked(ax, ay, az, bx, by, bz) {
     if (!this.done) return false;
-    const { C, nx, nz } = this, ux = (ax - this.x0) / C, uz = (az - this.z0) / C, dx = (bx - ax) / C, dz = (bz - az) / C; let i = Math.floor(ux), j = Math.floor(uz); const ei = Math.floor(ux + dx), ej = Math.floor(uz + dz);
+    const { C, nx, nz, start, ids, lo, hi } = this, vx = bx - ax, vy = by - ay, vz = bz - az, ux = (ax - this.x0) / C, uz = (az - this.z0) / C, dx = vx / C, dz = vz / C; let i = Math.floor(ux), j = Math.floor(uz); const ei = Math.floor(ux + dx), ej = Math.floor(uz + dz);
     const si = dx > 0 ? 1 : -1, sj = dz > 0 ? 1 : -1, ti = dx ? Math.abs(1 / dx) : Infinity, tj = dz ? Math.abs(1 / dz) : Infinity; let mi = dx ? (dx > 0 ? i + 1 - ux : ux - i) * ti : Infinity, mj = dz ? (dz > 0 ? j + 1 - uz : uz - j) * tj : Infinity;
+    const inside = i >= 0 && j >= 0 && i < nx && j < nz && ei >= 0 && ej >= 0 && ei < nx && ej < nz; let y0 = inside ? ay : Math.min(ay, by), y1 = Math.max(ay, by); // 이 칸을 지나는 동안의 높이 (선이 코스 바깥까지 나가면 칸을 나누지 않고 선 전체의 높이로)
     for (let g = 0; g < 400; g++) {
-      if (i >= 0 && j >= 0 && i < nx && j < nz) { const c = j * nx + i; for (let k = this.start[c], e = this.start[c + 1]; k < e; k++) if (this.hit(this.ids[k] * 9, ax, ay, az, bx - ax, by - ay, bz - az)) return true; }
-      if (i === ei && j === ej) return false; if (mi < mj) { i += si; mi += ti; } else { j += sj; mj += tj; } if (mi > 1 + ti && mj > 1 + tj) return false;
+      if (inside) y1 = ay + vy * Math.min(1, mi, mj);
+      if (i >= 0 && j >= 0 && i < nx && j < nz) { const c = j * nx + i, l = this.level(Math.min(y0, y1) - 0.05), h = this.level(Math.max(y0, y1) + 0.05); for (let k = start[c], e = start[c + 1]; k < e && lo[k] <= h; k++) if (hi[k] >= l && this.hit(ids[k] * 9, ax, ay, az, vx, vy, vz)) return true; } // (0.05m: 칸 경계에 딱 맞는 면을 셈 오차로 놓치지 않게)
+      if (i === ei && j === ej) return false; if (inside) y0 = y1; if (mi < mj) { i += si; mi += ti; } else { j += sj; mj += tj; } if (mi > 1 + ti && mj > 1 + tj) return false;
     }
     return false;
   }
@@ -214,8 +232,9 @@ const CAM = {
       for (const [id, o] of stage.others) if (id !== s.a && o.p.t >= 0 && Math.hypot(o.p.dx - q.x, o.p.dz - q.z) < 3.4 && Math.abs(o.p.y - q.y) < 3) return false; // (다른 차가 카메라를 들이받음)
       return Math.hypot(p.dx - q.x, p.dz - q.z) > 3.6;
     },
-    ahead(s) { // 앞으로 2.4초 동안 쓸 수 있는지: 길이 이어지고, 점프대 · 언덕 너머로 넘어가 차가 안 보이게 되지 않는지 (고를 때 한 번)
-      const T = T_(), p = car(s.a).p; return [0.4, 0.8, 1.2, 1.6, 2, 2.4].every((k) => { const at = p.rs + p.sp * k; if (!roadOk(T, at + 10)) return false; const c = Track.posAt(T, at + 10, 0), q = Track.posAt(T, at, p.rd * 0.5); return see({ x: q.x, y: q.y + 0.9, z: q.z }, c.x, c.y + 2.1, c.z); });
+    ahead(s, memo = {}) { // 앞으로 2.4초 동안 쓸 수 있는지: 길이 이어지고, 점프대 · 언덕 너머로 넘어가 차가 안 보이게 되지 않는지 (고를 때 한 번. memo: 같은 차를 혼자로도, 다툼으로도 볼 때 두 번 안 세게 적어 두는 곳)
+      if (memo.front !== undefined) return memo.front;
+      const T = T_(), p = car(s.a).p; return memo.front = [0.4, 0.8, 1.2, 1.6, 2, 2.4].every((k) => { const at = p.rs + p.sp * k; if (!roadOk(T, at + 10)) return false; const c = Track.posAt(T, at + 10, 0), q = Track.posAt(T, at, p.rd * 0.5); return see({ x: q.x, y: q.y + 0.9, z: q.z }, c.x, c.y + 2.1, c.z); });
     },
   },
   // 하늘에서: 뒤쪽 위에서 여러 대를 한꺼번에
@@ -227,8 +246,8 @@ const CAM = {
       cam.up.set(0, 1, 0); cam.position.set(s.M.x - Math.sin(s.yaw) * s.back, s.M.y + s.back * 0.62, s.M.z - Math.cos(s.yaw) * s.back); v2.copy(s.M); v2.x += Math.sin(s.yaw) * s.fwd; v2.z += Math.cos(s.yaw) * s.fwd; cam.lookAt(v2); zoom(cam, 46, dt, first);
     },
     ok: (s) => !car(s.a).rolled && !(car(s.a).p.flags & F.FALL) && !inCabin(T_(), car(s.a).p.rs),
-    ahead(s) { // 앞으로 2.4초 동안 다리 · 지붕 · 언덕에 안 가리는지. 한쪽이 막히면 반대쪽에서
-      const T = T_(), p = car(s.a).p, clear = (side) => [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); if (inCabin(T, at)) return false; const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9, z: q.z }, q.x - Math.sin(a) * 20, q.y + 12.4, q.z - Math.cos(a) * 20); });
+    ahead(s, memo = {}) { // 앞으로 2.4초 동안 다리 · 지붕 · 언덕에 안 가리는지. 한쪽이 막히면 반대쪽에서
+      const T = T_(), p = car(s.a).p, clear = (side) => (memo[side] !== undefined ? memo[side] : memo[side] = [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); if (inCabin(T, at)) return false; const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9, z: q.z }, q.x - Math.sin(a) * 20, q.y + 12.4, q.z - Math.cos(a) * 20); }));
       const side = s.side || (Math.random() < 0.5 ? -1 : 1); s.side = clear(side) ? side : clear(-side) ? -side : 0; return s.side !== 0;
     },
   },
@@ -275,23 +294,33 @@ const CAM = {
     ok: () => true,
   },
 };
-// 길가 카메라 자리 고르기: 본 코스 s0 옆의 몇 자리 가운데, 앞뒤 길이 잘 보이는 곳. at: 길 위 자리들(보여야 하는 곳), 돌려주는 것은 { pos, f: 보이는 비율 } 또는 null
-const spots = new Map();
-function spotAt(s0, need) {
+// 길가 카메라 자리 고르기: 본 코스 s0 옆의 몇 자리 가운데, 앞뒤 길이 잘 보이는 곳. need: 보여야 하는 곳들(없으면 앞뒤 길), 돌려주는 것은 { pos, f: 보이는 비율 } 또는 null
+// 한 곳에 선을 백 개까지 그어 보므로 장면을 바꾸는 순간에 하면 폰이 멈칫함 → 코스를 따라 SPOT_GAP마다 미리 골라 두고(spotJob: 대기실에서, 못 끝냈으면 중계를 보는 동안 조금씩), 장면을 고를 때는 골라 둔 것만 씀
+const SPOT_GAP = 12, spots = new Map(); let spotAt = 0, spotJob = null, goal; // spotAt: 어디까지 훑었는지(m), goal: 결승선 너머 자리
+function* findSpot(s0, need) { // (yield = 쉬는 자리: 후보 하나마다)
   const T = T_(), key = Math.round(s0); if (!need && spots.has(key)) return spots.get(key);
   const i = ((key % T.N) + T.N) % T.N, pts = need || []; let best = null;
   if (!need) for (let s = s0 - 62; s <= s0 + 26; s += 8) { if ((T.p2p && (s < 0 || s > T.len - 2)) || Track.hidden(T, ((s % T.len) + T.len) % T.len)) continue; const q = Track.posAt(T, s, 0); pts.push([q.x, q.y + 0.8, q.z]); }
   if (pts.length > 4 && !(T.wp && T.wp[i])) for (const [out, h, w] of [[2.4, 3.6, 1], [7, 6.5, 0.95], [-1.1, 2.6, 0.9], [14, 11, 0.8]]) for (const sg of [1, -1]) {
+    if (best && w <= best.v) continue; yield; // (다 보여도 지금 것보다 나을 수 없음)
     const d = sg * ((sg > 0 ? T.hl : T.hr)[i] + out), q = Track.posAt(T, s0, d), pos = new THREE.Vector3(q.x, q.y + h + (T.bk ? Math.max(0, T.bk[i] * d) : 0), q.z); if (sight.tight(pos.x, pos.y, pos.z, 0.9)) continue;
-    let n = 0; for (const p of pts) if (!sight.blocked(p[0], p[1], p[2], pos.x, pos.y, pos.z)) n++; const f = n / pts.length, v = f * w; if (f >= 0.8 && (!best || v > best.v)) best = { pos, f, v };
+    let n = pts.length, f = 1; for (const p of pts) if (sight.blocked(p[0], p[1], p[2], pos.x, pos.y, pos.z)) { f = --n / pts.length; if (f < 0.8 || (best && f * w <= best.v)) break; } // (남은 곳이 다 보여도 못 쓰면 그만 셈)
+    if (f >= 0.8 && (!best || f * w > best.v)) best = { pos, f, v: f * w };
   }
   if (!need) spots.set(key, best); return best;
 }
-function finishSpot() { // 결승선 너머
-  const T = T_(), fin = T.p2p ? T.fin : 0, pts = []; for (let s = fin - 80; s <= fin + 6; s += 8) { const q = Track.posAt(T, s, 0); pts.push([q.x, q.y + 0.8, q.z]); }
+const spotKey = (p) => Math.round((p.rs + p.sp * 1.75) / SPOT_GAP) * SPOT_GAP, spotEnd = (T) => (T.p2p ? T.fin - 6 : T.len + 120); // 달리는 차가 1.75초 뒤에 지날 곳
+function wantSpot() { // 다음에 고를 곳: 달리는 차들의 바로 앞부터, 그다음은 코스를 차례로. 다 했으면 null
+  const end = spotEnd(T_()); for (const o of stage.others.values()) if (o.p.t >= 0 && o.p.sp > 10) for (let s = spotKey(o.p), k = 0; k < 3; k++, s += SPOT_GAP) if (s <= end && !spots.has(s)) return s;
+  for (; spotAt <= end; spotAt += SPOT_GAP) if (!spots.has(spotAt)) return spotAt; return null;
+}
+function* findSpots() { for (let s; (s = wantSpot()) !== null;) yield* findSpot(s); finishSpot(); }
+function spotStep(ms) { if (spotAt > spotEnd(T_()) && !spotJob) return; const until = performance.now() + ms; do { if (!spotJob) spotJob = findSpots(); if (spotJob.next().done) { spotJob = null; return; } } while (performance.now() < until); }
+function finishSpot() { // 결승선 너머 (코스마다 한 번만 고름)
+  if (goal !== undefined) return goal; const T = T_(), fin = T.p2p ? T.fin : 0, pts = []; for (let s = fin - 80; s <= fin + 6; s += 8) { const q = Track.posAt(T, s, 0); pts.push([q.x, q.y + 0.8, q.z]); }
   let best = null; for (const [ahead, side, h] of [[17, 0.72, 2.8], [23, 0.78, 3.4], [13, 0.7, 2.4], [28, 0.2, 6]]) for (const sg of [1, -1]) { const s = fin + ahead; if (T.p2p && s > T.len - 1) continue; const i = Math.round(s / T.ds) % T.N, q = Track.posAt(T, s, sg * side * T.hw[i]), pos = new THREE.Vector3(q.x, q.y + h, q.z); if (sight && sight.done && sight.tight(pos.x, pos.y, pos.z, 0.7)) continue;
     let n = 0; for (const p of pts) if (see({ x: p[0], y: p[1], z: p[2] }, pos.x, pos.y, pos.z)) n++; if (!best || n > best.n) best = { pos, n }; }
-  return best ? best.pos : null;
+  const pos = best ? best.pos : null; if (sight && sight.done) goal = pos; return pos;
 }
 
 // ========== 2. 감독: 경기 중에 무엇을 볼지 ==========
@@ -333,13 +362,13 @@ class Director {
     const run = this.order.filter((id) => !this.done(id, t) && alive(id)), all = run.length ? run : this.order, opts = []; if (!all.length) return;
     const folk = all.some(person), idle = (id) => t - (this.moved.get(id) || 0) > 4000, secs = [...this.seen.values()], mean = secs.length ? secs.reduce((a, b) => a + b, 0) / Math.max(1, all.length) : 0;
     const fair = (id) => (idle(id) ? -0.2 : person(id) || !folk ? clamp((mean - (this.seen.get(id) || 0)) / 14000, -0.25, 0.7) : -0.1), worth = (id) => (folk && !person(id) ? 0.55 : 1) * (idle(id) ? 0.15 : 1);
-    const last = this.shot, add = (a, b, v) => {
-      const p = car(a).p; if (last && last.a === a && last.b === b) v *= 0.8;
+    const last = this.shot, memos = new Map(), add = (a, b, v) => {
+      const p = car(a).p; let memo = memos.get(a); if (!memo) memos.set(a, memo = {}); if (last && last.a === a && last.b === b) v *= 0.8;
       for (const type of ['chase', 'front', 'heli', 'spot']) {
         const s = { type, a, b }; if (type === 'chase' && b != null) { s.a = b; s.b = a; } // (뒤따라가기는 쫓는 차 뒤에서)
-        if (type === 'spot') { if (!sight || !sight.done || !onMain(p) || p.sp < 14 || car(a).rolled) continue; const T = T_(), s0 = Math.round((p.rs + p.sp * 1.75) / 12) * 12; if (T.p2p ? s0 > T.fin - 6 : false) continue; const q = spotAt(s0); if (!q || !see(q.pos, p.dx, p.y + 0.8, p.dz)) continue; s.pos = q.pos; }
+        if (type === 'spot') { if (!sight || !sight.done || !onMain(p) || p.sp < 14 || car(a).rolled) continue; const T = T_(), s0 = spotKey(p); if (T.p2p && s0 > spotEnd(T)) continue; const q = spots.get(s0); if (!q || !see(q.pos, p.dx, p.y + 0.8, p.dz)) continue; s.pos = q.pos; } // (아직 안 골라 둔 곳이면 이번에는 다른 카메라로)
         if (type === 'heli' && T_().roof.some((r) => p.rs > r[0] - 30 && p.rs < r[1] + 5)) continue;
-        if (!CAM[type].ok(s, t) || (CAM[type].ahead && !CAM[type].ahead(s))) continue; opts.push([v * LIKE[type] * (type === this.lastType ? AGAIN : 1) * (0.8 + Math.random() * 0.4) * (b == null && type === 'front' ? 0.6 : 1), s]);
+        if (!CAM[type].ok(s, t) || (CAM[type].ahead && !CAM[type].ahead(s, memo))) continue; opts.push([v * LIKE[type] * (type === this.lastType ? AGAIN : 1) * (0.8 + Math.random() * 0.4) * (b == null && type === 'front' ? 0.6 : 1), s]);
       }
     };
     all.forEach((id, i) => {
@@ -386,8 +415,8 @@ function* highlights() { // (yield = 쉬는 자리: 결과가 뜨는 순간 폰�
   const fin = [...rec.fin].filter(([id]) => ids.includes(id)).sort((a, b) => a[1].ms - b[1].ms), finMs = (id) => (rec.fin.get(id) ? rec.fin.get(id).ms : Infinity), won = fin.length ? fin[0][1].ms : rec.end, man = (id) => (person(id) ? 1 : 0);
   const at = (id, t) => { const c = rec.cars.get(id), i = seek(c, t) * W, j = Math.min(i + W, (c.n - 1) * W), u = j > i ? clamp((t - c.d[i]) / (c.d[j] - c.d[i]), 0, 1) : 0; pt.x = mix(c.d[i + 1], c.d[j + 1], u); pt.z = mix(c.d[i + 3], c.d[j + 3], u); pt.f = c.d[i + 8]; pt.total = mix(c.d[i + 9], c.d[j + 9], u); return pt; };
   for (const id of ids) { const a = new Float32Array(n + 1), c = rec.cars.get(id); for (let k = 0; k <= n; k++) a[k] = at(id, k * STEP).total; tot.set(id, a); // 깃발: 추락 · 납작 · 미끄러짐
-    for (let i = 1; i < c.n; i++) { const f = c.d[i * W + 8], g = c.d[(i - 1) * W + 8], t = c.d[i * W], up = (q) => f & q && !(g & q); if (t < 500 || t > finMs(id)) continue; const lead = ids.every((o) => o === id || finMs(o) > t && tot.has(o) ? !(tot.get(o) && tot.get(o)[Math.floor(t / STEP)] > c.d[i * W + 9]) : true);
-      if (up(F.FALL)) out.push({ kind: 'fall', key: t + 250, a: id, b: null, score: 36 + 16 * man(id) + (lead ? 10 : 0), title: '추락!' }); if (up(F.FLAT)) out.push({ kind: 'flat', key: t, a: id, b: null, score: 46 + 14 * man(id), title: '납작!' }); if (up(F.SPIN) && !rec.item) out.push({ kind: 'spin', key: t, a: id, b: null, score: 22 + 12 * man(id), title: '미끄덩!' }); if (i % 200 === 0) yield; } yield; }
+    for (let i = 1; i < c.n; i++) { const f = c.d[i * W + 8], g = c.d[(i - 1) * W + 8], t = c.d[i * W], up = (q) => f & q && !(g & q); if (i % 400 === 0) yield; if (f === g || t < 500 || t > finMs(id)) continue; const lead = () => ids.every((o) => o === id || finMs(o) > t && tot.has(o) ? !(tot.get(o) && tot.get(o)[Math.floor(t / STEP)] > c.d[i * W + 9]) : true);
+      if (up(F.FALL)) out.push({ kind: 'fall', key: t + 250, a: id, b: null, score: 36 + 16 * man(id) + (lead() ? 10 : 0), title: '추락!' }); if (up(F.FLAT)) out.push({ kind: 'flat', key: t, a: id, b: null, score: 46 + 14 * man(id), title: '납작!' }); if (up(F.SPIN) && !rec.item) out.push({ kind: 'spin', key: t, a: id, b: null, score: 22 + 12 * man(id), title: '미끄덩!' }); } yield; }
   for (const h of rec.hits) if (!h.blocked && ids.includes(h.who)) { const pass = ids.includes(h.by) && h.by !== h.who; out.push({ kind: 'hit', key: h.t, a: h.who, b: pass ? h.by : null, score: (h.kind === 'rocket' ? 38 : 24) + 14 * man(h.who) + (pass ? 6 * man(h.by) : 0), title: h.kind === 'rocket' ? '로켓 명중!' : '바나나!' }); }
   const placeOf = (id, k) => { let r = 1; for (const o of ids) if (o !== id && (finMs(o) <= k * STEP || tot.get(o)[k] > tot.get(id)[k])) r++; return r; };
   for (const a of ids) for (const b of ids) { // a가 b를 앞지른 순간 (1.2초 앞뒤로 확실한 것만)
@@ -411,15 +440,16 @@ class Reel {
     const set = (t) => { at(t, q.a); if (q.b != null) at(t, q.b); }; set(q.key);
     if (q.kind === 'finish') { const pos = finishSpot(); if (pos) tries.push([1.4, { type: 'finish', a: q.a, b: q.b, pos }]); }
     else {
-      if (sight && sight.done && onMain(pa)) { const pts = [], base = pa.rs; for (let t = q.key - 1900; t <= q.key + 900; t += 250) { set(t); const g = P(q.a); pts.push([g.x, g.y + 0.8, g.z]); } for (const o of [10, 24, 0, 38]) { const sp = spotAt(T.p2p ? clamp(base + o, 0, T.len - 2) : (base + o + T.len) % T.len, pts); if (sp) { tries.push([1.1, { type: 'spot', a: q.a, b: q.b, pos: sp.pos }]); break; } } }
+      const pts = [], base = pa.rs; if (sight && sight.done && onMain(pa)) { for (let t = q.key - 1900; t <= q.key + 900; t += 250) { set(t); const g = P(q.a); pts.push([g.x, g.y + 0.8, g.z]); } } const cabin = inCabin(T, pa.rs); // (쉬는 사이에 화면이 차들을 보고 있는 시각으로 되돌려 놓으므로, 차 자리에서 볼 것은 쉬기 전에)
+      if (pts.length) for (const o of [10, 24, 0, 38]) { const sp = yield* findSpot(T.p2p ? clamp(base + o, 0, T.len - 2) : (base + o + T.len) % T.len, pts); if (sp) { tries.push([1.1, { type: 'spot', a: q.a, b: q.b, pos: sp.pos }]); break; } }
       if (q.kind !== 'fall') tries.push([q.kind === 'pass' ? 1.15 : 1, { type: 'front', a: q.b != null && q.kind === 'pass' ? q.b : q.a, b: q.kind === 'pass' ? q.a : q.b }]);
-      if (!inCabin(T, pa.rs)) tries.push([0.8, { type: 'heli', a: q.a, b: q.b, side: 1 }]); tries.push([q.kind === 'fall' ? 1 : 0.75, { type: 'chase', a: q.a, b: q.b }]);
+      if (!cabin) tries.push([0.8, { type: 'heli', a: q.a, b: q.b, side: 1 }]); tries.push([q.kind === 'fall' ? 1 : 0.75, { type: 'chase', a: q.a, b: q.b }]);
     }
     let best = null;
     for (const [w, s] of tries) {
       s.side = s.side || 1; s.at = q.t0; let n = 0, good = 0, bad = 0, first = true, vis = Infinity; const cam = this.cam; cam.aspect = stage.camera.aspect;
-      for (let t = q.t0; t <= q.t1; t += 100) {
-        set(t); if (car(q.a).rolled !== null && T.hasRoll && T.wp[car(q.a).p.hi]) { if (s.type !== 'chase') bad++; n++; good += s.type === 'chase' ? 1 : 0; continue; }
+      for (let t = q.t0, k = 1; t <= q.t1; t += 100, k++) {
+        if (k % 6 === 0) yield; set(t); if (car(q.a).rolled !== null && T.hasRoll && T.wp[car(q.a).p.hi]) { if (s.type !== 'chase') bad++; n++; good += s.type === 'chase' ? 1 : 0; continue; }
         if (!first && s.type !== 'chase' && s.type !== 'finish' && s.type !== 'spot' && !CAM[s.type].ok(s, t)) { bad++; n++; continue; }
         aimShot(s, cam, first ? 0 : 0.1, first, t); first = false; cam.updateMatrixWorld(); n++;
         const near = Math.abs(t - q.key) < 700 ? 2 : 1, A = P(q.a); v1.copy(A).setY(A.y + 0.6).project(cam); let v = see(cam.position, A.x, A.y + 0.9, A.z) && Math.abs(v1.x) < 0.95 * (1 - cover) && Math.abs(v1.y) < 0.95 && v1.z < 1 ? 1 : 0;
@@ -432,8 +462,8 @@ class Reel {
     this.lastType = best.s.type;
   }
   update(ms) { // 이번 화면에 보여 줄 시각을 정함. 돌려주는 것: 흐른 경기 시간(초)
-    if (!this.list) { const until = performance.now() + 4; let r; do r = this.find.next(); while (!r.done && performance.now() < until); if (!r.done) return ms / 1000; this.list = r.value; this.job = 0; }
-    if (this.job < this.list.length) { if (!this.it) this.it = this.plan(this.list[this.job]); this.planning = true; if (this.it.next().done) { this.it = null; this.job++; } }
+    if (!this.list) { const until = performance.now() + 4; let r; do r = this.find.next(); while (!r.done && performance.now() < until); if (r.done) { this.list = r.value; this.job = 0; } return ms / 1000; }
+    for (const until = performance.now() + 3; this.job < this.list.length;) { if (!this.it) this.it = this.plan(this.list[this.job]); if (this.it.next().done) { this.it = null; this.job++; } if (performance.now() >= until) break; } // (한 화면에 3ms씩)
     this.left -= ms; let rate = 1; const q = this.list[this.i];
     if (this.i >= 0) { const e = this.t - q.key; rate = e > -450 && e < (q.kind === 'finish' && q.b != null ? Math.min(1500, q.gap) + 200 : 550) ? SLOW_RATE : 1; if (this.t < q.t1) this.t = Math.min(q.t1, this.t + ms * rate); else if (this.left > 350) this.left = 350; }
     if (this.left > 0 || (this.job < Math.min(this.list.length, this.i + 2))) return this.i < 0 ? ms / 1000 : this.t < q.t1 ? ms / 1000 * rate : 0;
@@ -499,16 +529,16 @@ function loop() {
   requestAnimationFrame(loop); const t = performance.now(), ms = t - lastT; lastT = t; frame(t, ms);
 }
 export const ready = () => { const snap = api && api.snap(); return !!(snap && on && rec && rec.cars.size && rec.go === snap.goAt); }; // 이번 판을 적어 둔 것이 있는지
-function useSight() { if (!sight || sight.key !== stage.key) { sight = new Sight(stage.key); spots.clear(); } return sight; }
+function useSight() { if (!sight || sight.key !== stage.key) { sight = new Sight(stage.key); spots.clear(); spotAt = 0; spotJob = null; goal = undefined; } return sight; }
 export function frame(t, ms) { // 한 장 그리기. 보여 줄 것이 없으면 false
   const snap = api.snap(); if (!snap || !on) { show(false); return false; }
   if (!phone) {
     if (snap.phase === 'lobby' || snap.phase === 'pick') { show(false); // 대기실 · 맵 밴: 다음 코스를 조금씩 지어 둠 (맵 밴은 맵이 빠질 때마다 바뀌므로 0.7초 그대로일 때)
-      rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) build(key); return false; }
+      rec = null; reel = null; director = null; const key = snap.next || snap.track; if (key !== prepKey) { prepKey = key; prepAt = t + 700; } else if (t > prepAt) { build(key); if (stage.ready(key, light)) { if (useSight().done) spotStep(4); else sight.step(4); } } return false; } // (시야와 길가 자리까지 여기서 끝내 두면 출발할 때 할 일이 없음)
     if (!stage.ready(snap.track, light)) { show(false); build(snap.track); prepKey = snap.track; return false; } // 아직 못 지었으면 그동안은 지도
   }
   if (!ready()) { show(false); return false; }
-  const T = T_(); useSight().step(shown && !phone ? 3 : phone ? 5 : 8);
+  const T = T_(); useSight(); if (!sight.done) sight.step(shown && !phone ? 3 : phone ? 5 : 8); else spotStep(phone ? 1 : 2);
   if (!shown) { if (!phone) stage.sync(snap); show(true); slowSec = 0; drawn = ''; }
   if (!phone && snap !== frame.snap) { frame.snap = snap; stage.sync(snap); }
   if (rec.itemsOn !== true) { rec.itemsOn = true; items = phone ? stage.itemview : stage.items(rec.item); }
@@ -551,7 +581,7 @@ export function open(a) {
   try { on = localStorage.getItem('kp_cast') !== '0'; } catch (e) { /* 저장 공간을 못 쓰는 브라우저 */ }
   makeUi(a.el); stage.open(a.el, PIXELS); lastT = performance.now(); requestAnimationFrame(loop); api.changed();
 }
-export function* prepare() { const s = useSight(); while (!s.done) { s.it.next(); yield; } } // 폰: 대기실에서 코스를 다 지은 뒤 이어서 시야도 조금씩 준비 (못 끝냈으면 중계를 보는 동안 마저)
+export function* prepare() { const s = useSight(); while (!s.done) { s.it.next(); yield; } yield* findSpots(); } // 폰: 대기실에서 코스를 다 지은 뒤 이어서 시야와 길가 카메라 자리도 조금씩 준비 (못 끝냈으면 중계를 보는 동안 마저)
 export function leave() { show(false); director = null; reel = null; cover = 0; } // 폰: 주행 화면으로 돌아감
 export function resize(w) { ui.el.style.setProperty('--u', Math.max(8, w * 0.0118) + 'px'); } // 폰: 게임 화면의 너비 (세로로 들어도 가로로 눕혀 그린 너비)
 export function message(m) { // 서버 소식

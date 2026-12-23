@@ -430,14 +430,23 @@
     for (var i = 0; i <= T.N; i += 2) { var k = i % T.N, x = X(T.xs[k] + T.nx[k] * d), y = Y(T.zs[k] + T.nz[k] * d); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
     ctx.closePath();
   }
-  function draw(t) {
-    requestAnimationFrame(draw);
-    if (mini && t - lastMap < 48) return; lastMap = t; // 작은 지도는 초당 20번이면 충분 (3D 그리기에 힘을 남겨 둠)
-    var dt = Math.min(0.1, (t - lastT) / 1000 || 0); lastT = t;
-    if (!snap || snap.phase === 'lobby' || snap.phase === 'pick' || !T) return;
-    var now = srvNow(); if (mini && snap.phase === 'result') return; // (다시 보기 중에는 지도를 안 보여 줌)
-    resize(); if (!fit) makeFit();
-    var sc = fit.sc, eye = mini && cast ? cast.state().eye : null;
+  // 안 움직이는 것(길 · 다리 · 발판 …)은 따로 둔 캔버스에 한 번만 그려 두고 통째로 찍음: 다 그리면 선이 이백 번이 넘는 코스도 있고, 3D를 못 쓰는 느린 컴퓨터일수록 이 지도를 크게 봄.
+  // 움직이는 것(기차 · 셔터 · 지형지물)은 다리 밑으로 지나가야 하므로, 그런 것이 있는 코스는 아래(under) · 위(over) 두 장. key: 코스 · 크기 · 지워진 바나나가 달라지면 다시 그림 (10초마다 한 번은 그냥 다시: 그래픽이 되살아나면서 캔버스가 비워지는 일이 있음)
+  var under = { key: '' }, over = { key: '' };
+  function layer(L, key, paint) {
+    if (L.key !== key) {
+      L.key = key; if (!L.cv) { L.cv = document.createElement('canvas'); L.ctx = L.cv.getContext('2d'); }
+      if (L.cv.width !== cv.width || L.cv.height !== cv.height) { L.cv.width = cv.width; L.cv.height = cv.height; } else L.ctx.clearRect(0, 0, cv.width, cv.height);
+      var live = ctx; ctx = L.ctx; ctx.lineJoin = 'round'; ctx.lineCap = L.cap = capOf(); ctx.setLineDash([]); try { paint(fit.sc); } finally { ctx = live; }
+    }
+    ctx.drawImage(L.cv, 0, 0);
+  }
+  function thin(i) { return Track.hidden(T, i * T.ds) ? 0 : T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 + Math.round(T.hw[i]) : 0; } // 좁아지는 구간인지 (2 = 자동 이동 구간, 0 = 보통)
+  function capOf() { // 길 끝 · 출발선의 끝 모양: 점프대가 있는 코스는 각지게, 다리 · 낭떠러지 · 좁은 길 같은 것이 있으면 둥글게 (한 장에 이어 그리던 때의 모양 그대로)
+    if (T.jumps.length) return 'butt'; if (T.trains.length || T.gates.length || T.bridges.length || T.hasCliff || T.links.some(function (L) { return L.jumps.length; })) return 'round';
+    for (var i = 0; i < T.N; i++) if (thin(i)) return 'round'; return 'butt';
+  }
+  function paintRoad(sc) { // 땅 · 길 · 갈림길 · 네거리 · 철길
     ctx.fillStyle = (T.theme.ground && T.theme.ground[1]) || '#5fae58'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.lineJoin = 'round';
     var linkPath = function (L) { ctx.beginPath(); for (var i = 0; i < L.N; i++) { if (i) ctx.lineTo(X(L.xs[i]), Y(L.zs[i])); else ctx.moveTo(X(L.xs[i]), Y(L.zs[i])); } };
@@ -455,7 +464,6 @@
       });
     });
     // 좁아지는 구간은 가늘게, 자동 이동 구간(레일)은 가는 노란 줄로: 그 구간의 길을 지우고 다시 그림
-    var thin = function (i) { return Track.hidden(T, i * T.ds) ? 0 : T.rail && T.rail[i] ? 2 : Math.abs(T.hw[i] - T.half) > 0.6 ? 10 + Math.round(T.hw[i]) : 0; };
     for (var ri = 0; ri < T.N; ri++) {
       var kind = thin(ri); if (!kind || thin((ri + T.N - 1) % T.N) === kind) continue;
       var rj = ri, wmin = T.hw[ri]; while (thin((rj + 1) % T.N) === kind && rj - ri < T.N) { rj++; wmin = Math.min(wmin, T.hw[rj % T.N]); }
@@ -467,31 +475,22 @@
     }
     Track.mapShapes(T, ctx, X, Y, sc, { edge: '#f4f4f4', road: '#565b68', grass: (T.theme.ground && T.theme.ground[1]) || '#5fae58', bd: 8 }); // 좌우 폭이 다른 길 · 다각형 광장 · 섬
     if (T.warp) [[T.warp.x0, T.warp.z0], [T.warp.x1, T.warp.z1]].forEach(function (q) { ctx.strokeStyle = '#c59bff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), Math.max(7, sc * 7), 0, 6.283); ctx.stroke(); }); // 웜홀 (들어가는 곳 · 나오는 곳)
-    T.t0 = snap.goAt || 0; T.now = now; Track.moveObs(T, now); // (t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차의 자리)
-    var rt = Track.raceT(T);
     T.xings.forEach(function (q) { // 네거리: 노란 빗금 네모
       var h = T.hw[q.i] * sc; ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(1.5, sc * 0.5); ctx.strokeRect(X(q.x) - h, Y(q.z) - h, 2 * h, 2 * h);
       ctx.beginPath(); ctx.moveTo(X(q.x) - h, Y(q.z) - h); ctx.lineTo(X(q.x) + h, Y(q.z) + h); ctx.moveTo(X(q.x) + h, Y(q.z) - h); ctx.lineTo(X(q.x) - h, Y(q.z) + h); ctx.stroke();
     });
-    T.trains.forEach(function (R) { // 철길(검정/흰색 점선)과 달리는 기차(빨간 막대). 기차가 오고 있는 건널목은 빨간 테
+    T.trains.forEach(function (R) { // 철길(검정/흰색 점선)
       var ax = X(R.x0), ay = Y(R.z0), bx = X(R.x0 + R.tx * R.len), by = Y(R.z0 + R.tz * R.len);
       ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = '#1d1f27'; ctx.lineWidth = Math.max(4, sc * 3.4); ctx.stroke();
-      ctx.setLineDash([sc * 4, sc * 4]); ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = Math.max(2, sc * 1.6); ctx.stroke(); ctx.setLineDash([]);
-      R.xs.forEach(function (K) { if (!Track.xingBusy(T, R, K, rt, Track.WARN)) return; ctx.strokeStyle = '#ff2a1f'; ctx.lineWidth = Math.max(2.5, sc * 1.2); ctx.beginPath(); ctx.arc(X(K.x), Y(K.z), sc * (T.hw[K.i] + 3), 0, 6.283); ctx.stroke(); });
-      ctx.lineCap = 'round';
-      for (var u = (((rt - R.ph) % R.period) + R.period) % R.period * R.v; u - R.L < R.len; u += R.period * R.v) {
-        var u1 = Math.min(R.len, u), u0 = Math.max(0, u - R.L);
-        ctx.beginPath(); ctx.moveTo(X(R.x0 + R.tx * u1), Y(R.z0 + R.tz * u1)); ctx.lineTo(X(R.x0 + R.tx * u0), Y(R.z0 + R.tz * u0));
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(7, sc * 5); ctx.stroke(); ctx.strokeStyle = '#e0263a'; ctx.lineWidth = Math.max(4.5, sc * 3.4); ctx.stroke();
-      }
+      ctx.setLineDash([sc * 4, sc * 4]); ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = Math.max(2, sc * 1.6); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'round';
     });
-    T.gates.forEach(function (L) { // 셔터: 열려 있으면 초록, 닫혀 있으면 빨강 막대
-      var G = L.gate, w = L.half + 2; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(X(G.x + G.tz * w), Y(G.z - G.tx * w)); ctx.lineTo(X(G.x - G.tz * w), Y(G.z + G.tx * w));
-      ctx.strokeStyle = Track.gateState(G, rt) ? '#3bf07a' : '#ff2a1f'; ctx.lineWidth = Math.max(4, sc * 2.4); ctx.stroke(); ctx.lineCap = 'round';
-    });
+  }
+  function paintObs(sc) {
     T.obs.forEach(function (ob) { // 지형지물 (빙빙 도는 것은 빨강, 화물차는 주황, 큰 기둥 · 분수는 밝게)
       ctx.fillStyle = ob.mv ? (ob.mv.lap ? '#ff9d2e' : '#e0263a') : ob.kind === 'tower' || ob.kind === 'fountain' ? '#e9edf5' : '#3a2d1c'; ctx.beginPath(); ctx.arc(X(ob.x), Y(ob.z), Math.max(2.5, sc * ob.r), 0, 6.283); ctx.fill();
     });
+  }
+  function paintOver(sc) { // 지나가는 것보다 위: 다리 · 발판 · 바나나 · 낭떠러지 · 점프대 · 출발선
     T.bridges.forEach(function (b) { // 다리: 위로 지나가는 길을 맨 위에 다시 그림
       if (b[2] < 0 || thin(b[0]) || thin(b[1] % T.N)) return;
       var seg = function () { ctx.beginPath(); for (var i = b[0] - 9; i <= b[1] + 9; i++) { var k = ((i % T.N) + T.N) % T.N; if (i === b[0] - 9) ctx.moveTo(X(T.xs[k]), Y(T.zs[k])); else ctx.lineTo(X(T.xs[k]), Y(T.zs[k])); } };
@@ -520,6 +519,33 @@
       var fk = Math.round(T.fin / T.ds); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = Math.max(4, sc * 1.6); ctx.beginPath();
       ctx.moveTo(X(T.xs[fk] + T.nx[fk] * T.half), Y(T.zs[fk] + T.nz[fk] * T.half)); ctx.lineTo(X(T.xs[fk] - T.nx[fk] * T.half), Y(T.zs[fk] - T.nz[fk] * T.half)); ctx.stroke();
     }
+  }
+  function draw(t) {
+    requestAnimationFrame(draw);
+    if (t - lastMap < (mini ? 48 : 30)) return; lastMap = t; // 작은 지도는 초당 20번(3D 그리기에 힘을 남겨 둠), 큰 지도는 30번이면 충분
+    var dt = Math.min(0.1, (t - lastT) / 1000 || 0); lastT = t;
+    if (!snap || snap.phase === 'lobby' || snap.phase === 'pick' || !T) return;
+    var now = srvNow(); if (mini && snap.phase === 'result') return; // (다시 보기 중에는 지도를 안 보여 줌)
+    resize(); if (!fit) makeFit();
+    var sc = fit.sc, eye = mini && cast ? cast.state().eye : null;
+    T.t0 = snap.goAt || 0; T.now = now; Track.moveObs(T, now); // (t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차의 자리)
+    var rt = Track.raceT(T), moves = T.trains.length || T.gates.length || T.obs.some(function (o) { return o.mv; }), key = [T.id, cv.width, cv.height, mini, Math.floor(t / 10000)].join(), ban = T.bananas.length ? key + (snap.settings.ban ? [].join.call(T.banGone, '') : '') : key;
+    layer(under, moves ? key : ban, function (sc) { paintRoad(sc); if (!moves) { paintObs(sc); paintOver(sc); } });
+    ctx.lineJoin = ctx.lineCap = 'round';
+    T.trains.forEach(function (R) { // 달리는 기차(빨간 막대). 기차가 오고 있는 건널목은 빨간 테
+      R.xs.forEach(function (K) { if (!Track.xingBusy(T, R, K, rt, Track.WARN)) return; ctx.strokeStyle = '#ff2a1f'; ctx.lineWidth = Math.max(2.5, sc * 1.2); ctx.beginPath(); ctx.arc(X(K.x), Y(K.z), sc * (T.hw[K.i] + 3), 0, 6.283); ctx.stroke(); });
+      for (var u = (((rt - R.ph) % R.period) + R.period) % R.period * R.v; u - R.L < R.len; u += R.period * R.v) {
+        var u1 = Math.min(R.len, u), u0 = Math.max(0, u - R.L);
+        ctx.beginPath(); ctx.moveTo(X(R.x0 + R.tx * u1), Y(R.z0 + R.tz * u1)); ctx.lineTo(X(R.x0 + R.tx * u0), Y(R.z0 + R.tz * u0));
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(7, sc * 5); ctx.stroke(); ctx.strokeStyle = '#e0263a'; ctx.lineWidth = Math.max(4.5, sc * 3.4); ctx.stroke();
+      }
+    });
+    T.gates.forEach(function (L) { // 셔터: 열려 있으면 초록, 닫혀 있으면 빨강 막대
+      var G = L.gate, w = L.half + 2; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(X(G.x + G.tz * w), Y(G.z - G.tx * w)); ctx.lineTo(X(G.x - G.tz * w), Y(G.z + G.tx * w));
+      ctx.strokeStyle = Track.gateState(G, rt) ? '#3bf07a' : '#ff2a1f'; ctx.lineWidth = Math.max(4, sc * 2.4); ctx.stroke(); ctx.lineCap = 'round';
+    });
+    if (moves) { paintObs(sc); layer(over, ban, paintOver); }
+    ctx.lineCap = under.cap;
     drawItems(now, sc);
     // 차
     var names = {}; snap.players.forEach(function (p) { names[p.id] = p; });

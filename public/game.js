@@ -21,8 +21,9 @@ const MAX_PIXELS = 1.4e6, LITE_PIXELS = 0.8e6; // 그리는 점의 수 상한 (�
 const QUALITY_MIN = 0.3;     // 가장 낮은 선명도 배율
 const Q_SLOW_MS = 19.4;      // 최근 1초의 평균 간격이 이보다 길면(약 52fps 미만) '느림' → 2초 이어지면 낮춤
 const Q_OK_MS = 17.6;        // 이보다 짧으면(약 57fps 이상) '여유 있음' → 한동안 이어지면 한 칸 올려 봄
+const Q_DROP_MS = 25, Q_DROPS = 5; // 평균은 괜찮아도 이보다 긴 장면이 1초에 다섯 번 넘게 섞이면 '거칠음' → 3초 이어지면 한 칸 낮춤 (단, 0.64까지만. 두 칸을 낮춰도 그대로면 선명도 탓이 아니니 되돌림)
 const Q_DOWN = 0.12, Q_UP = 0.1; // 한 번에 낮추는 폭(많이 느리면 두 배) · 올려 보는 폭
-const Q_UP_WAIT = 6, Q_UP_WAIT_MAX = 96; // 올려 보기 전에 여유가 이어져야 하는 시간(초). 올렸다가 느려져서 되돌릴 때마다 두 배로 길어짐
+const Q_UP_WAIT = 6, Q_UP_WAIT_MAX = 96, Q_CAP = 150; // 올려 보기 전에 여유가 이어져야 하는 시간(초). 올렸다가 느려져서 되돌릴 때마다 두 배로 길어지고, 못 버틴 선명도는 이 시간(초) 동안 다시 안 해 봄
 const Q_HOLD = 120, Q_HOLD_MAX = 600;    // 낮춰도 소용없던 폰(계산이 느리거나 절전 모드)은 이 시간(초) 동안 다시 낮추지 않음. 되풀이되면 두 배씩
 // 멀리 보이는 거리(m): [안개 시작, 안개 끝(여기부터는 하늘색)]. rear = 뒤를 비추는 작은 화면 (손톱만 해서 멀리는 안 보임)
 const SEE = { full: { fog: [170, 640], rear: [90, 220] }, lite: { fog: [90, 330], rear: [60, 130] } };
@@ -39,7 +40,7 @@ const keyOf = (id, light) => id + (light ? '|lite' : '');
 let me = null, inp = Kart.newInput(), ps = Track.newProgress(), myKart = null;
 let myKt = 0, basicOn = false; // 이번 판에 내가 탄 카트 종류 (서버가 grid 소식으로 알려 줌), 메인 화면의 '기본 카트만'
 let movers = [];             // 움직이는 지형지물 [{ ob, mesh }]
-let campus = null, rushing = false; // 원본 캠퍼스 (theme.campus, campus.js) · 기다릴 틈 없이 지금 다 지어야 하는지
+let campus = null, rushing = false, late = null; // 원본 캠퍼스 (theme.campus, campus.js) · 이미 출발하려는 중이라 캠퍼스를 기다리지 않는지 · 달리는 동안 마저 붙이는 중인 캠퍼스 { it, at }
 let townView = null;         // 사막 도시: 카메라에서 먼 자잘한 장식을 끄는 함수
 let spinners = [];           // 제자리에서 도는 장식 (바람개비)
 let flows = [];              // 흐르는 바닥 그림 (물길)
@@ -53,7 +54,12 @@ let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw =
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
-const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD };
+// drop · fast: 그 1초에 길었던 장면 · 아주 짧았던 장면의 수, rough: 거칠음이 이어진 횟수, cap · capT: 못 버틴 선명도와 그것을 잊을 때, key: 어느 코스의 것인지
+const qt = { n: 0, sum: 0, skip: 0, slow: 0, ok: 0, wait: Q_UP_WAIT, probe: null, from: null, hold: 0, holdSec: Q_HOLD, drop: 0, fast: 0, rough: 0, mix: 0, beat: 0, cap: 9, capT: 0, key: '' };
+let half = 0, lastV = -1e9; // 120Hz 화면을 다 못 채우는 폰: 두 번에 한 번만 그려서 고르게 60장 (8ms와 16ms가 섞이면 떨려 보임). half: 지난 그림에서 이만큼(ms) 안 지났으면 건너뜀 (0 = 끔)
+// 코스마다 알맞았던 선명도를 이 기기에 적어 두고, 다음에 그 코스를 달릴 때는 처음부터 그 값으로 (출발할 때마다 몇 초씩 느린 채로 찾지 않게)
+const qmem = (() => { try { return JSON.parse(localStorage.getItem('kart-quality')) || {}; } catch (e) { return {}; } })();
+const qkeep = () => { const q = Math.round(quality * 100) / 100; if (!worldKey || qmem[worldKey] === q) return; qmem[worldKey] = q; try { localStorage.setItem('kart-quality', JSON.stringify(qmem)); } catch (e) { /* 못 적어도 됨 */ } };
 let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer = 0, gapMax = 0;
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
@@ -127,10 +133,11 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
-#game .bL.tap, #game .bR.tap { border-color: #ffc21a; animation: kpTap .16s linear infinite alternate; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
 #game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
-@keyframes kpTap { from { box-shadow: 0 0 0 2px rgba(255,194,26,.45), 0 0 8px 2px rgba(255,194,26,.35); } to { box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); } }
+@keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -216,36 +223,46 @@ function applyQuality() {
   if (bufW === gw && bufH === gh && Math.abs(renderer.getPixelRatio() - ratio) <= 0.01) return;
   bufW = gw; bufH = gh; renderer.setDrawingBufferSize(gw, gh, ratio); // 크기와 배율을 한 번에 바꿈 (따로 바꾸면 그리는 판을 두 번 다시 만듦)
 }
+// 코스가 바뀌거나 새 판이 시작될 때: 그 코스에서 알맞았던 값부터
+function tuneFrom(key) {
+  if (qt.from) quality = qt.from.q; // (낮춰 보다가 만 값은 버림)
+  Object.assign(qt, { key, n: 0, sum: 0, slow: 0, ok: 0, probe: null, from: null, drop: 0, fast: 0, rough: 0, mix: 0, beat: 0, cap: 9 }); half = 0;
+  const q = qmem[key]; if (q >= QUALITY_MIN && q <= 1) quality = q; qt.wait = quality < 1 ? Q_UP_WAIT * 3 : Q_UP_WAIT; applyQuality();
+}
 // 매 화면 불림. 최근 약 1초의 평균 간격으로 판단함 (페인트볼과 같은 방식)
-function tuneQuality(ms1, t) {
+function tuneQuality(ms1, t, beat = 99) { // beat: 화면이 알려 준 시각끼리의 간격 (ms1은 우리 차례가 온 시각이라 조금씩 흔들림 → 화면이 몇 Hz인지는 이것으로 봄)
+  if (qt.key !== worldKey) tuneFrom(worldKey);
   // 한 장이 크게 멈춘 것(코스 만들기 · 다른 앱에 갔다 옴)은 선명도와 상관없으니 세지 않고, 그 직후 잠깐도 건너뜀
-  if (ms1 > 250) { qt.n = 0; qt.sum = 0; qt.skip = t + 500; return; }
+  if (ms1 > 250) { qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0; qt.skip = t + 500; return; }
   if (t < qt.skip) return;
-  qt.n++; qt.sum += ms1;
+  qt.n++; qt.sum += ms1; if (ms1 > Q_DROP_MS) qt.drop++; if (beat < 9.6) { qt.fast++; qt.beat += beat; } // (105Hz보다 빠른 화면에서 안 놓친 장면. 90 · 100Hz 화면은 여기 안 걸림)
   if (qt.sum < 1000) return;
-  const ms = qt.sum / qt.n; qt.n = 0; qt.sum = 0;
-  const slow = ms > Q_SLOW_MS, ok = ms < Q_OK_MS;
-  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; }; // 바꾼 직후 잠깐은 재지 않음
+  const ms = qt.sum / qt.n, drop = qt.drop, mix = qt.fast / qt.n, step = qt.beat / qt.fast; qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0;
+  if (!half && !castEl) { qt.mix = mix > 0.08 && mix < 0.8 ? qt.mix + 1 : 0; if (qt.mix >= 3) { half = (Math.ceil(11 / step) - 0.5) * step; qt.skip = t + 400; return; } }
+  const slow = ms > Q_SLOW_MS, rough = !slow && drop >= Q_DROPS, ok = ms < Q_OK_MS && drop <= 2;
+  const set = (q) => { quality = q; applyQuality(); qt.skip = t + 400; qt.slow = 0; qt.ok = 0; qt.rough = 0; if (!qt.probe && !qt.from) qkeep(); }; // 바꾼 직후 잠깐은 재지 않음. (낮춰 보는 중의 값은 효과가 있을 때만 적음)
   if (qt.probe) { // 한 칸 올려 보는 중: 3초 안에 느려지면 이 폰은 못 버티는 것 → 되돌리고 다음엔 더 오래 기다렸다가 해 봄
-    if (slow) { const back = qt.probe.back; qt.probe = null; qt.wait = Math.min(Q_UP_WAIT_MAX, qt.wait * 2); set(back); }
-    else if (--qt.probe.left <= 0) { qt.probe = null; qt.wait = Q_UP_WAIT; }
+    if (slow || rough) { const back = qt.probe.back; qt.probe = null; qt.wait = Math.min(Q_UP_WAIT_MAX, qt.wait * 2); qt.cap = quality; qt.capT = t + Q_CAP * 1000; set(back); }
+    else if (--qt.probe.left <= 0) { qt.probe = null; qt.wait = Q_UP_WAIT; qkeep(); }
     return;
   }
-  if (slow) {
-    qt.ok = 0;
-    if (++qt.slow < 2 || t < qt.hold) return;
-    if (quality > QUALITY_MIN) {
-      if (!qt.from) qt.from = { q: quality, ms }; // 낮추기 시작한 자리 (나중에 효과가 있었는지 견줌)
-      set(Math.max(QUALITY_MIN, quality - (ms > 25 ? Q_DOWN * 2 : Q_DOWN))); // 초당 40장도 안 되면 두 칸씩
-    } else if (qt.from) { // 바닥까지 낮췄는데도 빨라지지 않았으면 선명도 탓이 아님(계산이 느리거나 절전 모드) → 처음 선명도로 되돌리고 한동안 그대로 둠
-      const from = qt.from; qt.from = null;
-      if (ms > from.ms * 0.92) { qt.hold = t + qt.holdSec * 1000; qt.holdSec = Math.min(Q_HOLD_MAX, qt.holdSec * 2); set(from.q); }
-    }
+  if (slow || rough) {
+    qt.ok = 0; if (slow) qt.rough = 0; else qt.slow = 0;
+    if ((slow ? ++qt.slow < 2 : ++qt.rough < 3) || t < qt.hold) return;
+    const floor = slow ? QUALITY_MIN : 0.64, from = qt.from, back = () => { qt.from = null; qt.hold = t + qt.holdSec * 1000; qt.holdSec = Math.min(Q_HOLD_MAX, qt.holdSec * 2); set(from.q); };
+    if (rough && from && from.drop && from.q - quality > Q_DOWN * 1.5 && drop > from.drop * 0.6) return back(); // 두 칸을 낮춰도 여전히 거칠면 선명도 탓이 아님
+    if (quality > floor) {
+      if (!from) qt.from = { q: quality, ms, drop: rough ? drop : 0 }; // 낮추기 시작한 자리 (나중에 효과가 있었는지 견줌)
+      set(Math.max(floor, quality - (ms > 25 ? Q_DOWN * 2 : Q_DOWN))); // 초당 40장도 안 되면 두 칸씩
+    } else if (from && slow) { // 바닥까지 낮췄는데도 빨라지지 않았으면 선명도 탓이 아님(계산이 느리거나 절전 모드) → 처음 선명도로 되돌리고 한동안 그대로 둠
+      if (ms > from.ms * 0.92) back(); else { qt.from = null; qkeep(); }
+    } else if (from) qkeep(); // (거친 것이 줄기는 했음)
     return;
   }
-  qt.slow = 0; qt.from = null;
-  if (!ok) { qt.ok = 0; return; }
-  if (++qt.ok >= qt.wait && quality < 1) { qt.probe = { back: quality, left: 3 }; set(Math.min(1, quality + Q_UP)); }
+  qt.slow = 0; qt.rough = 0; if (qt.from) qkeep(); if (!ok) { qt.ok = 0; if (ms < Q_OK_MS) qt.from = null; return; }
+  qt.from = null;
+  if (t > qt.capT) qt.cap = 9;
+  const up = Math.min(1, quality + Q_UP); if (++qt.ok >= qt.wait && quality < 1 && up < qt.cap - 0.005) { qt.probe = { back: quality, left: 3 }; set(up); }
 }
 
 // ---------- 3D 재료 ----------
@@ -606,7 +623,7 @@ function inPit(T, x, z, gap) {
 // 말린 길이 있는 코스(잔디가 깊이를 남김)는 구덩이를 땅 위에 판처럼 덮어 그림
 // 코스 테마의 pit: { deep, floor, side } = 바닥이 보이는 얕은 구덩이 (흙 발굴장): 깊이 deep(m), 바닥 색, 벽 색. 맞닿은 구덩이끼리는 사이의 벽을 빼서 하나로 이어지고, 파인 자리(1m 칸)를 pit.cells에 적어 장식이 그 안에 섬
 //  pit.rects: [[x0, x1, z0, z1]] = 길 벽 너머에 그림으로만 파 두는 네모 구덩이 (낭떠러지가 아님)
-function buildCliffs(T, th, sunk, P3, land) {
+function* buildCliffs(T, th, sunk, P3, land) {
   const pit = (sunk && th.pit) || null; if (pit) pit.cells = new Set();
   const pp = [], pc = [], mp = [], o = {};
   const rock = col((th.bank && th.bank[0]) || '#8d94a3'), rock2 = col((th.bank && th.bank[1]) || '#9aa1b0');
@@ -634,6 +651,7 @@ function buildCliffs(T, th, sunk, P3, land) {
   if (T.ledge || land) for (const C of [T, ...T.links]) for (const q of C.cliffs || []) for (const sg of [1, -1]) { // 떠 있는 길 · 땅 모양이 따로 있는 코스: 골짜기 없이 길판의 옆면만 (땅 모양이 있으면 그 땅까지)
     if (C.rail || !(q.side & (sg > 0 ? 1 : 2))) continue;
     for (let i = Math.ceil(q.s0 / C.ds); i <= Math.floor(q.s1 / C.ds) && i < C.N - 1; i++) {
+      if (!(i & 31)) yield;
       if ((C.gap && C.gap[i]) || (C.shown && !C.shown[i])) continue;
       const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.3), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
       if (land) { const sk = land.bank(C, i * C.ds), thin = land.thin(C, i * C.ds); face(a, b, [a[0], thin ? a[1] - 0.9 : Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], thin ? b[1] - 0.9 : Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
@@ -650,13 +668,15 @@ function buildCliffs(T, th, sunk, P3, land) {
       if (C.open && i0 >= n) continue;
       const hOf = (i) => ((sg > 0 ? C.hl : C.hr)[idx(i)]) + 0.3; // 길 끝(연석 바깥)
       const W = [];
-      for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지
+      for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지 (오래 걸림: 진흙 요새는 통째로 하면 0.1초 가까이 멈춤)
+        if (!(i & 3)) yield;
         const k = idx(i), h = hOf(i); let w = PIT_W;
         for (let a = 1; a <= PIT_W + 1.5; a++) { const x = C.xs[k] + C.nx[k] * sg * (h + a), z = C.zs[k] + C.nz[k] * sg * (h + a); if (blocked(C, k, x, z)) { w = Math.max(0.5, a - 1.5); break; } }
         W.push(w);
       }
       const ws = W.map((_, j) => { let m = W[j]; for (let k = Math.max(0, j - 3); k <= Math.min(W.length - 1, j + 3); k++) m = Math.min(m, W[k]); return m; });
       for (let i = i0; i < i1; i++) {
+        if (!(i & 15)) yield;
         if (C.open && i >= n) break;
         if (main && Track.hidden(T, i * T.ds)) continue;
         const j = i - i0, k0 = idx(i), k1 = idx(i + 1), up = [C.nx[k0] * sg, 0, C.nz[k0] * sg], down = [-up[0], 0, -up[2]], tc = B.top[(i >> 2) & 1];
@@ -724,12 +744,8 @@ function buildCliffs(T, th, sunk, P3, land) {
       if (sg > 0) { const q0 = P3(C, i, -e(i, -1), 0), q1 = P3(C, i + 1, -e(i + 1, -1), 0); face([p0[0], fy, p0[2]], [p1[0], fy, p1[2]], [q0[0], fy, q0[2]], [q1[0], fy, q1[2]], black, black, [0, 1, 0]); }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide })); m.name = 'cliffs'; world.add(m);
-  if (!mp.length) return;
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
-  const mm = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.FrontSide })); mm.renderOrder = -9; mm.name = 'cliffMask'; world.add(mm); // 잔디(-10) 다음, 나머지보다 먼저
+  yield* addCut('cliffs', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide }), { position: [pp, 3], color: [pc, 3] }, 4000); // (낭떠러지는 코스 곳곳에 흩어져 있음: 화면 밖의 것은 안 그리게 나눠 담음. 더 잘게 나누면 줄어드는 세모보다 늘어나는 그리기 횟수가 더 비쌈)
+  for (const m of yield* addCut('cliffMask', new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.FrontSide }), { position: [mp, 3] }, 4000)) m.renderOrder = -9; // 잔디(-10) 다음, 나머지보다 먼저
 }
 
 // ---------- 야자수 · 구르는 항아리 (사막 도시. 집과 장식은 towndeco.js) ----------
@@ -818,11 +834,11 @@ function canvasTex(w, h, draw) {
 function* worldSteps(id) {
   worldKey = ''; if (campus) { campus.dispose(); campus = null; }
   if (world) { world.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && !o.material.userData.keep) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); scene.remove(world); }
-  T = Track.build(id); yield;
+  T = yield* Track.buildSteps(id); yield;
   world = new THREE.Group();
   const N = T.N, H = T.half, o = {}, th = T.theme || {}; // 코스마다 색(하늘 · 땅 · 길 · 벽 · 나무)이 다름
   const pair = (v, a, b) => (v || [a, b]).map(col);
-  scene.background = col(th.sky || SKY); scene.fog.color = col(th.sky || SKY);
+  scene.background = col(th.sky || SKY); scene.fog.color = col(th.sky || SKY); scene.onBeforeRender = () => {}; // (앞 코스가 걸어 둔 것은 떼기: 아래 before)
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < N; i++) { if (Track.hidden(T, i * T.ds)) continue; x0 = Math.min(x0, T.xs[i]); x1 = Math.max(x1, T.xs[i]); z0 = Math.min(z0, T.zs[i]); z1 = Math.max(z1, T.zs[i]); }
   for (const pl of T.plazas) { x0 = Math.min(x0, pl.x - pl.r); x1 = Math.max(x1, pl.x + pl.r); z0 = Math.min(z0, pl.z - pl.r); z1 = Math.max(z1, pl.z + pl.r); } for (const A of T.areas) { x0 = Math.min(x0, A.x0); x1 = Math.max(x1, A.x1); z0 = Math.min(z0, A.z0); z1 = Math.max(z1, A.z1); } // (둥근 방이 미니맵에서 잘리지 않게)
@@ -844,7 +860,9 @@ function* worldSteps(id) {
   // 땅 모양이 따로 있는 코스 (theme.terrain, icedeco.js): 평평한 잔디 대신 길 높이를 따라 솟은 땅과 바다. land.h(x, z) = 땅 높이, land.foot([x, y, z]) = 그 자리 길 옆면이 내려갈 높이
   // 원본 캠퍼스를 얹는 코스 (theme.campus, campus.js): 땅 · 건물 · 나무는 다 지은 뒤 joinCampus가 붙임
   const land = th.campus && window.Campus ? window.Campus.land(T) : th.terrain && window.TownDeco && window.TownDeco.land ? yield* window.TownDeco.land({ THREE, T, th, world, addCut, canvasTex, lite, box: [x0, x1, z0, z1] }) : null;
-  const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshLambertMaterial({ map: grass, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
+  // 땅은 어디나 위를 봐서 빛 계산의 답이 늘 같음 → 점마다 계산하지 않고, 화면의 빛(initRenderer)으로 한 번만 구해 색에 곱해 둠
+  const flatLit = scene.children.reduce((c, l) => (l.isHemisphereLight ? c.add(l.color.clone().multiplyScalar(l.intensity / Math.PI)) : l.isDirectionalLight ? c.add(l.color.clone().multiplyScalar(l.intensity / Math.PI * Math.max(0, l.position.clone().sub(l.target.position).normalize().y))) : c), new THREE.Color(0, 0, 0));
+  const ground = land ? null : new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), new THREE.MeshBasicMaterial({ map: grass, color: flatLit, depthWrite: !sunk })); if (sunk && ground) ground.renderOrder = -10;
   if (ground) { ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, -0.03, (z0 + z1) / 2); ground.name = 'ground'; world.add(ground); } // (이름들: tools/view-check.js가 '무엇이 시야를 가렸나'를 가릴 때 씀)
 
   // 길 · 연석 · 선 · 출발선: 색을 정점에 넣어 한 덩어리로. C는 본 코스 또는 지름길
@@ -855,7 +873,29 @@ function* worldSteps(id) {
   const inPl = (x, z, m) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m) || inArea(T, x, z, m); // 둥근 마당 · 다각형 광장 안인지
   const atY = (y) => (T.ledge ? y : undefined); // 떠 있는 길(ledge)로 여러 층이 겹친 코스: 자리를 찾을 때 그 높이의 층에서만 찾음
   const openA = T.areas.filter((A) => !A.C), covered = (i) => openA.length > 0 && [1, -1].every((sg) => { const k = ((i % N) + N) % N, h = (sg > 0 ? T.hl : T.hr)[k]; return openA.some((A) => Track.polyDist(A, T.xs[k] + T.nx[k] * sg * h, T.zs[k] + T.nz[k] * sg * h, pdO) < 0); }); // 길이 통째로 광장 안: 광장 바닥만 그림
-  const strip = (C, i, d0, d1, up, color) => quad(P3(C, i, d0, up), P3(C, i, d1, up), P3(C, i + 1, d0, up), P3(C, i + 1, d1, up), color);
+  // 곧은 곳은 1m마다 끊지 않고 길게 한 장으로 그림: 길의 점 가운데, 앞뒤 점을 곧은 선으로 이어도 본래 자리에서 옆으로 1.5cm · 위아래로 4mm 안에 드는 점은 건너뜀 (길과 벽의 세모가 절반쯤으로 줄어듦. 주행 계산은 이 그림을 안 봄)
+  //  길바닥 · 연석 · 선 · 벽이 모두 같은 '꺾는 점'을 쓰고, 그 사이에서 색이 바뀌는 자리도 그 곧은 선 위에 놓음(along) → 이웃한 조각에 틈이 안 생기고, 층층이 겹친 것(연석은 길바닥보다 1cm 위)의 높이 차도 그대로
+  const LONG = th.campus ? 1 : 12, folds = new Map(), nth = (C, i) => (C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N); // LONG: 가장 긴 한 장 (m). 원본 캠퍼스는 세모마다 '실내인지 바깥인지'를 골라 빛을 받으므로(campus.js VS_ROAD) 1m 그대로. folds: 길 → { from, to } = 점마다 바로 앞 · 뒤의 꺾는 점 (꺾는 점 자신은 둘 다 자기)
+  // lines: 지켜볼 줄 (점 번호 → [x, y, z]). [가운데, 왼 끝, 오른 끝, ...] 차례, 왼 끝과 오른 끝은 비틀림도 봄(네모가 비틀리면 세모로 가른 자리가 떠서 위에 겹친 선과 섞임). hard(i): 꼭 꺾는 점
+  const fold = function* (C, lines, hard) {
+    const n = C.open ? C.N - 1 : C.N, W = lines.length * 3, p = new Float64Array((n + 1) * W), cost = new Float64Array(n + 1).fill(Infinity), last = new Int32Array(n + 1), from = new Int32Array(n + 1), to = new Int32Array(n + 1);
+    for (let i = 0; i <= n; i++) { if (!(i & 31)) yield; for (let e = 0; e < lines.length; e++) p.set(lines[e](i), i * W + e * 3); }
+    const fits = (i, j) => {
+      const a = i * W, b = j * W; for (let e = 3; e + 5 < W; e += 9) if (Math.abs(p[b + e + 1] - p[b + e + 4] - p[a + e + 1] + p[a + e + 4]) > 0.016) return false;
+      for (let k = i + 1; k < j; k++) { const t = (k - i) / (j - i), m = k * W; for (let e = 0; e < W; e++) if (Math.abs(p[a + e] + (p[b + e] - p[a + e]) * t - p[m + e]) > (e % 3 === 1 ? 0.004 : 0.015)) return false; }
+      return true; };
+    const same = (i, m) => Math.floor(i * C.ds / m) === Math.floor((i - 1) * C.ds / m), fee = (i) => 2 + same(i, 6) + 2 * same(i, 3) + 0.5 * same(i, 5) + 6 * same(i, 4); // i에서 꺾을 때 더 드는 네모 수: 색이 어차피 바뀌는 자리(길 6m · 연석 3m · 가운데 선 5m · 벽 4m)에서 꺾으면 덜 듦
+    cost[0] = 0; for (let i = 0; i < n; i++) { if (!(i & 63)) yield; for (let j = i + 1; j <= n && j - i <= LONG && (j === i + 1 || (!hard(j - 1) && fits(i, j))); j++) { const v = cost[i] + fee(j); if (v < cost[j]) { cost[j] = v; last[j] = i; } } }
+    for (let j = n; j > 0; j = last[j]) { for (let k = last[j] + 1; k < j; k++) { from[k] = last[j]; to[k] = j; } from[j] = to[j] = j; }
+    folds.set(C, { from, to });
+  };
+  const creased = (C, i) => { const B = folds.get(C), k = nth(C, i); return !B || B.from[k] === k; }; // 꺾는 점인지 (아직 안 고른 길은 점마다 꺾음)
+  const along = (C, i, f) => { const k = nth(C, i); if (creased(C, i)) return f(k); const { from, to } = folds.get(C), a = from[k], b = to[k], p = f(a), q = f(b), t = (k - a) / (b - a); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; }; // 점마다의 자리 f(점 번호)를 꺾는 점 사이의 곧은 선 위로 옮긴 것
+  const S3 = (C, i, d, up) => along(C, i, (k) => P3(C, k, d, up)), E3 = (C, i, sg, e, up) => along(C, i, (k) => P3(C, k, sg * ((sg > 0 ? C.hl : C.hr)[nth(C, k)] - e), up)); // 길 가운데에서 d만큼 옆 · 길 가장자리에서 e만큼 안쪽(좁아지는 구간은 그 자리의 폭을 따름)
+  // 1m씩 훑으면서 이웃한 칸을 모아 그림: 같은 줄(k)에 같은 색(key)이 이어지고 꺾는 점이 아니면 한 장으로 늘리고, 끊기면 draw(첫 점, 끝 점). 다 훑으면 end()
+  const lanes = (C) => { const open = {}; return { put(k, i, key, draw) { const r = open[k]; if (r && r.j === i && r.key === key && !creased(C, i)) { r.j = i + 1; return; } if (r) r.draw(r.i, r.j); open[k] = { i, j: i + 1, key, draw }; }, end() { for (const k in open) open[k].draw(open[k].i, open[k].j); } }; };
+  yield* fold(T, [(i) => P3(T, i, 0, 0), (i) => P3(T, i, T.hl[i % N] + 0.6, 0), (i) => P3(T, i, -T.hr[i % N] - 0.6, 0)], (i) => !!((T.rail && (T.rail[i % N] || T.rail[(i + N - 1) % N])) || (T.hasRoll && [N - 1, 0, 1].some((k) => T.wp[(i + k) % N] || T.cu[(i + k) % N])))); // (레일 · 말린 길은 1m 그대로)
+  const strip = (C, i, d0, d1, up, color, j = i + 1) => quad(S3(C, i, d0, up), S3(C, i, d1, up), S3(C, j, d0, up), S3(C, j, d1, up), color);
   const road = pair(th.road, '#565b68', '#5f6472'), kerb = pair(th.kerb, '#e23d3d', '#f4f4f4'), white = col('#e4e6ec'), dash = col('#d9dbe2');
   // 구역마다 다른 옷 (theme.skins · skinAt · skinArea, 그림은 towndeco.js): 바닥 그림과 연석 · 벽 색. 없는 코스 · 없는 자리는 위의 색 그대로
   const town = th.town && window.TownDeco ? window.TownDeco : null, skins = {}, floors = {};
@@ -869,6 +909,9 @@ function* worldSteps(id) {
     const f = floors[style] || (floors[style] = { p: [], u: [], c: [], def: town.FLOORS[style] }), w = f.def.w, l = f.def.l;
     for (const [q, e, t] of [[a, da, s0], [b, db, s0], [c, dc, s1], [b, db, s0], [d, dd, s1], [c, dc, s1]]) { f.p.push(q[0], q[1], q[2]); if (f.def.world) f.u.push(0.5 - q[0] / w, q[2] / l); else f.u.push(0.5 - e / w, t / l); f.c.push(v, v, v); } // (world: 길이 아니라 땅에 맞춘 무늬 → 광장과 길의 무늬가 이어짐)
   };
+  // 그림 있는 길바닥 한 줄(p~q번 점): 굽은 곳에서는 왼쪽과 오른쪽 길이가 달라 무늬가 휘므로, 그 차이가 12cm를 넘지 않게 나눠 그림. L · R: 왼 · 오른 끝의 자리, w: 그 점의 (왼쪽으로 간 거리 둘)
+  const tileRow = (style, C, p, q, L, R, w, v) => { const l = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), c0 = L(q), d0 = R(q); let a = L(p), b = R(p); const n = Math.min(q - p, Math.max(1, Math.ceil(Math.abs(l(a, c0) - l(b, d0)) / 0.12)));
+    for (let k = 1, i = p; k <= n; k++) { const j = p + Math.round((q - p) * k / n), c = k < n ? L(j) : c0, d = k < n ? R(j) : d0; tile4(style, a, b, c, d, ...w(i), ...w(j), i * C.ds, j * C.ds, v); a = c; b = d; i = j; } };
   const railC = [col('#ffd23a'), col('#2a2c35')];
   const rampC = [col('#ff9d2e'), col('#2a2c35')], dirt = pair(th.dirt, '#a98557', '#b59162'), yellow = col('#ffd23a'), padC = [col('#35d6ff'), col('#f4fbff')];
   const onRamp = (C, s) => C.jumps.some((j) => s >= j[0] - 0.5 && s < j[1] + 0.5);
@@ -885,7 +928,7 @@ function* worldSteps(id) {
     }
     return false;
   };
-  const midX = (i) => { const k = ((i % N) + N) % N; return inCross(k, T.xs[k], T.zs[k], 0.3); };
+  const midX = (i) => { const k = ((i % N) + N) % N; return inCross(k, T.xs[k], T.zs[k], 0.3); }, main = lanes(T);
   for (let i = 0; i < N; i++) {
     if (!(i & 31)) yield;
     const s = i * T.ds;
@@ -899,18 +942,19 @@ function* worldSteps(id) {
       continue;
     }
     const skin = skinOf(T, s);
-    // 길 가장자리에서 e만큼 안쪽 점 (좁아지는 구간은 그 자리의 폭을 따름)
-    const E = (j, sg, e, up) => P3(T, j, sg * ((sg > 0 ? T.hl : T.hr)[((j % N) + N) % N] - e), up), band = (sg, e0, e1, up, color) => quad(E(i, sg, e0, up), E(i, sg, e1, up), E(i + 1, sg, e0, up), E(i + 1, sg, e1, up), color);
+    // 길 가장자리에서 e0 ~ e1만큼 안쪽인 띠 (여기부터는 앞뒤로 같은 칸을 모아서 한 장으로: lanes)
+    const band = (k, sg, e0, e1, up, color) => main.put(k + sg, i, color, (p, q) => quad(E3(T, p, sg, e0, up), E3(T, p, sg, e1, up), E3(T, q, sg, e0, up), E3(T, q, sg, e1, up), color));
     if (T.hasRoll && (T.cu[i] || T.cu[(i + 1) % N])) { // 통처럼 말린 구간: 단면이 둥글게 보이도록 길 바닥을 옆으로 여덟 조각으로 나눠 그림
       const hI = T.hw[i] - 1.2, hJ = T.hw[(i + 1) % N] - 1.2, rc = road[Math.floor(s / 6) % 2];
       for (let q = 0; q < 8; q++) { const a0 = 1 - q / 4, a1 = 1 - (q + 1) / 4; quad(P3(T, i, hI * a0, 0.01), P3(T, i, hI * a1, 0.01), P3(T, i + 1, hJ * a0, 0.01), P3(T, i + 1, hJ * a1, 0.01), rc); }
-    } else if (skin && !onRamp(T, s)) { if (!(covered(i) && covered(i + 1))) { const j = (i + 1) % N; tile4(skin.floor, E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), T.hl[i] - 1.2, 1.2 - T.hr[i], T.hl[j] - 1.2, 1.2 - T.hr[j], s, s + T.ds, shade(-1, s)); }
-    } else if (!(hasX && midX(i) && midX(i + 1)) && !(!onRamp(T, s) && covered(i) && covered(i + 1))) quad(E(i, 1, 1.2, 0.01), E(i, -1, 1.2, 0.01), E(i + 1, 1, 1.2, 0.01), E(i + 1, -1, 1.2, 0.01), onRamp(T, s) ? rampAt(T, s) : road[Math.floor(s / 6) % 2]); // (네거리 안은 아래에서 네모 한 장으로 그림)
+    } else if (skin && !onRamp(T, s)) { if (!(covered(i) && covered(i + 1))) { const v = shade(-1, s); main.put('floor', i, skin.floor + v, (p, q) => tileRow(skin.floor, T, p, q, (j) => E3(T, j, 1, 1.2, 0.01), (j) => E3(T, j, -1, 1.2, 0.01), (j) => [T.hl[j % N] - 1.2, 1.2 - T.hr[j % N]], v)); }
+    } else if (!(hasX && midX(i) && midX(i + 1)) && !(!onRamp(T, s) && covered(i) && covered(i + 1))) { const c = onRamp(T, s) ? rampAt(T, s) : road[Math.floor(s / 6) % 2]; main.put('floor', i, c, (p, q) => quad(E3(T, p, 1, 1.2, 0.01), E3(T, p, -1, 1.2, 0.01), E3(T, q, 1, 1.2, 0.01), E3(T, q, -1, 1.2, 0.01), c)); } // (네거리 안은 아래에서 네모 한 장으로 그림)
     if (covered(i) && covered(i + 1)) continue;
     const kc = (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2];
-    for (const sg of [1, -1]) { const q = E(i, sg, 0, 0); if (inPl(q[0], q[2], 0.5) || (hasX && inCross(i, q[0], q[2], 0.05))) continue; band(sg, -0.3, 1.2, 0.02, kc); band(sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안 · 네거리 안에서는 길 테두리를 안 그림)
-    if (!skin && Math.floor(s / 5) % 2 === 0 && !(hasX && inCross(i, T.xs[i], T.zs[i], -1.5))) strip(T, i, 0.18, -0.18, 0.03, dash);
+    for (const sg of [1, -1]) { const q = P3(T, i, sg * (sg > 0 ? T.hl : T.hr)[i], 0); if (inPl(q[0], q[2], 0.5) || (hasX && inCross(i, q[0], q[2], 0.05))) continue; band('kerb', sg, -0.3, 1.2, 0.02, kc); band('line', sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안 · 네거리 안에서는 길 테두리를 안 그림)
+    if (!skin && Math.floor(s / 5) % 2 === 0 && !(hasX && inCross(i, T.xs[i], T.zs[i], -1.5))) main.put('dash', i, dash, (p, q) => strip(T, p, 0.18, -0.18, 0.03, dash, q));
   }
+  main.end();
   for (const q of T.xings) { // 네거리 바닥: 길바닥 한 장 + 노란 빗금 (멈추지 말고 곧장 지나가는 자리)
     const h = T.hw[q.i], tx = T.tx[q.i], tz = T.tz[q.i], nx = T.nx[q.i], nz = T.nz[q.i], y = T.ys[q.i], hatch = col('#f2c230');
     const at = (a, b, up) => [q.x + tx * a + nx * b, y + up, q.z + tz * a + nz * b];
@@ -942,20 +986,21 @@ function* worldSteps(id) {
         for (let q = 0; q < M; q++) {
           if (!rib && q % 2 === 1) continue; // 한 칸씩 건너뛰어 틈을 냄 (테가 있는 줄은 빙 둘러 다 그림)
           const a0 = q / M, a1 = (q + 1) / M, A = P3(T, i, sg * (e0 + (t0 - e0) * a0), 0), B = P3(T, j, sg * (e1 + (t1 - e1) * a0), 0), C2 = P3(T, i, sg * (e0 + (t0 - e0) * a1), 0), D = P3(T, j, sg * (e1 + (t1 - e1) * a1), 0), k = rib ? gold : blue[(q >> 1) % 2];
-          quad(A, B, C2, D, k); quad(B, A, D, C2, k);
+          quad(A, B, C2, D, k);
         }
       }
     }
   }
   if (!(town && (th.town.cistern || th.town.quay))) for (const C of [T, ...T.links]) for (const [r0, r1] of C.roof || []) { // 천장이 덮인 구간(터널): 양옆 벽을 천장까지 올리고, 천장에 조명 줄
-    const RH = 7.5, dark = col('#2b2d36'), dark2 = col('#353842'), lamp = col('#ffe9a3');
+    const RH = 7.5, dark = col('#2b2d36'), dark2 = col('#353842'), lamp = col('#ffe9a3'), row = lanes(C), e = (j, sg, up) => E3(C, j, sg, -0.6, up);
     for (let i = Math.ceil(r0 / C.ds); i * C.ds < r1; i++) {
       if (C.open && (i < 0 || i >= C.N - 1)) continue;
-      const s = i * C.ds, e = (j, sg, up) => P3(C, j, sg * ((sg > 0 ? C.hl : C.hr)[((j % C.N) + C.N) % C.N] + 0.6), up);
-      for (const sg of [1, -1]) { const w = e(i, sg, 0); if (inPl(w[0], w[2], 0.3)) continue; /* 광장 안: 차가 지나다니는 자리라 천장 벽도 안 세움 */ const a = e(i, sg, 1.1), b = e(i + 1, sg, 1.1), c2 = e(i, sg, RH), d2 = e(i + 1, sg, RH), k = Math.floor(s / 8) % 2 ? dark : dark2; quad(a, b, c2, d2, k); quad(b, a, d2, c2, k); }
-      quad(e(i + 1, 1, RH), e(i, 1, RH), e(i + 1, -1, RH), e(i, -1, RH), dark); // 천장 (아래에서 보이는 면)
-      if (s % 18 < 3) { quad(P3(C, i + 1, 0.7, RH - 0.06), P3(C, i, 0.7, RH - 0.06), P3(C, i + 1, -0.7, RH - 0.06), P3(C, i, -0.7, RH - 0.06), lamp); } // 18m마다 작은 조명
+      const s = i * C.ds;
+      for (const sg of [1, -1]) { const w = P3(C, i, sg * ((sg > 0 ? C.hl : C.hr)[nth(C, i)] + 0.6), 0); if (inPl(w[0], w[2], 0.3)) continue; /* 광장 안: 차가 지나다니는 자리라 천장 벽도 안 세움 */ const k = Math.floor(s / 8) % 2 ? dark : dark2; row.put('side' + sg, i, k, (p, q) => quad(e(p, sg, 1.1), e(q, sg, 1.1), e(p, sg, RH), e(q, sg, RH), k)); }
+      row.put('top', i, dark, (p, q) => quad(e(q, 1, RH), e(p, 1, RH), e(q, -1, RH), e(p, -1, RH), dark)); // 천장 (아래에서 보이는 면)
+      if (s % 18 < 3) row.put('lamp', i, lamp, (p, q) => strip(C, q, 0.7, -0.7, RH - 0.06, lamp, p)); // 18m마다 작은 조명
     }
+    row.end();
   }
   if (th.line) { // 출발선 바둑판을 크게: theme.line = [색, 색, 칸 크기 m, 줄 수]
     const [c0, c1, w, rows] = th.line, W = T.hl[0] + T.hr[0] - 2.4, n = Math.round(W / w), k = Math.round(w / T.ds), cc = [col(c0), col(c1)];
@@ -963,7 +1008,7 @@ function* worldSteps(id) {
   } else for (const base of T.p2p ? [0, Math.round(T.fin / T.ds)] : [0]) for (let r = 0; r < 2; r++) for (let c = 0; c < 22; c++) { // 출발선(편도 코스는 결승선도) 바둑판
     if (base && th.finish) continue; // (테마가 결승선 색을 정한 코스는 아래에서 따로)
     const Hr = T.hr[base % N], Hw = Hr + T.hl[base % N] - 2.4, d0 = -Hr + 1.2 + c * (Hw / 22), d1 = d0 + Hw / 22; // (그 자리의 폭만큼)
-    quad(P3(T, base + r, d1, 0.04), P3(T, base + r, d0, 0.04), P3(T, base + r + 1, d1, 0.04), P3(T, base + r + 1, d0, 0.04), (r + c) % 2 ? col('#f4f4f4') : col('#1d1f27'));
+    strip(T, base + r, d1, d0, 0.04, (r + c) % 2 ? col('#f4f4f4') : col('#1d1f27'));
   }
   if (T.p2p && th.finish) { // 결승선 바둑판을 크게: theme.finish = [색, 색, ...] (3m 칸으로 다섯 줄, 색을 차례로)
     const b = Math.round(T.fin / T.ds), Hr = T.hr[b % N], Hw = Hr + T.hl[b % N] - 1.6, n = Math.round(Hw / 3), k = Math.round(3 / T.ds);
@@ -973,13 +1018,13 @@ function* worldSteps(id) {
     if (q.link) continue;
     for (let i = Math.round((q.s - q.len / 2) / T.ds); i < Math.round((q.s + q.len / 2) / T.ds); i++) strip(T, i, q.d + q.w / 2, q.d - q.w / 2, 0.045, padC[((i % 2) + 2) % 2]);
   }
-  for (const z of T.zones) for (let i = Math.ceil(z.s0 / T.ds); i * T.ds < z.s1; i++) { // 지대: 가속(줄무늬 + 화살표) · 감속(진흙) · 빙판
+  for (const z of T.zones) { const row = lanes(T); for (let i = Math.ceil(z.s0 / T.ds); i * T.ds < z.s1; i++) { // 지대: 가속(줄무늬 + 화살표) · 감속(진흙) · 빙판
     const k = ((i % N) + N) % N; if (T.gap && T.gap[k]) continue;
     const d1 = Math.min(T.hl[k] - 1.2, z.d1), d0 = Math.max(1.2 - T.hr[k], z.d0), u = i * T.ds; if (d1 <= d0) continue;
-    const zs = skinOf(T, u); if (!(zs && zs.zone === false)) strip(T, i, d1, d0, 0.042, zoneC[z.kind][Math.floor(u / (z.kind === 'boost' ? 2 : 5)) % 2]); // (옷의 zone: false = 줄무늬 없이 화살표만. 물길처럼 바닥 그림이 대신 알려 줌)
-    if (z.kind === 'boost' && Math.floor(u) % 6 === 0) { const m = (d0 + d1) / 2, w = Math.min(2.2, (d1 - d0) / 2 - 0.4), a = P3(T, i, m + w, 0.05), b = P3(T, i + 2, m, 0.05), c2 = P3(T, i, m - w, 0.05), wh = col('#fffbe8'); // 앞을 가리키는 흰 화살표 (ㅅ자)
-      quad(a, P3(T, i, m + w - 0.6, 0.05), b, P3(T, i + 1, m, 0.05), wh); quad(P3(T, i, m - w + 0.6, 0.05), c2, P3(T, i + 1, m, 0.05), b, wh); }
-  }
+    const zs = skinOf(T, u); if (!(zs && zs.zone === false)) { const n = Math.floor(u / (z.kind === 'boost' ? 2 : 5)) % 2; row.put('zone', i, n + '|' + d0 + '|' + d1, (p, q) => strip(T, p, d1, d0, 0.042, zoneC[z.kind][n], q)); } // (옷의 zone: false = 줄무늬 없이 화살표만. 물길처럼 바닥 그림이 대신 알려 줌)
+    if (z.kind === 'boost' && Math.floor(u) % 6 === 0) { const m = (d0 + d1) / 2, w = Math.min(2.2, (d1 - d0) / 2 - 0.4), a = S3(T, i, m + w, 0.05), b = S3(T, i + 2, m, 0.05), c2 = S3(T, i, m - w, 0.05), wh = col('#fffbe8'); // 앞을 가리키는 흰 화살표 (ㅅ자)
+      quad(a, S3(T, i, m + w - 0.6, 0.05), b, S3(T, i + 1, m, 0.05), wh); quad(S3(T, i, m - w + 0.6, 0.05), c2, S3(T, i + 1, m, 0.05), b, wh); }
+  } row.end(); }
   // 지름길: 흙색 길. 본 코스와 겹치는 부분은 그리지 않음 (입구 쪽 조금만 겹쳐서 어디로 들어가는지 보이게)
   const mouths = []; // 지름길이 본 코스를 벗어나는 자리들 (입구 표지판을 세움)
   for (const L of T.links) {
@@ -993,30 +1038,30 @@ function* worldSteps(id) {
       return v;
     });
   }
-  for (const L of T.links) for (let i = 0; i < L.N - 1; i++) {
-    if (!(i & 15)) yield;
-    const s = i * L.ds;
-    if (L.rail) { // 레일 지름길: 노랑/검정 바닥 + 양쪽 흰 레일
+  for (const L of T.links) {
+    if (L.rail) for (let i = 0; i < L.N - 1; i++) { // 레일 지름길: 노랑/검정 바닥 + 양쪽 흰 레일
+      if (!(i & 15)) yield;
       const R3 = (j, d, up) => [L.xs[j] + L.nx[j] * d, L.ys[j] + up, L.zs[j] + L.nz[j] * d], rq = (d0, d1, u0, u1, color) => quad(R3(i, d0, u0), R3(i, d1, u1), R3(i + 1, d0, u0), R3(i + 1, d1, u1), color);
-      rq(1.25, -1.25, 0.07, 0.07, railC[Math.floor(s / 2) % 2]); rq(1.7, 1.25, 0.34, 0.34, white); rq(-1.25, -1.7, 0.34, 0.34, white); rq(1.7, 1.7, 0.34, 0, railC[1]); rq(-1.7, -1.7, 0.34, 0, railC[1]);
-      continue;
+      rq(1.25, -1.25, 0.07, 0.07, railC[Math.floor(i * L.ds / 2) % 2]); rq(1.7, 1.25, 0.34, 0.34, white); rq(-1.25, -1.7, 0.34, 0.34, white); rq(1.7, 1.7, 0.34, 0, railC[1]); rq(-1.7, -1.7, 0.34, 0, railC[1]);
     }
-    if (!L.shown[i] || (L.gap && L.gap[i])) continue; // (끊긴 곳은 바닥 없음)
-    // 높이는 차가 실제로 달리는 땅 높이(본 코스와 만나는 곳은 서서히 이어짐)를 그대로 씀
-    const G3 = (j, d, up) => { // 높이는 길 안쪽 점에서 잼 (연석처럼 길 바로 밖에 그리는 것도 길 높이를 따르게)
-      const k = Math.min(L.N - 1, j), x = L.xs[k] + L.nx[k] * d, z = L.zs[k] + L.nz[k] * d, di = Math.max(-(L.hr[k] - 0.05), Math.min(L.hl[k] - 0.05, d));
-      return [x, Track.groundAt(T, L.xs[k] + L.nx[k] * di, L.zs[k] + L.nz[k] * di, null, o, L.ys[k]) + up, z];
-    };
-    const lstrip = (d0, d1, up, color) => quad(G3(i, d0, up), G3(i, d1, up), G3(i + 1, d0, up), G3(i + 1, d1, up), color);
-    // (길 끝이 본 코스에 붙으며 좁아지는 곳: 실제 벽과 같은 폭으로 그림) edge: 가장자리에서 e만큼 안쪽인 띠
-    const hS = (j, sg) => (sg > 0 ? L.hl : L.hr)[Math.min(L.N - 1, j)], edge = (sg, e0, e1, up, color) => quad(G3(i, sg * (hS(i, sg) - e0), up), G3(i, sg * (hS(i, sg) - e1), up), G3(i + 1, sg * (hS(i + 1, sg) - e0), up), G3(i + 1, sg * (hS(i + 1, sg) - e1), up), color);
+    if (L.rail) continue;
+    // 높이는 차가 실제로 달리는 땅 높이(본 코스와 만나는 곳은 서서히 이어짐)를 그대로 씀. 길 안쪽 점에서 잼 (연석처럼 길 바로 밖에 그리는 것도 길 높이를 따르게)
+    const drawn = (i) => i >= 0 && L.shown[i] && !(L.gap && L.gap[i]), hS = (j, sg) => (sg > 0 ? L.hl : L.hr)[Math.min(L.N - 1, j)], found = new Map(); // drawn: i ~ i + 1번 점 사이에 바닥을 그리는지 (끊긴 곳은 바닥 없음). found: 한 번 잰 자리 (땅 높이 재기가 오래 걸림)
+    const G3 = (k, d, up) => { const id = k + ':' + d; let q = found.get(id); if (!q) { const di = Math.max(-(L.hr[k] - 0.05), Math.min(L.hl[k] - 0.05, d)); found.set(id, q = [L.xs[k] + L.nx[k] * d, Track.groundAt(T, L.xs[k] + L.nx[k] * di, L.zs[k] + L.nz[k] * di, null, o, L.ys[k]), L.zs[k] + L.nz[k] * d]); } return [q[0], q[1] + up, q[2]]; };
+    const none = [NaN, NaN, NaN], seen = (f) => (i) => (drawn(i) || drawn(i - 1) ? G3(i, f(i), 0) : none); // (바닥을 안 그리는 곳은 벽 자리만 봄)
+    yield* fold(L, [(i) => P3(L, i, 0, 0), (i) => P3(L, i, L.hl[i] + 0.6, 0), (i) => P3(L, i, -L.hr[i] - 0.6, 0), seen(() => 0), seen((i) => L.hl[i]), seen((i) => -L.hr[i]), seen((i) => L.hl[i] - 1.65), seen((i) => 1.65 - L.hr[i])], (i) => drawn(i) !== drawn(i - 1));
+    const lane = lanes(L), Gd = (j, d, up) => along(L, j, (k) => G3(k, d, up)), Ge = (j, sg, e, up) => along(L, j, (k) => G3(k, sg * (hS(k, sg) - e), up)); // 가운데에서 d만큼 옆 · 가장자리에서 e만큼 안쪽 (길 끝이 본 코스에 붙으며 좁아지는 곳: 실제 벽과 같은 폭으로 그림)
+    for (let i = 0; i < L.N - 1; i++) {
+    if (!(i & 15)) yield;
+    if (!drawn(i)) continue;
+    const s = i * L.ds, lstrip = (p, q, d0, d1, up, color) => quad(Gd(p, d0, up), Gd(p, d1, up), Gd(q, d0, up), Gd(q, d1, up), color), edge = (k, sg, e0, e1, up, color) => lane.put(k + sg, i, color, (p, q) => quad(Ge(p, sg, e0, up), Ge(p, sg, e1, up), Ge(q, sg, e0, up), Ge(q, sg, e1, up), color)); // edge: 가장자리에서 e만큼 안쪽인 띠
     const f0 = L.parent >= 0 ? 0.026 : 0.035; // (갈림길에서 또 갈라지는 길은 살짝 낮게: 두 길이 겹친 바닥이 지글거리지 않게)
     const skin = skinOf(L, s);
-    if (skin && !onRamp(L, s)) tile4(skin.floor, G3(i, hS(i, 1), f0), G3(i, -hS(i, -1), f0), G3(i + 1, hS(i + 1, 1), f0), G3(i + 1, -hS(i + 1, -1), f0), hS(i, 1), -hS(i, -1), hS(i + 1, 1), -hS(i + 1, -1), s, s + L.ds, shade(T.links.indexOf(L), s));
-    else quad(G3(i, hS(i, 1), f0), G3(i, -hS(i, -1), f0), G3(i + 1, hS(i + 1, 1), f0), G3(i + 1, -hS(i + 1, -1), f0), onRamp(L, s) ? rampAt(L, s) : (L.road ? road : dirt)[Math.floor(s / (L.road ? 6 : 4)) % 2]);
-    for (const q of T.pads) if (q.link === L && Math.abs(s - q.s) < q.len / 2) lstrip(q.d + q.w / 2, q.d - q.w / 2, 0.055, padC[i % 2]); // 갈림길 · 흙길 지름길 위의 부스터 발판
-    for (const z of L.zones) if (s >= z.s0 && s < z.s1 && !(land && skin && skin.zone === false)) { const d1 = Math.min(hS(i, 1) - 0.6, z.d1), d0 = Math.max(-(hS(i, -1) - 0.6), z.d0); if (d1 > d0) lstrip(d1, d0, 0.05, zoneC[z.kind][Math.floor(s / (z.kind === 'boost' ? 2 : 5)) % 2]); }
-    if (!L.road) { edge(1, 0.3, 0.6, 0.045, yellow); edge(-1, 0.6, 0.3, 0.045, yellow); continue; }
+    if (skin && !onRamp(L, s)) { const v = shade(T.links.indexOf(L), s); lane.put('floor', i, skin.floor + v, (p, q) => tileRow(skin.floor, L, p, q, (j) => Ge(j, 1, 0, f0), (j) => Ge(j, -1, 0, f0), (j) => [hS(j, 1), -hS(j, -1)], v)); }
+    else { const c = onRamp(L, s) ? rampAt(L, s) : (L.road ? road : dirt)[Math.floor(s / (L.road ? 6 : 4)) % 2]; lane.put('floor', i, c, (p, q) => quad(Ge(p, 1, 0, f0), Ge(p, -1, 0, f0), Ge(q, 1, 0, f0), Ge(q, -1, 0, f0), c)); }
+    for (const q of T.pads) if (q.link === L && Math.abs(s - q.s) < q.len / 2) lstrip(i, i + 1, q.d + q.w / 2, q.d - q.w / 2, 0.055, padC[i % 2]); // 갈림길 · 흙길 지름길 위의 부스터 발판
+    for (const z of L.zones) if (s >= z.s0 && s < z.s1 && !(land && skin && skin.zone === false)) { const d1 = Math.min(hS(i, 1) - 0.6, z.d1), d0 = Math.max(-(hS(i, -1) - 0.6), z.d0), n = Math.floor(s / (z.kind === 'boost' ? 2 : 5)) % 2; if (d1 > d0) lane.put('zone' + L.zones.indexOf(z), i, n + '|' + d0 + '|' + d1, (p, q) => lstrip(p, q, d1, d0, 0.05, zoneC[z.kind][n])); }
+    if (!L.road) { edge('side', 1, 0.3, 0.6, 0.045, yellow); edge('side', -1, 0.6, 0.3, 0.045, yellow); continue; }
     for (const sg of [1, -1]) { // 갈림길의 연석: 본 코스 밖에 있는 쪽만
       const kx = L.xs[i] + L.nx[i] * sg * hS(i, sg), kz = L.zs[i] + L.nz[i] * sg * hS(i, sg);
       Track.locate(T, kx, kz, null, 0, o, atY(L.ys[i]));
@@ -1024,9 +1069,11 @@ function* worldSteps(id) {
       let other = false; // 다른 갈림길 안에 들어가는 곳에도 연석을 안 그림 (길이 합쳐지는 곳)
       for (const M of T.links) if (M !== L) { Track.locate(M, kx, kz, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(M, o) - 0.3) { other = true; break; } }
       if (other) continue;
-      edge(sg, -0.3, 1.0, 0.045, (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2]);
-      edge(sg, 1.45, 1.65, 0.05, white);
+      edge('kerb', sg, -0.3, 1.0, 0.045, (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2]);
+      edge('line', sg, 1.45, 1.65, 0.05, white);
     }
+    }
+    yield; lane.end();
   }
   for (const pl of T.plazas) { // 둥근 광장: 바닥(가운데로 모이는 무늬) + 가장자리 연석
     const SEG = 48, at = (k, rr, up) => [pl.x + Math.cos(k / SEG * 6.2832) * rr, pl.y + up, pl.z + Math.sin(k / SEG * 6.2832) * rr];
@@ -1038,14 +1085,16 @@ function* worldSteps(id) {
   // 다각형 광장: 바닥(6m 바둑판: 달릴 때 땅이 지나가는 게 보이게) · 폭이 뚝 바뀌는 자리의 바닥 · 둘레 연석 · 섬 둘레 연석 · 섬 사이 갈래의 화살표
   const gy = (x, z, y) => Track.groundAt(T, x, z, null, o, y);
   const ay = (A, x, z) => { if (!A.C) return A.y; const y = gy(x, z), v = Track.stripY(A, x, z); return Math.abs(v - y) > 2 ? v : y; }; // 광장 · 홈의 바닥 높이 (홈 끝이 옆을 지나는 다른 구간에 더 가까워도 그 길의 높이)
-  // 다각형 둘레를 0.5m씩 나눠서, 다른 길 · 광장과 겹쳐 뚫려 있는 자리를 뺀 조각마다 f(변 번호, 시작 비율, 끝 비율, 둘레를 따라 잰 거리)
-  const rim = (A, f) => {
+  // 다각형 둘레를 0.5m씩 나눠서, 다른 길 · 광장과 겹쳐 뚫려 있는 자리를 뺀 조각마다 f(변 번호, 시작 비율, 끝 비율, 둘레를 따라 잰 거리). 한 변에서 색(m미터마다 바뀜)이 같은 이웃 조각은 하나로 모아서 줌
+  const rim = (A, m, f) => {
     let u = 0;
     for (let e = 0; e < A.n; e++) {
       const p = A.pts[e], q = A.pts[(e + 1) % A.n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), u0 = u; u += l;
       if (A.skip && A.skip[e]) continue;
-      const n = Math.max(1, Math.round(l / 0.5));
-      for (let k = 0; k < n; k++) { const m = (k + 0.5) / n, x = p[0] + (q[0] - p[0]) * m, z = p[1] + (q[1] - p[1]) * m; if (!openAt(A, x, z)) f(e, k / n, (k + 1) / n, u0 + l * m); }
+      const n = Math.max(1, Math.round(l / 0.5)); let k0 = -1, c0 = 0; const flush = (k) => { if (k0 >= 0) f(e, k0 / n, k / n, u0 + l * (k0 + 0.5) / n); k0 = -1; };
+      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; if (openAt(A, x, z)) { flush(k); continue; }
+        const c = Math.floor((u0 + l * t) / m); if (A.C || c !== c0) flush(k); if (k0 < 0) { k0 = k; c0 = c; } } // (A.C = 길 높이를 따르는 홈: 0.5m 그대로)
+      flush(n);
     }
   };
   const openAt = (A, x, z) => {
@@ -1072,16 +1121,17 @@ function* worldSteps(id) {
     yield;
     if (!A.C) tiles(A.pts, A.y, 0.004, skinFor(A) ? skinFor(A).floor : road);
     else { // 폭이 뚝 바뀌는 자리: 적은 폭 그대로의 바닥
-      const C = A.C, at = (s, d) => { const u = s / C.ds, i = Math.floor(u + 1e-9), t = u - i, a = P3(C, i, d, 0), b = P3(C, i + 1, d, 0); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + (C === T ? 0.006 : 0.03), a[2] + (b[2] - a[2]) * t]; };
+      const C = A.C, at = (s, d) => { const u = s / C.ds, i = Math.floor(u + 1e-9), t = u - i, a = S3(C, i, d, 0), b = S3(C, i + 1, d, 0); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + (C === T ? 0.006 : 0.03), a[2] + (b[2] - a[2]) * t]; };
       for (let k = 0; k + 1 < A.strip.length; k++) { const a = A.strip[k], b = A.strip[k + 1], sk = skinOf(C, a[0] + 0.1); if (b[0] - a[0] > 0.01 && sk) { tile4(sk.floor, at(a[0], a[1]), at(a[0], -a[2]), at(b[0], b[1]), at(b[0], -b[2]), a[1], -a[2], b[1], -b[2], a[0], b[0]); continue; }
         if (b[0] - a[0] > 0.01) quad(at(a[0], a[1]), at(a[0], -a[2]), at(b[0], b[1]), at(b[0], -b[2]), C === T || C.road ? road[Math.floor(a[0] / 6) & 1] : dirt[Math.floor(a[0] / 4) & 1]); }
     }
     const sk = A.C ? skinOf(A.C, A.strip[0][0] + 0.1) : skinFor(A), kerbA = sk ? sk.kerb : kerb, inn = Track.polyOffset(A, -1.2), out = Track.polyOffset(A, 0.3);
-    rim(A, (e, f0, f1, u) => { const n = (e + 1) % A.n, a = lerp2(out[e], out[n], f0), b = lerp2(out[e], out[n], f1), c = lerp2(inn[e], inn[n], f0), d = lerp2(inn[e], inn[n], f1), y = ay(A, (c[0] + d[0]) / 2, (c[1] + d[1]) / 2);
+    rim(A, 3, (e, f0, f1, u) => { const n = (e + 1) % A.n, a = lerp2(out[e], out[n], f0), b = lerp2(out[e], out[n], f1), c = lerp2(inn[e], inn[n], f0), d = lerp2(inn[e], inn[n], f1), y = ay(A, (c[0] + d[0]) / 2, (c[1] + d[1]) / 2);
       quad([a[0], y + 0.045, a[1]], [b[0], y + 0.045, b[1]], [c[0], y + 0.045, c[1]], [d[0], y + 0.045, d[1]], kerbA[Math.floor(u / 3) % 2]); });
   }
   for (const A of T.islands) { const a = Track.polyOffset(A, 0), b = Track.polyOffset(A, 0.9);
     for (let e = 0; e < A.n; e++) { const n = (e + 1) % A.n, l = Math.hypot(a[n][0] - a[e][0], a[n][1] - a[e][1]), m = Math.max(1, Math.round(l / 1.5)); for (let k = 0; k < m; k++) { const p = [lerp2(b[e], b[n], k / m), lerp2(b[e], b[n], (k + 1) / m), lerp2(a[e], a[n], k / m), lerp2(a[e], a[n], (k + 1) / m)]; quad(...p.map((q) => [q[0], A.y + 0.05, q[1]]), (skinFor(A) ? skinFor(A).kerb : kerb)[k % 2]); } } }
+  yield* Track.routeSteps(T); // (T.routes는 처음 읽을 때 계산함: 오래 걸려서 여기서 나눠서 해 둠)
   { const put = [], ar = col('#ffe9a3'); // 섬 사이로 난 갈래마다 노란 화살표 (어디로 갈 수 있는지 보이게)
     for (const G of T.routes) for (const R of G.list) for (let i = 16; i < R.N - 12; i += 11) {
       const C = G.k < 0 ? T : T.links[G.k], x = R.xs[i], z = R.zs[i]; if (put.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; put.push([x, z]);
@@ -1124,8 +1174,15 @@ function* worldSteps(id) {
   };
   const nearRail = (x, z, gap) => { for (const L of T.links) if (L.rail && L.door) { Track.locate(L, x, z, null, 0, od); if (!od.end && Math.abs(od.d) < L.half + gap) return true; } return false; };
   const bars = new Map([T, ...T.links].map((C) => [C, new Uint8Array(C.N)])); // 벽이 그려진 자리 (1 = 왼쪽, 2 = 오른쪽): 벽 위에 붙이는 화살표 판이 씀
+  const up = (q, h) => [q[0], q[1] + h, q[2]];
+  // 벽 바깥의 옹벽: A = 길 높이의 바깥 점들(곧게 늘어섬), 위는 벽 윗면까지 · 아래는 땅까지. 땅 모양이 있는 코스는 점마다 땅에 맞춘 높이를 재서, 곧게 이어도 40cm 안에 드는 데까지만 한 장으로 (땅속으로 1.2m 묻혀 있어서 그만큼은 안 드러남)
+  const skirt = (A, color) => {
+    if (!land) A = [A[0], A[A.length - 1]];
+    const F = A.map((q) => (land ? land.foot(q) : -0.1)), off = (i, j) => { for (let k = i + 1; k < j; k++) if (Math.abs(F[i] + (F[j] - F[i]) * (k - i) / (j - i) - F[k]) > 0.4) return true; return false; };
+    for (let i = 0, j; i < A.length - 1; i = j) { j = A.length - 1; while (off(i, j)) j--; quad([A[i][0], F[i], A[i][2]], [A[j][0], F[j], A[j][2]], up(A[i], WH), up(A[j], WH), color, wp, wc); }
+  };
   const walls = function* (C) {
-    const n = C.open ? C.N - 1 : C.N, bar = bars.get(C);
+    const n = C.open ? C.N - 1 : C.N, bar = bars.get(C), lane = lanes(C);
     for (let i = 0; i < n; i++) for (const sg of [1, -1]) {
       if (!(i & 15) && sg > 0) yield;
       if (C === T && (Track.hidden(T, i * T.ds) || (T.rail && T.rail[i]) || (T.belt && T.belt[i]))) continue; // (레일 · 컨베이어 구간에는 벽이 없음)
@@ -1138,24 +1195,25 @@ function* worldSteps(id) {
       if (C === T && hasX && inCross(i, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0.3)) continue; // 네거리 안: 가로지르는 길 위에는 벽을 안 세움 (내가 달리는 쪽에만 빛 울타리를 보여 줌)
       bar[i] |= sg > 0 ? 1 : 2;
       const a2 = P3(C, i, sg * (hA + 0.6), 0), b2 = P3(C, i + 1, sg * (hB + 0.6), 0), k = Math.floor(i * C.ds / 4) % 2, sk = skinOf(C, i * C.ds), wallC = sk ? sk.wall : wall, topC = sk ? sk.top : top, bankC = sk ? sk.bank : bank;
-      const up = (q, h) => [q[0], q[1] + h, q[2]], low = (q) => [q[0], land ? land.foot(q) : -0.1, q[2]];
-      if (C === T && T.hasRoll && (T.wp[i] || T.wp[(i + 1) % N])) { // 말린 길의 벽: 면에 수직으로 세움 (안팎 두 면)
+      if (C === T && T.hasRoll && (T.wp[i] || T.wp[(i + 1) % N])) { // 말린 길의 벽: 면에 수직으로 세움
         const aT = P3(C, i, sg * (hA + 0.05), WH), bT = P3(C, i + 1, sg * (hB + 0.05), WH), a2T = P3(C, i, sg * (hA + 0.6), WH), b2T = P3(C, i + 1, sg * (hB + 0.6), WH);
-        quad(a, b, aT, bT, wall[k], wp, wc); quad(b, a, bT, aT, wall[k], wp, wc); quad(aT, bT, a2T, b2T, top[k], wp, wc); quad(bT, aT, b2T, a2T, top[k], wp, wc); quad(a2, b2, a2T, b2T, bank[k], wp, wc); quad(b2, a2, b2T, a2T, bank[k], wp, wc);
+        quad(a, b, aT, bT, wall[k], wp, wc); quad(aT, bT, a2T, b2T, top[k], wp, wc); quad(a2, b2, a2T, b2T, bank[k], wp, wc);
         continue;
       }
       const dr = C === T && doorOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2);
-      quad(a, b, up(a, WH), up(b, WH), dr ? doorC[i % 2] : wallC[k], wp, wc);
-      quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), dr ? doorC[(i + 1) % 2] : topC[k], wp, wc);
-      if (T.ledge && Math.min(a[1], b[1]) > 2.5 && (!land || land.slim || (sk && sk.thin))) quad(up(a2, -DECK), up(b2, -DECK), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 떠 있는 길: 길판 두께만큼만
-      else if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) quad(up(a2, -0.8), up(b2, -0.8), up(a2, WH), up(b2, WH), bankC[k], wp, wc); // 다리 옆판
-      else if (a[1] > 0.06 || b[1] > 0.06) quad(low(a2), low(b2), up(a2, WH), up(b2, WH), bankC[k], wp, wc);
+      // (같은 색이 이어지는 칸은 한 장으로: lanes. 안쪽 면은 가장자리에서 5cm, 바깥 면은 60cm 밖)
+      const row = (id, color, e0, h0, e1) => lane.put(id + sg, i, color, (p, q) => quad(E3(C, p, sg, e0, h0), E3(C, q, sg, e0, h0), E3(C, p, sg, e1, WH), E3(C, q, sg, e1, WH), color, wp, wc)), bc = bankC[k];
+      row('in', dr ? doorC[i % 2] : wallC[k], -0.05, 0, -0.05); row('top', dr ? doorC[(i + 1) % 2] : topC[k], -0.05, WH, -0.6);
+      if (T.ledge && Math.min(a[1], b[1]) > 2.5 && (!land || land.slim || (sk && sk.thin))) row('deck', bc, -0.6, -DECK, -0.6); // 떠 있는 길: 길판 두께만큼만
+      else if (T.layered && ((C === T && selfOver(i)) || overRoad(C, (a2[0] + b2[0]) / 2, (a2[2] + b2[2]) / 2, (a[1] + b[1]) / 2))) row('bridge', bc, -0.6, -0.8, -0.6); // 다리 옆판
+      else if (a[1] > 0.06 || b[1] > 0.06) lane.put('bank' + sg, i, bc, (p, q) => skirt(Array.from({ length: q - p + 1 }, (_, k) => E3(C, p + k, sg, -0.6, 0)), bc));
     }
+    lane.end();
   };
   yield* walls(T); for (const L of T.links) if (!L.rail) yield* walls(L);
-  if (T.ledge) for (const C of [T, ...T.links]) { // 떠 있는 길의 밑면 (아래층에서 올려다보면 천장). 2m마다 한 칸, 색이 번갈아 바뀌는 들보 무늬
+  if (T.ledge) for (const C of [T, ...T.links]) { // 떠 있는 길의 밑면 (아래층에서 올려다보면 천장). 4m마다 색이 번갈아 바뀌는 들보 무늬
     const n = C.open ? C.N - 1 : C.N, on = (i) => i < n && !(C === T ? Track.hidden(T, i * T.ds) || (T.gap && T.gap[i]) : !L_shown(C, i)); // 길바닥이 그려진 1m 칸
-    const e = (k, d) => { k %= C.N; const q = P3(C, k, d, 0); return [q[0], C.ys[k] - DECK, q[2]]; }, W = (k, sg) => sg * ((sg > 0 ? C.hl : C.hr)[k % C.N] + 0.6);
+    const e = (k, d) => { const q = S3(C, k, d, 0); return [q[0], S3(C, k, 0, 0)[1] - DECK, q[2]]; }, W = (k, sg) => sg * ((sg > 0 ? C.hl : C.hr)[k % C.N] + 0.6);
     const free = (k, d) => { const q = e(k, d); Track.locate(T, q[0], q[2], null, 0, o, q[1]); return Math.abs(o.d) >= sideOf(T, o) || Math.abs(Track.yAt(T, o.s) - q[1]) >= 1.6; }, memo = [];
     const span = (k) => memo[k] || (memo[k] = (() => { const l = W(k, 1), r = W(k, -1); if (C === T) return [l, r, 1]; const fl = free(k, l), fr = free(k, r); if (fl && fr) return [l, r, 1]; if (!fl && !fr) return [0, 0, 0]; // 본 길과 만나는 자리: 갈림길의 밑면이 본 길 위로 올라오지 않게, 본 길 밖으로 나온 쪽만 [왼 끝, 오른 끝, 1이면 통째]
       let p = fl ? l : r, q = fl ? r : l; for (let n = 0; n < 5; n++) { const m = (p + q) / 2; if (free(k, m)) p = m; else q = m; } return fl ? [l, p, 0] : [p, r, 0]; })());
@@ -1163,7 +1221,7 @@ function* worldSteps(id) {
     for (let i = 0, j; i < n; i = j) {
       if (!(i & 15)) yield;
       j = i + 1; if (!on(i) || C.ys[i] < 2.5) continue;
-      if (!(i & 1) && on(j) && !bent(i) && span(i)[2] && span(i + 2)[2]) j = i + 2; // (끊긴 곳의 끝 · 꺾인 곳 · 본 길과 만나는 곳만 길바닥처럼 1m로 나눔)
+      if (span(i)[2]) { while ((j & 3) && on(j) && !creased(C, j) && span(j + 1)[2]) j++; if (j === i + 1 && !(i & 1) && on(j) && !bent(i) && span(i + 2)[2]) j = i + 2; } // (곧은 곳은 색이 바뀌는 4m까지 한 장. 끊긴 곳의 끝 · 꺾인 곳 · 본 길과 만나는 곳만 길바닥처럼 1m로 나눔)
       const A = span(i), Z = span(j); if (A[0] === A[1] || Z[0] === Z[1]) continue;
       const sk = skinOf(C, i * C.ds), bc = (sk ? sk.bank : bank)[(i >> 2) & 1]; quad(e(i, A[0]), e(i, A[1]), e(j, Z[0]), e(j, Z[1]), bc.clone().multiplyScalar(0.72), wp, wc);
     }
@@ -1175,7 +1233,7 @@ function* worldSteps(id) {
       Track.locate(T, mx, mz, null, 0, o); let open = Math.abs(o.d) < sideOf(T, o) - 0.2 && Math.abs(Track.yAt(T, o.s) - pl.y) < Track.LAYER;
       for (const L of T.links) if (!open && !L.rail) { Track.locate(L, mx, mz, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(L, o) - 0.2) open = true; }
       if (open) continue;
-      const a2 = at(k, pl.r + 0.6), b2 = at(k + 1, pl.r + 0.6), up = (q, h) => [q[0], q[1] + h, q[2]];
+      const a2 = at(k, pl.r + 0.6), b2 = at(k + 1, pl.r + 0.6);
       quad(a, b, up(a, WH), up(b, WH), wall[(k >> 1) % 2], wp, wc); quad(up(a, WH), up(b, WH), up(a2, WH), up(b2, WH), top[(k >> 1) % 2], wp, wc);
       if (pl.y > 0.06) quad([a2[0], land ? land.foot(a2) : -0.1, a2[2]], [b2[0], land ? land.foot(b2) : -0.1, b2[2]], up(a2, WH), up(b2, WH), bank[(k >> 1) % 2], wp, wc);
     }
@@ -1183,11 +1241,11 @@ function* worldSteps(id) {
   for (const A of T.areas) { // 다각형 광장 둘레의 벽 (길이 드나드는 자리는 비워 둠)
     yield;
     const p0 = Track.polyOffset(A, 0.05), p1 = Track.polyOffset(A, 0.6), sk = A.C ? skinOf(A.C, A.strip[0][0] + 0.1) : skinFor(A), wallA = sk ? sk.wall : wall, topA = sk ? sk.top : top, bankA = sk ? sk.bank : bank;
-    rim(A, (e, f0, f1, u) => {
+    rim(A, 4, (e, f0, f1, u) => {
       const n = (e + 1) % A.n, a = lerp2(p0[e], p0[n], f0), b = lerp2(p0[e], p0[n], f1), a2 = lerp2(p1[e], p1[n], f0), b2 = lerp2(p1[e], p1[n], f1), k = Math.floor(u / 4) % 2;
       const ya = ay(A, a[0], a[1]), yb = ay(A, b[0], b[1]), v = (p, y) => [p[0], y, p[1]];
       quad(v(a, ya), v(b, yb), v(a, ya + WH), v(b, yb + WH), wallA[k], wp, wc); quad(v(a, ya + WH), v(b, yb + WH), v(a2, ya + WH), v(b2, yb + WH), topA[k], wp, wc);
-      if (ya > 0.06 || yb > 0.06) quad(v(a2, land ? land.foot(v(a2, ya)) : -0.1), v(b2, land ? land.foot(v(b2, yb)) : -0.1), v(a2, ya + WH), v(b2, yb + WH), bankA[k], wp, wc);
+      if (ya > 0.06 || yb > 0.06) { const m = Math.max(1, Math.round(Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) / 0.6)); skirt(Array.from({ length: m + 1 }, (_, q) => v(lerp2(a2, b2, q / m), ya + (yb - ya) * q / m)), bankA[k]); }
     });
   }
   // 광장과 길이 나란히 살짝만 겹친 자리(1.5m 안): 차 한 대가 걸쳐 설 수 없어 넘어가지 못하는데 둘 다 '열린 곳'이라 벽이 안 그려짐 → 겹친 띠 한가운데에 얇은 칸막이를 그림 (안 보이는 벽이 되지 않게)
@@ -1224,7 +1282,7 @@ function* worldSteps(id) {
   yield;
   if (land) land.bank = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return sk ? sk.bank : bank; }; // (thin: 얇은 길판 옷을 입은 자리는 끊긴 끝 · 벽 없는 쪽의 옆면도 땅까지 안 내려감 → 아래층 길을 안 막음)
   if (land && !land.slim) land.thin = (C, s) => { const sk = skinOf(C, Math.min(Math.max(s, 0), C.len - 0.1)); return !!(sk && sk.thin); };
-  if (T.hasCliff) buildCliffs(T, th, sunk, P3, land);
+  if (T.hasCliff) yield* buildCliffs(T, th, sunk, S3, land);
   yield;
 
   // 굽이 표지판: ㄱ자 · U턴 바깥쪽 벽 위에 화살표
@@ -1579,6 +1637,7 @@ function* worldSteps(id) {
     if (built.ground && built.ground(x, z) === null) return false; // (장식이 땅 높이를 정한 코스: 물 · 옹벽 자리)
     return true; }; // (레일 옆은 넉넉히 비움: 레일을 타고 가는 화면을 나무가 덮지 않게)
   townView = town ? yield* town.build({ THREE, T, th, world, spinners, flows, vcMat, canvasTex, built, spots, free, hwAt, addCut, lite, land }) : null; // 사막 도시 (towndeco.js)
+  { const f = world.userData.before; if (f) scene.onBeforeRender = (r, s, cam) => f(cam); } // 앞 화면 · 뒤 화면 · 중계마다 그리기 직전에 그 카메라로 부름 (먼 나무 고르기: dragondeco.js)
   yield;
   yield* addMerged('props', parts);
   if (!th.campus) for (let s = 8; s < T.len; s += 15) for (const sg of [1, -1]) {
@@ -1631,7 +1690,7 @@ function* worldSteps(id) {
   if (th.river) { // 강: 코스를 가로지르는 물길 (길은 그 위를 다리처럼 건넘)
     const rp = [], rc = [], blue = col(th.river.color || '#3aa7e8'), x = th.river.x, hw2 = th.river.w / 2;
     quad([x + hw2, 0.004, z0 - 200], [x - hw2, 0.004, z0 - 200], [x + hw2, 0.004, z1 + 200], [x - hw2, 0.004, z1 + 200], blue, rp, rc);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); g.computeVertexNormals(); const rm = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: !sunk })); if (sunk) rm.renderOrder = -9; rm.name = 'river'; world.add(rm); // (강도 잔디와 같은 땅바닥)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); const rm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, color: flatLit, depthWrite: !sunk })); if (sunk) rm.renderOrder = -9; rm.name = 'river'; world.add(rm); // (강도 잔디와 같은 땅바닥)
   }
   if (th.houses) { // 길가의 집들 (나무 몇 그루 자리에)
     const hp = [], wallsC = ['#f3e2c0', '#f6d6c8', '#dfe9f2', '#f1efe6'], roofs = ['#d9534a', '#3f7fd6', '#e8963a', '#6aa84f'];
@@ -1657,8 +1716,13 @@ function* worldSteps(id) {
   skidInit(); // 타이어 자국 (코스가 바뀌면 새로)
   // 안 움직이는 것은 자리를 한 번만 계산해 둠 (three는 원래 매 화면 모든 것의 자리를 다시 계산함)
   { const live = new Set([...movers.map((q) => q.mesh), ...spinners, ...devs.trains.flatMap((d) => d.meshes), ...devs.xings.flatMap((d) => d.arms), ...devs.gates.map((d) => d.door), ...devs.presses.map((d) => d.block)]);
-    world.traverse((q) => { if (live.has(q) || q.name === 'sky') return; q.updateMatrix(); q.matrixAutoUpdate = false; }); }
-  world.updateMatrixWorld(true); scene.add(world);
+    world.traverse((q) => { if (live.has(q) || q.name === 'sky') return; q.updateMatrix(); q.matrixAutoUpdate = false; });
+    world.updateMatrixWorld(true); yield;
+    // 뒤 화면이 안 보이는 덩어리를 거를 때 쓰는 상자 (drawRear): 안 움직이는 덩어리마다 [가운데 x, y, z, 반 크기 x, y, z]
+    if (!th.campus) { const list = [], b3 = new THREE.Box3(), at = new THREE.Vector3(), sz = new THREE.Vector3(), box = []; world.traverse((q) => { if (q.isMesh && q.frustumCulled && !live.has(q) && !(bananas && q === bananas.im)) list.push(q); });
+      for (let i = 0; i < list.length; i++) { if (!(i & 7)) yield; const q = list[i], g = q.isInstancedMesh ? q : q.geometry; if (!g.boundingBox) g.computeBoundingBox(); b3.copy(g.boundingBox).applyMatrix4(q.matrixWorld); b3.getCenter(at); b3.getSize(sz); box.push(at.x, at.y, at.z, sz.x / 2, sz.y / 2, sz.z / 2); }
+      world.userData.still = { list, box: new Float32Array(box) }; } }
+  scene.add(world);
   [scene.fog.near, scene.fog.far] = (lite ? SEE.lite : SEE.full).fog;
   camera.far = scene.fog.far + 5; camera.updateProjectionMatrix(); // 안개가 끝나는 곳부터는 모두 하늘색이라 그 너머는 안 그림 (하늘 그림은 towndeco.js가 이 거리 안에 맞춰 놓음)
 
@@ -1729,17 +1793,31 @@ function* worldSteps(id) {
   if (th.campus && window.Campus) yield* joinCampus(th.campus);
   worldKey = keyOf(id, lite);
 }
-// 원본 캠퍼스 붙이기: 묶음(몇 MB)을 받는 동안 기다렸다가 붙임. 못 기다리고 경기가 시작되면(rushing) 길부터 보여 주고 다 받는 대로 붙임
+// 원본 캠퍼스 붙이기: 묶음(몇 MB)을 받는 동안 기다렸다가 붙임. 다 못 붙이고 경기가 시작되면(rushing) 길부터 보여 주고, 나머지는 달리는 동안 조금씩 해서(late, chores) 다 되면 한 화면에 바꿈
 function* joinCampus(q) {
-  const mine = world, light = lite; let pack = null, bad = false, late = false;
-  const put = function* () { const v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light }); if (world !== mine) { v.dispose(); return; } v.dress(mine); v.group.traverse((o) => o.updateMatrix()); mine.add(v.group); v.group.updateMatrixWorld(true); yield; v.shadows(); campus = v;
+  const it = campusSteps(q.set, world, lite);
+  try { for (;;) { if (rushing) { late = { it, at: 0 }; return; } const r = it.next(); if (r.done) return; yield r.value; } } finally { if (!late || late.it !== it) it.return(); }
+}
+function* campusSteps(set, mine, light) {
+  let pack = null, bad = null, v = null, open = true, done = false;
+  try {
+    for (let n = 0; !pack; n++) { // 못 받으면 조금 뒤에 다시 (다섯 번까지)
+      bad = null; window.Campus.open(set).then((p) => { if (open) pack = p; else p.close(); }, (e) => { bad = e || true; });
+      while (!pack && !bad) yield 40;
+      if (bad) { console.warn('캠퍼스를 못 받음', bad); if (n >= 4) return; yield 1500 * (n + 1); }
+    }
+    v = yield* window.Campus.steps({ THREE, renderer, T, pack, lite: light });
+    const G = v.group; G.name = 'campus-wait'; G.visible = false; G.traverse((o) => o.updateMatrix()); mine.add(G); G.updateMatrixWorld(true); yield;
+    yield* v.shade();
+    // 셰이더와 그래픽 카드로 보내기까지 미리 끝내 놓고, 다 되면 한 화면에 바꿈
+    const coat = v.paint(mine), all = []; G.traverse((o) => { if (o.isMesh) all.push(o); }); yield* warm(all, G); yield* warm(coat.list.map((q) => q[0]), null, new Map(coat.list));
+    coat.put(); G.name = 'campus'; G.visible = true; campus = v; done = true;
     scene.background = new THREE.Color().setRGB(...v.fogC, THREE.SRGBColorSpace); scene.fog.color.copy(scene.background); [scene.fog.near, scene.fog.far] = [420, light ? 1400 : 2600]; camera.far = v.far; camera.updateProjectionMatrix();
     if (mine.userData.fit) { yield; const gs = v.list.filter((q) => q && q.name === 'campus-ground'), ray = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), p = new THREE.Vector3(); yield* mine.userData.fit((x, z) => { ray.set(p.set(x, 1e3, z), dn); const h = ray.intersectObjects(gs, false); return h.length ? h[0].point.y : -1e9; }); } // 갈림길 이름판을 땅 높이에 맞춤
-  };
-  window.Campus.load(q.set).then((p) => { pack = p; if (late && world === mine) for (const it = put(); !it.next().done;); }, (e) => { bad = true; console.warn('캠퍼스를 못 받음', e); });
-  while (!pack && !bad && !rushing) yield 40;
-  if (pack) yield* put(); else late = true;
+  } catch (e) { if (done) throw e; console.warn('캠퍼스를 못 붙임', e); }
+  finally { open = false; if (!done) { if (v) { mine.remove(v.group); v.dispose(); } else if (pack) pack.close(); } }
 }
+const dropLate = () => { if (late) { late.it.return(); late = null; } };
 
 // 속도선: 화면 가장자리에서 뒤로 흐르는 흰 줄. 빠를수록 · 부스터 중일수록 진해짐
 let speedFx = null;
@@ -1777,9 +1855,26 @@ function updateSpeedFx(sp, boostK, dt) {
 // 좌우는 카메라의 투영을 뒤집어서 바꿈. 그러면 세모의 앞뒤도 뒤집히므로, 그리는 동안만 '앞면'의 방향을 반대로 알려 줌 (mirror)
 let rear = null, rearOn = false, rearUntil = 0;
 function makeRear() {
-  const cam = new THREE.PerspectiveCamera(56, 384 / 168, 0.3, 220), gl = renderer.getContext(), set = gl.frontFace.bind(gl), flip = (m) => (m === gl.CW ? gl.CCW : gl.CW); let last = gl.getParameter(gl.FRONT_FACE), on = false;
+  const cam = new THREE.PerspectiveCamera(56, 384 / 168, 0.3, 220), gl = renderer.getContext(), set = gl.frontFace.bind(gl), flip = (m) => (m === gl.CW ? gl.CCW : gl.CW); let last = gl.CCW, on = false;
+  renderer.state.setFlipSided(false); // three가 아는 '앞면'을 처음 값(CCW)으로 맞춤 (그래픽 카드에 물어보면 답이 올 때까지 멈칫함)
   gl.frontFace = (m) => { last = m; set(on ? flip(m) : m); };
-  rear = { cam, mirror: (v) => { on = v; set(v ? flip(last) : last); } };
+  // 손톱만 한 화면에 코스를 통째로 다시 그리지 않게, 안 보이는 덩어리를 그리는 동안만 끔 (trim → 그리기 → back이 끈 것을 그대로 켬)
+  //  평소 코스: 상자(worldSteps의 still)가 화면 밖이거나 안개 너머인 것(three는 둥근 공으로 어림해서 많이 놓침)과, 50m보다 먼 자잘한 장식
+  //  원본 캠퍼스: 60m보다 먼 유리와 실내. 땅 · 운동장 그림 · 언덕 · 나무 · 하늘 · 건물 겉은 그대로
+  const off = [], pl = new Float64Array(24); let n = 0; const hide = (m) => { m.visible = false; off[n++] = m; }, plane = (k, x, y, z, w) => { pl[k] = x; pl[k + 1] = y; pl[k + 2] = z; pl[k + 3] = w; };
+  const beyond = (dx, dy, dz, hx, hy, hz, r) => { const x = Math.max(0, Math.abs(dx) - hx), y = Math.max(0, Math.abs(dy) - hy), z = Math.max(0, Math.abs(dz) - hz); return x * x + y * y + z * z > r * r; }; // 상자의 가장 가까운 점이 r보다 먼지
+  rear = { cam, mirror: (v) => { on = v; set(v ? flip(last) : last); }, back: () => { while (n) off[--n].visible = true; },
+    trim() {
+      const p = cam.position;
+      if (campus) { for (const m of campus.list) { if (!m || !m.visible || !m.userData.c) continue; const { cat, c, h } = m.userData.c; if ((cat === 'glass' || cat === 'int' || cat === 'glassi') && beyond(c[0] - p.x, c[1] - p.y, c[2] - p.z, h[0], h[1], h[2], 60)) hide(m); } return; }
+      const S = world.userData.still; if (!S) return;
+      cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * cam.aspect, B = S.box; // 화면의 면 여섯: 먼 쪽 · 카메라 뒤 · 좌우 · 위아래 (안쪽을 보는 방향, 그보다 작으면 바깥)
+      plane(0, e[8], e[9], e[10], -cam.far); plane(4, -e[8], -e[9], -e[10], 0); for (let k = 0; k < 8; k += 4) { const g = k ? 1 : -1; plane(8 + k, g * e[0] - tx * e[8], g * e[1] - tx * e[9], g * e[2] - tx * e[10], 0); plane(16 + k, g * e[4] - ty * e[8], g * e[5] - ty * e[9], g * e[6] - ty * e[10], 0); }
+      for (let i = 0, o = 0; i < S.list.length; i++, o += 6) { const m = S.list[i]; if (!m.visible) continue;
+        const dx = B[o] - p.x, dy = B[o + 1] - p.y, dz = B[o + 2] - p.z, hx = B[o + 3], hy = B[o + 4], hz = B[o + 5]; let out = m.userData.kind === 'fine' && beyond(dx, dy, dz, hx, hy, hz, 50);
+        for (let k = 0; k < 24 && !out; k += 4) out = dx * pl[k] + dy * pl[k + 1] + dz * pl[k + 2] + Math.abs(pl[k]) * hx + Math.abs(pl[k + 1]) * hy + Math.abs(pl[k + 2]) * hz < pl[k + 3]; // 상자가 통째로 그 면의 바깥쪽인지
+        if (out) hide(m); }
+    } };
 }
 function drawRear(x, y, z, yaw, t) {
   // 뒤 2~30m, 옆 13m 안에 달리는 차가 있는지
@@ -1807,7 +1902,7 @@ function drawRear(x, y, z, yaw, t) {
   const kv = myKart.group.visible, sf = speedFx.obj.visible; myKart.group.visible = false; speedFx.obj.visible = false; fleetCount(fleet.back); // (내 차는 빼고)
   scene.matrixWorldAutoUpdate = false; // 자리는 방금 본 화면을 그리며 다 계산했음
   renderer.setViewport((gw - w) / 2, gh - top - h, w, h); renderer.setScissor((gw - w) / 2, gh - top - h, w, h); renderer.setScissorTest(true);
-  rear.mirror(true); renderer.render(scene, cam); rear.mirror(false);
+  rear.trim(); rear.mirror(true); renderer.render(scene, cam); rear.mirror(false); rear.back();
   renderer.setScissorTest(false); renderer.setViewport(0, 0, gw, gh);
   scene.matrixWorldAutoUpdate = true; fog.near = n0; fog.far = n1; myKart.group.visible = kv; speedFx.obj.visible = sf; fleetCount(fleet.n);
 }
@@ -1816,6 +1911,13 @@ function initRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias: PC || (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' });
   renderer.domElement.className = castEl ? 'cast' : 'view';
   (castEl || root).insertBefore(renderer.domElement, (castEl || root).firstChild);
+  // 그래픽 카드가 한 번 끊겼다 돌아옴(다른 앱에 갔다 온 폰): three가 거의 다 다시 보내지만, 캠퍼스 그림은 보낸 뒤 버렸으므로 그 코스는 다시 지음
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (!T) return; const id = running || !job ? T.id : job.key.split('|')[0], th = (Track.DEFS[id] || {}).theme;
+    if (!campus && !late && !(job && th && th.campus)) return; // (대기실에서 짓던 중이어도 이미 보낸 그림은 사라졌음)
+    dropJob(); dropLate(); worldKey = warmed = ''; if (running) need(id, lite); else prepare(id, lite); });
+  renderer.debug.checkShaderErrors = !!window.__real; // 셰이더마다 오류를 물어보면 그래픽 카드가 다 할 때까지 멈춰 기다림 → 시험 도구(tools/browser.js)에서만
+  if (!castEl) makeRear();
   scene = new THREE.Scene();
   scene.background = col(SKY);
   scene.fog = new THREE.Fog(col(SKY), SEE.full.fog[0], SEE.full.fog[1]);
@@ -2083,13 +2185,15 @@ function showOther(o, back, t, dt) {
 }
 
 // ---------- 매 화면 ----------
-function frame() {
+function frame(v) {
   if (!running) return;
   raf = requestAnimationFrame(frame);
+  const beat = v - lastV; if (beat < half) return; lastV = v;
   const t = performance.now();
   const ms = t - lastT; lastT = t;
   let dt = ms / 1000; if (!(dt > 0)) dt = 0; if (dt > 0.25) dt = 0.25;
-  if (ms > 0) tuneQuality(ms, t);
+  if (job || late) { if (!laying(t)) chores(inp.go ? 3 : brewing ? 16 : 8); qt.n = qt.sum = qt.drop = qt.fast = qt.beat = 0; qt.skip = t + 400; } // 대기실에서 못 끝낸 준비를 조금씩 (그동안은 느려도 선명도 탓이 아님)
+  if (ms > 0) tuneQuality(ms, t, beat);
   if (ms > gapMax && ms < 3000) gapMax = ms;
   frames++;
   if (t - fpsAt >= 1000) {
@@ -2104,6 +2208,7 @@ function frame() {
 
   const now = srvNow(), synced = Number.isFinite(now);
   clockOff += dt * 0.3;
+  if (job && worldKey !== job.key) { hud(t, now, 0); return; } // 아직 짓는 중: 출발 숫자만
   inp.go = phase === 'race' && synced && now >= goAt && !finished;
   if (watching && phase === 'result') { if (cast.frame(t, ms)) return; setWatch(false); } // 다시 보기: 주행 계산은 쉼
   if (inp.go && startLevel > 0) { // 출발 부스터 적용
@@ -2191,7 +2296,7 @@ function frame() {
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
-  if (townView) townView(camera, myKart.group.position);
+  camera.userData.rear = rearOn; if (townView) townView(camera, myKart.group.position); // (rear: 뒷거울을 켜 두었는지. cabledeco.js가 뒤쪽 객실도 놓을지 볼 때 씀)
   moveScenery(t);
   for (const o of others.values()) {
     if (o.p.t < 0) { o.kart.group.visible = false; continue; }
@@ -2240,6 +2345,7 @@ function frame() {
   hud(t, now, sp);
   if (itemOn()) items.frame(t, dt, camera);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
+  if (brewing && goAt - now > 1200) return; // 막 짓고 출발한 코스: 미리 그려 보기가 끝날 때까지 하늘색 바탕에 숫자만 셈 (지금 그리면 셰이더 · 그림을 한 번에 다 보내느라 화면이 멈춤)
   drawFleet(); if (campus) campus.tick(camera);
   renderer.render(scene, camera);
   drawRear(x, y, z, yaw, t);
@@ -2470,39 +2576,85 @@ export function prepare(track, light) {
   dropJob();
   if (!root) buildDom();
   if (!built) { initRenderer(); built = true; }
-  job = { key, it: jobSteps(track, !!light) }; jobTimer = setTimeout(pump, 0);
+  rushing = false; job = { key, it: jobSteps(track, !!light), at: 0 }; jobTimer = setTimeout(pump, 0);
 }
-function* jobSteps(track, light) { const key = keyOf(track, light); lite = light; if (worldKey !== key) yield* worldSteps(track); yield* warmSteps(); warmed = key; if (cast) yield* cast.prepare(); }
+function* jobSteps(track, light) {
+  const key = keyOf(track, light), th = (Track.DEFS[track] || {}).theme; lite = light;
+  if (th && th.campus && window.Campus && (worldKey !== key || !campus)) window.Campus.prefetch(th.campus.set).catch(() => {}); // 캠퍼스 묶음은 길을 짓는 동안 미리 받기 시작
+  if (worldKey !== key) { dropLate(); yield* worldSteps(track); }
+  yield* warmSteps(); warmed = key; if (window.Items && T.id === track) yield* window.Items.boxSteps(T); // (아이템 상자 자리도 미리 셈: 안 하면 출발하는 순간에 한 번에 셈)
+  while (late) yield 60; if (cast) yield* cast.prepare();
+}
 function pump() {
-  if (!job || running) return;
-  const until = performance.now() + SLICE_MS; let r;
-  try { do r = job.it.next(); while (!r.done && !r.value && performance.now() < until); }
-  catch (e) { console.warn('미리 준비하다 멈춤 (시작할 때 다시 지음)', e); dropJob(); return; }
-  if (r.done) job = null; else jobTimer = setTimeout(pump, r.value || 4); // (yield 숫자 = 그만큼(ms) 쉬었다가)
+  if ((!job && !late) || running) return;
+  const wait = chores(SLICE_MS); if (job || late) jobTimer = setTimeout(pump, wait || 4); // (yield 숫자 = 그만큼(ms) 쉬었다가)
+}
+// 남은 준비를 ms만큼만 함: 대기실에서는 pump가, 달리는 동안은 frame이 부름. 다음에 할 때까지 쉬어도 되는 시간(ms)을 돌려줌
+function chores(ms) {
+  const until = performance.now() + ms; let wait = Infinity;
+  for (const q of [late, job]) { // (캠퍼스가 먼저)
+    if (!q) continue; let r = null, t = performance.now();
+    try { while (t >= q.at && t < until) { r = q.it.next(); t = performance.now(); if (r.done) break; if (r.value) q.at = t + r.value; } }
+    catch (e) { console.warn('미리 준비하다 멈춤 (시작할 때 다시 지음)', e); if (q === late) late = null; else dropJob(); continue; }
+    if (r && r.done) { if (q === late) late = null; else job = null; } else wait = Math.min(wait, Math.max(0, q.at - t));
+  }
+  return wait === Infinity ? 0 : wait;
 }
 function dropJob() { clearTimeout(jobTimer); if (job) { job.it.return(); job = null; } }
 export function preparing() { return job ? job.key : ''; } // (시험용)
+export function hurry() { for (let n = 0; late && n < 1e5; n++) { const r = late.it.next(); if (r.done) late = null; else if (r.value) break; } return !late; } // (시험용: 늦게 붙는 캠퍼스를 쉬지 않고 지음. 받거나 그림을 푸는 중이면 false)
 // 지어 둔 코스를 아주 작게(2×2점) 한 번씩 그려 봄: 셰이더 만들기 · 그래픽 카드로 보내기를 미리 끝냄 (안 하면 첫 화면에서 멈칫함).
 // 경기 중에 처음 나타나는 것(불꽃 · 이름표 · 빛기둥 등)은 samples에 견본을 두고 같이 그림. 견본을 계속 들고 있어서 그 셰이더는 지워지지 않음
 const WARM = 31; // 미리 그릴 것만 고르는 층(layers) 번호
-let samples = null;
+let samples = null, brewing = false; // brewing: 미리 그려 보는 중 (출발 전이면 frame이 그동안 진짜 그리기를 미룸)
 function* warmSteps() {
   if (!samples) samples = makeSamples();
-  const cam = new THREE.PerspectiveCamera(60, 2, 0.3, 2000); cam.layers.set(WARM);
-  renderer.compile(scene, cam); yield 150; // 셰이더는 그래픽 카드가 따로 만드니 잠깐 기다림
-  const list = []; scene.traverse((o) => { if (o.isMesh || o.isSprite) list.push(o); });
+  const list = [], done = campus && campus.group; scene.traverse((o) => { if (o.isMesh || o.isSprite) list.push(o); });
+  brewing = true; try { yield* warm(done ? list.filter((o) => o.parent !== done) : list); } finally { brewing = false; } // (캠퍼스는 붙이면서 이미 해 봄)
+}
+// list의 것만 그려 봄. home: 지금 숨겨 둔 묶음이면 그리는 동안만 켬, coat: 아직 안 입힌 새 재질(Map)이면 그리는 동안만 입힘
+function* warm(list, home = null, coat = null) {
+  const cam = new THREE.PerspectiveCamera(60, 2, 0.3, 2000), seen = new Set(), par = renderer.extensions.has('KHR_parallel_shader_compile'); cam.layers.set(WARM);
+  const wear = (o, f) => { if (!coat) return f(); const m = o.material; o.material = coat.get(o); try { f(); } finally { o.material = m; } };
+  for (const o of list) { // 셰이더 만들기를 걸어 둠 (그래픽 카드가 따로 만드니 기다렸다가 씀)
+    const m = coat ? coat.get(o) : o.material, k = [].concat(m).map((q) => q.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor + !!o.isSprite; if (seen.has(k)) continue; seen.add(k);
+    wear(o, () => renderer.compile(o, cam, scene)); yield;
+  }
+  if (par) for (let k = 0; k < 120 && !renderer.info.programs.every((p) => p.isReady()); k++) yield 33; else yield 150;
   for (let i = 0; i < list.length; i += 4) {
-    const some = list.slice(i, i + 4).map((o) => [o, o.visible, o.frustumCulled, o.count]);
-    for (const [o] of some) { o.visible = true; o.frustumCulled = false; o.layers.enable(WARM); if (o.isInstancedMesh && !o.count) o.count = 1; }
+    const some = list.slice(i, i + 4).map((o) => [o, o.visible, o.frustumCulled, o.count, o.geometry && o.geometry.instanceCount, o.material]), on = home && home.visible;
+    if (home) home.visible = true;
+    for (const [o, , , , n] of some) { o.visible = true; o.frustumCulled = false; o.layers.enable(WARM); if (o.isInstancedMesh && !o.count) o.count = 1; if (n === 0) o.geometry.instanceCount = 1; if (coat) o.material = coat.get(o); }
     renderer.setViewport(0, 0, 2, 2); renderer.render(scene, cam); renderer.setViewport(0, 0, gw || 300, gh || 150);
-    for (const [o, v, f, n] of some) { o.visible = v; o.frustumCulled = f; o.layers.disable(WARM); if (o.isInstancedMesh) o.count = n; }
+    for (const [o, v, f, c, n, m] of some) { o.visible = v; o.frustumCulled = f; o.layers.disable(WARM); if (o.isInstancedMesh) o.count = c; if (n === 0) o.geometry.instanceCount = 0; if (coat) o.material = m; }
+    if (home) home.visible = on;
     yield;
   }
 }
 function makeSamples() {
-  const g = new THREE.Group(), k = makeKart('#ffffff', '견본', 0, { tierC: '#ffffff', tierFx: 'bolt', all: true }); g.add(k.group); g.visible = true;
+  const g = new THREE.Group(), k = makeKart('#ffffff', '견본', 0, { tierC: '#ffffff', tierFx: 'bolt', all: true }); g.add(k.group); g.name = 'samples'; g.visible = true;
   g.traverse((o) => { if (o.isMesh || o.isSprite) o.visible = false; });
   scene.add(g); return g;
+}
+
+// 지금 달려야 하는 코스를 대기실에서 다 못 지었을 때: 주행 계산에 쓰는 코스 모양(T)까지만 바로 하고, 나머지는 출발 숫자를 세는 동안 laying이 이어서 지음
+//  미리 그려 보기 · 캠퍼스 붙이기는 달리는 동안에도 조금씩 마저 함 (frame의 chores)
+let layAt = 0;
+function need(id, light) {
+  const key = keyOf(id, light); clearTimeout(jobTimer); layAt = performance.now(); rushing = true;
+  if (!job && (worldKey !== key || warmed !== key)) job = { key, it: jobSteps(id, light), at: 0 };
+  lite = light; if (job) job.at = 0; if (worldKey === key) return;
+  do if (job.it.next().done) break; while (!T || T.id !== id);
+  if (window.__real) finishWorld(); else if (renderer) { renderer.setClearColor((worldKey !== key && scene.background) || SKY); renderer.clear(); } // (__real: 시험 도구의 가짜 시계에서는 예전처럼 한 번에)
+}
+function finishWorld() { while (job && worldKey !== job.key && !job.it.next().done); }
+// 짓는 중이면 참: 한 장에 50ms씩 짓고, 출발 1초 전까지 못 끝냈으면(또는 이미 달리는 경기에 들어왔으면) 남은 것을 한 번에
+function laying(t) {
+  if (!job || worldKey === job.key) return false;
+  const left = goAt - srvNow(), key = job.key, id = T.id;
+  if (phase === 'race' && (left > 1000 || (!Number.isFinite(left) && t - layAt < 800))) chores(50); else finishWorld();
+  if (worldKey !== key && !job) { need(id, lite); finishWorld(); } // (짓다가 오류가 났으면 처음부터 한 번 더)
+  return true;
 }
 
 // ---------- 시작 / 끝 ----------
@@ -2514,9 +2666,7 @@ export function start(a) {
   const snap = api.snap();
   const light = !!snap.settings.lite || !!(api.lite && api.lite()), key = keyOf(snap.track, light); // 가벼운 그래픽: 메인 화면에서 모두에게 켰거나 이 폰에서 켰으면
   if (job && job.key !== key) dropJob(); // (미리 짓던 것이 다른 코스면 버림)
-  if (!job) lite = light;
-  if (worldKey !== key) { const it = job ? job.it : worldSteps(snap.track); rushing = true; while (worldKey !== key && !it.next().done); rushing = false; } // 대기실에서 다 못 지었으면 남은 것을 한 번에
-  dropJob();
+  need(snap.track, light); qt.key = '';
   root.hidden = false; layout();
   const mine = snap.players.find((p) => p.id === api.me().id), mySkin = mine ? mine.skin | 0 : 0;
   if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin || myKart.tier !== tierKey(mine) || myKart.lite !== lite)) { disposeKart(myKart); myKart = null; }
@@ -2534,6 +2684,7 @@ export function start(a) {
 export function stop() {
   running = false; setWatch(false); if (Sfx) Sfx.engineStop();
   clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
+  if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null;
   if (root) { root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
@@ -2544,14 +2695,14 @@ export function stop() {
 export const stage = {
   open(el, pixels) { castEl = el; maxPixels = pixels; api = { me: () => null, send() {} }; }, // prepare보다 먼저 한 번
   ready: (track, light) => built && !job && worldKey === keyOf(track, light) && warmed === worldKey,
-  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey; }, get size() { return gw + 'x' + gh + 'x' + quality; }, get itemview() { return items; }, others,
+  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey + (campus ? '+campus' : ''); }, get size() { return gw + 'x' + gh + 'x' + quality + (job || late ? '|' + lastT : ''); }, get itemview() { return items; }, others,
   sync(snap) { phase = snap.phase; syncOthers(snap); }, // 이번 판에 달리는 차들
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
   // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌
   draw({ now, go, dt, t, eye, aim }) {
-    castOn = true; castAt = now; goAt = go; castEye = eye; fxLeft = go - now;
+    castOn = true; castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
     moveDevices(dt, t); moveScenery(t);
     for (const o of others.values()) {

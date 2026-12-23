@@ -40,7 +40,7 @@ const PICK_SKIP = 3;                                             // 최근에 �
 const AUTO_MS = Number(process.env.AUTO_MS) || 3000;             // 모두 준비한 뒤 저절로 시작하기까지 (맵 밴일 때는 고르는 5초가 있어서 바로 넘어감)
 const DROP_AFTER_MS = 20000;                                     // 대기실에서 연결이 끊긴 사람을 지우기까지
 const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀
-const STATE_GAP_MS = 100;
+const STATE_GAP_MS = 100, LAP_GAP_MS = 1000;                     // 경기 중 전체 상태를 보내는 최소 간격 · 누가 출발선을 지난 것만 알릴 때의 간격 (broadcast)
 // 와이파이 부담 줄이기: 폰이 많을수록 위치를 덜 자주 주고받음. 폰 수 ≤ 앞 숫자면 뒤 간격(ms)으로 (폰 → 서버, 서버 → 폰 모두)
 // 와이파이는 보내는 '개수'가 많을 때 막힘: 폰 8대가 초당 60번씩 주고받으면 공유기를 지나는 소식이 초당 1000개가 넘음 → 20번이면 약 360개.
 // 다른 차는 받은 위치 · 속도로 이어 계산해서 그리므로(kart.js Proxy) 간격이 길어져도 부드럽게 보임. 메인 화면은 같은 컴퓨터라 언제나 매 틱
@@ -192,14 +192,15 @@ function sendState() {
   for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
   for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(head + ',"mine":' + JSON.stringify(mine(p)) + '}');
 }
-// 전체 상태 보내기: 같은 순간에 여러 번 불려도 한 번만. 경기 중에는 0.1초에 최대 한 번.
-let statePending = false, stateSentAt = 0;
-function broadcast() {
-  if (statePending) return;
-  statePending = true;
-  const wait = phase === 'race' ? Math.max(0, stateSentAt + STATE_GAP_MS - Date.now()) : 0;
-  const flush = () => { statePending = false; stateSentAt = Date.now(); sendState(); };
-  if (wait > 0) setTimeout(flush, wait); else setImmediate(flush);
+// 전체 상태 보내기: 같은 순간에 여러 번 불려도 한 번만. 경기 중에는 gap(ms)에 최대 한 번 (빼면 0.1초).
+// 출발선을 지난 것만 알릴 때는 LAP_GAP_MS: 5KB가 넘는 소식이라 8대가 줄지어 선을 지날 때마다 보내면 폰이 멈칫함. 바퀴 · 순위는 위치 소식('w')에, 바퀴 시간은 'lap' · 'pb' · 'rec'에 따로 있어서 늦어도 보이는 것은 그대로
+let stateDue = 0, stateTimer = null, stateSentAt = 0; // stateDue: 보내기로 한 시각 (0 = 없음)
+function broadcast(gap) {
+  const t = now(), due = phase === 'race' ? Math.max(t, stateSentAt + (gap || STATE_GAP_MS)) : t;
+  if (stateDue && stateDue <= due) return; // 이미 그 전에 보내기로 함
+  clearTimeout(stateTimer); stateDue = due; // (나중에 보내기로 했던 것이 있으면 앞당김: 완주 · 나감 · 경기 끝은 기다리지 않게)
+  const flush = () => { stateDue = 0; stateSentAt = now(); sendState(); };
+  if (due > t) stateTimer = setTimeout(flush, due - t); else setImmediate(flush);
 }
 
 // 지금 연결된 폰 수에 맞는 주고받기 간격
@@ -568,6 +569,9 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   const list = [...players.values()].filter((p) => p.connected);
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
+  // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 레이싱 라인(그걸 타는 봇만) · 아이템 상자 자리
+  if (list.some((p) => p.bot)) { T.routes; if (BOT_LEVELS[settings.botLevel].line) Kart.raceLine(T, T); } // (T.routes는 읽기만 해도 계산됨)
+  if (settings.item) Items.boxes(T);
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
   T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
@@ -647,7 +651,7 @@ function onCarState(p, m) {
   if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = !hazy && !prev.hazy && before + s < 60; }
   if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 결승선을 넘은 순간도 지난 두 위치 사이에서 계산
     if (line) { p.lapStart = cross; p.lapExact = exact; } // 기록은 출발선을 넘은 순간부터 잼
-    if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(); return; }
+    if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(LAP_GAP_MS); return; }
     let at = ts, ok = false;
     if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); ok = !hazy && !prev.hazy; }
     finish(p, at, t, ok && p.lapExact);
@@ -665,7 +669,7 @@ function onCarState(p, m) {
   // 바퀴 시간은 언제나 선을 넘은 순간부터 다음에 넘는 순간까지. 첫 바퀴도 같음: 출발 신호부터 재면 출발 자리가 뒤일수록(선까지 9 ~ 33m) 길게 나와서 기록이 자리에 따라 달라짐
   p.lapStart = cross; p.lapExact = exact;
   if (lap >= laps) return finish(p, cross, t);
-  broadcast();
+  broadcast(LAP_GAP_MS);
 }
 function finish(p, cross, t, exact) {
   p.finishT = cross - goAt; // 완주 시간(순위에 씀)은 출발 신호부터
@@ -810,29 +814,68 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
+// 파일 보내기: 폰이 전에 받은 것이 그대로면(ETag: 크기 + 고친 때) '그대로'(304)라고만 답함. no-cache라 열 때마다 물어보므로 파일을 고치면 다음에 열 때 바로 새것이 감.
+// 글로 된 파일(코드 약 2MB)은 압축해서 보냄(약 0.6MB): 처음 달라고 할 때 한 번 압축해 두고, 파일이 바뀌면 다시 함
+const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest']);
+const zips = new Map(); // 파일 → { tag, p }: 압축해 둔 것
+function zipOf(file, tag) {
+  const old = zips.get(file); if (old && old.tag === tag) return old.p;
+  const p = fs.promises.readFile(file).then((buf) => new Promise((ok, no) => { zlib.gzip(buf, (e, z) => (e ? no(e) : ok(z))); })); // (다른 스레드에서 압축함: 경기 중이어도 안 멈칫함)
+  if (zips.size > 200) zips.clear(); // (대소문자를 안 가리는 디스크에서는 같은 파일을 여러 이름으로 부를 수 있음: 끝없이 쌓이지 않게)
+  zips.set(file, { tag, p }); p.catch(() => { if (zips.get(file) && zips.get(file).p === p) zips.delete(file); });
+  return p;
+}
 function sendFile(res, file, req) {
-  if (req && file.startsWith(path.join(PUBLIC_DIR, 'campus') + path.sep)) return fs.stat(file, (err, st) => { // 원본 캠퍼스 묶음(약 11MB): 폰이 한 번 받은 것은 그대로면 다시 안 보냄
-    const tag = err ? '' : `"${st.size}-${Math.round(st.mtimeMs)}"`;
-    if (tag && req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); return res.end(); }
-    fs.readFile(file, (e, buf) => { res.writeHead(e ? 404 : 200, e ? {} : { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: tag }); res.end(e ? 'Not found' : buf); });
-  });
-  fs.readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-    res.end(buf);
+  const ext = path.extname(file), text = TEXT.has(ext), zip = text && /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(req.headers['accept-encoding'] || '');
+  const miss = () => { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found'); };
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return miss();
+    const ver = `${st.size}-${Math.round(st.mtimeMs)}`, head = { ETag: `"${ver}${zip ? '-gz' : ''}"`, 'Cache-Control': 'no-cache' }; if (text) head.Vary = 'Accept-Encoding';
+    if (req.headers['if-none-match'] === head.ETag) { res.writeHead(304, head); return res.end(); }
+    (zip ? zipOf(file, ver) : fs.promises.readFile(file)).then((buf) => {
+      head['Content-Type'] = TYPES[ext] || 'application/octet-stream'; if (zip) head['Content-Encoding'] = 'gzip';
+      res.writeHead(200, head); if (file.startsWith(CAMPUS_DIR) && !isLocal(req.socket)) sendPaced(res, buf); else res.end(buf); // (이 컴퓨터의 메인 화면은 와이파이를 안 씀)
+    }, miss).catch(() => res.destroy());
   });
 }
+// 경기 중에 캠퍼스 묶음(약 11MB)을 통째로 받는 폰이 있으면(캐시가 없는 폰이 새로 고침) 와이파이가 그것으로 꽉 차서 모두의 위치 소식이 밀림 → 달리는 동안만 모두 합쳐 1초에 PACE_BYTES까지 나눠 보냄
+const CAMPUS_DIR = path.join(PUBLIC_DIR, 'campus') + path.sep, PACE_BYTES = 4e6, PACE_CUT = 65536;
+let paceAt = 0; // 다음 조각을 보내도 되는 시각 (폰이 여럿이어도 하나를 같이 씀)
+function sendPaced(res, buf) {
+  let k = 0;
+  const step = () => {
+    if (res.destroyed) return; // 폰이 끊음
+    const t = now(); if (phase !== 'race' || t < goAt) return res.end(buf.subarray(k)); // (출발 전과 경기가 끝난 뒤에는 남은 것을 한 번에)
+    res.write(buf.subarray(k, k += PACE_CUT)); if (k >= buf.length) return res.end();
+    paceAt = Math.max(t, paceAt) + PACE_CUT / PACE_BYTES * 1000; setTimeout(step, paceAt - t);
+  };
+  step();
+}
 const shapes = {}; // 한 번 그린 코스 모양은 기억해 둠
+function shapeOf(id) { return shapes[id] || (shapes[id] = zlib.gzipSync(MapView.svg(Track.build(id), 160, 90))); }
+// 서버를 켠 뒤 코스를 하나씩 미리 계산해 둠: 맵 밴 후보가 처음 나올 때 코스 아홉 개를 한꺼번에 계산하면 그동안 준비 · 맵 밴을 눌러도 답이 없음.
+// 한 번에 8ms씩 하고 쉬며, 경기 중에는 멈췄다가 끝나면 이어서 함. 그림을 먼저 다 그리고, 오래 걸리는 섬 사이 길(봇이 씀)은 그 뒤에
+function* warmSteps() {
+  for (const { id } of Track.list()) { yield* Track.buildSteps(id); shapeOf(id); yield; }
+  for (const { id } of Track.list()) yield* Track.routeSteps(Track.build(id));
+}
+function warmUp(it) {
+  setTimeout(() => {
+    try { if (phase !== 'race') for (const until = now() + 8; now() < until;) if (it.next().done) return; }
+    catch (e) { console.error('코스 미리 계산 오류:', e && e.message); return; } // (쓸 때 다시 계산하므로 게임은 됨)
+    warmUp(it);
+  }, phase === 'race' ? 1000 : 16);
+}
 const server = http.createServer((req, res) => {
   noteLocal(req.socket);
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
   catch { res.writeHead(400); return res.end(); }
   if (pathname.includes('\0')) { res.writeHead(400); return res.end(); }
-  if (pathname === '/') return sendFile(res, path.join(PUBLIC_DIR, 'play.html'));
+  if (pathname === '/') return sendFile(res, path.join(PUBLIC_DIR, 'play.html'), req);
   if (pathname === '/host') {
     if (!HOST_ANYWHERE && !isLocal(req.socket)) { res.writeHead(302, { Location: '/' }); return res.end(); }
-    return sendFile(res, path.join(PUBLIC_DIR, 'host.html'));
+    return sendFile(res, path.join(PUBLIC_DIR, 'host.html'), req);
   }
   if (pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (pathname === '/hub.js') { // 허브 연결 스크립트 (허브 없이 켰으면 window.HUB = null)
@@ -852,7 +895,7 @@ const server = http.createServer((req, res) => {
   }
   const shape = /^\/shape\/([a-z0-9]+)\.svg$/.exec(pathname); // 코스 모양 그림 (맵 밴 후보). 폰이 코스 10개를 직접 계산하면 오래 걸려서 서버가 그려 줌
   if (shape && Object.prototype.hasOwnProperty.call(Track.DEFS, shape[1])) {
-    const zip = shapes[shape[1]] || (shapes[shape[1]] = zlib.gzipSync(MapView.svg(Track.build(shape[1]), 160, 90)));
+    const zip = shapeOf(shape[1]);
     res.writeHead(200, { 'Content-Type': TYPES['.svg'], 'Content-Encoding': 'gzip', 'Cache-Control': 'max-age=600' });
     return res.end(zip);
   }
@@ -926,5 +969,6 @@ server.on('listening', () => {
   console.log('  끄려면 Ctrl + C');
   console.log('');
   if (process.platform === 'darwin' && !process.env.NO_OPEN) exec(`open "${hostUrl}"`);
+  warmUp(warmSteps());
 });
 server.listen(port, '0.0.0.0');
