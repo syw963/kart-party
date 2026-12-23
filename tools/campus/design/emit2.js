@@ -21,8 +21,7 @@ let t = `    // 민사고 케이블카 — 민사고 캠퍼스(kmla와 같은 �
           trim: ${rows(trim || [], '          ', 180)}, // 뚫은 자리의 마감: 문틀 · 천장 · 등 [색, 아래, 위, 네 귀퉁이 x, z] (campus.js TRIM)
           open: ${rows(OPEN, '          ', 180)}, // '-'(진짜 벽)인데 문 · 복도라 비어 있는 칸: 안내 줄 (tools/campus/open.js)
         },
-        skins: ${J(skins)}, skinAt: ${J(skinAt)},
-        town: ${J(town)},
+${skins ? `        skins: ${J(skins)}, skinAt: ${J(skinAt)},\n` : ''}        town: ${J(town)},
       },
       corners: ${rows(d.corners, I)}, // [x, z, 굽이 반지름]
       hills: ${rows(d.hills, I)},
