@@ -95,7 +95,7 @@ function pose(c, t, p, live) {
     p.dx = d[a + 1] + d[a + 5] * e; p.dz = d[a + 3] + d[a + 7] * e; y = d[a + 2] + (p.flags & (F.AIR | F.FALL) ? d[a + 6] * e : 0); p.dyaw = d[a + 4]; p.vx = d[a + 5]; p.vz = d[a + 7]; p.total = d[a + 9] + sp * e;
   }
   if (live != null) { // 이어 달리게 하던 차의 진짜 자리가 왔으면 휙 옮기지 않고 미끄러져 돌아옴 (kart.js proxyStep처럼)
-    if (p.ran && (!ran || p.ri !== i)) { p.rx = p.px - p.dx; p.rz = p.pz - p.dz; if (Math.hypot(p.rx, p.rz) > Kart.GAP.FAR) p.rx = p.rz = 0; }
+    if (p.ran && (!ran || p.ri !== i)) { p.rx = p.px + p.vx * live - p.dx; p.rz = p.pz + p.vz * live - p.dz; if (Math.hypot(p.rx, p.rz) > Kart.GAP.FAR) p.rx = p.rz = 0; } // (px는 지난 화면의 자리: 그사이 간 만큼을 더해야 이어지는 순간에 한 장 멈칫하지 않음)
     p.ran = ran; p.ri = i; if (p.rx || p.rz) { const k = Math.exp(-Kart.P.BLEND * live), e = Math.hypot(p.rx, p.rz) < 0.01 ? 0 : k; p.rx *= e; p.rz *= e; p.dx += p.rx; p.dz += p.rz; }
   } else p.ran = false;
   if (p.px != null && Math.hypot(p.dx - p.px, p.dz - p.pz) > 14) p.hi = -1; p.px = p.dx; p.pz = p.dz; // (멀리 건너뛰었으면 코스 위 자리를 처음부터 다시 찾음)
