@@ -664,6 +664,7 @@ function onCarState(p, m) {
   // 끊긴 동안 길을 따라 달려올 수 있는 거리면 지나온 것으로 침 (두 구간까지)
   if (sector !== p.ps.next) {
     if (!cut || (sector - p.ps.next + n) % n > Math.min(2, n - 2)) return; // (n - 2: 아직 같은 구간에 있는 것이 한 바퀴를 돈 것으로 보이지 않게. 구간이 셋뿐인 코스가 있음)
+    if ((p.ps.next - Track.sectorOf(T, cut.s) + n) % n > 1) return; // 끊기기 바로 전에 그 앞 구간까지는 와 있었어야 함 (거꾸로 가서 몇 구간 뒤에 있던 차가 잠깐 끊긴 것만으로 한 바퀴를 얻지 않게)
     const far = ((s - cut.s) % T.len + T.len) % T.len; if (far > T.len / 2 || far > speedLimit() * (ts - cut.t) / 1000) return; // (절반: 뒤로 간 것과 헷갈리지 않게)
   }
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return; // 구간을 너무 빨리 지남 → 무시
