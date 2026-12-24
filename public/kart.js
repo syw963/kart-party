@@ -206,12 +206,12 @@
     if (c.boostT > 0) c.boostT -= h; if (c.padT > 0) c.padT -= h; if (c.miniT > 0) c.miniT -= h; if (c.ghostT > 0) c.ghostT -= h;
     const st = inp.go ? clamp(inp.steer, -1, 1) : 0; c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
     let v = Math.max(0, c.vx * T.tx[c.hi] + c.vz * T.tz[c.hi]);
-    const top = inp.go ? (c.padT > 0 || c.boostT > 0 ? Math.max(P.BELT_PAD, B.v) : B.v) : 0;
-    v += clamp(top - v, -P.RAIL_ACC * (v > B.v ? 0.5 : 1) * h, P.RAIL_ACC * h);
+    const fast = B.pad || Math.max(P.BELT_PAD, B.v), acc = B.acc || P.RAIL_ACC, top = inp.go ? (c.padT > 0 || c.boostT > 0 ? fast : B.v) : 0;
+    v += clamp(top - v, -(B.acc || acc * (v > B.v ? 0.5 : 1)) * h, acc * h);
     let s = c.rs + v * h; if (s >= T.len) s -= T.len;
-    const u = s / T.ds, i = Math.min(Math.floor(u), N - 1), j = (i + 1) % N, t = u - i, side = -c.steer * P.BELT_SIDE * Math.min(1, v / 10); // (화면 오른쪽 = d가 작아지는 쪽)
-    const hl = T.hl[i] + (T.hl[j] - T.hl[i]) * t - P.BELT_EDGE, hr = T.hr[i] + (T.hr[j] - T.hr[i]) * t - P.BELT_EDGE, d1 = c.rd + side * h, d2 = clamp(d1, -Math.max(0, hr), Math.max(0, hl)), was = c.rd;
-    c.rd = Math.abs(d2 - was) > 12 * h ? was + Math.sign(d2 - was) * 12 * h : d2; // (넓은 길에서 비스듬히 올라섰을 때: 순간이동 없이 안쪽으로 모임)
+    const u = s / T.ds, i = Math.min(Math.floor(u), N - 1), j = (i + 1) % N, t = u - i, side = -c.steer * (B.side || P.BELT_SIDE) * Math.min(1, v / 10); // (화면 오른쪽 = d가 작아지는 쪽)
+    const hl = T.hl[i] + (T.hl[j] - T.hl[i]) * t - P.BELT_EDGE, hr = T.hr[i] + (T.hr[j] - T.hr[i]) * t - P.BELT_EDGE, d1 = c.rd + side * h, d2 = clamp(d1, -Math.max(0, hr), Math.max(0, hl)), was = c.rd, sm = Math.max(12, (B.side || 0) * 1.2) * h;
+    c.rd = Math.abs(d2 - was) > sm ? was + Math.sign(d2 - was) * sm : d2; // (넓은 길에서 비스듬히 올라섰을 때: 순간이동 없이 안쪽으로 모임)
     const vd = (c.rd - was) / h;
     let tx = T.tx[i] + (T.tx[j] - T.tx[i]) * t, tz = T.tz[i] + (T.tz[j] - T.tz[i]) * t; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     c.x = T.xs[i] + (T.xs[j] - T.xs[i]) * t + (T.nx[i] + (T.nx[j] - T.nx[i]) * t) * c.rd;
@@ -220,7 +220,7 @@
     const turn = wrap(Math.atan2(c.vx, c.vz) - c.yaw) * (1 - Math.exp(-12 * h)); c.yaw += turn; c.w = turn / h;
     c.y = T.ys[i] + (T.ys[j] - T.ys[i]) * t; c.ly = c.y; c.rs = s; c.hi = i; c.s = s; c.d = c.rd;
     let on = 0; for (let k = 0; k < T.pads.length; k++) { const q = T.pads[k]; if (!q.link && Math.abs(s - q.s) < q.len * 0.5 && Math.abs(c.rd - q.d) < q.w * 0.5) { on = 1; break; } }
-    if (on && !c.pad && inp.go) { const k = Math.max(1, Math.min(P.BELT_PAD, v + P.PAD_KICK) / Math.max(1, v)); c.vx *= k; c.vz *= k; c.padT = P.PAD_T; c.ev |= 32; }
+    if (on && !c.pad && inp.go) { const k = Math.max(1, Math.min(fast, v + P.PAD_KICK) / Math.max(1, v)); c.vx *= k; c.vz *= k; c.padT = P.PAD_T; c.ev |= 32; }
     c.pad = on;
   }
 
@@ -1009,7 +1009,7 @@
     const R = smart ? raceLine(T, T) : null, look = K.look0 + sp * (K.look1 + (R && c.icy ? ICE.look : 0)), lb = R ? lineAt(R, c.s + look) : 0, own = o.lane || 0; if (R) lane = lb + own;
     nBlk = 0;
     if (T.belt && c.rail === 1 && T.belt[i0]) { // 컨베이어 위: 다음 발판 쪽으로 옮겨 감 (잘 못하는 봇은 가던 줄 그대로)
-      let to = lane, best = 60; if (!R && o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
+      let to = lane, best = Math.max(60, sp * 1.3); if (!R && o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
       if (!R) { inp.steer = clamp((c.d - to) * 0.9, -1, 1); inp.drift = false; inp.brake = false; inp.boost = false; return; }
     }
     if (T.zones.length) { // 지대: 감속 지대가 가려는 줄에 걸리면 옆으로 비킴(빈 줄이 있으면), 폭 일부만 덮은 가속 지대는 그 위로

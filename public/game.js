@@ -494,10 +494,15 @@ function disposeKart(k) {
   if (k.label) { k.label.material.map.dispose(); k.label.material.dispose(); }
   if (k.ring) k.ring.material.dispose(); if (k.pillar) k.pillar.material.dispose(); if (k.bolts) k.bolts[0].material.dispose();
 }
+// 글라이더로 나는 동안에는 도는 쪽으로 몸을 기울임 (보이는 모습만)
+function bankOf(k, yaw, dt) {
+  const w = k.wing > 0.3 && dt > 0.001 ? Kart.clamp(Kart.wrap(yaw - k.yawWas) / dt, -1.6, 1.6) : 0; k.yawWas = yaw;
+  k.bank = (k.bank || 0) + (-w * 0.55 - (k.bank || 0)) * (1 - Math.exp(-dt * 5)); return Math.abs(k.bank) < 0.002 ? 0 : k.bank;
+}
 function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   // 비탈 · 점프에서 앞머리가 들리거나 숙여짐: 지난 화면에서 움직인 만큼으로 기울기를 구함
   const mx = x - k.lx, mz = z - k.lz, mh = Math.hypot(mx, mz);
-  const want = mh > 0.02 && mh < 3 ? Kart.clamp(Math.atan2(y - k.ly, mh), -0.6, 0.6) * (mx * Math.sin(yaw) + mz * Math.cos(yaw) >= 0 ? 1 : -1) : 0;
+  const want = mh > 0.02 && mh < 6 ? Kart.clamp(Math.atan2(y - k.ly, mh), -0.6, 0.6) * (mx * Math.sin(yaw) + mz * Math.cos(yaw) >= 0 ? 1 : -1) : 0;
   k.pitch += (want - k.pitch) * Math.min(1, (dt || 0.016) * 14);
   k.lx = x; k.ly = y; k.lz = z;
   // 바나나를 밟으면 두 바퀴 뱅글 (보이는 모습만 돌고, 실제 차 방향은 그대로)
@@ -506,7 +511,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.fallA = flags & F.FALL ? (k.fallA || 0) + (dt || 0.016) : 0; // 떨어지는 동안 앞으로 고꾸라지며 굴러감 (보이는 모습만)
   const fa = k.fallA ? Math.min(1, k.fallA / 1.2) : 0;
   if (k.fallA && T && T.theme.pit) y = Math.max(y, 0.5 - T.theme.pit.deep); // 얕은 구덩이(발굴장): 바닥에 내려앉아 있다가 다시 출발
-  k.group.position.set(x, y, z); k.group.rotation.set(k.spin ? 0 : -k.pitch + fa * 1.3, yaw + sa, fa * 0.8, 'YXZ');
+  k.group.position.set(x, y, z); k.group.rotation.set(k.spin ? 0 : -k.pitch + fa * 1.3, yaw + sa, fa * 0.8 + bankOf(k, yaw, dt || 0.016), 'YXZ');
   // 기차 · 셔터에 깔리면 납작해짐 (다시 출발할 때 뿅 하고 부풂)
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
   if (k.flat > 0.004) k.group.scale.set(1 + 0.4 * k.flat, 1 - 0.87 * k.flat, 1 + 0.4 * k.flat); else if (k.flat) { k.flat = 0; k.group.scale.set(1, 1, 1); }
@@ -542,15 +547,32 @@ let fleet = null; const flM = new THREE.Matrix4();
 function makeFleet() {
   const im = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n); if (tint) m.setColorAt(0, mat.color); m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
   fleet = { list: [im(wheelGeo, wheelMat, FLEET * 4), im(shadowGeo, shadowMat, FLEET), im(flameGeo, flameMat, FLEET, true), im(sparkGeo, sparkMat, FLEET * 2, true)], n: [0, 0, 0, 0], back: [0, 0, 0, 0] };
+  fleet.list.push(im(wingGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), FLEET)); fleet.n.push(0); fleet.back.push(0); // 글라이더 날개
+}
+let glide = null; // 글라이더 (theme.glide = 내려앉는 자리 s): belts[0]의 처음부터 거기까지 나는 차 위에 날개를 폄. 코스가 바뀌면 다시 잼
+const glideOf = () => { if (glide && glide.T === T) return glide.P ? glide : null; const B = T && T.theme.glide && T.belts[0]; glide = { T, P: null }; if (!B) return null;
+  const P = []; for (let s = B.s0; s < T.theme.glide; s += 6) { const i = Math.round(s / T.ds) % T.N; P.push([T.xs[i], T.ys[i], T.zs[i], T.tx[i], T.tz[i]]); } glide = { T, P, part: new THREE.Object3D(), y0: Math.min(...P.map((p) => p[1])) - 6 }; return glide; };
+// 글라이더 날개: 앞이 뾰족한 세모 날개(흰색 · 남색 · 빨간 줄) + 차에 매단 줄. 차 자리 기준 (앞 = +z)
+function wingGeo() {
+  const p = [], c = [], N = 8, tri = (a, b, d, q) => { p.push(...a, ...b, ...d); const k = col(q); for (let i = 0; i < 3; i++) c.push(k.r, k.g, k.b); }, W = 4.3, edge = (u) => [u * W, 3.05 + 0.5 * Math.abs(u) * (1.6 - Math.abs(u)), 1.9 - 2.5 * Math.abs(u)], tail = (u) => [u * W * 0.98, 2.95 + 0.5 * Math.abs(u) * (1.6 - Math.abs(u)), -0.75 - 0.75 * Math.abs(u)], Q = ['#d8483a', '#f7f6f1', '#27496b', '#f7f6f1', '#f7f6f1', '#27496b', '#f7f6f1', '#d8483a'];
+  for (let i = 0; i < N; i++) { const u = -1 + 2 * i / N, v = u + 2 / N, a = edge(u), b = edge(v), d = tail(u), e = tail(v); tri(a, b, d, Q[i]); tri(b, e, d, Q[i]); }
+  const bar = (a, b, r, q) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d), n = Math.abs(d[2]) > l * 0.8 ? [r, 0, 0] : [0, 0, r], m = Math.abs(d[0]) > l * 0.8 ? [0, r, 0] : [r, 0, 0]; for (const o of [n, m]) { const A = a.map((x, i) => x - o[i]), B = a.map((x, i) => x + o[i]), C = b.map((x, i) => x + o[i]), D = b.map((x, i) => x - o[i]); tri(A, B, C, q); tri(A, C, D, q); } };
+  for (const s of [-1, 1]) { bar([s * 0.55, 0.7, 0.2], [s * 1.5, 3.2, 0.3], 0.045, '#2b3038'); bar([s * 0.55, 0.7, -0.5], [0, 2.98, -0.6], 0.035, '#2b3038'); } bar([0, 3.08, 1.9], [0, 2.95, -1.1], 0.06, '#2b3038');
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+}
+function wingPut(k) { // 활공 구간 위에 떠 있는 차만. 펴고 접는 데 0.35초
+  const p = k.group.position; let on = false; if (p.y > glide.y0) for (const q of glide.P) { const x = p.x - q[0], z = p.z - q[2]; if (Math.abs(p.y - q[1]) < 5 && Math.abs(x * q[3] + z * q[4]) < 4 && Math.abs(x * q[4] - z * q[3]) < 24) { on = true; break; } }
+  const t = performance.now(), dt = Math.min(0.1, (t - (k.wingAt || t)) / 1000); k.wingAt = t; k.wing = Math.max(0, Math.min(1, (k.wing || 0) + (on ? dt : -dt) / 0.35)); if (window.__wingNow) k.wing = on ? 1 : 0; if (k.wing < 0.02) return;
+  glide.part.scale.set(0.15 + 0.85 * k.wing, 0.6 + 0.4 * k.wing, k.wing); fleetPut(4, k, glide.part);
 }
 function fleetPut(j, k, part, color) { const m = fleet.list[j], i = fleet.n[j]; if (i >= m.instanceMatrix.count) return; part.updateMatrix(); m.setMatrixAt(i, flM.multiplyMatrices(k.group.matrix, part.matrix)); if (color) m.setColorAt(i, color); fleet.n[j]++; }
 function fleetAdd(k) {
   if (!k.group.visible) return; k.group.updateMatrix();
-  for (const w of k.wheels) fleetPut(0, k, w); fleetPut(1, k, k.shadow); if (k.flame.visible) fleetPut(2, k, k.flame, k.fm); if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm);
+  for (const w of k.wheels) fleetPut(0, k, w); fleetPut(1, k, k.shadow); if (k.flame.visible) fleetPut(2, k, k.flame, k.fm); if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm); if (glideOf()) wingPut(k);
 }
 function drawFleet() { // 내 차는 맨 뒤에 담음 → 뒤를 비추는 화면에서는 그 앞(back)까지만 그림
   fleet.n.fill(0); for (const o of others.values()) fleetAdd(o.kart);
-  for (let j = 0; j < 4; j++) fleet.back[j] = fleet.n[j]; if (myKart) fleetAdd(myKart);
+  for (let j = 0; j < fleet.n.length; j++) fleet.back[j] = fleet.n[j]; if (myKart) fleetAdd(myKart);
   fleet.list.forEach((m, j) => { m.count = fleet.n[j]; m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } });
 }
 const fleetCount = (n) => fleet.list.forEach((m, j) => { m.count = n[j]; m.visible = n[j] > 0; });
@@ -1021,7 +1043,9 @@ function* worldSteps(id) {
     for (let r = 0; r < 5 * k; r++) for (let c = 0; c < n; c++) { const d0 = -Hr + 0.8 + c * Hw / n; strip(T, b + r, d0 + Hw / n, d0, 0.04, col(th.finish[(Math.floor(r / k) + c) % th.finish.length])); }
   }
   for (const q of T.pads) { // 부스터 발판: 하늘색 줄무늬
-    if (q.link) continue;
+    if (q.link) continue; if (th.glide && T.belts.length && q.s > T.belts[0].s0 && q.s < th.glide) { // 활공 구간의 발판은 하늘에 뜬 고리 (지나가면 부스터)
+      const k = Math.round(q.s / T.ds) % N, g = new THREE.TorusGeometry(5.2, 0.42, 8, lite ? 20 : 36), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffc82e })), h = new THREE.Mesh(new THREE.TorusGeometry(4.55, 0.16, 6, lite ? 20 : 36), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      for (const x of [m, h]) { x.position.set(T.xs[k] + T.nx[k] * q.d, T.ys[k] + 2.2, T.zs[k] + T.nz[k] * q.d); x.rotation.y = Math.atan2(T.tx[k], T.tz[k]); x.name = 'ring'; world.add(x); } continue; }
     for (let i = Math.round((q.s - q.len / 2) / T.ds); i < Math.round((q.s + q.len / 2) / T.ds); i++) strip(T, i, q.d + q.w / 2, q.d - q.w / 2, 0.045, padC[((i % 2) + 2) % 2]);
   }
   for (const z of T.zones) { const row = lanes(T); for (let i = Math.ceil(z.s0 / T.ds); i * T.ds < z.s1; i++) { // 지대: 가속(줄무늬 + 화살표) · 감속(진흙) · 빙판
@@ -2343,11 +2367,12 @@ function frame(v) {
   camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * 9));
   const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : me.miniT > 0 ? 0.45 : 0, vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
-  camFov += (70 + vk * 8 + camBoost * 14 - camFov) * (1 - Math.exp(-dt * 8));
+  const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
+  camFov += (70 + vk * 8 + camBoost * 14 + fly * Kart.clamp((sp - 50) / 80, 0, 1) * 9 - camFov) * (1 - Math.exp(-dt * 8));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
   camY += (y - camY) * (1 - Math.exp(-dt * (me.air ? 5 : 11))); // 점프하면 차가 화면 위로 떠오름
   const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(Track.bankAt(T, me.s)) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
-  camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 - camRoll) * (1 - Math.exp(-dt * 6));
+  camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 + fly * Kart.clamp(me.w * 0.24, -0.28, 0.28) - camRoll) * (1 - Math.exp(-dt * 6));
   if (!warpedNow) myKart.group.rotation.z = bankA;
   skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.drag || me.spinT > 0 || Math.abs(me.slip) > 0.22)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도
   skidFlush();

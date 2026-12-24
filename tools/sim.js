@@ -106,7 +106,7 @@ function simulate(id, drvKey, opt) {
     const ex = c.x - b.x - b.vx * H, ez = c.z - b.z - b.vz * H, pop = Math.hypot(ex, ez);
     if (!warped && !onRail && pop > 0.12) ev.pop.push(Object.assign({ m: +pop.toFixed(2), sp: +b.sp.toFixed(0) }, at));
     // 순간이동
-    if (!warped && mv > 0.9) ev.sjump.push(Object.assign({ mv: +mv.toFixed(2) }, at));
+    if (!warped && mv > Math.max(0.9, ...T.belts.map((B) => (B.pad || B.v) / 60 * 1.05))) ev.sjump.push(Object.assign({ mv: +mv.toFixed(2) }, at));
     // 진행 거리(s)가 뜬금없이 바뀜 (자리 찾기가 다른 구간으로 튐)
     { let ds = c.s - b.s; if (ds > T.len / 2) ds -= T.len; else if (ds < -T.len / 2) ds += T.len;
       if (!warped && Math.abs(ds) > 6 && Math.abs(c.d) <= T.hw[c.hi] + 1 && Math.abs(b.d) <= T.hw[b.hi] + 1) ev.sjump.push(Object.assign({ ds: +ds.toFixed(0) }, at)); }

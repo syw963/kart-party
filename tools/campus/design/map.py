@@ -23,7 +23,7 @@ for N in range(int(A[2]//20*20),int(A[3])+1,20):
     q=P(0,2*N)[1]; d.line((0,q,W,q),fill=(0,0,0,40)); d.text((2,q+2),str(N),font=f,fill=(0,0,0,255),stroke_width=2,stroke_fill=(255,255,255,255))
 for yy in range(60,H-40,130):
     for xx in range(100,W-40,170): d.text((xx,yy),f"{hh[yy,xx]:.0f}",font=f,fill=(10,50,150,255),stroke_width=2,stroke_fill=(255,255,255,200),anchor='mm')
-CO={'':(255,60,0,255),'in':(255,220,0,255),'gr':(40,200,60,255),'road':(120,120,130,255)}
+CO={'':(255,60,0,255),'in':(255,220,0,255),'gr':(40,200,60,255),'road':(120,120,130,255),'glass':(0,200,255,255)}
 try: T=json.load(open(sys.argv[3] if len(sys.argv)>3 else '/tmp/new.json'))
 except Exception: T=None
 if T:

@@ -202,7 +202,7 @@ function renderLobby() {
     d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (best[t.id] ? ' · ' + fmt(best[t.id]) : '');
     b.append(n, d); b.onclick = () => { S.track = t.id; if (!TT.p2p) S.laps = TT.laps; save(); }; box.appendChild(b);
   }
-  const T0 = Track.meta(S.track); // (목록은 meta만으로 만듦: 스물여섯 코스를 모두 짓느라 화면이 몇 초 늦게 뜨지 않게)
+  const T0 = Track.meta(S.track); // (목록은 meta만으로 만듦: 스물일곱 코스를 모두 짓느라 화면이 몇 초 늦게 뜨지 않게)
   $('laps').textContent = T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p;
   $('bots').textContent = S.bots; $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
   renderKts();

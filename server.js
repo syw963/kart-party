@@ -609,6 +609,7 @@ function endRace() {
   broadcast();
 }
 
+const speedLimit = () => T.belts.reduce((v, B) => Math.max(v, (B.pad || B.v) * 1.15), SPEED_LIMIT); // 아주 빠른 자동 이동 구간(글라이더 활공)이 있는 코스는 그만큼 더
 // 폰이 보낸 차 상태를 받아서 코스 위 진행(구간 · 바퀴 · 결승)을 따라감
 function onCarState(p, m) {
   if (phase !== 'race' || !p.racing) return;
@@ -620,7 +621,7 @@ function onCarState(p, m) {
   const hazy = ts !== raw; // 시각을 잘라 냄 = 통신이 0.4초 넘게 밀렸다가 온 소식. 이 위치가 정확히 언제 것인지 모름
   const st = p.st;
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
-  st.yaw = a[2]; st.vx = Math.max(-80, Math.min(80, a[3])); st.vz = Math.max(-80, Math.min(80, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
+  st.yaw = a[2]; st.vx = Math.max(-200, Math.min(200, a[3])); st.vz = Math.max(-200, Math.min(200, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
   st.f = (Number(m.f) | 0) & 8159; st.T = ts; // (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
@@ -636,7 +637,7 @@ function onCarState(p, m) {
   // 넘으면 인정한 위치를 그대로 둠 → 결국 평균 속도가 한계를 못 넘음 (통신이 잠깐 밀린 정상적인 경우는 곧 다시 인정됨)
   const ok = p.ok, okDt = Math.max(0, ts - ok.t) / 1000;
   const warped = T.warp && Math.hypot(ok.x - T.warp.x0, ok.z - T.warp.z0) < 70 && Math.hypot(st.x - T.warp.x1, st.z - T.warp.z1) < 70; // 웜홀을 지나 옮겨진 것은 순간이동으로 안 봄
-  if (!warped && Math.hypot(st.x - ok.x, st.z - ok.z) > SPEED_LIMIT * okDt + 3) return;
+  if (!warped && Math.hypot(st.x - ok.x, st.z - ok.z) > speedLimit() * okDt + 3) return;
   ok.x = st.x; ok.z = st.z; ok.t = ts;
   if (Track.linkPass(T, p.ps, st.x, st.z, st.y, loc.s, loc.d)) return; // 멀리 건너뛰는 갈림길 위: 길을 지나온 만큼 구간을 셈
   const sector = Track.sectorOf(T, s);
