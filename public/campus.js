@@ -15,17 +15,22 @@
     return out.buffer; }
   // 받은 파일은 압축된 채로만 들고 있음(코스마다 약 11MB, common은 두 코스가 같이 씀). 그림은 지을 때 한 장씩 풀어 그래픽 카드로 보내고 바로 버림: 풀어 둔 채로는 코스 하나에 약 250MB라 폰이 버거움
   const files = new Map(), PIC = { tiles: 'webp', tiles2: 'webp', lm: 'png', em: 'webp', sg: 'webp', ground: 'webp', groundfar: 'webp', decal: 'webp', sky: 'webp', imp: 'webp' }; // PIC: 지으면서 쓰는 순서대로
-  const going = new Map(); let calm = 0; // going: 받는 중인 것 → 그만둘 때 쓰는 것
-  const get = (u, low) => { let p = files.get(u); if (p) return p; // (못 받으면 다음에 다시)
-    const a = typeof AbortController === 'function' ? new AbortController() : null, o = {}; if (low) o.priority = 'low'; if (a) { o.signal = a.signal; going.set(u, a); }
-    p = fetch(u, o).then((r) => { if (!r.ok) throw new Error(r.url); return r.blob(); }); files.set(u, p);
-    p.catch(() => { if (files.get(u) === p) files.delete(u); }).then(() => { if (going.get(u) === a) going.delete(u); }); return p; };
-  // 경기가 시작됨: 미리 받기를 그만둠(위치 소식이 밀리지 않게). set = 이번에 달릴 코스의 묶음: 그것과 common은 받던 것을 마저 받음
-  const hush = (set) => { calm++; for (const [u, a] of [...going]) if (!set || !(u.startsWith(DIR + set + '/') || u.startsWith(DIR + 'common/'))) { going.delete(u); files.delete(u); a.abort(); } };
+  // 한 번에 세 개까지만 받음: 큰 파일은 서버가 천천히 보내 주는데(server.js sendPaced), 브라우저는 한 서버에 여섯 개까지만 한꺼번에 받으므로 다 차지하면 맵 밴 그림 같은 작은 것이 못 옴
+  const MANY = 3, line = [], going = new Map(), got = new Set(); // line: 차례를 기다리는 것, going: 받는 중인 것, got: 다 받은 것
+  const get = (u, low) => { const w = !low && line.find((q) => q.u === u); if (w) w.low = false; const old = files.get(u); if (old) return old; // (못 받으면 다음에 다시)
+    const p = new Promise((ok, no) => line.push({ u, low, ok, no, a: typeof AbortController === 'function' ? new AbortController() : null })); files.set(u, p);
+    p.then(() => got.add(u), () => { if (files.get(u) === p) files.delete(u); }); pull(); return p; };
+  const pull = () => { while (going.size < MANY && line.length) { const i = line.findIndex((q) => !q.low), q = line.splice(i < 0 ? 0 : i, 1)[0], o = {}; if (q.low) o.priority = 'low'; if (q.a) o.signal = q.a.signal; going.set(q.u, q); // (지금 짓는 코스 것 먼저)
+    fetch(q.u, o).then((r) => { if (!r.ok) throw new Error(r.url); return r.blob(); }).then(q.ok, q.no).then(() => { if (going.get(q.u) === q) going.delete(q.u); pull(); }); } };
+  // 달릴 코스가 정해짐: 미리 받기를 그만둠(위치 소식이 밀리지 않게). set = 이번에 달릴 코스의 묶음: 그것과 common은 받던 것을 마저 받음
+  const hush = (set) => { want = []; const drop = [...line, ...going.values()].filter((q) => !set || !(q.u.startsWith(DIR + set + '/') || q.u.startsWith(DIR + 'common/')));
+    for (const q of drop) { const i = line.indexOf(q); if (i >= 0) line.splice(i, 1); else going.delete(q.u); files.delete(q.u); if (q.a) q.a.abort(); q.no(new Error('그만 받음')); } pull(); };
   const url = (set, n) => DIR + (n === 'ground' ? set : 'common') + '/' + n + '.' + PIC[n];
   const image = async (b) => { if (typeof createImageBitmap === 'function') { try { return await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch (e) { /* 아래로 */ } } return new Promise((ok, no) => { const im = new Image(), q = URL.createObjectURL(b); im.onload = () => { URL.revokeObjectURL(q); ok(im); }; im.onerror = no; im.src = q; }); };
-  // 대기실에서 미리 받아만 둠(풀지는 않음): 한 번에 하나씩, 다른 소식을 안 막게. 여러 번 불러도 됨
-  const prefetch = async (set) => { const c = calm; for (const u of [DIR + set + '/pack.json', DIR + set + '/geo.bin', ...Object.keys(PIC).map((n) => url(set, n))]) { if (c !== calm) return; await get(u, true); } };
+  // 대기실에서 미리 받아만 둠(풀지는 않음): 급한 묶음부터 한 번에 파일 하나씩, 다른 소식을 안 막게. 여러 번 불러도 됨. sets: 급한 차례로 늘어놓은 묶음 이름들. 하나만 주면 그것을 맨 앞에
+  let want = [], busy = null;
+  const prefetch = (sets) => { want = Array.isArray(sets) ? sets : [sets, ...want.filter((s) => s !== sets)]; return busy || (busy = run()); };
+  const run = async () => { try { for (let u; (u = want.flatMap((s) => [DIR + s + '/pack.json', DIR + s + '/geo.bin', ...Object.keys(PIC).map((n) => url(s, n))]).find((q) => !got.has(q)));) await get(u, true); } finally { busy = null; } }; // (파일 하나를 받을 때마다 차례를 다시 봄: 그사이 다음 코스가 바뀌었으면 그 코스 것부터)
   // 묶음 열기: 뼈대(pack.json · geo.bin)를 풀고 그림은 다 받기만 함. im(이름) = { im: 푼 그림(아직이면 null), bad: 오류 }, done(이름) = 다 썼으니 버림
   async function open(set) {
     const [head, bin] = await Promise.all([get(DIR + set + '/pack.json').then((b) => b.text()).then(JSON.parse), get(DIR + set + '/geo.bin').then((b) => unzip(new Response(b))), ...Object.keys(PIC).map((n) => get(url(set, n)))]), pics = new Map();

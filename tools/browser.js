@@ -59,14 +59,14 @@ function initScript() {
     if (m.t === 'w') {
       for (const a of m.c) { let h = window.__truth.get(a[0]); if (!h) window.__truth.set(a[0], h = []); h.push(m.tm - a[8], a[1], a[2], a[12]); }
       if (!c) return deliver(m);
-      const out = { t: 'w', tm: m.tm, left: m.left, c: [], r: m.r, e: m.e };
+      const out = { t: 'w', tm: m.tm, left: m.left, c: [], r: m.r };
       for (const a of m.c) {
         let h = hist.get(a[0]); if (!h) hist.set(a[0], h = { q: [], last: -1e9, upAt: 0, cur: null });
         const T0 = m.tm - a[8];
         if (T0 - h.last >= (c.sendMs || 16) - 2) { h.last = T0; h.upAt = Math.max(h.upAt, T0 + delay(c.up, c.upJ, c)); h.q.push({ at: h.upAt, T: T0, a }); }
         while (h.q.length && h.q[0].at <= m.tm) h.cur = h.q.shift();
         if (!h.cur) continue;
-        const b = h.cur.a.slice(); b[8] = Math.max(0, Math.min(400, Math.round(m.tm - h.cur.T))); b[9] = a[9]; b[10] = a[10]; b[11] = a[11]; out.c.push(b);
+        const b = h.cur.a.slice(); b[8] = Math.round(m.tm - h.cur.T); b[9] = a[9]; b[10] = a[10]; b[11] = a[11]; out.c.push(b);
       }
       downAt = Math.max(downAt, m.tm + delay(c.down, c.downJ, c)); window.__netLog.sent++;
       setTimeout(() => { window.__netLog.got++; deliver(out); }, Math.max(0, downAt - vt));

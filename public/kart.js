@@ -842,6 +842,14 @@
   // ---------- 다른 차 (Proxy) ----------
   // 받은 소식은 조금 과거의 것이라서, 속도와 회전 속도로 '지금 위치'를 이어 계산해요.
   // 새 소식이 와서 위치가 달라지면 한 번에 옮기지 않고, 어긋난 만큼(ex, ez, eyaw)을 짧은 시간에 걸쳐 줄여요.
+  // 그 차의 소식이 끊기면(폰의 와이파이가 잠깐 끊김) 세워 두지 않고 길을 따라 계속 달리게 하다가(GAP.RUN까지) 천천히 멈춰요: 돌아왔을 때 실제 자리와 거의 맞아서 티가 안 남.
+  const GAP = {
+    ROAD: 0.2, FULL: 0.5, // 마지막 소식이 이보다 오래되면(초) '돌던 대로'에서 '길을 따라'로 옮겨 가기 시작 · 다 옮겨 감 (그보다 오래 돌던 대로 두면 굽이 끝에서 길 밖으로 나감)
+    RUN: 1, STOP: 0.35,   // 여기까지는 달리던 빠르기 그대로, 그 뒤에는 이 시간마다 약 1/3로 느려짐
+    SLIDE: 8,             // 이보다 많이 어긋난 동안은 이만큼 어긋났을 때의 빠르기(SLIDE × BLEND m/s)로만 따라잡음
+    MAX: 2,               // 늦게 온 소식을 이어 계산해 주는 한도
+    JUMP: 12, FAR: 45,    // 어긋난 거리(m)가 JUMP를 넘는데 달려서 갈 수 없는 거리면 순간이동(복귀 · 웜홀)으로 보고 바로 옮김. FAR를 넘으면 언제나 바로
+  };
 
   // dt초 동안 이동: 속도 방향도 회전 속도 w만큼 같이 돈다고 봄
   function coast(o, dt) {
@@ -854,18 +862,50 @@
     o.vx = vx; o.vz = vz;
   }
 
+  // 소식이 끊긴 차가 갈 방향: 지금 달리는 길(지름길 위면 그 길)의 조금 앞을 봄. 길 가운데에서 떨어진 줄은 그대로 지킴
+  const gp = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
+  function roadAhead(p, T, sp) {
+    let R = T, i = p.hi >= 0 ? p.hi : 0, d = (p.x - T.xs[i]) * T.nx[i] + (p.z - T.zs[i]) * T.nz[i];
+    if (p.flags & F.RAIL || Math.abs(d) > (d > 0 ? T.hl : T.hr)[i] + 1) { // 본 코스 밖: 지름길 · 레일 위인지
+      let k = p.flags & F.RAIL ? -1 : Track.linkAt(T, p.x, p.z, gp);
+      if (k < 0) for (let j = 0; j < T.links.length && k < 0; j++) if (T.links[j].rail) { Track.locate(T.links[j], p.x, p.z, null, 0, gp); if (!gp.end && Math.abs(gp.d) < 3) k = j; }
+      if (k >= 0) { R = T.links[k]; i = gp.i; d = gp.d; } else if (!(p.flags & F.RAIL)) return null; // (길이 아닌 곳: 가던 대로)
+    }
+    const j = i + Math.round(clamp(sp * 0.3, 6, 40) / R.ds), n = R === T ? j % T.N : Math.min(R.N - 1, j);
+    if (p.vx * R.tx[i] + p.vz * R.tz[i] < sp * 0.3) return null; // 거꾸로 가거나 옆으로 미끄러지는 중
+    const l = Math.max(0, R.hl[n] - 1.5), r = Math.max(0, R.hr[n] - 1.5), e = clamp(d, -r, l);
+    return Math.atan2(R.xs[n] + R.nx[n] * e - p.x, R.zs[n] + R.nz[n] * e - p.z);
+  }
+  // dt초 진행. old: 이 차의 소식이 만들어진 지 얼마나 됐는지(초)
+  function runOn(p, dt, old, T) {
+    if (old > GAP.ROAD) {
+      const sp = Math.hypot(p.vx, p.vz), k = clamp((old - GAP.ROAD) / (GAP.FULL - GAP.ROAD), 0, 1);
+      if (T && sp > 5 && !(p.flags & (F.FALL | F.FLAT)) && !(p.flags & F.AIR && p.y > p.gy + 0.3)) {
+        const to = roadAhead(p, T, sp);
+        if (to != null) {
+          const dir = Math.atan2(p.vx, p.vz), turn = clamp(wrap(to - dir) / 0.2, -4, 4);
+          p.wv += (turn - p.wv) * k; p.w += (turn + clamp(wrap(dir - p.yaw) / 0.25, -4, 4) - p.w) * k; // (차 머리도 가는 쪽으로 천천히 폄: 드리프트하던 채로 미끄러져 가지 않게)
+        }
+      }
+      if (old > GAP.RUN) { const q = Math.exp(-dt / GAP.STOP); p.vx *= q; p.vz *= q; p.w *= q; p.wv *= q; }
+    }
+    coast(p, dt);
+  }
+
   function proxyNew() {
-    return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, y: 0, vy: 0, gy: 0, gz: 1, hi: -1, wv: 0, sd: 0, sT: -1, flags: 0, ex: 0, ez: 0, eyaw: 0, t: -1, seen: 0,
+    return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, w: 0, y: 0, vy: 0, gy: 0, gz: 1, hi: -1, wv: 0, sd: 0, sT: -1, flags: 0, ex: 0, ez: 0, eyaw: 0, t: -1,
+      sx: 0, sz: 0, sv: 0, // 마지막 소식에 적힌 자리 · 빠르기 (순간이동인지 볼 때 씀)
       dx: 0, dz: 0, dyaw: 0, // 화면에 그리고 충돌에 쓰는 위치 (= 계산 위치 + 어긋난 만큼)
       bumpT: -1, bvx: 0, bvz: 0,
       m: 1 }; // m: 그 차의 무게 (카트 종류의 mass. 부르는 쪽이 넣어 둠)
   }
-  // 새 소식 적용. s = { x, z, yaw, vx, vz, w, flags, t, y, vy }: t는 그 위치가 만들어진 서버 시각(ms), now는 지금 서버 시각(ms)
-  function proxySample(p, s, now) {
-    if (s.t <= p.t) return; // 이미 받은 것
-    const first = p.t < 0;
-    const oldX = p.x + p.ex, oldZ = p.z + p.ez, oldYaw = p.yaw + p.eyaw, landed = (p.flags & F.FALL) && !(s.flags & F.FALL); // landed: 떨어졌다가 다시 출발하는 자리로 옮겨짐
-    p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.vx = s.vx; p.vz = s.vz; p.w = s.w; p.flags = s.flags; p.t = s.t; p.seen = now;
+  // 새 소식 적용. s = { x, z, yaw, vx, vz, w, flags, t, y, vy }: t는 그 위치가 만들어진 서버 시각(ms), now는 지금 서버 시각(ms). T(코스)를 주면 오래된 소식은 길을 따라 이어 계산
+  function proxySample(p, s, now, T) {
+    if (s.t <= p.t) { if (s.t === p.t) p.flags = s.flags; return; } // 이미 받은 자리 (그 차의 폰이 잠깐 조용함): 서버가 붙이는 표시(완주 · 끊김 · 방패)만 새로 함
+    const first = p.t < 0, off = F.FALL | F.FLAT;
+    const oldX = p.x + p.ex, oldZ = p.z + p.ez, oldYaw = p.yaw + p.eyaw, landed = (p.flags & off) && !(s.flags & off); // landed: 떨어졌거나 깔렸다가 다시 출발하는 자리로 옮겨짐
+    const sv = Math.hypot(s.vx, s.vz), warped = Math.hypot(s.x - p.sx, s.z - p.sz) > Math.max(75, sv * 1.3, p.sv * 1.3) * (s.t - p.t) / 1000 + 3; // 지난 소식의 자리에서 달려서 올 수 없는 거리
+    p.x = p.sx = s.x; p.z = p.sz = s.z; p.sv = sv; p.yaw = s.yaw; p.vx = s.vx; p.vz = s.vz; p.w = s.w; p.flags = s.flags; p.t = s.t;
     // 가는 방향이 도는 빠르기: 지난 소식과 이번 소식의 속도 방향을 비교해서 구함
     if (s.vx * s.vx + s.vz * s.vz > 16) {
       const dir = Math.atan2(s.vx, s.vz), gap = s.t - p.sT;
@@ -873,27 +913,27 @@
       p.sd = dir; p.sT = s.t;
     } else { p.wv = s.w; p.sT = -1; }
     // 소식이 만들어진 때부터 지금(내 계산 시각)까지를 이어서 계산. 지연이 거의 없으면(같은 기기의 연습 · 좋은 와이파이) 소식이 내 계산 시각보다
-    // 조금 '미래'일 수 있어서 그만큼은 거꾸로 당김 (0에서 자르면 다른 차가 늘 30cm쯤 앞서 그려짐). 위쪽은 서버가 알려 주는 한도(0.4초)까지:
-    // 0.25초에서 자르면 통신이 잠깐 몰렸다 풀릴 때 차가 뒤로 당겨졌다가 다시 튀어나감
-    const age = clamp((now - s.t) / 1000, -0.05, 0.4);
+    // 조금 '미래'일 수 있어서 그만큼은 거꾸로 당김 (0에서 자르면 다른 차가 늘 30cm쯤 앞서 그려짐)
+    const age = clamp((now - s.t) / 1000, -0.05, GAP.MAX);
     if (s.y != null) { p.y = s.y; p.vy = s.vy || 0; if (s.flags & (F.AIR | F.FALL)) { const G = P.G * p.gz; p.y += p.vy * age - 0.5 * G * age * age; p.vy -= G * age; } } // (p.gz: 코스의 중력 배율, proxyStep이 넣어 둠)
     // 방금 내 화면에서 부딪혔는데 이 소식이 그 전 것이면, 부딪혀서 바뀐 속도를 여기에도 반영
     if (p.bumpT >= 0) {
       if (s.t < p.bumpT + 40) { p.vx += p.bvx; p.vz += p.bvz; const since = clamp((now - p.bumpT) / 1000, 0, 0.25); p.x += p.bvx * since; p.z += p.bvz * since; }
       else p.bumpT = -1;
     }
-    coast(p, age);
-    if (first || landed || Math.hypot(oldX - p.x, oldZ - p.z) > 12) { p.ex = p.ez = p.eyaw = 0; } // 처음이거나 순간이동(복귀)이면 바로 옮김
+    coast(p, Math.min(age, GAP.ROAD));
+    for (let a = GAP.ROAD; a < age; a += 1 / 60) { if (T) { Track.locate(T, p.x, p.z, p.hi, 30, gp, p.y); p.hi = gp.i; } runOn(p, Math.min(1 / 60, age - a), a + 1 / 120, T); }
+    const jump = Math.hypot(oldX - p.x, oldZ - p.z);
+    if (first || landed || jump > GAP.FAR || (jump > GAP.JUMP && warped)) { p.ex = p.ez = p.eyaw = 0; } // 처음이거나 순간이동(복귀)이면 바로 옮김
     else { p.ex = oldX - p.x; p.ez = oldZ - p.z; p.eyaw = wrap(oldYaw - p.yaw); }
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
   }
-  // h초 진행 (소식이 0.6초 넘게 끊기면 그 자리에 세움). T를 주면 높이도 계산: 땅에 붙어 있거나, 날고 있으면 포물선
+  // h초 진행. T를 주면 높이도 계산: 땅에 붙어 있거나, 날고 있으면 포물선
   function proxyStep(p, h, now, T) {
     if (p.t < 0) return;
-    if (now - p.seen > 600) { p.vx *= 0.9; p.vz *= 0.9; p.w *= 0.9; p.wv *= 0.9; }
-    coast(p, h);
-    const k = Math.exp(-P.BLEND * h);
-    p.ex *= k; p.ez *= k; p.eyaw *= k;
+    runOn(p, h, (now - p.t) / 1000, T);
+    const e = Math.hypot(p.ex, p.ez), k = Math.exp(-P.BLEND * h * (e > GAP.SLIDE ? GAP.SLIDE / e : 1)); // (많이 어긋났으면 한 번에 휙 옮기지 않고 0.2 ~ 0.3초에 걸쳐 미끄러져 돌아옴)
+    p.ex *= k; p.ez *= k; p.eyaw *= Math.exp(-P.BLEND * h);
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {
       const gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
@@ -913,7 +953,7 @@
     if (a.rail || (b.flags & F.RAIL)) return res; // 레일을 타는 차는 서로 지나감
     if (Math.abs(a.y - b.y) > 1.2) return res; // 한쪽이 점프 중이면 지나감
     const dx0 = a.x - b.dx, dz0 = a.z - b.dz, far = 2 * (P.R + P.L);
-    if (dx0 * dx0 + dz0 * dz0 > far * far) return res;
+    if (dx0 * dx0 + dz0 * dz0 > far * far || b.ex * b.ex + b.ez * b.ez > 9) return res; // (뒤쪽: 소식이 끊겼다 이어져서 제자리로 미끄러져 가는 중. 지나가며 치지 않게)
     const asy = Math.sin(a.yaw), acy = Math.cos(a.yaw), bsy = Math.sin(b.dyaw), bcy = Math.cos(b.dyaw), D = 2 * P.R;
     const ma = (a.K || TYPES[0]).mass, mb = b.m || 1, wa = mb / (ma + mb), wb = ma / (ma + mb); // 내 몫 · 상대 몫 (같은 무게면 둘 다 0.5)
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
@@ -1560,5 +1600,5 @@
     return res;
   }
 
-  return { P, F, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });

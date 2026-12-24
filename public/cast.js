@@ -55,7 +55,6 @@ function onWorld(m) {
   const T = Track.build(rec.track), t = m.tm - rec.go; rec.end = Math.max(rec.end, t);
   for (const a of m.c) { let c = rec.cars.get(a[0]); if (!c) rec.cars.set(a[0], c = { n: 0, d: new Float32Array(W * 512), at: 0 }); push(c, t - a[8], a, T); }
   if (m.r && m.r.length) rec.rockets.push([t, m.r]);
-  if (m.e) onItems(m.e, t);
 }
 function onItems(list, t) {
   for (const e of list) {
@@ -76,20 +75,29 @@ function seek(c, t) { // t 바로 앞의 칸
   while (i + 1 < c.n && d[(i + 1) * W] <= t) i++;
   return (c.at = i);
 }
-// 차 c의 시각 t의 자리를 p(game.js의 Proxy 모양)에 담음
-function pose(c, t, p) {
+// 차 c의 시각 t의 자리를 p(game.js의 Proxy 모양)에 담음. live: 생중계일 때만 (지난 화면부터 지난 초)
+const ahead = Kart.proxyNew(); // 소식이 끊긴 차를 이어 달리게 해 보는 데 씀
+function pose(c, t, p, live) {
   if (!c || !c.n) { p.t = -1; return; }
-  const T = T_(), d = c.d, i = seek(c, t), a = i * W, b = a + W, t0 = d[a]; p.t = 1; p.flags = d[a + 8]; let y;
+  const T = T_(), d = c.d, i = seek(c, t), a = i * W, b = a + W, t0 = d[a]; p.t = 1; p.flags = d[a + 8]; let y, ran = false;
   const dt = i + 1 < c.n ? (d[b] - t0) / 1000 : 0, far = dt ? Math.hypot(d[b + 1] - d[a + 1], d[b + 3] - d[a + 3]) : 0, sp = Math.max(Math.hypot(d[a + 5], d[a + 7]), dt ? Math.hypot(d[b + 5], d[b + 7]) : 0);
   if (dt && t > t0 && far < 4 + sp * dt * 1.6 && !(p.flags & F.FALL && !(d[b + 8] & F.FALL))) { // 두 칸 사이를 속도까지 맞춰 부드럽게 이음 (에르미트 곡선). 순간이동(복귀 · 웜홀)은 잇지 않음
     const u = Math.min(1, (t - t0) / 1000 / dt), u2 = u * u, u3 = u2 * u, h0 = 2 * u3 - 3 * u2 + 1, h1 = (u3 - 2 * u2 + u) * dt, h2 = 3 * u2 - 2 * u3, h3 = (u3 - u2) * dt;
     p.dx = h0 * d[a + 1] + h1 * d[a + 5] + h2 * d[b + 1] + h3 * d[b + 5]; p.dz = h0 * d[a + 3] + h1 * d[a + 7] + h2 * d[b + 3] + h3 * d[b + 7];
     y = p.flags & (F.AIR | F.FALL) ? h0 * d[a + 2] + h1 * d[a + 6] + h2 * d[b + 2] + h3 * d[b + 6] : mix(d[a + 2], d[b + 2], u);
     p.dyaw = d[a + 4] + wrap(d[b + 4] - d[a + 4]) * u; p.vx = mix(d[a + 5], d[b + 5], u); p.vz = mix(d[a + 7], d[b + 7], u); p.total = mix(d[a + 9], d[b + 9], u);
-  } else { // 다음 칸이 아직 안 왔거나(통신 밀림: 0.3초까지는 가던 대로 이어 감) 순간이동
+  } else if (live != null && i + 1 >= c.n && !(p.flags & (F.DONE | F.FALL | F.FLAT))) { // 생중계인데 다음 칸이 아직 안 옴(그 폰의 와이파이가 잠깐 끊김): 주행 화면과 똑같이 길을 따라 이어 달리다가 천천히 멈춤 (kart.js runOn)
+    const w = i && t0 - d[a - W] < 250 ? wrap(d[a + 4] - d[a - W + 4]) / Math.max(0.01, (t0 - d[a - W]) / 1000) : 0; ahead.t = -1; ahead.sT = -1; ahead.hi = -1; ahead.bumpT = -1; ahead.gz = T.grav || 1;
+    Kart.proxySample(ahead, { x: d[a + 1], z: d[a + 3], yaw: d[a + 4], vx: d[a + 5], vz: d[a + 7], w: clamp(w, -4, 4), flags: p.flags, t: t0 + 1e4, y: d[a + 2], vy: d[a + 6] }, t + 1e4, T); // (1e4: 출발 신호 전의 시각은 음수라, '처음'을 뜻하는 음수와 헷갈리지 않게)
+    p.dx = ahead.x; p.dz = ahead.z; y = ahead.y; p.dyaw = ahead.yaw; p.vx = ahead.vx; p.vz = ahead.vz; p.total = d[a + 9] + sp * Math.min(1.2, (t - t0) / 1000); ran = true;
+  } else { // 순간이동했거나, 적어 둔 것이 여기까지임 (다시 보기에서는 0.3초까지만 가던 대로 이어 감)
     const e = i + 1 < c.n || p.flags & F.DONE ? 0 : clamp((t - t0) / 1000, 0, 0.3);
     p.dx = d[a + 1] + d[a + 5] * e; p.dz = d[a + 3] + d[a + 7] * e; y = d[a + 2] + (p.flags & (F.AIR | F.FALL) ? d[a + 6] * e : 0); p.dyaw = d[a + 4]; p.vx = d[a + 5]; p.vz = d[a + 7]; p.total = d[a + 9] + sp * e;
   }
+  if (live != null) { // 이어 달리게 하던 차의 진짜 자리가 왔으면 휙 옮기지 않고 미끄러져 돌아옴 (kart.js proxyStep처럼)
+    if (p.ran && (!ran || p.ri !== i)) { p.rx = p.px + p.vx * live - p.dx; p.rz = p.pz + p.vz * live - p.dz; if (Math.hypot(p.rx, p.rz) > Kart.GAP.FAR) p.rx = p.rz = 0; } // (px는 지난 화면의 자리: 그사이 간 만큼을 더해야 이어지는 순간에 한 장 멈칫하지 않음)
+    p.ran = ran; p.ri = i; if (p.rx || p.rz) { const k = Math.exp(-Kart.P.BLEND * live), e = Math.hypot(p.rx, p.rz) < 0.01 ? 0 : k; p.rx *= e; p.rz *= e; p.dx += p.rx; p.dz += p.rz; }
+  } else p.ran = false;
   if (p.px != null && Math.hypot(p.dx - p.px, p.dz - p.pz) > 14) p.hi = -1; p.px = p.dx; p.pz = p.dz; // (멀리 건너뛰었으면 코스 위 자리를 처음부터 다시 찾음)
   p.gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, y); p.hi = loc.i; p.rs = loc.s; p.rd = loc.d;
   p.y = p.flags & F.FALL ? y : p.flags & F.AIR ? Math.max(y, p.gy) : p.gy; p.sp = Math.hypot(p.vx, p.vz);
@@ -552,7 +560,7 @@ export function frame(t, ms) { // 한 장 그리기. 보여 줄 것이 없으면
     now = reel.t; T.banGone.fill(rec.ban ? 0 : 1); for (const b of rec.bans) if (b[0] <= now) T.banGone[b[1]] = b[2];
     for (const h of rec.hits) if (!h.blocked && h.kind === 'rocket' && h.t <= now && h.t > now - dt * 1000 && reel.i >= 0) items.boom(h.who);
   } else { cover = 0; const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return true; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); if (phone) set(ui.wait, api.waiting()); }
-  for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p);
+  for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p, reel ? null : dt);
   if (rec.item) items.set(itemsAt(now)); drawn = stage.size;
   stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); const s = (reel || director).shot; return s && s.a != null ? P(s.a) : null; } });
   return true;
@@ -588,7 +596,7 @@ export function message(m) { // 서버 소식
   const snap = api.snap(); if (!snap || snap.phase !== 'race' || !(snap.goAt > 0)) return;
   if (!rec || rec.go !== snap.goAt) { rec = newRec(snap); director = null; reel = null; viewT = -Infinity; } // 새 판
   if (m.t === 'w') onWorld(m);
-  else if (m.t === 'items') onItems(m.e, rec.end); else if (m.t === 'ban') rec.bans.push([rec.end, m.i, m.on ? 0 : 1]);
+  else if (m.t === 'items') onItems(m.e, m.tm ? m.tm - rec.go : rec.end); else if (m.t === 'ban') rec.bans.push([rec.end, m.i, m.on ? 0 : 1]);
   else if (m.t === 'fin') rec.fin.set(m.id, { place: m.place, ms: m.ms });
   else if (m.t === 'state') for (const p of m.players) if (p.fin != null && !rec.fin.has(p.id)) rec.fin.set(p.id, { place: p.place, ms: p.fin }); // (경기 중에 새로 고침해서 놓친 것)
 }
