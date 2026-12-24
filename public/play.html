@@ -192,17 +192,19 @@ window.__fs = (function () {
   var ws = null, me = null, snap = null, snapAt = 0, game = null, gameOn = false, loading = false, lastGrid = null, stopped = false, retry = 300, joinMsg = '', acct = null, acctMsg = '', authing = false;
 
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+  // 빠른 길(허브의 hubboot.js PartyLink): 위치처럼 새것이 오면 옛것은 쓸모없는 소식. 사라질 수 있음. 허브 없이 켰으면 웹소켓으로 (밀려 있으면 건너뜀)
+  function fast(m) { if (!ws || ws.readyState !== 1) return; var s = JSON.stringify(m); if (ws.fast) ws.fast(s); else if (ws.bufferedAmount <= 2048) ws.send(s); }
   var api = {
     lite: function () { return myLite(); }, // 이 폰에서 켠 '가벼운 그래픽'
-    send: send,
+    send: send, fast: fast,
     me: function () { return me; },
     snap: function () { return snap; },
-    grid: function () { return lastGrid; },
-    backlog: function () { return ws && ws.readyState === 1 ? ws.bufferedAmount : 0; }
+    grid: function () { return lastGrid; }
   };
 
   function connect() {
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    ws = window.PartyLink ? window.PartyLink.open(url) : new WebSocket(url); // (PartyLink: 웹소켓과 똑같이 쓰고, 빠른 길 ws.fast가 하나 더 있음)
     ws.onopen = function () {
       retry = 300; send({ t: 'hello', key: key });
       var tk = HUB ? HUB.token : store.get(TOKEN_NAME); authing = !!tk;
@@ -231,7 +233,7 @@ window.__fs = (function () {
   function onMessage(ev) {
     var m;
     try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.t === 'w' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb') { if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'w' || m.t === 'items' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb') { if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'grid') { lastGrid = m; if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'layout') { if (!acct && !authing) syncLayout('', m.v, m.at, m.by); return; }
     if (m.t === 'acct') { // 로그인 · 회원가입 · 로그아웃 결과
@@ -256,7 +258,8 @@ window.__fs = (function () {
     }
     if (m.t === 'state') {
       snap = m; snapAt = performance.now();
-      if (m.phase === 'race' && window.Campus && window.Campus.hush) { var cq = ((Track.DEFS[m.track] || {}).theme || {}).campus; window.Campus.hush(cq && cq.set); } // 이번 판에 안 쓰는 캠퍼스 묶음은 그만 받음
+      var fixed = m.phase === 'race' ? m.track : m.phase === 'pick' && m.pick.win != null ? m.next : null; // 달릴 코스가 정해졌음 (경기 · 맵 밴에서 뽑힌 뒤)
+      if (fixed && window.Campus && window.Campus.hush) { var cq = ((Track.DEFS[fixed] || {}).theme || {}).campus; window.Campus.hush(cq && cq.set); } // 이번 판에 안 쓰는 캠퍼스 묶음은 그만 받음
       render(); if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'error') {
       if (m.code === 'replaced') { stopped = true; $('stopmsg').textContent = '다른 창에서 같은 사람으로 들어왔어요.'; render(); return; }
@@ -319,13 +322,12 @@ window.__fs = (function () {
     }
     aheadTimer = setTimeout(buildAhead, 12);
   }
-  // 원본 캠퍼스를 얹는 코스는 받을 파일이 10MB가 넘어서, 후보에 있으면 경기가 없는 동안(대기실 · 결과 · 맵 밴) 조용히 미리 받아 둠. 이미 받았으면 아무 일도 없음 (campus.js)
+  // 원본 캠퍼스를 얹는 코스는 받을 파일이 10MB가 넘어서, 경기가 없는 동안(대기실 · 결과) 조용히 미리 받아 둠. 이미 받았으면 아무 일도 없음 (campus.js)
+  // 다음에 달릴 차례인 코스 것을 먼저 다 받고, 나머지 후보 것은 그 뒤에 하나씩 (와이파이를 같이 쓰는 폰 여덟 대가 안 쓸지도 모르는 것까지 한꺼번에 받으면 정작 쓸 것이 늦어짐). 맵 밴에서는 뽑힐 차례인 것만
   function prefetch() {
     if (!window.Campus || typeof window.Campus.prefetch !== 'function') return;
-    [snap.next || snap.track].concat(snap.cand || []).forEach(function (id) {
-      var D = Track.DEFS[id], q = D && D.theme && D.theme.campus, p = q && window.Campus.prefetch(q.set);
-      if (p && p.catch) p.catch(function () { /* 못 받아도 코스를 지을 때 다시 받음 */ });
-    });
+    var sets = []; [snap.next || snap.track].concat(snap.phase === 'pick' ? [] : snap.cand || []).forEach(function (id) { var D = Track.DEFS[id], q = D && D.theme && D.theme.campus; if (q && sets.indexOf(q.set) < 0) sets.push(q.set); });
+    var p = window.Campus.prefetch(sets); if (p && p.catch) p.catch(function () { /* 못 받아도 코스를 지을 때 다시 받음 */ });
   }
   var candGrid = PickView.grid($('cands'));
   var pickScreen = PickView.screen($('scr-pick'), {

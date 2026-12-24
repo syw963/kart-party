@@ -329,13 +329,13 @@
   // ---------- 경기: 위치 받기 ----------
   function onWorld(m) {
     var off = performance.now() - m.tm; if (off < clockOff) clockOff = off;
-    endLeft = m.left; item.rockets = m.r || []; if (m.e) itemEvents(m.e);
+    endLeft = m.left; item.rockets = m.r || [];
     var now = srvNow();
     for (var i = 0; i < m.c.length; i++) {
       var a = m.c[i], c = cars[a[0]];
       if (!c) c = cars[a[0]] = { p: Kart.proxyNew(), lap: -1, next: 0, s: 0 };
       c.lap = a[9]; c.next = a[10]; c.s = a[11];
-      Kart.proxySample(c.p, { x: a[1], z: a[2], yaw: a[3], vx: a[4], vz: a[5], w: a[6], flags: a[7], t: m.tm - a[8] }, now);
+      Kart.proxySample(c.p, { x: a[1], z: a[2], yaw: a[3], vx: a[4], vz: a[5], w: a[6], flags: a[7], t: m.tm - a[8], y: a[12], vy: a[13] }, now, T);
     }
   }
 
@@ -555,7 +555,7 @@
     for (var id in cars) {
       var c = cars[id], p = c.p, info = names[id];
       if (!info || !info.racing || p.t < 0) continue;
-      if (Number.isFinite(now)) Kart.proxyStep(p, dt, now);
+      if (Number.isFinite(now)) Kart.proxyStep(p, dt, now, T);
       var x = X(p.dx), y = Y(p.dz), ang = Math.atan2(-Math.cos(p.dyaw), -Math.sin(p.dyaw));
       // 티어 꾸미기 (겉모습만): 티어 색 불꽃, 상위 티어는 빛 고리 · 출발선 빛기둥 · 번개 · 무지개
       var fx = info.tierFx || '', tcol = info.tierC ? (fx === 'rainbow' ? 'hsl(' + Math.round(t * 0.15 + 180) % 360 + ',100%,65%)' : info.tierC) : null;

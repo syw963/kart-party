@@ -84,7 +84,7 @@ function make(K) {
   function start(use) {
     on = !!use; root.classList.toggle('item', on);
     boxes = on ? Items.boxes(K.T()) : []; gone = boxes.map(() => 0); // gone[i]: 이때(서버 시각)까지 사라져 있음
-    drops = []; rockets.clear(); slots = []; seq = 0; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
+    drops = []; rockets.clear(); slots = []; seq = 0; evTm = -Infinity; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
     setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · ↓ 브레이크 · R 복귀' : els.keys.dataset.t || (els.keys.dataset.t = els.keys.textContent));
     if (!on) for (const m of [giftM, dropM, rockM, bubM, boomM]) show(m, 0);
     aimS.visible = false;
@@ -99,8 +99,10 @@ function make(K) {
   }
 
   // ---------- 서버 소식 ----------
-  function events(list) {
+  let evTm = -Infinity; // 마지막 아이템 소식의 서버 시각. 아이템 소식은 확실한 길, 위치 소식은 빠른 길로 따로 와서 순서가 바뀔 수 있음
+  function events(list, tm) {
     if (!on || !Array.isArray(list)) return;
+    if (tm > evTm) evTm = tm;
     const t = K.now(), my = K.myId();
     for (const e of list) {
       const k = e[0];
@@ -127,10 +129,9 @@ function make(K) {
   }
   function cut(id) { const i = drops.findIndex((q) => q.id === id); if (i >= 0) drops.splice(i, 1); }
   function boxPop(i) { const m = K.me(); if (m && Math.hypot(boxes[i].x - m.x, boxes[i].z - m.z) < 60) booms.push({ x: boxes[i].x, y: boxes[i].y + 1, z: boxes[i].z, t: performance.now(), small: 1 }); if (booms.length > 5) booms.shift(); }
-  // 위치 소식('w'): 로켓 자리와 아이템 소식. tm: 그 소식의 서버 시각
+  // 위치 소식('w'): 로켓 자리. tm: 그 소식의 서버 시각
   function world(m) {
-    if (!on) return;
-    if (m.e) events(m.e);
+    if (!on || m.tm < evTm) return; // (방금 터진 로켓이 그 전에 만들어진 위치 소식 때문에 되살아나지 않게)
     const seen = new Set();
     for (const q of m.r || []) {
       const [id, x, y, z, yaw, by, to, left] = q; seen.add(id); let r = rockets.get(id);

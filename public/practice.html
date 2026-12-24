@@ -278,7 +278,7 @@ let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false, IG = null, itemEv = []; // IG: 아이템전이면 이번 판의 아이템 상태 (items.js), itemEv: 주행 화면에 아직 안 알려 준 아이템 소식
 const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
 const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
-const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, backlog: () => 0, lite: () => !!S.lite };
+const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, lite: () => !!S.lite };
 const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
@@ -436,13 +436,13 @@ function record(ms) { // 내 최고 기록 (바나나를 끈 바나나 코스 ·
 }
 function tick() {
   if (phase !== 'race') return;
-  const t = now(), r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, c = [];
+  const t = now(), tm = Math.round(t), r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, c = [];
   try { runBots(t); } catch (e) { if (!botErr) { botErr = true; console.error('봇 계산 오류', e); } } // (오류가 나도 경기 진행 · 결과는 이어감)
   if (S.ban) for (let i = 0; i < T.banGone.length; i++) if (T.banGone[i] && t >= banBack[i]) T.banGone[i] = 0;
   if (IG) { for (const p of players) Items.move(IG, p.id, p.st, p.s, p.finishT != null ? laps * T.len : Track.total(T, p.ps, p.s), t >= goAt && p.finishT == null, p.bot ? p.car : null); if (t >= goAt) Items.tick(IG, t); }
-  for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0) | (IG ? Items.flags(IG, p.id, t) : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
-  const e = itemEv; itemEv = [];
-  tell({ t: 'w', tm: Math.round(t), c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined, e: e.length ? e : undefined });
+  for (const p of players) { const st = p.st; c.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w), st.f | (p.finishT != null ? 32 : 0) | (IG ? Items.flags(IG, p.id, t) : 0), tm - Math.round(st.T), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]); }
+  tell({ t: 'w', tm, c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined });
+  if (itemEv.length) { const e = itemEv; itemEv = []; tell({ t: 'items', tm, e }); } // (서버처럼 아이템 소식은 따로)
   if (t < goAt) return;
   if ((endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
   if (players.every((p) => p.finishT != null) && endAt > t + HOLD_MS) endAt = t + HOLD_MS; // 모두 들어옴

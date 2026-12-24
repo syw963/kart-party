@@ -39,12 +39,13 @@ const PICK_N = 10, PICK_MS = Number(process.env.PICK_MS) || 5000, DRAW_MS = Numb
 const PICK_SKIP = 3;                                             // 최근에 한 코스 이만큼은 후보에 안 넣음
 const AUTO_MS = Number(process.env.AUTO_MS) || 3000;             // 모두 준비한 뒤 저절로 시작하기까지 (맵 밴일 때는 고르는 5초가 있어서 바로 넘어감)
 const DROP_AFTER_MS = 20000;                                     // 대기실에서 연결이 끊긴 사람을 지우기까지
-const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀
+const WORLD_BACKLOG = 4096;                                      // 폰으로 보낼 것이 이만큼 밀려 있으면 위치 소식은 건너뜀 (빠른 길 없이 켰을 때만. 빠른 길은 폰이 어디까지 받았는지 보고 스스로 건너뜀)
 const STATE_GAP_MS = 100, LAP_GAP_MS = 1000;                     // 경기 중 전체 상태를 보내는 최소 간격 · 누가 출발선을 지난 것만 알릴 때의 간격 (broadcast)
 // 와이파이 부담 줄이기: 폰이 많을수록 위치를 덜 자주 주고받음. 폰 수 ≤ 앞 숫자면 뒤 간격(ms)으로 (폰 → 서버, 서버 → 폰 모두)
 // 와이파이는 보내는 '개수'가 많을 때 막힘: 폰 8대가 초당 60번씩 주고받으면 공유기를 지나는 소식이 초당 1000개가 넘음 → 20번이면 약 360개.
 // 다른 차는 받은 위치 · 속도로 이어 계산해서 그리므로(kart.js Proxy) 간격이 길어져도 부드럽게 보임. 메인 화면은 같은 컴퓨터라 언제나 매 틱
-const NET_STEPS = [[3, 16], [5, 33], [Infinity, 50]];
+// NET_MS=33처럼 켜면 폰 수와 상관없이 그 간격으로 (견줘 볼 때)
+const NET_STEPS = [[3, 16], [5, 33], [Infinity, 50]], NET_MS = Math.min(200, Number(process.env.NET_MS) || 0);
 const SPEED_LIMIT = 70;                                          // 마지막으로 인정한 위치에서 이 속도(m/s)로 갈 수 있는 거리보다 멀면 진행으로 치지 않음 (부스터 + 발판 최고 54)
 const SECTOR_MIN_MS = 2000;                                      // 한 구간을 이보다 빨리 지날 수는 없음
 const BUMP_MAX = 80;                                             // 전달하는 충격의 최대 세기 (m/s). 무거운 몸싸움 카트가 가벼운 차를 정면으로 받으면 같은 무게일 때의 1.5배까지 감
@@ -62,6 +63,13 @@ const F_GHOST = 16, F_DONE = 32;
 //  2) 누가 접속해 오면 그 연결의 '내 쪽 주소'를 기억
 // 허브(party-hub)로 켜졌을 때: 허브가 HUB_URL을 넘겨줌. 로그인은 허브에서 하고, 여기는 폰이 가져온 표(token)를 허브에 물어 누구인지 앎
 const HUB_URL = process.env.HUB_URL || null, HUB_PORT = Number(process.env.HUB_PORT) || 0, HUB_DIR = process.env.HUB_DIR || null;
+// 빠른 길 (허브의 link/server.js, 여섯 게임이 같이 씀): 위치처럼 새것이 오면 옛것은 쓸모없는 소식만 이 길로. 웹소켓은 와이파이가 0.2초만 끊겨도 빠진 것이 다시 올 때까지 뒤의 것이 모두 기다려서 그 폰만 툭툭 끊겨 보임.
+// 이 길로 간 것은 사라질 수 있고, 웹소켓으로 간 것보다 먼저 닿을 수도 늦게 닿을 수도 있음 → 빠지면 안 되는 것(바퀴 · 아이템 · 충돌 · 상태)은 언제나 send. 허브 없이 켰으면 예전처럼 모두 웹소켓으로
+const LINK = (() => { try { return require(path.join(HUB_DIR, 'link', 'server.js')); } catch { return null; } })();
+function fast(ws, text) {
+  if (LINK) LINK.fast(ws, text);
+  else if (ws && ws.readyState === 1 && ws.bufferedAmount < WORLD_BACKLOG) ws.send(text);
+}
 function hubWho(token, cb) { // 허브에 '이 표는 누구 거예요?' → cb(아이디 | null)
   if (!HUB_URL || typeof token !== 'string' || token.length < 10 || token.length > 100) return cb(null);
   let done = false; const fin = (v) => { if (!done) { done = true; cb(v); } };
@@ -168,13 +176,14 @@ function mine(p) {
   const a = p.bot ? null : getAcc(p.acct);
   return { kt: ktOf(p), pbK: a && a.bestK && a.best && a.best[trackId] > 0 && Number.isInteger(a.bestK[trackId]) ? a.bestK[trackId] : null };
 }
+const nextCourse = () => (phase === 'race' ? null : settings.veto ? (cand ? candTrack(leader()) : null) : settings.random ? nextTrack : null); // 다음에 달릴 차례인 코스 (정해진 것이 없으면 null: 지금 고른 코스)
 function snapshot() {
   // 다음 코스를 대기실에서 미리 정해 둠: 폰이 그 코스를 미리 지어 놓음 (화면에는 안 보여 줌). 맵 밴은 지금까지 안 빠진 맵 가운데 뽑힐 차례인 것 (빠지면 바뀜)
   const waiting = phase !== 'race';
   if (waiting && settings.random && !nextTrack) nextTrack = nextRandomTrack();
   if (waiting && settings.veto && !cand) cand = makeCand();
   return {
-    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), next: !waiting ? null : settings.veto ? candTrack(leader()) : settings.random ? nextTrack : null, autoAt: Math.round(autoAt),
+    t: 'state', phase, track: trackId, trackName: T.name, p2p: T.p2p, hasBan: T.bananas.length > 0, tracks: Track.list(), next: nextCourse(), autoAt: Math.round(autoAt),
     cand: waiting && settings.veto ? cand.list : undefined, pick: phase === 'pick' ? { at: Math.round(pick.at), endAt: Math.round(pick.endAt), win: pick.win, real: pick.win == null ? null : candTrack(pick.win), out: vetoed() } : undefined, // 맵 밴: 후보 · 고르는 중(out: 빠진 것) · 뽑힌 것(win: 몇째, real: 진짜 코스)
     laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
@@ -207,6 +216,7 @@ function broadcast(gap) {
 
 // 지금 연결된 폰 수에 맞는 주고받기 간격
 function netMs() {
+  if (NET_MS > 0) return NET_MS;
   let n = 0; for (const p of players.values()) if (!p.bot && p.ws && p.ws.readyState === 1) n++;
   for (const [max, ms] of NET_STEPS) if (n <= max) return ms;
   return 50;
@@ -463,8 +473,8 @@ function onBanana(p, m) {
 // 주머니에 모든 코스를 섞어 넣고 하나씩 꺼냄. 다 꺼내면 다시 채움 (방금 한 코스가 바로 또 나오지 않게)
 let trackBag = [], nextTrack = null; // nextTrack: 대기실에서 미리 뽑아 둔 다음 코스
 // ---------- 아이템전 ----------
-// IG: 이번 판이 아이템전이면 그 판의 아이템 상태(items.js), 아니면 null. 일어난 일은 폰마다 · 메인 화면마다 모아 두었다가 다음 위치 소식('w')의 e에 얹어 보냄
-// (폰마다 위치 소식을 받는 간격이 다르고 밀리면 건너뛰기도 해서, 폰마다 따로 모아 두어야 빠지지 않음)
+// IG: 이번 판이 아이템전이면 그 판의 아이템 상태(items.js), 아니면 null. 일어난 일은 폰마다 · 메인 화면마다 모아 두었다가 그 틱 끝에 한 번에 보냄(sendItems)
+// (위치 소식('w')에 얹지 않음: 위치 소식은 빠른 길로 가서 사라질 수 있음)
 let IG = null, hostEv = [];
 function itemEvent(e, id) {
   if (id == null) hostEv.push(e);
@@ -475,6 +485,10 @@ function startItems(list) {
   if (!settings.item) { IG = null; Items.off(T); return; }
   IG = Items.create(T, laps, itemEvent);
   for (const p of list) Items.join(IG, p.id, p.bot ? settings.botLevel : null);
+}
+function sendItems(tm) { // tm: 일어난 때 (이보다 먼저 만들어진 위치 소식이 뒤늦게 오면 폰이 옛 로켓을 되살리지 않게)
+  if (hostEv.length) { const s = JSON.stringify({ t: 'items', tm, e: hostEv }); hostEv = []; for (const ws of hosts) if (ws.readyState === 1) ws.send(s); }
+  for (const p of players.values()) if (p.itemEv && p.itemEv.length) { send(p.ws, { t: 'items', tm, e: p.itemEv }); p.itemEv = []; }
 }
 function itemTick(t) {
   for (const p of players.values()) if (p.racing) Items.move(IG, p.id, p.st, p.s, p.finishT != null ? laps * T.len : Track.total(T, p.ps, p.s), t >= goAt && p.finishT == null && p.connected, p.bot ? p.car : null);
@@ -582,12 +596,12 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
     const g = Track.grid(T, k);
     p.racing = true; p.grid = k;
     p.rkt = settings.basic ? 0 : p.bot ? Math.floor(Math.random() * Kart.TYPES.length) : p.kt | 0; // 이번 판에 탈 카트 종류 (봇은 판마다 무작위, '기본 카트만'이면 모두 기본)
-    p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() };
-    p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
+    p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() }; // (T: 이 자리가 만들어진 때. 이보다 먼저 만들어진 소식은 안 받으므로, 지난 판에서 늦게 온 것이 출발 자리를 못 건드림)
+    p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.cut = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
     p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
     if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); if (settings.item) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    send(p.ws, { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, item: settings.item ? 1 : 0 });
+    send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, item: settings.item ? 1 : 0 });
   });
   startItems(list);
   phase = 'race';
@@ -618,21 +632,24 @@ function onCarState(p, m) {
   const a = m.p;
   if (!Array.isArray(a) || a.length < 6 || !a.every(Number.isFinite)) return;
   const t = now();
-  // 그 위치가 만들어진 시각: 폰이 서버 시계로 어림해서 알려 줌. 너무 과거나 미래는 믿지 않음.
+  // 그 위치가 만들어진 시각: 폰이 서버 시계로 어림해서 알려 줌. 판정(바퀴 · 기록)에는 너무 과거나 미래는 믿지 않음.
   const raw = Number.isFinite(m.ts) ? m.ts : t, ts = Math.max(t - 400, Math.min(t + 60, raw));
   const hazy = ts !== raw; // 시각을 잘라 냄 = 통신이 0.4초 넘게 밀렸다가 온 소식. 이 위치가 정확히 언제 것인지 모름
-  const st = p.st;
+  const st = p.st, at = Math.min(t + 60, raw);
+  if (!p.bot && at <= st.T) return; // 이미 더 새것을 받았거나(빠른 길은 순서가 바뀔 수 있음) 이번 판을 시작하기 전에 만들어진 것
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-200, Math.min(200, a[3])); st.vz = Math.max(-200, Math.min(200, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 8159; st.T = ts; // (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 8159; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
-  Track.locate(T, st.x, st.z, p.hi, 30, loc, st.y);
+  const prev = p.prev, near = !!prev && ts - prev.t <= 400; // near: 지난 소식에서 바로 이어짐. (사이가 비었으면 선을 넘은 순간을 어림할 수밖에 없어서 기록으로는 안 침)
+  Track.locate(T, st.x, st.z, near ? p.hi : null, 30, loc, st.y); // (비었으면 앞뒤 30m보다 멀리 갔을 수 있으니 전체에서 찾음)
   if (Math.abs(loc.d) > T.half + 1) { Track.locate(T, st.x, st.z, null, 0, loc, st.y); } // 근처에서 못 찾으면 전체에서 다시 (지름길로 건너가면 여기서 새 자리를 찾음)
   p.hi = loc.i; st.hi = loc.i; st.s = loc.s; st.d = loc.d; // (st.s · st.d: 봇이 이 차를 비켜 갈 때 보는 길 위 자리)
-  const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev; // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
+  const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d); // (위아래로 겹친 코스: 갈림길 위에서는 본 코스로 친 거리)
   p.prev = { s, t: ts, x: st.x, z: st.z, hazy };
+  if (prev && ts - prev.t > 1000) p.cut = { s: prev.s, t: prev.t, until: ts + 500 }; // 소식이 1초 넘게 비었다가 이어짐
   p.s = s;
   if (Track.strayed(T, st.x, st.z, loc, loc2)) return; // 코스 밖(지름길도 아님) → 진행으로 치지 않음
   // 순간이동 막기: 마지막으로 인정한 위치에서 그동안 갈 수 있는 거리 안에 있어야 진행으로 침.
@@ -642,21 +659,27 @@ function onCarState(p, m) {
   if (!warped && Math.hypot(st.x - ok.x, st.z - ok.z) > speedLimit() * okDt + 3) return;
   ok.x = st.x; ok.z = st.z; ok.t = ts;
   if (Track.linkPass(T, p.ps, st.x, st.z, st.y, loc.s, loc.d)) return; // 멀리 건너뛰는 갈림길 위: 길을 지나온 만큼 구간을 셈
-  const sector = Track.sectorOf(T, s);
-  if (sector !== p.ps.next) return;
+  const sector = Track.sectorOf(T, s), cut = p.cut && ts < p.cut.until ? p.cut : null, n = T.sectors;
+  // 빠른 길에서 사라진 소식은 다시 안 옴 → 몇 초 끊긴 사이에 한 구간을 통째로 지나왔으면 그 구간에 있었다는 소식이 하나도 없음. 그대로 두면 다음 구간을 끝없이 기다려서 한 바퀴를 잃으므로,
+  // 끊긴 동안 길을 따라 달려올 수 있는 거리면 지나온 것으로 침 (두 구간까지)
+  if (sector !== p.ps.next) {
+    if (!cut || (sector - p.ps.next + n) % n > Math.min(2, n - 2)) return; // (n - 2: 아직 같은 구간에 있는 것이 한 바퀴를 돈 것으로 보이지 않게. 구간이 셋뿐인 코스가 있음)
+    const far = ((s - cut.s) % T.len + T.len) % T.len; if (far > T.len / 2 || far > speedLimit() * (ts - cut.t) / 1000) return; // (절반: 뒤로 간 것과 헷갈리지 않게)
+  }
   if (ts - p.secAt < SECTOR_MIN_MS && p.secAt) return; // 구간을 너무 빨리 지남 → 무시
-  p.secAt = ts;
-  const line = Track.advance(T, p.ps, s);
+  p.secAt = near || !prev ? ts : (cut || prev).t; p.cut = null; // (소식이 빈 사이에 들어섰으면 들어선 때를 모름: 이어진 때부터 재면 바로 다음 구간이 '너무 빨리 지남'에 걸려서 바퀴가 늦게 세짐)
+  let line = false; while (p.ps.next !== sector) { if (p.ps.next === 0) { p.ps.lap++; line = true; } p.ps.next = (p.ps.next + 1) % n; }
+  line = Track.advance(T, p.ps, s) || line;
   // 출발선을 지남(line): 지난 두 위치 사이에서 선을 넘은 순간을 계산 (위치 소식 간격보다 정밀하게)
   // exact: 선을 넘은 순간을 정확히 앎. 통신이 밀렸다가 몰려온 소식(hazy)이거나, 선을 넘은 소식이 그때 바로 인정되지 않았으면(순간이동 검사 · 구간 최소 시간에 걸림)
   // 넘은 시각이 실제보다 늦게 잡힘 → 이번 바퀴는 그만큼 길게, 다음 바퀴는 그만큼 '짧게' 재짐. 그런 바퀴는 경기에는 그대로 쓰고 기록으로는 안 침
   let cross = ts, exact = false;
-  if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = !hazy && !prev.hazy && before + s < 60; }
+  if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = near && !hazy && !prev.hazy && before + s < 60; }
   if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 결승선을 넘은 순간도 지난 두 위치 사이에서 계산
     if (line) { p.lapStart = cross; p.lapExact = exact; } // 기록은 출발선을 넘은 순간부터 잼
     if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(LAP_GAP_MS); return; }
     let at = ts, ok = false;
-    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); ok = !hazy && !prev.hazy; }
+    if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); ok = near && !hazy && !prev.hazy; }
     finish(p, at, t, ok && p.lapExact);
     return;
   }
@@ -707,13 +730,13 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
+  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', tm: Math.round(now()), item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
 }
 
 function onPlayerMessage(ws, m) {
   const p = ws.player;
   if (m.t === 's') return onCarState(p || {}, m);
-  if (m.t === 'ping') return send(ws, { t: 'pong', c: Number(m.c) || 0 });
+  if (m.t === 'ping') return fast(ws, JSON.stringify({ t: 'pong', c: Number(m.c) || 0 }));
   if (m.t === 'bump') { if (p) onBump(p, m); return; }
   if (m.t === 'ban') { if (p) onBanana(p, m); return; }
   if (m.t === 'use') { if (p && IG && phase === 'race' && p.racing && p.finishT == null && now() >= goAt) Items.use(IG, p.id, m.i, m.k, m.u, now(), m.to); return; } // 아이템 쓰기
@@ -777,7 +800,7 @@ function onHostMessage(m) {
 }
 
 // ---------- 위치 모아 보내기 ----------
-let phoneSentAt = 0;
+let phoneAt = 0; // 폰에 다음 위치 소식을 보낼 시각
 function tick() {
   if (phase === 'pick') return pickTick(now());
   if (phase !== 'race') return readyTick(now());
@@ -792,18 +815,16 @@ function tick() {
     any = true;
     const st = p.st, done = p.finishT != null;
     if (!done && p.connected) allDone = false; // 봇까지 모두 들어오거나 리타이어할 때까지 (길어야 1등 뒤 FINISH_GRACE_MS. 먼저 들어온 사람은 그동안 폰으로 중계를 봄)
-    // [번호, x, z, 방향, 속도x, 속도z, 회전 속도, 깃발, 묵은 시간(ms), 바퀴, 구간 진행 next, 코스 위 거리, 높이, 위아래 속도]
+    // [번호, x, z, 방향, 속도x, 속도z, 회전 속도, 깃발, 묵은 시간(ms: 이 소식의 tm에서 빼면 그 자리가 만들어진 때. 그 차의 폰이 조용하면 계속 커짐), 바퀴, 구간 진행 next, 코스 위 거리, 높이, 위아래 속도]
     list.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w),
-      st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST) | (IG ? Items.flags(IG, p.id, t) : 0), Math.max(0, Math.min(400, Math.round(t - st.T))), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
+      st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST) | (IG ? Items.flags(IG, p.id, t) : 0), tm - Math.round(st.T), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
   }
   const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined }); // r: 날아가는 로켓
-  const withEv = (q) => (q && q.length ? data.slice(0, -1) + ',"e":' + JSON.stringify(q) + '}' : data); // e: 그 화면에 아직 안 알려 준 아이템 소식
-  if (hosts.size) { const h = withEv(hostEv); for (const ws of hosts) if (ws.readyState === 1) ws.send(h); } hostEv.length = 0;
-  const real = Date.now();
-  if (real - phoneSentAt >= netMs() - 4) { // 폰에는 폰 수에 맞는 간격으로만 (틱은 그대로 초당 60번: 봇 · 바나나 · 끝 판정)
-    phoneSentAt = real;
-    for (const p of players.values()) if (p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < WORLD_BACKLOG) { p.ws.send(withEv(p.itemEv)); if (p.itemEv) p.itemEv.length = 0; }
-  }
+  for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
+  if (IG) sendItems(tm);
+  // 폰에는 폰 수에 맞는 간격으로만 (틱은 그대로 초당 60번: 봇 · 바나나 · 끝 판정). 보낼 때를 미리 정해 두고 거기서 가장 가까운 틱에 보냄 → 틱이 조금 늦어도 1초에 보내는 수가 안 줄어듦
+  const net = netMs();
+  if (t >= phoneAt - TICK_MS / 2) { phoneAt = Math.max(phoneAt + net, t + net / 2); for (const p of players.values()) if (p.ws) fast(p.ws, data); }
 
   if (t < goAt) return;
   if (!any || (endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
@@ -837,22 +858,32 @@ function sendFile(res, file, req) {
     if (req.headers['if-none-match'] === head.ETag) { res.writeHead(304, head); return res.end(); }
     (zip ? zipOf(file, ver) : fs.promises.readFile(file)).then((buf) => {
       head['Content-Type'] = TYPES[ext] || 'application/octet-stream'; if (zip) head['Content-Encoding'] = 'gzip';
-      res.writeHead(200, head); if (file.startsWith(CAMPUS_DIR) && !isLocal(req.socket)) sendPaced(res, buf); else res.end(buf); // (이 컴퓨터의 메인 화면은 와이파이를 안 씀)
+      const slow = file.startsWith(CAMPUS_DIR) && !isLocal(req.socket); if (slow) head['Content-Length'] = buf.length;
+      res.writeHead(200, head); if (slow) sendPaced(res, buf, file, req.socket.remoteAddress); else res.end(buf); // (이 컴퓨터의 메인 화면은 와이파이를 안 씀)
     }, miss).catch(() => res.destroy());
   });
 }
-// 경기 중에 캠퍼스 묶음(약 11MB)을 통째로 받는 폰이 있으면(캐시가 없는 폰이 새로 고침) 와이파이가 그것으로 꽉 차서 모두의 위치 소식이 밀림 → 달리는 동안만 모두 합쳐 1초에 PACE_BYTES까지 나눠 보냄
-const CAMPUS_DIR = path.join(PUBLIC_DIR, 'campus') + path.sep, PACE_BYTES = 4e6, PACE_CUT = 65536;
-let paceAt = 0; // 다음 조각을 보내도 되는 시각 (폰이 여럿이어도 하나를 같이 씀)
-function sendPaced(res, buf) {
-  let k = 0;
-  const step = () => {
-    if (res.destroyed) return; // 폰이 끊음
-    const t = now(); if (phase !== 'race' || t < goAt) return res.end(buf.subarray(k)); // (출발 전과 경기가 끝난 뒤에는 남은 것을 한 번에)
-    res.write(buf.subarray(k, k += PACE_CUT)); if (k >= buf.length) return res.end();
-    paceAt = Math.max(t, paceAt) + PACE_CUT / PACE_BYTES * 1000; setTimeout(step, paceAt - t);
-  };
-  step();
+// 캠퍼스 묶음(코스마다 약 11MB)은 언제나 나눠 보냄: 통째로 보내면 와이파이가 그것으로 꽉 차서(맥도 와이파이면 한 번 보낼 때 전파를 두 번 씀) 다른 소식이 모두 밀림.
+// 폰을 모두 합쳐 1초에 달리는 동안과 출발을 셀 때는 PACE_RACE, 그 밖(대기실 · 맵 밴 · 결과)에는 PACE_LOBBY까지. 다 못 받은 채 출발해도 기다리지 않음: 길부터 보이고, 캠퍼스는 다 받는 대로 나타남 (game.js joinCampus)
+// 모두에게 조금씩 나누지 않고 한 폰씩 차례로 보냄: 나누면 여덟 대가 모두 맨 끝에야 다 받지만, 차례로 주면 앞의 폰은 훨씬 일찍 받고 맨 끝 폰도 더 늦지 않음. 곧 달릴 코스 것이 언제나 먼저
+const CAMPUS_DIR = path.join(PUBLIC_DIR, 'campus') + path.sep, PACE_RACE = Number(process.env.PACE_RACE) || 0.5e6, PACE_LOBBY = Number(process.env.PACE_LOBBY) || 3e6, PACE_CUT = 16384;
+const paceQ = [], paceTurn = new Map(); let paceAt = 0, paceT = null; // paceQ: 보내는 중인 파일, paceTurn: 폰(주소) → 몇째로 왔는지, paceAt: 다음 조각을 보내도 되는 시각
+function sendPaced(res, buf, file, who) {
+  if (res.destroyed) return; // (파일을 읽는 사이에 폰이 끊음)
+  if (!paceTurn.has(who)) paceTurn.set(who, paceTurn.size);
+  const q = { res, buf, k: 0, set: file.slice(CAMPUS_DIR.length).split(path.sep)[0], turn: paceTurn.get(who) };
+  res.on('drain', pacePump); res.on('close', () => { const i = paceQ.indexOf(q); if (i >= 0) paceQ.splice(i, 1); }); // (close: 다 보냈거나 폰이 끊음)
+  paceQ.push(q); pacePump();
+}
+function pacePump() {
+  if (paceT || !paceQ.length) return;
+  const t = now(); if (t < paceAt) { paceT = setTimeout(() => { paceT = null; pacePump(); }, paceAt - t); return; }
+  const D = Track.DEFS[nextCourse() || trackId], set = D && D.theme && D.theme.campus && D.theme.campus.set, rank = (q) => (q.set === set || q.set === 'common' ? 0 : 1000) + q.turn;
+  let q = null; for (const o of paceQ) if (!o.res.destroyed && !o.res.writableNeedDrain && (!q || rank(o) < rank(q))) q = o; // (받아 가지 못하고 있는 폰에는 쌓아 두지 않고 다음 폰 차례: 쌓인 것이 나중에 한꺼번에 나가면 나눠 보내는 뜻이 없음)
+  if (!q) return; // (누가 받아 가면 'drain'이 다시 부름)
+  paceAt = Math.max(t - 20, paceAt) + PACE_CUT / (phase === 'race' ? PACE_RACE : PACE_LOBBY) * 1000; // (t - 20: 타이머가 조금 늦어도 빠르기가 안 줄게)
+  q.res.write(q.buf.subarray(q.k, q.k += PACE_CUT)); if (q.k >= q.buf.length) { paceQ.splice(paceQ.indexOf(q), 1); q.res.end(); }
+  pacePump();
 }
 const shapes = {}; // 한 번 그린 코스 모양은 기억해 둠
 function shapeOf(id) { return shapes[id] || (shapes[id] = zlib.gzipSync(MapView.svg(Track.build(id), 160, 90))); }
@@ -912,6 +943,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
 wss.on('error', () => {}); // 포트 충돌 등은 아래 server.on('error')에서 처리
 
 wss.on('connection', (ws, req) => {
+  if (LINK) LINK.attach(ws, req); // (폰이 빠른 길로 보낸 것도 아래 'message'로 똑같이 들어옴)
   ws.isAlive = true; ws.player = null; ws.isHost = false;
   ws.local = HOST_ANYWHERE || isLocal(req.socket);
   noteLocal(req.socket);

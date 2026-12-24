@@ -18,8 +18,9 @@ function one(id, port) {
         setTimeout(() => { for (const m of [{ t: 'set', k: 'random', v: false }, { t: 'track', id }, { t: 'laps', n: 1 }, { t: 'bots', n: 7 }, { t: 'botlevel', v: level }, { t: 'set', k: 'item', v: process.env.ITEM === '1' }, { t: 'start' }]) host.send(JSON.stringify(m)); }, 600); });
       let started = false;
       ply.on('message', (raw) => { let m; try { m = JSON.parse(raw.toString()); } catch (e) { return; }
-        if (m.t === 'w') { res.ticks++; for (const e of m.e || []) res.ev[e[0]] = (res.ev[e[0]] || 0) + 1; if (lastTm) res.maxGap = Math.max(res.maxGap, m.tm - lastTm); lastTm = m.tm;
+        if (m.t === 'w') { res.ticks++; if (lastTm) res.maxGap = Math.max(res.maxGap, m.tm - lastTm); lastTm = m.tm;
           for (const a of m.c) { const p = last.get(a[0]); if (p && !(a[7] & 32)) { const dd = Math.hypot(a[1] - p[1], a[2] - p[2]), sp = Math.hypot(a[4], a[5]); if (dd > 4 && dd > sp * 0.1 && !(Track.build(id).warp)) { if (p[7] & 2048) { res.falls++; res.fallAt.push(Math.round(p[11])); } else { res.resets++; res.resetAt.push(Math.round(p[11])); } } } last.set(a[0], a); } }
+        else if (m.t === 'items') { for (const e of m.e) res.ev[e[0]] = (res.ev[e[0]] || 0) + 1; }
         else if (m.t === 'state') { if (m.phase === 'race') started = true; if (started && m.phase === 'result') { res.results = m.results; res.track = m.track; finish('끝'); } } });
     }, 900);
   });

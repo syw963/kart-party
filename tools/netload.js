@@ -46,7 +46,7 @@ function open(onMsg) {
   for (let i = 0; i < N; i++) {
     const ws = await open((w, m) => {
       if (m.t === 'grid') { w.car = { x: m.x, z: m.z, yaw: m.yaw }; }
-      if (m.t === 'state' && m.net) w.upMs = m.net;
+      if (m.t === 'state') { w.off = m.now - Date.now(); if (m.net) w.upMs = m.net; } // off: 서버 시계 - 내 시계
     });
     ws.sendJ({ t: 'join', key: 'netload-' + PORT + '-' + i, name: '폰' + (i + 1) });
     phones.push(ws);
@@ -57,14 +57,13 @@ function open(onMsg) {
   host.sendJ({ t: 'start' });
   await sleep(1200); // 출발 신호까지
   // 폰처럼: 내 차 상태를 정해진 간격으로, 지연 재기를 0.17~0.29초마다
-  const t0 = Date.now();
   for (const w of phones) {
     const drive = () => {
       if (w.car) {
         const dt = ((w.upMs || SEND_MS || 16)) / 1000, v = 22;
         w.car.x += Math.sin(w.car.yaw) * v * dt; w.car.z += Math.cos(w.car.yaw) * v * dt; w.car.yaw += 0.002;
         const r = (n) => Math.round(n * 100) / 100;
-        w.sendJ({ t: 's', p: [r(w.car.x), r(w.car.z), r(w.car.yaw), r(Math.sin(w.car.yaw) * v), r(Math.cos(w.car.yaw) * v), 0.01, 0, 0], f: 1, ts: Math.round((Date.now() - t0) * 10) / 10 });
+        w.sendJ({ t: 's', p: [r(w.car.x), r(w.car.z), r(w.car.yaw), r(Math.sin(w.car.yaw) * v), r(Math.cos(w.car.yaw) * v), 0.01, 0, 0], f: 1, ts: Date.now() + w.off });
       }
       w.dt = setTimeout(drive, w.upMs || SEND_MS || 16);
     };

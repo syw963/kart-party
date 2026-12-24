@@ -50,7 +50,8 @@ const others = new Map();    // 번호 → { p: Proxy, kart, lap, next, s }
 const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vector3(), wB = new THREE.Vector3(), wC = new THREE.Vector3(); let warpedNow = false; // 말린 길 그리기용
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
-let acc = 0, lastT = 0, lastSend = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
+let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
+let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
@@ -2337,10 +2338,11 @@ function frame(v) {
   simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
   if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
 
-  if (t - lastSend >= sendMs - 2 && synced && phase === 'race' && !(api.backlog && api.backlog() > 2048)) {
-    lastSend = t;
+  // 보낼 때를 미리 정해 둠: '지난번에 보낸 뒤 얼마'로 재면 초당 45 · 90장을 그리는 폰은 그림 박자에 밀려서 정한 것보다 덜 보냄 (밀렸어도 몰아서 보내지는 않음)
+  if (t >= sendAt - 2 && synced && phase === 'race') {
+    sendAt = Math.max(sendAt + sendMs, t + sendMs / 2);
     const r = (v) => Math.round(v * 1000) / 1000;
-    api.send({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
+    sendFast({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
   }
 
   // 내가 들어왔으면 남은 사람들의 중계를, 모두 끝났으면 명장면을 보여 줌
@@ -2527,6 +2529,8 @@ function showResult(snap) {
 }
 
 // ---------- 서버 소식 ----------
+// 새것이 오면 옛것은 쓸모없는 소식(내 위치 · 지연 재기)은 빠른 길로 (사라질 수 있음. play.html). 혼자 연습에는 길이 하나뿐
+const sendFast = (m) => (api.fast || api.send)(m);
 // 다른 차 (받은 위치로 이어 그리는 Proxy). m: 그 차의 무게 (부딪힐 때 씀). 서버는 다른 사람의 카트 종류는 안 보내고, 경기 중 · 충돌 켬일 때 무게만 보냄
 const massOf = (pl) => (Number.isFinite(pl.m) && pl.m > 0 ? pl.m : 1);
 function newProxy(m) { const p = Kart.proxyNew(); p.m = m || 1; return p; }
@@ -2547,6 +2551,7 @@ function applyGrid(m) {
   setWatch(false);
   me = Kart.create(m.x, m.z, m.yaw, m.kt); ps = { lap: m.lap, next: m.next }; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
+  if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
   { const K = Kart.typeOf(myKt); setText(els.ktag, myKt ? K.name : ''); els.ktag.style.color = K.color; }
@@ -2558,6 +2563,7 @@ function applyGrid(m) {
 }
 export function onMessage(m) {
   if (!built) return;
+  if (m.t === 'w') { if (m.tm <= lastTm && m.tm > lastTm - 1e4) return; lastTm = m.tm; } // 더 새것을 이미 받았음 (10초 넘게 되돌아갔으면 서버를 다시 켠 것)
   if (cast && running) cast.message(m); // (적어 두기)
   if (m.t === 'grid') { if (running) applyGrid(m); return; }
   if (!running) return;
@@ -2572,8 +2578,10 @@ export function onMessage(m) {
       if (my && a[0] === my.id) continue;
       const o = others.get(a[0]); if (!o) continue;
       o.lap = a[9]; o.next = a[10]; o.s = a[11];
-      Kart.proxySample(o.p, { x: a[1], z: a[2], yaw: a[3], vx: a[4], vz: a[5], w: a[6], flags: a[7], t: m.tm - a[8], y: a[12], vy: a[13] }, now);
+      Kart.proxySample(o.p, { x: a[1], z: a[2], yaw: a[3], vx: a[4], vz: a[5], w: a[6], flags: a[7], t: m.tm - a[8], y: a[12], vy: a[13] }, now, T);
     }
+  } else if (m.t === 'items') {
+    if (items) items.events(m.e, m.tm);
   } else if (m.t === 'bump') {
     // 상대 폰만 느낀 충돌: 내가 방금 같은 상대와의 충돌을 처리하지 않았을 때만 적용
     const now = srvNow();
@@ -2618,7 +2626,7 @@ function finishedBefore(snap) { // 들어온 뒤에 새로 고침했거나 다�
 function finish(place, ms) { finished = true; myPlace = place; myMs = ms; finAt = performance.now(); setText(els.time, fmt(ms)); }
 function sendPing() {
   if (!running) return;
-  if (api && api.send) api.send({ t: 'ping', c: Math.round(performance.now() * 10) / 10 });
+  if (api) sendFast({ t: 'ping', c: Math.round(performance.now() * 10) / 10 });
   pingTimer = setTimeout(sendPing, sendMs > SEND_MS ? 450 + Math.random() * 200 : 170 + Math.random() * 120); // 폰이 많을 때는 덜 자주 (와이파이 부담)
 }
 
@@ -2730,7 +2738,7 @@ export function start(a) {
   if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin || myKart.tier !== tierKey(mine) || myKart.lite !== lite)) { disposeKart(myKart); myKart = null; }
   if (!myKart) { myKart = makeKart(api.me().color, '', mySkin, mine); scene.add(myKart.group); }
   myKart.color = api.me().color; myKart.skin = mySkin; myKart.tier = tierKey(mine); myKart.lite = lite;
-  running = true; clockOff = Infinity; lateRun = 0; pingBuf = []; gapMax = 0; simT = NaN; lagMs = 0; rttMin = Infinity; releaseAll();
+  running = true; clockOff = Infinity; lateRun = 0; lastTm = -Infinity; sendAt = 0; pingBuf = []; gapMax = 0; simT = NaN; lagMs = 0; rttMin = Infinity; releaseAll();
   applyState(snap);
   const g = api.grid();
   if (g) applyGrid(g); else { const p = Track.grid(T, 0); applyGrid({ x: p.x, z: p.z, yaw: p.yaw, lap: -1, next: 0 }); }
