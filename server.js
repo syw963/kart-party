@@ -867,23 +867,23 @@ function sendFile(res, file, req) {
 // 캠퍼스 묶음(코스마다 약 11MB)은 언제나 나눠 보냄: 통째로 보내면 와이파이가 그것으로 꽉 차서(맥도 와이파이면 한 번 보낼 때 전파를 두 번 씀) 다른 소식이 모두 밀림.
 // 폰을 모두 합쳐 1초에 달리는 동안과 출발을 셀 때는 PACE_RACE, 그 밖(대기실 · 맵 밴 · 결과)에는 PACE_LOBBY까지. 다 못 받은 채 출발해도 기다리지 않음: 길부터 보이고, 캠퍼스는 다 받는 대로 나타남 (game.js joinCampus)
 // 모두에게 조금씩 나누지 않고 한 폰씩 차례로 보냄: 나누면 여덟 대가 모두 맨 끝에야 다 받지만, 차례로 주면 앞의 폰은 훨씬 일찍 받고 맨 끝 폰도 더 늦지 않음. 곧 달릴 코스 것이 언제나 먼저
-const CAMPUS_DIR = path.join(PUBLIC_DIR, 'campus') + path.sep, PACE_RACE = Number(process.env.PACE_RACE) || 0.5e6, PACE_LOBBY = Number(process.env.PACE_LOBBY) || 3e6, PACE_CUT = 16384;
+const CAMPUS_DIR = path.join(PUBLIC_DIR, 'campus') + path.sep, PACE_RACE = Number(process.env.PACE_RACE) || 1e6, PACE_LOBBY = Number(process.env.PACE_LOBBY) || 3e6, PACE_CUT = 16384;
 const paceQ = [], paceTurn = new Map(); let paceAt = 0, paceT = null; // paceQ: 보내는 중인 파일, paceTurn: 폰(주소) → 몇째로 왔는지, paceAt: 다음 조각을 보내도 되는 시각
 function sendPaced(res, buf, file, who) {
   if (res.destroyed) return; // (파일을 읽는 사이에 폰이 끊음)
   if (!paceTurn.has(who)) paceTurn.set(who, paceTurn.size);
-  const q = { res, buf, k: 0, set: file.slice(CAMPUS_DIR.length).split(path.sep)[0], turn: paceTurn.get(who) };
+  const q = { res, buf, k: 0, at: -1e9, set: file.slice(CAMPUS_DIR.length).split(path.sep)[0], turn: paceTurn.get(who) };
   res.on('drain', pacePump); res.on('close', () => { const i = paceQ.indexOf(q); if (i >= 0) paceQ.splice(i, 1); }); // (close: 다 보냈거나 폰이 끊음)
   paceQ.push(q); pacePump();
 }
 function pacePump() {
   if (paceT || !paceQ.length) return;
   const t = now(); if (t < paceAt) { paceT = setTimeout(() => { paceT = null; pacePump(); }, paceAt - t); return; }
-  const D = Track.DEFS[nextCourse() || trackId], set = D && D.theme && D.theme.campus && D.theme.campus.set, rank = (q) => (q.set === set || q.set === 'common' ? 0 : 1000) + q.turn;
+  const D = Track.DEFS[nextCourse() || trackId], set = D && D.theme && D.theme.campus && D.theme.campus.set, rank = (q) => (t - q.at > 20000 ? -1 : (q.set === set || q.set === 'common' ? 0 : 1000) + q.turn); // (차례가 아직 먼 폰에도 20초에 한 조각씩: 아무것도 안 오면 아이폰은 1분쯤 뒤 포기함)
   let q = null; for (const o of paceQ) if (!o.res.destroyed && !o.res.writableNeedDrain && (!q || rank(o) < rank(q))) q = o; // (받아 가지 못하고 있는 폰에는 쌓아 두지 않고 다음 폰 차례: 쌓인 것이 나중에 한꺼번에 나가면 나눠 보내는 뜻이 없음)
   if (!q) return; // (누가 받아 가면 'drain'이 다시 부름)
   paceAt = Math.max(t - 20, paceAt) + PACE_CUT / (phase === 'race' ? PACE_RACE : PACE_LOBBY) * 1000; // (t - 20: 타이머가 조금 늦어도 빠르기가 안 줄게)
-  q.res.write(q.buf.subarray(q.k, q.k += PACE_CUT)); if (q.k >= q.buf.length) { paceQ.splice(paceQ.indexOf(q), 1); q.res.end(); }
+  q.at = t; q.res.write(q.buf.subarray(q.k, q.k += PACE_CUT)); if (q.k >= q.buf.length) { paceQ.splice(paceQ.indexOf(q), 1); q.res.end(); }
   pacePump();
 }
 const shapes = {}; // 한 번 그린 코스 모양은 기억해 둠
