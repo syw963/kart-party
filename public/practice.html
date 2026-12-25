@@ -568,7 +568,7 @@ function onClient(m) {
 }
 
 // 버튼 배치: 게임 화면의 버튼만 띄워 놓고 옮기거나 크기를 바꿈 (이 기기에 저장, 원래 게임과 같은 편집 화면)
-$('btnedit').onclick = () => { game.editLayout(); };
+$('btnedit').onclick = () => { ta.cancel(); game.editLayout(); };
 $('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; startRace(); };
 $('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); };
 $('redo').onclick = ta.again; $('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;

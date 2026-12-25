@@ -2557,7 +2557,7 @@ export function useCast(c) { // 폰: cast.js를 넘겨받음 (없으면 예전�
 // ---------- 화면 위 표시 ----------
 function fmt(ms) { const cs = Math.floor(Math.max(0, ms) / 10), m = Math.floor(cs / 6000); return m + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0'); } // 0.01초 단위 (반올림하지 않고 버림)
 function myRank() {
-  if (finished && myPlace) return myPlace;
+  if (finished && myPlace) return myPlace; if (finished && attack && attack.place) return attack.place; // (타임어택: 완주한 뒤에 들어온 반투명 상대는 안 셈)
   const mine = Track.total(T, ps, myS()); let place = 1;
   for (const o of others.values()) { if (o.p.t < 0) continue; if ((o.p.flags & F.DONE) || Track.total(T, o, o.s) > mine) place++; }
   return place;

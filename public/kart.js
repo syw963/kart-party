@@ -227,14 +227,20 @@
     }
     const n = keepGauge(create(p.x, p.z, p.yaw, c.kt, c.pet), c); n.hi = hi; n.ghostT = 1.5; n.y = p.y;
     if (onLink) { n.snap = 0; n.ly = p.y; } // (층을 그대로 둠: 다리 밑에서 복귀해도 다리 위로 안 올라감)
+    if (m) { Track.locate(T, p.x, p.z, null, 0, cb, p.y); n.hi = cb.i; n.s = cb.s; n.d = cb.d; } // (적어 둔 자리에서 더 뒤로 옮겼을 수 있음: 다음 스텝이 발판 · 컨베이어를 새 자리에서 찾게)
     return n;
   }
-  // 바퀴가 길에 닿아 달리는 중이면 그 자리를 m에 적음 { k: 갈림길 번호(본 코스는 -1), s, d, hi }. 떠 있거나 · 떨어지거나 · 실려 가거나 · 길 밖이면 적어 둔 것을 그대로 둠
+  // 바퀴가 길에 닿아 달리는 중이면 그 자리를 m에 적음 { k: 갈림길 번호(본 코스는 -1), s, d, hi }. 떠 있거나 · 떨어지거나 · 실려 가거나 · 길 밖 · 막다른 길이면 적어 둔 것을 그대로 둠
   function markRoad(c, T, m) {
-    if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0) return;
+    if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0 || (T.belt && T.belt[c.hi]) || (T.rail && T.rail[c.hi])) return;
     if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; return; }
-    const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; }
+    const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { if (!T.links[k].dead) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; } return; }
+    if (Track.roomAt(T, c.x, c.z, c.ly) > 0 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당: 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
+      const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (a < 30 && a > -60) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
+    }
   }
+  // 갈림길 k의 s가 본 코스로 치면 어디쯤인지 (갈라진 곳 ~ 다시 만나는 곳을 비례로). k가 -1이면 그대로
+  function mainS(T, k, s) { const L = k < 0 ? null : T.links[k]; return L ? L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * s / L.len : s; }
   // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false, hold: false, exceed: false }; } // boost · exceed: 누른 순간 한 번 (step이 읽고 끔)
 
@@ -1690,5 +1696,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });
