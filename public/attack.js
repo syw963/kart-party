@@ -171,7 +171,7 @@
     const c = R.c, T = R.T, was = Kart.flagsOf(c); R.n++; between(D, R.n, at);
     const v = at.v, f = v[6], on = (m) => !!(f & m), up = (m) => on(m) && !(was & m), hold = (m, t) => (on(m) ? Math.max(t, 0.05) : 0), far = Math.hypot(at.x - c.x, at.z - c.z) > 3;
     c.x = at.x; c.z = at.z; c.yaw = at.yaw; c.vx = at.vx; c.vz = at.vz; c.w = at.w; c.steer += Kart.clamp((b & 3) - 1 - c.steer, -8 * H, 8 * H);
-    c.drift = on(F.DRIFT_R) ? 1 : on(F.DRIFT_L) ? -1 : 0; c.drag = on(F.DRAG) ? 1 : 0; c.boostT = hold(F.BOOST, 0); c.padT = 0; c.miniT = hold(F.MINI, 0); c.spinT = hold(F.SPIN, 0); c.ghostT = hold(F.GHOST, 0); c.flatT = hold(F.FLAT, 0); c.fallT = hold(F.FALL, 0); c.rail = on(F.RAIL) ? c.rail || 1 : 0; c.exOn = on(F.EX) ? 1 : 0; c.air = on(F.AIR) ? 1 : 0;
+    c.drift = on(F.DRIFT_R) ? 1 : on(F.DRIFT_L) ? -1 : 0; c.drag = on(F.DRAG) ? 1 : 0; c.boostT = hold(F.BOOST, 0); c.padT = 0; c.miniT = hold(F.MINI, 0); c.mk = on(F.MINI) ? 1 : 0; c.spinT = hold(F.SPIN, 0); c.ghostT = hold(F.GHOST, 0); c.flatT = hold(F.FLAT, 0); c.fallT = hold(F.FALL, 0); c.rail = on(F.RAIL) ? c.rail || 1 : 0; c.exOn = on(F.EX) ? 1 : 0; c.air = on(F.AIR) ? 1 : 0;
     c.gauge = v[7] / QG; c.boosters = v[8]; c.ex = v[9] / QG; c.ct = 0; c.hit = 0;
     const sp = Math.hypot(c.vx, c.vz); c.slip = sp > 4 && !c.air ? Kart.clamp(wrap(Math.atan2(c.vx, c.vz) - c.yaw), -1.2, 1.2) : 0; if (Math.abs(c.slip) > 1.19) c.slip = 0;
     c.ly = Track.rideY(T, c.x, c.z, at.y, Track.groundAt(T, c.x, c.z, far ? null : c.hi, L1, at.y), L1); c.hi = L1.i; c.s = L1.s; c.d = L1.d; c.y = c.air || c.fallT ? at.y : c.ly; c.snap = 0;
