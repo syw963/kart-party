@@ -885,7 +885,7 @@ setInterval(tick, TICK_MS);
 // ---------- HTTP ----------
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 // 파일 보내기: 폰이 전에 받은 것이 그대로면(ETag: 크기 + 고친 때) '그대로'(304)라고만 답함. no-cache라 열 때마다 물어보므로 파일을 고치면 다음에 열 때 바로 새것이 감.
@@ -908,6 +908,14 @@ function sendFile(res, file, req) {
     if (req.headers['if-none-match'] === head.ETag) { res.writeHead(304, head); return res.end(); }
     (zip ? zipOf(file, ver) : fs.promises.readFile(file)).then((buf) => {
       head['Content-Type'] = TYPES[ext] || 'application/octet-stream'; if (zip) head['Content-Encoding'] = 'gzip';
+      if (ext === '.mp4') { // 아이폰은 영상을 조각으로 나눠 달라고 함 (bytes=앞-뒤, 뒤가 없으면 끝까지, 앞이 없으면 맨 뒤 몇 바이트)
+        const n = buf.length, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''); head['Accept-Ranges'] = 'bytes'; head['Content-Length'] = n;
+        if (m && (m[1] || m[2])) {
+          const a = m[1] ? Number(m[1]) : Math.max(0, n - Number(m[2])), b = m[1] && m[2] ? Math.min(Number(m[2]), n - 1) : n - 1;
+          if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${n}` }); return res.end(); }
+          head['Content-Range'] = `bytes ${a}-${b}/${n}`; head['Content-Length'] = b - a + 1; res.writeHead(206, head); return res.end(buf.subarray(a, b + 1));
+        }
+      }
       const slow = file.startsWith(CAMPUS_DIR) && !isLocal(req.socket); if (slow) head['Content-Length'] = buf.length;
       res.writeHead(200, head); if (slow) sendPaced(res, buf, file, req.socket.remoteAddress); else res.end(buf); // (이 컴퓨터의 메인 화면은 와이파이를 안 씀)
     }, miss).catch(() => res.destroy());
