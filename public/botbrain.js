@@ -324,9 +324,11 @@
     // 길 가장자리(벽 없는 쪽)에 걸친 정도: 바깥 바퀴가 나감 · 넘어가는 중 · 바퀴가 안 닿음, 무게중심이 나간 거리, 바깥 방향(차에서 본 옆 · 앞), 기운 각과 그 빠르기 (kart.js edgeStep)
     if (c.edge > -9) { const a = (c.edX * cy - c.edZ * sy) * m, b = c.edX * sy + c.edZ * cy; out[o++] = c.hang === 1 ? 1 : 0; out[o++] = c.hang === 2 ? 1 : 0; out[o++] = c.hang === 3 ? 1 : 0; out[o++] = clamp(c.edge + 1.2, 0, 3); out[o++] = a; out[o++] = b; out[o++] = c.tip / P.TIP_MAX; out[o++] = clamp((c.tvX * c.edX + c.tvZ * c.edZ) / 2, -2, 2); }
     else for (let e = 0; e < 8; e++) out[o++] = 0;
-    // 끌기: 지금의 깊이 · 얇아서 최고 속도가 오르는 정도 · 지금 드리프트를 놓으면 끌기로 얼마나 잘 이어지는지 · 끌기가 되는 빠르기까지 · 부스터 · 발판의 빠르기인지 (kart.js DRAG_* · dragV · c.fast)
-    { const e = c.drag ? c.slip * c.dd : 0, on = P.IB_V * K.v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON, a = c.slip * c.drift, go = c.drift && c.fast && a > P.DRAG_CUT ? clamp((P.DRAG_MAX - a) / 0.4, 0, 1) : 0;
-      out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = go > 0.25 ? go : 0; out[o++] = clamp((sp - on) / 4, -1.5, 1.5); out[o++] = c.fast ? 1 : 0; }
+    // 끌기: 지금의 깊이 · 얇아서 최고 속도가 오르는 정도 · 지금 드리프트를 놓으면 끌기가 되는지 · 끌기가 되는 빠르기까지 · 부스터 · 발판의 빠르기인지 (kart.js DRAG_* · dragV · c.fast)
+    { const e = c.drag ? c.slip * c.dd : 0, on = P.IB_V * K.v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON, go = c.drift && c.fast && c.driftT <= P.DRAG_TAP ? 1 : 0;
+      out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = go; out[o++] = clamp((sp - on) / 4, -1.5, 1.5); out[o++] = c.fast ? 1 : 0; }
+    // 드리프트 보상의 몫(굽이이거나 가는 방향을 많이 돌려야 붙음): 지금 몫 · 돈 각 · 순간 가속과 순간 부스터의 세기 · 아직 덜 받은 게이지 · 이 자리와 30m 앞이 굽이인지 (kart.js PAY_* · bend)
+    { const s = c.drift || c.dd, B = c.d > -T.hr[c.hi] - 2 && c.d < T.hl[c.hi] + 2 ? T.bend : null, j = c.hi + Math.round(30 / T.ds); out[o++] = s ? c.pay : 0; out[o++] = clamp(c.turn * (s || m) / P.PAY1, -2, 2); out[o++] = c.miniT > 0 ? c.mk : 0; out[o++] = c.ibs > 0 ? c.is : 0; out[o++] = s ? Math.min(2, (c.raw - c.low) * (1 - c.pay) * 4) : 0; out[o++] = B ? B[c.hi] : 0; out[o++] = B ? B[T.p2p ? Math.min(T.N - 1, j) : j % T.N] : 0; }
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
