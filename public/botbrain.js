@@ -82,7 +82,7 @@
     let real = 0; for (const k of used) real |= 1 << k;
     const keep = []; { let acc = PITCH; for (let i = 0; i < src.length; i++) { if (acc >= PITCH - 0.01 || brk.includes(i) || brk.includes(i - 1)) { keep.push(i); acc = 0; } const a = src[i], b = src[(i + 1) % src.length]; acc += Math.min(4, Math.hypot(b[0].xs[b[1]] - a[0].xs[a[1]], b[0].zs[b[1]] - a[0].zs[a[1]])); } }
     const N = keep.length, F = () => new Float64Array(N), F1 = () => new Float64Array(N + 1);
-    const p = { T, mask: real, iv, rt, N, x: F(), z: F(), y: F(), nx: F(), nz: F(), hi: F(), lo: F(), d: F(), lx: F(), lz: F(), cs: F1(), pr: F1(), yaw: F(), cl: new Uint8Array(N), ice: new Float32Array(N), gj: new Int8Array(N), brk: -1, len: 0, im: new Int32Array(T.N).fill(-1), il: T.links.map(() => null), lk: new Int8Array(N), sh: F(), pads: [], slow: [], sig: [] };
+    const p = { T, mask: real, iv, rt, N, x: F(), z: F(), y: F(), nx: F(), nz: F(), hi: F(), lo: F(), d: F(), lx: F(), lz: F(), cs: F1(), pr: F1(), yaw: F(), cl: new Uint8Array(N), ice: new Float32Array(N), gj: new Int8Array(N), brk: -1, len: 0, im: new Int32Array(T.N).fill(-1), il: T.links.map(() => null), lk: new Int8Array(N), sh: F(), pads: [], slow: [], sig: [], ent: [] };
     const breaks = new Set(brk);
     for (let n = 0; n < N; n++) {
       const [C, i, pr, k, B, bs] = src[keep[n]]; p.x[n] = C.xs[i]; p.z[n] = C.zs[i]; p.nx[n] = C.nx[i]; p.nz[n] = C.nz[i]; p.pr[n] = pr; p.lk[n] = k;
@@ -169,7 +169,10 @@
     for (const R of T.trains) for (const X of R.xs) put(p.sig, T, -1, X.s, 0, { kind: 1, R, X, w: 30 });
     T.links.forEach((L, k) => { if (L.gate) put(p.sig, L, k, L.gate.s, 0, { kind: 2, G: L.gate, w: 30 }); });
     for (const q of T.presses) put(p.sig, q.C, q.C === T ? -1 : T.links.indexOf(q.C), q.s, q.d, { kind: 3, G: q, w: q.w / 2 });
-    for (const A of [p.pads, p.slow, p.sig]) A.sort((a, b) => a.u - b.u);
+    p.il.forEach((A, k) => { // 갈림길 입구: 거리 · 얼마나 꺾어 들어가는지(왼쪽 +) · 들어간 뒤 60m에서 가장 좁은 반폭
+      if (!A || A[0] < 0) return; const n = A[0], y0 = p.yaw[pmod(n - 3, N)]; let q = 0, w = 99; for (let e = 0; e <= 20; e++) { const i = pmod(n + e, N), a = wrap(p.yaw[i] - y0); if (e <= 12 && Math.abs(a) > Math.abs(q)) q = a; w = Math.min(w, (p.hi[i] - p.lo[i]) / 2); } p.ent.push({ u: p.cs[n], k, turn: q, w });
+    });
+    for (const A of [p.pads, p.slow, p.sig, p.ent]) A.sort((a, b) => a.u - b.u);
   }
 
   // ---------- 봇 하나의 상태 ----------
@@ -237,7 +240,8 @@
 
   // ---------- 보는 것 ----------
   const LOOK = [2, 5, 9, 14, 20, 27, 35, 44, 54, 66, 80, 96, 115, 140], NL = LOOK.length, FLAG = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12], NF = FLAG.length, NC = 4, NH = 4;
-  const NOBS = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84;
+  const FAR = [170, 205, 245, 290, 340]; // 더 먼 앞길: 부스터를 지금 쓸지 아낄지는 그것이 끝날 때쯤(2.8초, 120m 뒤)의 길이 정함
+  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 21;
   const cz = new Float64Array(NC * 7), hz = new Float64Array(NH * 7);
   function insert(B, n, w, key, a, b, c, d, e, f) { // 가까운 것 n개만 (w칸짜리 줄, 첫 칸 = 거리)
     let i = n - 1; if (B[i * w] <= key) return; while (i > 0 && B[(i - 1) * w] > key) { for (let k = 0; k < w; k++) B[i * w + k] = B[(i - 1) * w + k]; i--; }
@@ -304,6 +308,19 @@
     for (let k = 0; k < 3; k++) { const h = k === 0 ? A.h1 : k === 1 ? A.h2 : A.h3; out[o++] = h % 3 - 1; out[o++] = Math.floor(h / 3) % 2; out[o++] = h >= 6 ? 1 : 0; } // 방금 누른 것들
     out[o++] = Math.min(A.rest, 6.5) / 10; out[o++] = c.drift || A.tt ? 0 : clamp(A.rest - A.tr / 15, 0, 6.5) / 10; out[o++] = Math.min(A.save, 9) / 10; out[o++] = c.boosters > 0 ? clamp(A.save - A.tb / 15, 0, 9) / 10 : 0; // (배울 때 겪은 만큼까지만)
     out[o++] = c.exU || 0;
+    while (o < start + NOLD) out[o++] = 0;
+    // 먼 앞길 (위의 140m에서 이어서)
+    for (let k = 0; k < FAR.length; k++) {
+      const D = FAR[k]; let to = u + D - base; while (j !== p.brk && p.cs[j + 1] < to) if (++j === N) { j = 0; base += p.len; to -= p.len; }
+      const n = j + 1 === N ? 0 : j + 1; let x = p.lx[j], z = p.lz[j]; if (j === p.brk) { x -= p.nz[j] * (to - p.cs[j]); z += p.nx[j] * (to - p.cs[j]); }
+      const dx = x - c.x, dz = z - c.z, w = 1 / (D + 3); out[o++] = clamp((dx * cy - dz * sy) * m * w, -3, 3); out[o++] = clamp((dx * sy + dz * cy) * w, -3, 3);
+      out[o++] = clamp((m > 0 ? p.hi[j] - p.d[j] : p.d[j] - p.lo[j]) / 8, 0, 3); out[o++] = clamp((m > 0 ? p.d[j] - p.lo[j] : p.hi[j] - p.d[j]) / 8, 0, 3); out[o++] = clamp((p.y[j] - c.y) * w * 2, -2, 2); out[o++] = p.gj[n];
+    }
+    // 다음 갈림길 입구: 거리 · 꺾이는 정도 · 좁은 정도
+    { const q = p.ent.length ? next(p.ent, u, p.len, 0) : null; if (q && nd < 340) { out[o++] = Math.exp(-Math.max(0, nd) / 40); out[o++] = Math.exp(-Math.max(0, nd) / 150); out[o++] = nd / 150; out[o++] = q.turn * m; out[o++] = Math.min(3, q.w / 5); } else for (let e = 0; e < 5; e++) out[o++] = 0; }
+    // 다음 발판 둘 (320m 앞까지)
+    { let a = null, b = null, da = 320, db = 320; const Q = p.pads; for (let k = 0; k < Q.length; k++) { let e = Q[k].u - u; if (e < -p.len / 2) e += p.len; else if (e > p.len / 2) e -= p.len; if (e <= 0) continue; if (e < da) { b = a; db = da; a = Q[k]; da = e; } else if (e < db) { b = Q[k]; db = e; } }
+      out[o++] = a ? Math.exp(-da / 80) : 0; out[o++] = a ? da / 150 : 0; out[o++] = a ? clamp((a.d - A.d) * m / 6, -3, 3) : 0; out[o++] = b ? Math.exp(-db / 80) : 0; out[o++] = b ? db / 150 : 0; out[o++] = b && a ? clamp((b.d - a.d) * m / 6, -3, 3) : 0; }
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
@@ -398,5 +415,5 @@
   }
 
   if (NET && 'brain' in Kart.BOT) { setNet(NET); Kart.BOT.brain = { agent, drive }; } // kart.js의 autoDrive · BOT.config가 이걸로 운전함
-  return { HOLD, PITCH, NOBS, NACT, LOOK, pathOf, usable, routeTime, choose, prepare, agent, follow, progress, observe, press, act, sway: drift0, setNet, forward, drive, get net() { return net; }, get used() { return used; } };
+  return { HOLD, PITCH, NOBS, NACT, LOOK, pathOf, usable, routeTime, choose, prepare, agent, follow, progress, observe, NOLD, press, act, sway: drift0, setNet, forward, drive, get net() { return net; }, get used() { return used; } };
 });
