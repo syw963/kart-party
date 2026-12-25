@@ -321,7 +321,9 @@
     // 다음 발판 둘 (320m 앞까지)
     { let a = null, b = null, da = 320, db = 320; const Q = p.pads; for (let k = 0; k < Q.length; k++) { let e = Q[k].u - u; if (e < -p.len / 2) e += p.len; else if (e > p.len / 2) e -= p.len; if (e <= 0) continue; if (e < da) { b = a; db = da; a = Q[k]; da = e; } else if (e < db) { b = Q[k]; db = e; } }
       out[o++] = a ? Math.exp(-da / 80) : 0; out[o++] = a ? da / 150 : 0; out[o++] = a ? clamp((a.d - A.d) * m / 6, -3, 3) : 0; out[o++] = b ? Math.exp(-db / 80) : 0; out[o++] = b ? db / 150 : 0; out[o++] = b && a ? clamp((b.d - a.d) * m / 6, -3, 3) : 0; }
-    used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
+    // 길 가장자리(벽 없는 쪽)에 걸친 정도: 바깥 바퀴가 나감 · 넘어가는 중 · 바퀴가 안 닿음, 무게중심이 나간 거리, 바깥 방향(차에서 본 옆 · 앞), 기운 각과 그 빠르기 (kart.js edgeStep)
+    if (c.edge > -9) { const a = (c.edX * cy - c.edZ * sy) * m, b = c.edX * sy + c.edZ * cy; out[o++] = c.hang === 1 ? 1 : 0; out[o++] = c.hang === 2 ? 1 : 0; out[o++] = c.hang === 3 ? 1 : 0; out[o++] = clamp(c.edge + 1.2, 0, 3); out[o++] = a; out[o++] = b; out[o++] = c.tip / P.TIP_MAX; out[o++] = clamp((c.tvX * c.edX + c.tvZ * c.edZ) / 2, -2, 2); }
+    used = o - start + (c.edge > -9 ? 0 : 8); while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
 

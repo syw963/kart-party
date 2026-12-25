@@ -1,7 +1,7 @@
 # 봇 학습 (PPO). 차들이 게임과 똑같은 물리(public/kart.js)로 달리면서, 많이 나아간 운전을 더 자주 하게 신경망을 고침
 #   python3 tools/ai/train.py 저장폴더 [--from 이어서.npz] [--steps 100e6] [--course blue] ...
 # 필요한 것: node, pip install jax optax numpy   (그래픽 카드 없이 CPU 4개로 1초에 2만 번쯤 배움)
-import argparse, json, os, shutil, subprocess, sys, time
+import argparse, json, os, shutil, signal, subprocess, sys, time
 import numpy as np
 ap = argparse.ArgumentParser()
 ap.add_argument('out'); ap.add_argument('--init', '--from', dest='init'); ap.add_argument('--steps', type=float, default=100e6); ap.add_argument('--minutes', type=float, default=1e9)
@@ -61,8 +61,14 @@ def split(y): return jax.nn.log_softmax(y[:, :NACT]), jax.nn.log_softmax(y[:, NA
 @jax.jit
 def policy(p, m, s, o, key):
     x = nz(o, m, s); y = mlp(p['pi'], x); la, lb, le = split(y); k1, k2, k3 = jax.random.split(key, 3)
-    A = jax.random.categorical(k1, la); B = jax.random.categorical(k2, lb); E = jax.random.categorical(k3, le); ix = jnp.arange(o.shape[0])
-    return (A + (B + 2 * E) * NACT).astype(jnp.uint8), la[ix, A] + lb[ix, B] + le[ix, E], mlp(p['v'], x)[:, 0]
+    A = jax.random.categorical(k1, la); B = jax.random.categorical(k2, lb); E = jax.random.categorical(k3, le)
+    return (A + (B + 2 * E) * NACT).astype(jnp.uint8)
+@jax.jit
+def judge(p, x, act): # 정말 한 행동(학습장이 고쳤을 수도 있음)의 확률과 그 자리의 가치
+    la, lb, le = split(mlp(p['pi'], x)); ix = jnp.arange(x.shape[0]); return la[ix, act % NACT] + lb[ix, act // NACT % 2] + le[ix, act // NACT // 2], mlp(p['v'], x)[:, 0]
+@jax.jit
+def value(p, m, s, o): return mlp(p['v'], nz(o, m, s))[:, 0]
+nzj = jax.jit(nz)
 def loss(p, o, act, lp0, adv, ret, use, ent):
     y = mlp(p['pi'], o); la, lb, le = split(y); ix = jnp.arange(o.shape[0]); A, B, E = act % NACT, act // NACT % 2, act // NACT // 2
     lp = la[ix, A] + lb[ix, B] + le[ix, E]; r = jnp.exp(lp - lp0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - (jnp.exp(lb) * lb).sum(1) - (jnp.exp(le) * le).sum(1)
@@ -86,20 +92,23 @@ def look(t):
 cur = np.zeros((N, NOBS), np.float32); tr = tl = 0.0
 if res: # 멈춘 곳부터
     ost = jax.tree_util.tree_unflatten(jax.tree_util.tree_structure(ost), [jnp.asarray(z[f'o{i}']) for i in range(len(jax.tree_util.tree_leaves(ost)))]); steps = int(z['done']); it = steps // (N * T); t0 -= float(z['mins']) * 60; kf = float(z['kf']); fresh = fresh[:0]; print('이어서', steps, flush=True)
+signal.signal(signal.SIGTERM, lambda *q: sys.exit(1)) # 멈추라고 하면 저장하고 멈춤
 try:
     while steps < total and time.time() - t0 < a.minutes * 60:
         f = max(steps / total, (time.time() - t0) / (a.minutes * 60)); lr = a.lr * (a.lr1 / a.lr) ** f * kf; gm = 1 - 1 / (1 / (1 - a.gamma) * (1 - f) + 1 / (1 - (a.gamma1 or a.gamma)) * f); ent = a.ent * (a.ent1 / a.ent) ** f; t1 = time.time(); m, s = stats(); rm, rsd = norm['rm'], norm['rs']
         for t in range(T):
-            look(t); key, k = jax.random.split(key); x, lp, v = policy(params, m, s, O[t], k); x = np.asarray(x); A[t] = x; LP[t] = lp; V[t] = v
+            look(t); key, k = jax.random.split(key); x = np.asarray(policy(params, m, s, O[t], k))
             for i in range(W): ma[i][:] = x[i * n:(i + 1) * n]; procs[i].stdin.write(b's')
             sync()
-            for i in range(W): b = mr[i]; q = slice(i * n, (i + 1) * n); R[t, q] = np.frombuffer(b[:n * 4].tobytes(), np.float32); C[t, q] = b[n * 4:n * 5]; U[t, q] = b[n * 5:]
+            for i in range(W): b = mr[i]; q = slice(i * n, (i + 1) * n); A[t, q] = ma[i]; R[t, q] = np.frombuffer(b[:n * 4].tobytes(), np.float32); C[t, q] = b[n * 4:n * 5]; U[t, q] = b[n * 5:]
         for i in range(W): cur[i * n:(i + 1) * n] = mo[i]
-        key, k = jax.random.split(key); _, _, last = policy(params, m, s, cur, k); t2 = time.time()
-        adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm, gm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); u = U.reshape(-1) * (1 - C.reshape(-1)); w = u > 0
-        adv = (adv - adv[w].mean()) / (adv[w].std() + 1e-6); o = O.reshape(-1, NOBS)
+        t2 = time.time(); last = value(params, m, s, cur); o = O.reshape(-1, NOBS)
         if len(fresh): q = o[:, fresh]; norm['mean'][fresh] = q.mean(0, dtype=np.float64); v = q.var(0, dtype=np.float64); norm['var'][fresh] = np.where(v < 1e-4, 1, v); fresh = fresh[:0]; m, s = stats()
-        data = [jax.jit(nz)(o, m, s), jnp.asarray(A.reshape(-1).astype(np.int32)), jnp.asarray(LP.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u)]
+        X = nzj(o, m, s); act = jnp.asarray(A.reshape(-1).astype(np.int32))
+        for t in range(0, T, 8): LP[t:t + 8], V[t:t + 8] = [np.asarray(q).reshape(8, N) for q in judge(params, X[t * N:(t + 8) * N], act[t * N:(t + 8) * N])]
+        adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm, gm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); u = U.reshape(-1) * (1 - C.reshape(-1)); w = u > 0
+        adv = (adv - adv[w].mean()) / (adv[w].std() + 1e-6)
+        data = [X, act, jnp.asarray(LP.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u)]
         ost[1].hyperparams['learning_rate'] = jnp.asarray(lr, jnp.float32); M = N * T // a.mb
         for e in range(a.epochs):
             params, ost, aux = epoch(params, ost, data, jnp.asarray(rs.permutation(N * T)[:M * a.mb].reshape(M, a.mb)), ent); aux = np.asarray(aux)
