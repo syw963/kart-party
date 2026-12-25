@@ -145,7 +145,7 @@
   const sec = (v) => v.toFixed(2) + '초', pct = (g) => (g >= 0.01 ? ' · 게이지 +' + Math.round(g * 100) + '%' : ''); // (부스터가 가득이면 게이지가 안 차서 말하지 않음)
   class Coach {
     constructor(T, on) { this.T = T; this.on = on || {}; this.k = 0; this.a = null; this.reset(null); }
-    reset(c) { this.want = this.standK = -1; this.tap = null; this.dr = 0; this.dt = 0; this.sl = 0; this.st = 0; this.sq = -1; this.br = 0; this.dg = 0; this.ibT = 0; this.hitT = 0; this.ps = c ? c.s : -1; this.pg = c ? c.gauge : 0; this.chain = 0; this.idle = 9; this.long = 0; } // 차를 옮겼을 때 (이어지던 드리프트는 잊음)
+    reset(c) { this.want = this.standK = -1; this.tap = null; this.dr = 0; this.dt = 0; this.sl = 0; this.ld = 0; this.st = 0; this.sq = -1; this.br = 0; this.dg = 0; this.ibT = 0; this.hitT = 0; this.ps = c ? c.s : -1; this.pg = c ? c.gauge : 0; this.chain = 0; this.idle = 9; this.long = 0; } // 차를 옮겼을 때 (이어지던 드리프트는 잊음)
     say(kind, text) { if (this.on.say) this.on.say(kind, text); }
     // 지금 자리의 구역: 앞 구역이 끝난 곳부터 그 구역이 끝날 때까지
     at(s) { let b = MINI, g = 1e9; for (let k = 0; k < LIST.length; k++) if (!LIST[k].stand && s < LIST[k].g1 && LIST[k].g1 < g) { b = k; g = LIST[k].g1; } return LIST[b].key === 'exceed' && s > LIST[b].g0 + 40 && this.k !== b ? MINI : b; } // (출발선 앞뒤에서는 다음에 나올 짧은 드리프트. 멈춰서 출발하는 구역은 stand로만 들어감)
@@ -179,7 +179,7 @@
       this.idle += H;
       // 드리프트: 차가 펴지거나 방향이 바뀐 순간에 얼마나 미끄러졌는지 알려 줌 (버튼을 뗀 뒤에도 차가 펴질 때까지는 같은 드리프트)
       if (c.drift !== this.dr && c.drift && c.drift !== this.sl) { const flip = !!this.sl; if (flip) this.drifted(st, a, this.sq, this.st, true, this.br, c); else { if (a && q >= 0) a.dn[q]++; this.sq = q; } this.br = 0; this.dt = 0; } // (미끄러지는 중에 같은 쪽을 다시 누른 것은 이어지는 같은 드리프트)
-      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; }
+      if (c.drift) { this.ld = c.drift; this.dt = c.driftT; if (inp.brake) this.br += H; }
       const sl = c.drift || c.dd; if (sl) this.st = c.sT; else if (this.sl) this.drifted(st, a, this.sq, this.st, false, this.br, c);
       this.dr = c.drift; this.sl = sl;
       // 끌기
@@ -196,7 +196,7 @@
       if (c.hit > SLOW && this.hitT <= 0) {
         this.hitT = 0.8; this.chain = 0; if (a) { a.wall = true; if (q >= 0) a.hit[q] = true; }
         const mv = st.moves.filter((m, i) => m.dir && c.s < m.at + 110 && c.s > m.at - (i ? 0 : 25)).pop(); // (굽이가 가까이 이어지는 구역에서는 뒤의 것. 앞 굽이를 돌다 닿은 벽은 앞 굽이로 봄)
-        if (!st.free) this.say('bad', !mv || st.key === 'zig' ? '벽에 닿았어요' : c.d * mv.dir > 0 ? '바깥 벽! 조금 더 일찍 꺾어 보세요' : '안쪽 벽! 조금 더 늦게 꺾거나 빨리 떼 보세요'); // (오른쪽 굽이의 바깥은 왼쪽 = d가 +)
+        if (!st.free) this.say('bad', !mv || st.key === 'zig' ? '벽에 닿았어요' : c.d * (((sl || mv.k === 'flip') && this.ld) || mv.dir) > 0 ? '바깥 벽! 조금 더 일찍 꺾어 보세요' : '안쪽 벽! 조금 더 늦게 꺾거나 빨리 떼 보세요'); // (오른쪽 굽이의 바깥은 왼쪽 = d가 +. 미끄러지는 중이면 자리보다 지금 드리프트의 방향으로 봄: 다음 굽이를 너무 일찍 꺾은 것 · S자의 뒤쪽)
       }
       // 부스터 겹치기
       if (st.key === 'stack' && a && a.stack >= 1.6 && !a.ok[0]) { a.ok[0] = true; this.say('ok', '겹쳤어요! 최고 속도'); }

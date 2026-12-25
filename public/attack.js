@@ -205,7 +205,7 @@
       for (let k = 1; k * CK <= D.n; k++) {
         const a = D.C[k - 1], b = D.C[k], bx = b[0] / QX, bz = b[1] / QX, dx = bx - a[0] / QX, dz = bz - a[1] / QX, far = Math.hypot(dx, dz), rail = (a[6] | b[6]) & F.RAIL, sp = Math.max(Math.hypot(a[2], a[3]), Math.hypot(b[2], b[3])) / QV;
         if (far > sp * dt * 1.6 + 2.5) { // 건너뛴 토막: 복귀 · 추락은 조금 전에 지나온 곳 가까이로만, 웜홀은 정해진 곳으로만
-          jump++; let d = w && off(a, W0.x, W0.z, W0.y) < 60 && off(b, W1.x, W1.z, W1.y) < 60 ? -1 : 1e9; for (let q = k - 1; q >= 0 && q >= k - AGO; q--) d = Math.min(d, off(D.C[q], bx, bz, b[5] / QY)); if (d < 40) { fine.set(k, d < 0 ? 1e9 : 160); if (d > 10) skip += d; }
+          jump++; let d = w && off(a, W0.x, W0.z, W0.y) < 60 && off(b, W1.x, W1.z, W1.y) < 60 ? -1 : 1e9; for (let q = k - 1; q >= 0 && q >= k - AGO; q--) d = Math.min(d, off(D.C[q], bx, bz, b[5] / QY)); if (d < 40) { fine.set(k, d < 0 ? 1e9 : 120); if (d > 10) skip += d; }
         } else if (sp > (rail ? 220 : 90)) return { ok: false, why: '너무 빠름' }; else if (!rail && Math.hypot(dx - (a[2] + b[2]) / QV / 2 * dt, dz - (a[3] + b[3]) / QV / 2 * dt) > 1) odd++;
       }
       if (odd > 5 + D.C.length * 0.06 || jump > 4 + D.C.length * 0.1 || skip > 120) return { ok: false, why: '움직임이 이상함', odd, jump, skip };
@@ -213,7 +213,9 @@
         const wait = T.p2p && R.ps.lap < 0, k = Math.floor((R.n + 1) / CK), v = D.C[Math.min(k, D.C.length - 1)], v2 = D.C[Math.min(k + 1, D.C.length - 1)]; R.n++; between(D, R.n, at);
         const land = at.jump && at.v === v2 && !moved; if (land) R.hi = null; judge(R, at.x, at.z, at.y); if (R.n % 240 === 0) yield;
         if (land) { // 옮겨진 자리가 달리던 자리보다 앞이면 안 됨 (복귀 · 추락은 뒤로만. 지나온 곳 가까이면, 갈림길에서 진행 거리가 조금 튀는 것까지는 봐줌)
-          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); if (a > lim || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
+          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); let gp = 0; // 그 사이에 뛰어 건넌 끊긴 길의 길이 (건너편에 닿자마자 떨어지면 건너온 쪽에서 다시 출발하므로 그만큼은 더 앞이어도 됨)
+          if (lim === 120 && a > lim) [T, ...T.links].forEach((C, i) => { for (const g of C.gaps || []) { const s0 = i ? Kart.mainS(T, i - 1, g.s0) : g.s0, q = s0 - last - (T.p2p ? 0 : T.len * Math.round((s0 - last) / T.len)); if (q > -5 && q < a) gp += g.s1 - g.s0; } });
+          if (a > lim + gp || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
         }
         moved = at.jump && at.v === v2; if (moved || (!at.jump && (R.n - lastN > AGO * CK || !((v[6] | v2[6]) & (F.FALL | F.FLAT | F.AIR | F.RAIL))))) { last = R.s; lastN = R.n; } // (떠 있거나 떨어지는 동안의 자리는 아래쪽 다른 길로 잡힐 수 있어서 '달리던 자리'로 안 침. 너무 오래 떠 있으면 침)
       } // (적어 둔 자리는 2cm 단위라, 끝 선에 살짝 못 미쳐 보일 수 있어서 3스텝 더)

@@ -62,7 +62,7 @@ const Z = (key) => Drill.LIST.find((q) => q.key === key), won = (r) => !!(r.res 
   console.log(`짧은 드리프트를 카드에 적힌 대로: ${n}번 가운데 벽 ${hit}번`); if (hit > n / 5) fail('짧은 드리프트: 카드에 적힌 대로 하면 벽에 자주 닿음');
 }
 { // 가까이 이어진 굽이에서 벽에 닿으면 그 굽이의 안쪽 · 바깥쪽을 말함 (오른쪽 굽이의 오른쪽 벽 = 안쪽)
-  for (const [s, side, word, z] of [[1756, -1, '안쪽'], [1777, 1, '바깥'], [1899, 1, '안쪽'], [150, -1, '안쪽', 'mini'], [168, -1, '안쪽', 'mini'], [205, 1, '안쪽', 'mini']]) { const says = [], co = new Drill.Coach(T, { say: (k, t) => says.push(t) }), p = Track.posAt(T, s, side * 9), c = Kart.create(p.x, p.z, p.yaw), st = Z(z || 'use'); co.begin(Drill.LIST.indexOf(st)); c.s = s; c.d = side * 9; c.hit = 9; co.watch(c, Kart.newInput(), st, co.a, 1); if (!says.some((t) => t.startsWith(word))) fail('벽 말이 틀림: ' + s + 'm에서 ' + says.join(' | ')); }
+  for (const [s, side, word, z, dr] of [[1756, -1, '안쪽'], [1777, 1, '바깥'], [1899, 1, '안쪽'], [150, -1, '안쪽', 'mini'], [168, -1, '안쪽', 'mini'], [205, 1, '안쪽', 'mini'], [166, 1, '안쪽', 'mini', -1], [812, 1, '안쪽', 'flip', -1], [830, -1, '바깥', 'flip', -1]]) { const says = [], co = new Drill.Coach(T, { say: (k, t) => says.push(t) }), p = Track.posAt(T, s, side * 9), c = Kart.create(p.x, p.z, p.yaw), st = Z(z || 'use'); co.begin(Drill.LIST.indexOf(st)); c.s = s; c.d = side * 9; c.hit = 9; if (dr) c.drift = co.dr = co.sl = dr; co.watch(c, Kart.newInput(), st, co.a, 1); if (!says.some((t) => t.startsWith(word))) fail('벽 말이 틀림: ' + s + 'm에서 ' + says.join(' | ')); }
 }
 console.log(bad ? `\n문제 ${bad}개` : '\n모두 통과'); process.exit(bad ? 1 : 0);
 }
