@@ -503,7 +503,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
     c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, nx, 34); c.fillStyle = '#fff'; c.fillText(name, nx, 34);
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; g.add(label);
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; label.renderOrder = 5; /* (라인 연습의 화살표보다 위에) */ g.add(label);
   }
   return { group: g, body, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
 }
@@ -2859,10 +2859,10 @@ export function start(a) {
 }
 export function stop() {
   running = false; setWatch(false); if (drill) { drill.close(); drill = null; } if (Sfx) Sfx.engineStop();
-  clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
+  clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false; if (line) line.stop();
   if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
-  me = null; if (line) line.stop();
+  me = null;
   if (root) { root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
 }
 // ---------- 중계 화면 (cast.js가 씀. 메인 화면은 늘, 폰은 watching일 때) ----------
@@ -2894,6 +2894,7 @@ export const stage = {
   },
 };
 // 테스트용
+export function lineState() { return line && line.state(); }
 // 말린 길 어귀에서 얼마나 들어와 있는지(m). 카메라를 어귀에서 평평한 길의 것과 섞어서, 드나들 때 화면이 툭 꺾이지 않게 함
 function warpDepth(o) {
   let E = T.wpIn;
@@ -2919,4 +2920,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { line: line && line.state(), items: items && items.state(), rearOn, me, inp, ps, T, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }

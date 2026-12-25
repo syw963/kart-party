@@ -2,7 +2,7 @@
 //
 // 하는 일: 가장 빠른 봇이 달린 길을 바닥에 색 화살표로 보여 줌. 색은 그 자리에서 봇이 누르고 있던 버튼 (아래 LOOKS)
 //  - 봇의 길은 public/lines.json (tools/ai/lines.js가 봇을 달리게 해서 만듦). 봇을 다시 가르쳤거나 코스 · 주행 숫자를 바꿨으면 그 도구를 다시 돌릴 것
-//  - 코스 모양이 라인을 뽑을 때와 다르면(sign이 다름) 틀린 길을 보여 주지 않게 그 코스의 라인은 안 나옴
+//  - 코스가 라인을 뽑을 때와 다르면(sign이 다름) 틀린 길을 보여 주지 않게 그 코스의 라인은 안 나옴
 //  - 겉모습뿐이라 주행 계산 · 기록에는 영향이 없음. 내 차 앞 AHEAD개만 그려서 그리기 명령은 많아야 세 번
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(null); // (tools/ai/lines.js · tools/line-check.js)
@@ -23,14 +23,17 @@
   const LEAN = 0.3;          // 드리프트 화살표의 코를 그쪽으로 기울이는 정도 (색을 헷갈려도 모양으로 보이게)
   const ROWS = 2;            // 날개를 몇 줄 놓을지
   const SIGN_D = 4.6, SIGN_W = 1.5, SIGN_Y = 0.7, SIGN_K = 2; // 누르는 자리 옆에 세운 글자판: 라인에서 옆으로 · 반폭(높이도 이만큼) · 바닥에서 띄운 높이 (m), 몇 번째 화살표부터 (코앞에서는 화면을 가리니 안 그림)
+  const LIFT = 0.27;         // 화살표를 땅에서 띄우는 높이 (m). 그려진 바닥이 계산한 땅보다 0.2m 남짓 높은 곳이 있어서, 더 낮추면 거기서 화살표가 묻힘
   const LEGEND_MS = 9000;    // 출발하고 이만큼 지나면 색 설명을 접음 (단추만 남음)
 
   // ---------- 적는 모양 (lines.json) ----------
   // 화살표마다 한 바이트(누른 것) + 앞 화살표에서 옮겨 간 만큼 세 바이트(6cm 단위의 x · y · z). 멀리 건너뛴 자리는 세 바이트씩 온 값
   const U = 0.06, K_BRAKE = 4, K_CUT = 32, K_ON = 64, K_ABS = 128; // 비트: 0~1 드리프트(1 왼쪽 2 오른쪽) · 2 브레이크 · 3~4 표시(MARKS) · 5 앞과 끊김 · 6 부스터가 켜져 있음 · 7 온 값
-  function sign(T) { // 코스 모양의 도장: 길이나 자리가 조금이라도 바뀌면 달라짐
-    let h = 2166136261; const mix = (v) => { h ^= Math.round(v * 20) | 0; h = Math.imul(h, 16777619); };
-    mix(T.len); for (const C of [T, ...T.links]) for (let i = 0; i < C.N; i += 4) { mix(C.xs[i]); mix(C.zs[i]); mix(C.ys[i]); }
+  const LOOK = new Set(['name', 'theme', 'laps', 'label', 'road', 'roof', 'hide']); // 코스 정의에서 달리는 길과 상관없는 것 (바꿔도 라인은 그대로 씀)
+  function sign(T, def) { // 코스의 도장 (def: Track.DEFS[T.id]): 길 · 벽 · 지형지물 · 바나나 가운데 하나라도 바뀌면 달라짐
+    let h = 2166136261; const mix = (v) => { h ^= v; h = Math.imul(h, 16777619); }, at = (v) => mix(Math.round(v * 20) | 0);
+    at(T.len); for (const C of [T, ...T.links]) for (let i = 0; i < C.N; i += 4) { at(C.xs[i]); at(C.zs[i]); at(C.ys[i]); at(C.hl[i]); at(C.hr[i]); }
+    const text = JSON.stringify(def, (k, v) => (LOOK.has(k) ? undefined : v)); for (let i = 0; i < text.length; i++) mix(text.charCodeAt(i));
     return (h >>> 0).toString(36);
   }
   function pack(list) { // (도구에서만)
@@ -66,7 +69,7 @@
 
   // ---------- 화면 ----------
   const CSS = `
-#game .line { position: absolute; z-index: 2; left: calc(14px + var(--sl)); top: calc(92px + var(--st)); font-size: 12px; font-weight: 800; line-height: 1; color: #fff; pointer-events: none; }
+#game .line { position: absolute; left: calc(14px + var(--sl)); top: calc(92px + var(--st)); font-size: 12px; font-weight: 800; line-height: 1; color: #fff; pointer-events: none; }
 #game .line[hidden], #game.watch .line, #game.res .line, #game.edit .line { display: none; }
 #game .line .lon { pointer-events: auto; cursor: pointer; display: inline-block; padding: 7px 11px; border-radius: 999px; background: rgba(20,22,30,.55); border: 1.5px solid rgba(255,255,255,.55); white-space: nowrap; }
 #game .line .lon i { font-style: normal; color: ${LOOKS[GO].color}; margin-right: 5px; }
@@ -75,6 +78,7 @@
 #game .line .lgd span { display: flex; align-items: center; gap: 7px; height: 17px; white-space: nowrap; }
 #game .line .lgd b { align-self: center; padding-left: 20px; color: #c9cde0; font-size: 11px; white-space: nowrap; }
 #game .line .lgd i { width: 13px; text-align: center; font-style: normal; font-size: 12px; text-shadow: 0 0 2px #000, 0 1px 2px #000; }
+#game .line.side .lgd { position: absolute; left: calc(100% + 8px); top: -16px; margin: 0; }
 #game .line.fold .lgd, #game .line.off .lgd { display: none; }
 `;
   // 화살표 모양: 앞이 +z, 왼쪽이 +x. 검은 테두리를 먼저, 그 위에 흰 속을 그림 (색은 화살표마다 곱함)
@@ -96,8 +100,8 @@
   function make(K) {
     const { THREE, Track } = K, st = win.document.createElement('style'); st.textContent = CSS; win.document.head.appendChild(st);
     const box = win.document.createElement('div'); box.className = 'line'; box.hidden = true;
-    box.innerHTML = '<div class="lon"><i>▲</i><span></span></div><div class="lgd">' + [GO, BOOST, LEFT, RIGHT, BRAKE].map((k) => LOOKS[k]).map((q) => `<span><i style="color:${q.color}">${q.icon}</i>${q.name}</span>`).join('') + '<b></b></div>'; K.root.appendChild(box);
-    const label = box.querySelector('.lon span'), goal = box.querySelector('.lgd b'); let said = '';
+    box.innerHTML = '<div class="lon"><i>▲</i><span></span></div><div class="lgd">' + [GO, BOOST, LEFT, RIGHT, BRAKE].map((k) => LOOKS[k]).map((q) => `<span><i style="color:${q.color}">${q.icon}</i>${q.name}</span>`).join('') + '<b></b></div>'; K.root.insertBefore(box, K.root.querySelector('.btn')); // (버튼보다 아래: 버튼을 이 자리로 옮겨 둔 사람은 버튼이 눌리게)
+    const label = box.querySelector('.lon span'), guide = box.querySelector('.lgd'), goal = box.querySelector('.lgd b'); let said = '';
     box.querySelector('.lon').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggle(); });
     const MAX = AHEAD + BEHIND + 1, geo = arrowGeo(THREE), over = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }, mat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true, opacity: 0.94 }, over));
     const mesh = (n, order, name) => { const m = new THREE.InstancedMesh(geo, mat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); return dress(m, order, name); };
@@ -108,9 +112,13 @@
     const words = dress(new THREE.Mesh(wg, new THREE.MeshBasicMaterial(Object.assign({ map: wordsTex(THREE) }, over))), 4, 'line-word'); K.camera.layers.enable(K.layer);
     const colors = LOOKS.map((q) => new THREE.Color(q.color)), marks = MARKS.map((q) => q && new THREE.Color(q.color));
 
-    let T = null, L = null, frames = null, done = null, on = false, shown = true, covered = false, loop = false, at = -1, drawn = -1, far = 0, lookAt = 0, run = 0, light = false;
-    const loc = {}, s0 = {}, m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
+    let T = null, L = null, frames = null, done = null, on = false, shown = true, covered = false, loop = false, at = -1, drawn = -1, far = 0, lookAt = 0, run = 0, light = false, placeAt = 0;
+    const loc = {}, lk = {}, s0 = {}, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
     const say = (t) => { if (said !== t) { said = t; label.textContent = t; } };
+    const hits = () => { const a = guide.getBoundingClientRect(); return [...K.root.querySelectorAll('.btn')].some((e) => { const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }); };
+    function place() { // 색 설명이 조작 버튼(왼손 배치나 옮겨 둔 버튼)과 겹치면 단추 옆으로, 거기도 겹치면 접어 둠
+      box.classList.remove('side', 'fold'); if (!shown || !hits()) return; box.classList.add('side'); if (hits()) box.classList.add('fold');
+    }
     const paint = () => { const v = on && shown && !covered && !!L && at >= 0; main.visible = wing.visible = v; words.visible = v && wg.drawRange.count > 0; };
     const face = () => { box.classList.toggle('off', !shown); say(!L ? (book ? '이 코스는 라인이 아직 없어요' : '라인 불러오는 중') : shown ? '라인 켬' : '라인 끔'); goal.textContent = L ? '봇 ' + (loop ? '한 바퀴 ' : '완주 ') + clock(timeOf(T.id)) : ''; };
     function toggle() { if (!on || !L) return; shown = !shown; at = drawn = -1; lookAt = 0; face(); paint(); }
@@ -123,15 +131,15 @@
       const a = step(i, -1), b = step(i, 1), x = L.x[i], z = L.z[i]; let y = L.y[i]; Z.set(L.x[b] - L.x[a], 0, L.z[b] - L.z[a]); if (Z.lengthSq() < 1e-6) Z.set(0, 0, 1); Z.normalize();
       const hgt = (f, d) => Track.groundAt(T, x + Z.x * f + Z.z * d, z + Z.z * f - Z.x * d, null, loc, y), g = hgt(0, 0);
       O.set(x, y, z);
-      if (T.hasRoll && T.wp[loc.i]) { // 말린 길: 펼친 길에서의 자리를 말린 면 위로 (game.js의 warpKart와 같음)
-        Track.locate(T, x, z, null, 0, loc, y); Track.surf(T, loc.s, loc.d, Math.max(0, y - g), s0); const ya = Math.atan2(Z.x, Z.z) - Math.atan2(s0.tx, s0.tz), ca = Math.cos(ya), sa = Math.sin(ya);
-        O.set(s0.x, s0.y, s0.z); Z.set(s0.tx * ca + s0.lx * sa, s0.ty * ca + s0.ly * sa, s0.tz * ca + s0.lz * sa).normalize(); Y.set(s0.ux, s0.uy, s0.uz).normalize();
+      if (T.hasRoll && T.wp[loc.i]) { // 말린 길: 펼친 길에서의 자리를 말린 면 위로. 앞뒤 · 좌우의 네 점도 옮겨서 그 면에 맞춰 눕힘 (길이 비틀리는 곳은 가운데와 가장자리의 비탈이 다름)
+        const h = Math.max(0, y - g), hint = loc.i, on = (f, d, v) => { Track.locate(T, x + fx * f + fz * d, z + fz * f - fx * d, hint, 8, loc); Track.surf(T, loc.s, loc.d, h, s0); return v.set(s0.x, s0.y, s0.z); }, fx = Z.x, fz = Z.z;
+        Z.copy(on(1.8, 0, Z)).sub(on(-1.8, 0, Y)).normalize(); X.copy(on(0, 1.4, X)).sub(on(0, -1.4, Y)).normalize(); on(0, 0, O); Y.crossVectors(Z, X).normalize();
       } else if (y - g > 0.35) { Z.y = (L.y[b] - L.y[a]) / (Math.hypot(L.x[b] - L.x[a], L.z[b] - L.z[a]) || 1); Z.normalize(); Y.set(0, 1, 0); O.y += 0.25; } // 공중: 날아간 길을 따라 떠 있음
       else { // 땅: 앞뒤 · 좌우의 높이를 재서 비탈과 기울어진 굽이에 맞춰 눕힘 (높이가 뚝 끊긴 가장자리는 평평한 것으로)
         const e = 1.8, slope = (u, v) => { const k = (u - v) / (2 * e); return Math.abs(k) > 0.8 || Math.abs(u - g) > 1.2 || Math.abs(v - g) > 1.2 ? 0 : k; }, kf = slope(hgt(e, 0), hgt(-e, 0)), kd = slope(hgt(0, e), hgt(0, -e));
         O.y = Math.abs(y - g) < 1.2 ? g : y; X.set(Z.z, kd, -Z.x); Z.set(Z.x, kf, Z.z).normalize(); Y.crossVectors(Z, X).normalize();
       }
-      X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X); O.addScaledVector(Y, 0.07);
+      X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X); O.addScaledVector(Y, LIFT);
       X.toArray(frames, o); Y.toArray(frames, o + 3); Z.toArray(frames, o + 6); O.toArray(frames, o + 9); return o;
     }
     // o의 면 위에 화살표 하나: 앞으로 f · 왼쪽으로 d 옮긴 자리에, 폭 sx · 길이 sz배로. lean: 코를 왼쪽으로 기울이는 정도
@@ -152,7 +160,9 @@
       wg.setDrawRange(0, nw * 6); if (nw) { wg.attributes.position.needsUpdate = true; wg.attributes.uv.needsUpdate = true; } drawn = at;
     }
     function word(k, o, i, mk) { // 누르는 자리 옆에 세운 글자판: 길이 더 넓은 쪽에, 달려오는 쪽을 보고
-      Track.groundAt(T, L.x[i], L.z[i], null, loc, L.y[i]); const F = frames, ln = loc.i >= 0 ? F[o] * T.nx[loc.i] + F[o + 2] * T.nz[loc.i] : 1, d0 = loc.d * ln > 0 ? -SIGN_D : SIGN_D;
+      const x = L.x[i], z = L.z[i], F = frames; let C = T, at = loc; Track.groundAt(T, x, z, null, loc, L.y[i]);
+      if (Math.abs(loc.d) > Track.halfAt(T, loc) || !Track.sameLevel(T, loc.s, L.y[i])) { const n = Track.linkAt(T, x, z, lk); if (n >= 0) { C = T.links[n]; at = lk; } } // (갈림길 위면 그 길에서)
+      const d0 = at.d * (F[o] * C.nx[at.i] + F[o + 2] * C.nz[at.i]) > 0 ? -SIGN_D : SIGN_D;
       [[1, 0, 0, 1], [-1, 0, 1, 1], [-1, 1, 1, 0], [1, 1, 0, 0]].forEach(([d, h, u, v], c) => { for (let j = 0; j < 3; j++) wp[k * 12 + c * 3 + j] = F[o + 9 + j] + F[o + j] * (d0 + d * SIGN_W) + F[o + 3 + j] * (SIGN_Y + h * SIGN_W); wu[k * 8 + c * 2] = u; wu[k * 8 + c * 2 + 1] = 1 - (mk - 1 + v) / 4; });
     }
 
@@ -164,17 +174,17 @@
       far = best; at = bi;
     }
     function open(data) {
-      L = null; if (data && data.k === sign(T)) { L = unpack(data.d); frames = new Float32Array(L.n * 12); done = new Uint8Array(L.n); loop = !T.p2p; at = drawn = -1; lookAt = 0; }
+      L = null; if (data && data.k === sign(T, Track.DEFS[T.id])) { L = unpack(data.d); frames = new Float32Array(L.n * 12); done = new Uint8Array(L.n); loop = !T.p2p; at = drawn = -1; lookAt = 0; }
       else if (data) win.console.warn('라인을 뽑은 뒤에 코스 모양이 바뀌었어요. node tools/ai/lines.js ' + T.id);
       face(); paint();
     }
     return {
       start(t, want, lite) { // 판이 시작될 때마다. want: 이번 판에 라인을 보여 줄지
-        T = t; L = null; on = !!want; covered = false; light = !!lite; at = -1; const mine = ++run; box.hidden = !on; box.classList.remove('fold'); if (!on) { shown = true; paint(); return; }
+        T = t; L = null; on = !!want; shown = true; covered = false; light = !!lite; at = -1; placeAt = 0; const mine = ++run; box.hidden = !on; box.classList.remove('fold'); if (!on) { paint(); return; } // (달리다가 끈 것은 그 판에서만)
         if (book) open(book[T.id]); else { face(); paint(); load().then(() => { if (mine === run && on) open(book[T.id]); }, () => { if (mine === run && on) say('라인을 못 불러왔어요'); }); }
       },
       frame(c, t, since) { // 매 화면. since: 출발하고 지난 시간 (ms, 출발 전이면 음수)
-        if (!on || !L) return; box.classList.toggle('fold', since > LEGEND_MS); if (!shown) return;
+        if (!on || !L) return; if (since > LEGEND_MS) box.classList.add('fold'); else if (t > placeAt) { placeAt = t + 500; place(); } if (!shown) return;
         seek(c, t); if (at !== drawn) fill(); paint();
       },
       toggle,

@@ -114,10 +114,10 @@
     <div id="mapinfo" style="font-size:13px;color:#c9cde0;margin-top:8px"></div><div id="rec"></div></div>
   <div class="card">
     <div class="row"><label>경기 방식</label><button class="opt" id="mspeed">스피드전</button><button class="opt" id="mitem">아이템전</button><span id="modeinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
-    <div class="row nota"><label>라인 연습</label><button class="opt" id="line">끔</button><span id="lineinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
     <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
     <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
       <button class="opt" id="lv">보통</button></div>
+    <div class="row nota"><label>라인 연습</label><button class="opt" id="line">끔</button><span id="lineinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
     <div class="row"><label>카트 성능</label><div id="kts"></div></div>
     <div id="ktstat"></div><div id="ktdesc"></div>
     <div class="row"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
@@ -130,7 +130,7 @@
     <div class="row"><label>그래픽</label><button class="opt" id="lite">보통</button><span style="font-size:12px;color:#8b90a3">폰이 버벅이면 ‘가볍게’: 먼 배경과 자잘한 장식을 줄여요 (달리는 느낌은 똑같아요)</span></div>
     <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
   </div>
-  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · V 익시드 · ↓ 브레이크 · L 라인 켜고 끄기 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>익시드</b>: 달리는 동안 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요).<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · V 익시드 · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>익시드</b>: 달리는 동안 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요).<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <div id="news" role="dialog" aria-modal="true" aria-labelledby="newst" tabindex="-1" hidden><div class="box"><h2 id="newst">업데이트 소식</h2><div id="newsl"></div><button id="newsok">확인</button></div></div>
@@ -289,9 +289,11 @@ const LV = window.LineView, lineOn = () => !!S.line && !!LV && !S.item && !S.ta 
 function renderLine(T0, item) {
   const no = T0.drill ? '연습장에는 구역마다 안내선이 따로 있어요' : item ? '스피드전에서만 나와요' : '', on = lineOn(), ms = LV ? LV.timeOf(S.track) : 0;
   $('line').textContent = on ? '켬' : '끔'; $('line').classList.toggle('sel', on); $('line').disabled = !!no || !LV;
-  $('lineinfo').innerHTML = no || '가장 빠른 봇이 달린 길을 바닥에 화살표로 보여 줘요. ' + (LV ? LV.LOOKS.map((q) => `<b style="color:${q.color};white-space:nowrap">${q.icon} ${q.name}</b>`).join(' · ') : '') + (on && ms ? ` <span style="white-space:nowrap">(봇은 ${T0.p2p ? '완주에' : '한 바퀴에'} ${LV.clock(ms)})</span>` : '');
+  $('lineinfo').innerHTML = no || '가장 빠른 봇이 달린 길을 바닥에 화살표로 보여 줘요. 달리는 중에는 왼쪽 위 단추나 L 키로 끄고 켜요. ' + (LV ? LV.LOOKS.map((q) => `<b style="color:${q.color};white-space:nowrap">${q.icon} ${q.name}</b>`).join(' · ') : '') + (on && ms ? ` <span style="white-space:nowrap">(봇은 ${T0.p2p ? '완주에' : '한 바퀴에'} ${LV.clock(ms)})</span>` : '');
   if (on && !ms) LV.load().then(() => { if (phase === 'lobby' && lineOn() && LV.timeOf(S.track)) renderLine(Track.meta(S.track), false); }).catch(() => { /* 못 받으면 출발할 때 다시 */ });
 }
+$('line').onclick = () => { S.line = !S.line; save(); };
+document.addEventListener('keydown', (e) => { if (e.code === 'Enter' && phase === 'lobby' && e.target instanceof HTMLButtonElement) e.preventDefault(); }, true); // (대기실의 Enter는 '출발': 방금 누른 단추까지 같이 눌려서 설정이 도로 바뀌지 않게)
 // 고른 코스의 그림 · 바나나 단추: 코스 모양을 다 계산해야 나오므로, 단추를 누른 것이 바로 보이게 7ms씩 나눠서 계산한 뒤에 그림 (이미 계산한 코스는 바로)
 let mapTimer = 0;
 function drawMap(it) {
@@ -351,7 +353,6 @@ $('botm').onclick = () => { S.bots = Math.max(0, S.bots - 1); save(); }; $('botp
 $('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
 $('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
 $('mspeed').onclick = () => { S.item = false; save(); }; $('mitem').onclick = () => { S.item = true; save(); };
-$('line').onclick = () => { S.line = !S.line; save(); };
 $('basic').onclick = () => { S.basic = !S.basic; save(); };
 $('tow').onclick = () => { S.tow = !S.tow; save(); };
 $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };

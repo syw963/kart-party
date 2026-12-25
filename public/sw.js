@@ -8,11 +8,11 @@
 const CACHE = 'kart-practice-10'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
 const BIG = 'kart-campus-1'; // 캠퍼스 묶음만 따로: 게임을 고쳐 위 번호가 바뀔 때마다 11MB를 다시 받지 않게 번호가 바뀌어도 남겨 둠 (묶음의 파일 이름이 바뀌어 옛 파일을 비워야 할 때만 이 번호를 올림)
 const FILES = [
+  'lineview.js', 'lines.json', // 라인 연습 (lines.json은 켰을 때만 받지만, 인터넷이 없어도 되게 같이 넣어 둠)
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
   'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'updates.js',
-  'lineview.js', 'lines.json', // (라인 연습. lines.json은 켰을 때만 받는 것이지만 인터넷이 없어도 되게 같이 넣어 둠)
 ];
 const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
