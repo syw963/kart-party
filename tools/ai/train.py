@@ -38,9 +38,10 @@ def mlp(p, x):
 hid = [int(q) for q in a.hidden.split(',')]; vh = [int(q) for q in a.vhidden.split(',')]; k1, k2 = jax.random.split(jax.random.PRNGKey(a.seed))
 params = {'pi': mlp_init(k1, [NOBS, *hid, NACT + 4], 0.01), 'v': mlp_init(k2, [NOBS, *vh, 1], 1.0)}
 norm = {'mean': np.zeros(NOBS), 'var': np.ones(NOBS), 'n': 1e-3, 'rm': 0.0, 'rs': 1.0}; done0 = 0
+base = int(np.load(a.init)['steps']) if a.init else 0 # 이어서 배울 때: 지금까지 배운 걸음에 더해서 적음
 def save(path, steps):
     d = {f'{k}{i}{q}': np.asarray(l[q]) for k in ('pi', 'v') for i, l in enumerate(params[k]) for q in 'wb'}
-    np.savez(path + '.tmp.npz', steps=steps, **{'n_' + k: v for k, v in norm.items()}, **d); os.replace(path + '.tmp.npz', path)
+    np.savez(path + '.tmp.npz', steps=steps + base, **{'n_' + k: v for k, v in norm.items()}, **d); os.replace(path + '.tmp.npz', path)
 if a.init:
     z = np.load(a.init)
     for k in ('pi', 'v'): params[k] = [{'w': jnp.asarray(z[f'{k}{i}w']), 'b': jnp.asarray(z[f'{k}{i}b'])} for i in range(len(params[k]))]

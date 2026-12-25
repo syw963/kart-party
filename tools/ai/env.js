@@ -6,6 +6,7 @@ const P = Kart.P, H = P.H, { HOLD, NOBS, NACT } = Brain, pmod = (a, n) => ((a % 
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // 상과 벌 (한 번 정할 때마다). 가장 큰 것은 언제나 '앞으로 나아간 거리'이고, 나머지는 보기 흉한 운전을 막는 작은 벌
+const MOUTH = 30;     // 갈림길에 이만큼(m) 들어갔으면 입구는 지난 것
 const REW = {
   move: 0.02,     // 길을 따라 나아간 1m마다
   wall: 0.012,    // 벽 · 지형지물에 박은 세기(m/s)마다
@@ -18,7 +19,7 @@ const REW = {
   miss: [0.3, 1.6], // 가려던 지름길 입구를 놓침: 그만큼 더 도는 거리(× move). 가장 작게 · 가장 크게
   stuck: 0.5,     // 4초 동안 못 나아가서 길로 되돌려짐
 };
-const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L)) m |= 1 << k; }); return m; };
+const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && Brain.pathOf(T, 1 << k, 0).mask) m |= 1 << k; }); return m; }; // (본 코스에서 들어갈 수 있는 갈림길 모두)
 
 class Race {
   constructor(n, rnd, opt) { this.n = n; this.rnd = rnd; this.opt = opt; this.cars = []; this.T = null; this.reset(); }
@@ -35,7 +36,7 @@ class Race {
   }
   // 봇 한 대: 성격(실력 · 카트 · 펫 · 갈 길)을 아무렇게나
   spawn(k, grid) {
-    const R = this.rnd, T = this.T, clean = R() < 0.55;
+    const R = this.rnd, T = this.T, clean = R() < 0.6;
     let mask = 0; const m = R(); if (m < 0.35) mask = this.links; else if (m < 0.7) mask = this.links & Math.floor(R() * 4294967296); mask >>>= 0;
     const A = Brain.agent({ mask, iv: R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < 0.5 ? 1 : -1, rnd: R, wait: 0,
       lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0,
@@ -52,7 +53,7 @@ class Race {
     const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
     if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
     A.tick = Math.floor(R() * A.hold); A.nz = A.sloppy * (R() - 0.5);
-    const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0, mk: 0 };
+    const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, run: this.cars.length ? this.cars.reduce((a, q) => a + q.run, 0) / this.cars.length : 0, pr: null, inn: -1, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0, mk: 0 };
     q.inp.go = true; return q;
   }
   enter() { const T = this.T; T.t0 = this.t0; T.now = this.t0 + this.t * 1000; T.banGone = this.gone; T.item = this.item; T.drops = this.item ? this.drops : null; } // 코스 정보는 여러 판이 같이 쓰므로, 이 판의 시계 · 바나나를 걸어 놓고 씀
@@ -77,15 +78,17 @@ class Race {
     T.now = this.t0 + this.t * 1000;
     while (this.back.length && this.back[0][0] <= this.t) this.gone[this.back.shift()[1]] = 0;
     if (this.item) this.items();
-    let lead = -1e9; for (const q of cars) lead = Math.max(lead, q.tot); lead += this.lead0;
+    let lead = -1e9; for (const q of cars) lead = Math.max(lead, q.run); lead += this.lead0;
     this.left -= HOLD * H; const over = this.left <= 0;
     for (let k = 0; k < n; k++) {
-      const q = cars[k], c = q.c, A = q.A; Kart.tow(c, this.tow ? lead - q.tot : 0, HOLD * H);
+      const q = cars[k], c = q.c, A = q.A; Kart.tow(c, this.tow ? lead - q.run : 0, HOLD * H);
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = this.t; }
       else if (this.t - q.sAt > 4) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), m = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet); m.hi = c.hi; Kart.keepGauge(m, c); m.ghostT = 1.5; q.c = m; q.sx = g.x; q.sz = g.z; q.sAt = this.t; q.r -= REW.stuck; stat.stuck++; }
       Brain.follow(A, q.c, T); let du = 0; const p = A.P;
-      { const lost = q.mk & ~A.mask & A.want; q.mk = A.mask; if (lost && p.lk[A.i] < 0 && !(q.c.fallT > 0)) for (let e = 0; e < T.links.length; e++) if ((lost >> e) & 1) { const L = T.links[e]; q.r -= Math.min(REW.miss[1], Math.max(REW.miss[0], (pmod(L.sB - L.sA, T.len) - L.len) * REW.move)); stat.miss++; } }
+      { const lost = q.mk & ~A.mask & A.want; q.mk = A.mask; if (lost && p.lk[A.i] < 0 && !(q.c.fallT > 0)) for (let e = 0; e < T.links.length; e++) if ((lost >> e) & 1 && e !== q.inn) { const L = T.links[e]; q.r -= Math.min(REW.miss[1], Math.max(REW.miss[0], (pmod(L.sB - L.sA, T.len) - L.len) * REW.move)); stat.miss++; } }
       if (p === q.pp) { du = p.cs[A.i] + A.a - q.u; if (du < -p.len / 2) du += p.len; else if (du > p.len / 2) du -= p.len; if (Math.abs(du) > 25) du = du > 0 ? 0 : -8; } else { const e = p.yaw[A.i]; du = q.c.fallT > 0 ? 0 : (q.c.vx * Math.sin(e) + q.c.vz * Math.cos(e)) * HOLD * H; }
+      { const k = p.lk[A.i]; if (k < 0) { if (A.mask === A.want) q.inn = -1; } else if (A.i - p.il[k][0] > MOUTH / Brain.PITCH) q.inn = k; } // inn: 입구를 지나 들어가 있는 갈림길
+      { const s = Brain.progress(A), e = q.pr === null ? 0 : pmod(s - q.pr + T.len / 2, T.len) - T.len / 2; q.pr = s; if (Math.abs(e) < 60) q.run += e; }
       q.tot += du; stat.dist += du; stat.n++; rew[k0 + k] = q.r + REW.move * du; let end = over; if (T.p2p) { const s = Brain.progress(A); if (s > T.fin && s < T.fin + 200) end = true; }
       cut[k0 + k] = end ? 1 : 0; if (end && !over) { this.at = null; cars[k] = this.spawn(k, false); }
     }

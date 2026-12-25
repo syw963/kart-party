@@ -15,14 +15,14 @@ const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDr
 // 못 쓰게 하는 것: ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
 const SKILLS = [
   ['다 씀', {}], ['직선 드리프트', { noSnake: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
-  ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 묵힘)', { save: 3 }], ['빠른 반응(0.13초 늦음)', { lag: 2 }],
+  ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 더 묵힘)', { add: { save: 3 } }], ['빠른 반응(0.13초 더 늦음)', { add: { lag: 2 } }],
   ['순간 가속(효과만)', { set: { MINI_T: 0.0001 } }], ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
 ];
 function job(m) {
   const T = Track.build(m.id), L = LAPS || (T.p2p ? 1 : T.laps), old = {};
   if (m.mode === 'pack') { const lv = LVS[m.lv], k0 = m.run, kts = Array.from({ length: 8 }, (_, k) => (k * 2 + k0 + (k >= 5 ? k0 : 0)) % NT), r = race(m.id, kts.map(() => D(lv)), 900 + m.run * 37, L, kts); const o = r.map((q, k) => [q.t, kts[k]]).sort((a, b) => a[0] - b[0]); return o.map((q, k) => [q[1], k + 1, q[0] / o[0][0]]); }
   const S = m.sk === undefined ? null : SKILLS[m.sk][1]; if (S && S.set) for (const k in S.set) { old[k] = P[k]; P[k] = S.set[k]; }
-  const o = Object.assign({}, LVS[m.lv], S || {}); delete o.set; const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
+  const o = Object.assign({}, LVS[m.lv], S || {}); delete o.set; if (o.add) { for (const k in o.add) o[k] = (o[k] || 0) + o.add[k]; delete o.add; } const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
 }
 if (!isMainThread) { if (workerData === 'balance') parentPort.on('message', (m) => { if (!m) process.exit(0); parentPort.postMessage({ m, r: job(m) }); }); return; }
 const args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().filter((x) => !x.drill).map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();

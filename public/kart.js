@@ -146,7 +146,7 @@
   //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy), sturdyMin ~ sturdyMax 안 (무거우면 덜 잃고, 가벼우면 더 잃음)
   // 손에 느껴지는 차이(출발 · 도는 크기 · 미끄러짐 · 밀림)는 크게, 한 바퀴 시간은 평균이 비슷하게: 시간에 가장 크게 먹는 최고 속도(v)는 칸이 작음
   // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (봇 운전 · 사람 흉내 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). feel로 체감 숫자를 봄
-  const STEP = { v: 0.01, accV: 0.004, massV: 0.003, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.06, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
+  const STEP = { v: 0.01, accV: 0.006, massV: 0.003, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.05, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
     { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고 덜 미끄러지며, 드리프트로 게이지가 빨리 참' },
@@ -1206,8 +1206,6 @@
   }
   // ---- 미끄러운 길에서의 봇 운전 (빙판 · 눈길. 그 밖의 길에서는 예전과 똑같음) ----
   // tau: 가는 방향을 이 시간 안에 겨눈 쪽으로 돌리려 함 (초), slip: 그러려고 차 머리를 가는 방향에서 이만큼까지 더 꺾음 (rad), turn: 돌 수 있는 빠르기 (rad/s, 접지력이 떨어진 만큼 줄임), dec: 미리 줄일 때의 감속 (m/s²)
-  // 라인을 타는 봇(초월 · 종말): look 더 멀리 보는 시간 (초), line · vmin 라인의 빠르기 배율, ldec 미리 줄일 때의 감속 (브레이크가 약해진 만큼 더 줄임)
-  // lead · on · far: 점프대 앞에서 차분하게 — 차 머리가 도는 것을 미리 보고(초) · 드리프트를 덜 걸고(rad) · 더 멀리 봄(배)
   const ICE = { tau: 0.25, slip: 1.2, turn: 4.5, dec: 9 };
   const slick = (ice) => ice < 1 ? P.ICE_DRIFT + (1 - P.ICE_DRIFT) * ice : 1; // 드리프트로 돌 때 접지력이 남는 비율 (step과 같은 식)
   // (o.ice === false: 차 머리만 봄. 검사 도구의 '사람 흉내'는 늦게 꺾어서 이 되돌림을 하면 오히려 좌우로 흔들림)
@@ -1500,5 +1498,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });

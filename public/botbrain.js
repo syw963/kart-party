@@ -28,6 +28,7 @@
     for (let i = 0; i < R.N; i++) t += R.ds / Math.max(3, v[i]);
     return t;
   }
+  let table = null; // 코스마다 빠른 갈림길 (신경망 파일에 같이 들어 있음)
   const usable = (L) => !L.dead && !(L.parent >= 0); // 끼워 넣을 수 있는 갈림길 (자동 이동 레일 · 뛰어넘는 지름길도)
   const plain = (L) => usable(L) && !L.rail && !L.nobot; // 재 보지 않은 새 코스에서도 그냥 가도 되는 갈림길
   // quick: 달리는 중에 급히 필요한 길 (밀려서 다른 길로 들어섬). 줄을 덜 다듬어서 화면이 멈칫하지 않게. lane: 섬을 고른 쪽과 다르게 지날 때 [T.routes 번호, 그 안의 길 번호]
@@ -39,22 +40,25 @@
   // 봇이 갈 길 고르기. cut: 빠른 길로 가는 봇인지. 재 본 코스는 신경망 파일에 적힌 가장 빠른 길(비슷하게 빠른 길이 여럿이면 봇마다 나눠서), 새 코스는 멀리 돌지 않는 지름길 모두(길이가 같은 갈림길은 절반씩)
   function choose(T, slot, cut) {
     if (!cut) { let m = 0; T.links.forEach((L, k) => { if (plain(L) && L.split && slot % 2) m |= 1 << k; }); return m; }
-    const t = NET && NET.cut && NET.cut[T.id]; if (t && t.length) return t[slot % t.length];
+    const t = table && table[T.id]; if (t && t.length) return t[slot % t.length];
     let m = 0; T.links.forEach((L, k) => { if (plain(L) && !L.long && (!L.split || slot % 2)) m |= 1 << k; }); return m;
   }
   // 봇들(slots: 봇 번호들, level: 실력)이 갈 길을 미리 계산해 둠 (안 하면 출발할 때 멈칫함). 조금씩 나눠서 하려면 돌려받은 목록을 하나씩 부름
-  function prepare(T, slots, level) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level)), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); } return out; }
+  function prepare(T, slots, level) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level)), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); }
+    for (const q of [...seen]) for (let b = 0; b < T.links.length; b++) { const m = Math.floor(q / 8), e = (m ^ (1 << b)) * 8 + q % 8; if ((m >> b) & 1 && !seen.has(e)) { seen.add(e); out.push(() => pathOf(T, m ^ (1 << b), q % 8, true)); } } // 입구를 놓쳤을 때 갈아탈 길도
+    return out; }
   function makePath(T, mask, iv, quick, lane) {
     // 1) 조각: 본 코스 · 갈림길 · 섬 사이 길 · 웜홀(건너뜀)을 차례로
-    const src = [], brk = []; // src: [길, 점 번호, 본 코스로 친 거리, 갈림길 번호(-1 = 본 코스)]
+    const src = [], brk = [], rt = {}; // rt: 섬마다 고른 길 번호
+    // src: [길, 점 번호, 본 코스로 친 거리, 갈림길 번호(-1 = 본 코스)]
     const G = T.routes || [];
-    const pick = (g) => { if (lane && G[lane[0]] === g) return g.list[lane[1]]; const L = g.list.map((R) => [routeTime(R), R]).sort((a, b) => a[0] - b[0]), ok = L.filter((q) => q[0] < L[0][0] * 1.12); return ok[iv % ok.length][1]; };
+    const pick = (g) => { if (lane && G[lane[0]] === g) return g.list[lane[1]]; const L = g.list.map((R) => [routeTime(R), R]).sort((a, b) => a[0] - b[0]), ok = L.filter((q) => q[0] < L[0][0] * 1.12); const R = ok[iv % ok.length][1]; return R; };
     const run = (C, k, a, b, prog) => { // 길 C의 a~b (m). 그 안의 섬 사이 길은 바꿔 끼움
       const gs = G.filter((g) => g.k === k && g.sB > a && g.sA < b).sort((p, q) => p.sA - q.sA); let u = a;
       const plain = (e) => { for (let i = Math.ceil(u / C.ds); i * C.ds < e; i++) { const j = C.open ? Math.min(C.N - 1, i) : pmod(i, C.N); src.push([C, j, prog(i * C.ds), k]); } u = e; };
       for (const g of gs) {
         const s0 = Math.max(a, g.sA), s1 = Math.min(b, g.sB); if (s0 < u) continue; plain(s0);
-        const R = pick(g), n0 = Math.round((s0 - g.sA) / (g.sB - g.sA) * (R.N - 1)), n1 = Math.round((s1 - g.sA) / (g.sB - g.sA) * (R.N - 1));
+        const R = pick(g); rt[G.indexOf(g)] = g.list.indexOf(R); const n0 = Math.round((s0 - g.sA) / (g.sB - g.sA) * (R.N - 1)), n1 = Math.round((s1 - g.sA) / (g.sB - g.sA) * (R.N - 1));
         for (let i = n0; i < n1; i++) src.push([R, i, prog(g.sA + (g.sB - g.sA) * i / (R.N - 1)), k, C, g.sA + (g.sB - g.sA) * i / (R.N - 1)]);
         u = s1;
       }
@@ -64,7 +68,7 @@
     const main = (a, b) => {
       if (T.warp && a < T.warp.s0 && b > T.warp.s1) { run(T, -1, a, T.warp.s0, id); brk.push(src.length - 1); run(T, -1, T.warp.s1 + 4, b, id); } else run(T, -1, a, b, id);
     };
-    const chosen = []; T.links.forEach((L, k) => { if ((mask >> k) & 1 && usable(L)) chosen.push([L, k]); });
+    const at = (s, k) => T[k][pmod(Math.round(s / T.ds), T.N)], chosen = []; T.links.forEach((L, k) => { if ((mask >> k) & 1 && usable(L) && Math.hypot(L.xs[0] - at(L.sA, 'xs'), L.zs[0] - at(L.sA, 'zs')) < 15) chosen.push([L, k]); }); // (다른 갈림길 안에서만 들어갈 수 있는 길은 뺌)
     chosen.sort((a, b) => a[0].sA - b[0].sA);
     let u = 0; const last = chosen[chosen.length - 1]; if (last) { const e = last[0].sA + pmod(last[0].sB - last[0].sA, T.len); if (e > T.len) u = e - T.len; }
     const begin = u, used = [];
@@ -77,7 +81,7 @@
     let real = 0; for (const k of used) real |= 1 << k;
     const keep = []; { let acc = PITCH; for (let i = 0; i < src.length; i++) { if (acc >= PITCH - 0.01 || brk.includes(i) || brk.includes(i - 1)) { keep.push(i); acc = 0; } const a = src[i], b = src[(i + 1) % src.length]; acc += Math.min(4, Math.hypot(b[0].xs[b[1]] - a[0].xs[a[1]], b[0].zs[b[1]] - a[0].zs[a[1]])); } }
     const N = keep.length, F = () => new Float64Array(N), F1 = () => new Float64Array(N + 1);
-    const p = { T, mask: real, iv, N, x: F(), z: F(), y: F(), nx: F(), nz: F(), hi: F(), lo: F(), d: F(), lx: F(), lz: F(), cs: F1(), pr: F1(), yaw: F(), cl: new Uint8Array(N), ice: new Float32Array(N), gj: new Int8Array(N), brk: -1, len: 0, im: new Int32Array(T.N).fill(-1), il: T.links.map(() => null), lk: new Int8Array(N), pads: [], slow: [], sig: [] };
+    const p = { T, mask: real, iv, rt, N, x: F(), z: F(), y: F(), nx: F(), nz: F(), hi: F(), lo: F(), d: F(), lx: F(), lz: F(), cs: F1(), pr: F1(), yaw: F(), cl: new Uint8Array(N), ice: new Float32Array(N), gj: new Int8Array(N), brk: -1, len: 0, im: new Int32Array(T.N).fill(-1), il: T.links.map(() => null), lk: new Int8Array(N), sh: F(), pads: [], slow: [], sig: [] };
     const breaks = new Set(brk);
     for (let n = 0; n < N; n++) {
       const [C, i, pr, k, B, bs] = src[keep[n]]; p.x[n] = C.xs[i]; p.z[n] = C.zs[i]; p.nx[n] = C.nx[i]; p.nz[n] = C.nz[i]; p.pr[n] = pr; p.lk[n] = k;
@@ -93,6 +97,12 @@
       p.ice[n] = 1 - g; if (D.gap && D.gap[bi]) p.gj[n] = 1; else for (const j of D.jumps) if (s >= j[0] - 1 && s <= j[1] + 1) p.gj[n] = -1;
       if (D === T) p.im[bi] = n; else { if (!p.il[k]) p.il[k] = new Int32Array(D.N).fill(-1); p.il[k][bi] = n; }
     }
+    // 갈림길이 본 코스의 옆쪽에서 시작하거나 끝나면(방향은 나란함) 그 자리에서 길이 옆으로 툭 꺾이므로, 갈림길 쪽 점들을 옆으로 밀어 비스듬히 이어지게 (sh: 민 거리, 왼쪽 +). 차가 그 옆을 지날 때 길을 벗어난 것으로 잘못 보지 않게
+    for (let n = 0; n < N; n++) {
+      const m = (n + 1) % N; if (p.lk[n] === p.lk[m] || n === p.brk) continue; const e = (p.x[m] - p.x[n]) * p.nx[n] + (p.z[m] - p.z[n]) * p.nz[n], J = Math.abs(e); if (J < 0.8 || J > 12 || p.nx[n] * p.nx[m] + p.nz[n] * p.nz[m] < 0.86) continue;
+      const inn = p.lk[m] >= 0, k = inn ? p.lk[m] : p.lk[n], M = Math.max(4, Math.ceil(J * 4 / PITCH)), i0 = inn ? m : n;
+      for (let q = 0; q < M; q++) { const i = pmod(inn ? i0 + q : i0 - q, N); if (p.lk[i] !== k || p.nx[i] * p.nx[i0] + p.nz[i] * p.nz[i0] < 0.86) break; const w = 1 - q / M, o = (inn ? -e : e) * w * w * (3 - 2 * w); p.x[i] += p.nx[i] * o; p.z[i] += p.nz[i] * o; p.hi[i] -= o; p.lo[i] -= o; p.sh[i] += o; }
+    }
     const fill = (A, loop) => { let v = -1; for (let i = 0; i < A.length; i++) { if (A[i] >= 0) v = A[i]; else if (v >= 0) A[i] = v; } if (loop && v >= 0) for (let i = 0; i < A.length && A[i] < 0; i++) A[i] = v; };
     // 본 코스 점 번호 → 이 길의 점 번호 (지름길로 건너뛴 자리는 -1로 둠)
     { const skipd = new Uint8Array(T.N); for (const k of used) { const L = T.links[k], w = pmod(L.sB - L.sA, T.len); for (let s = 4; s < w - 4; s++) skipd[pmod(Math.round((L.sA + s) / T.ds), T.N)] = 1; } const own = p.im.slice(); fill(p.im, true); for (let i = 0; i < T.N; i++) if (skipd[i]) p.im[i] = -1;
@@ -104,7 +114,7 @@
     line(p, quick ? LINE.quick : LINE.iter); extras(p);
     return p;
   }
-  // 3) 레이싱 라인: 6m마다의 점을 옆으로만 옮기며 덜 꺾이고 짧게 (kart.js raceLine과 같은 식을 이어 붙인 길 전체에). 길 위의 바나나 · 지형지물 · 감속 지대는 빈 틈으로, 발판은 꼭 밟게
+  // 3) 레이싱 라인: 6m마다의 점을 옆으로만 옮기며 덜 꺾이고 짧게 (이어 붙인 길 전체에). 길 위의 바나나 · 지형지물 · 감속 지대는 빈 틈으로, 발판은 꼭 밟게
   function line(p, iter) {
     const T = p.T, N = p.N, st = 2, M = Math.floor(N / st), at = (i) => pmod(i, M), F = () => new Float64Array(M);
     const lo = F(), hi = F(), d = F(), px = F(), pz = F(), ks = (i) => i * st;
@@ -123,7 +133,7 @@
     for (const b of T.bananas) if (!b.fly) onPath(b.x, b.z, b.y, (n, e) => bad.push([n, 1, e, LINE.ban]));
     for (const o of T.obs) { if (o.mv && o.mv.lap) continue; const R = o.mv ? o.mv.R : 0, x = o.mv ? o.mv.cx : o.x, z = o.mv ? o.mv.cz : o.z; onPath(x, z, o.y, (n, e) => bad.push([n, 1 + Math.round((o.r + (o.mv && o.mv.mode === 'side' ? 0 : R)) / PITCH), e, o.r + R + 2.2])); }
     const spans = (C, k, s0, s1, f) => { for (let n = 0; n < N; n++) if (p.lk[n] === k) { const u = k < 0 ? p.pr[n] : (p.pr[n] - C.sA) / pmod(C.sB - C.sA, T.len) * C.len; let e = u - (s0 + s1) / 2; if (k < 0) { if (e > T.len / 2) e -= T.len; else if (e < -T.len / 2) e += T.len; } if (Math.abs(e) <= (s1 - s0) / 2 + 1.5) f(n); } };
-    [T, ...T.links].forEach((C, q) => { if (C.rail) return; for (const z of C.zones || []) { if (z.k === 2 || z.k === 4) spans(C, q - 1, z.s0, z.s1, (n) => bad.push([n, 0, (Math.max(z.d0, p.lo[n]) + Math.min(z.d1, p.hi[n])) / 2, (Math.min(z.d1, p.hi[n]) - Math.max(z.d0, p.lo[n])) / 2 + 2])); else if (z.k === 1) spans(C, q - 1, z.s0, z.s1, (n) => good.push([n, 0, z.d0 + 1.5, z.d1 - 1.5])); } });
+    [T, ...T.links].forEach((C, q) => { if (C.rail) return; for (const z of C.zones || []) { if (z.k === 2 || z.k === 4) spans(C, q - 1, z.s0, z.s1, (n) => { const a = Math.max(z.d0 - p.sh[n], p.lo[n]), b = Math.min(z.d1 - p.sh[n], p.hi[n]); bad.push([n, 0, (a + b) / 2, (b - a) / 2 + 2]); }); else if (z.k === 1) spans(C, q - 1, z.s0, z.s1, (n) => good.push([n, 0, z.d0 - p.sh[n] + 1.5, z.d1 - p.sh[n] - 1.5])); } });
     for (const q of T.pads) { const C = q.link || T, i = C.open ? clamp(Math.round(q.s / C.ds), 0, C.N - 1) : pmod(Math.round(q.s / C.ds), C.N), x = C.xs[i] + C.nx[i] * q.d, z = C.zs[i] + C.nz[i] * q.d; onPath(x, z, C.ys[i], (n, e) => good.push([n, 1, e - q.w / 2 + 1, e + q.w / 2 - 1])); }
     const idx = (n) => at(Math.round(n / st)), each = (n, r, f) => { const a = Math.floor((n - r) / st), b = Math.ceil((n + r) / st); for (let i = a; i <= b; i++) f(at(i)); };
     for (const g of good) each(g[0], g[1], (i) => { const l = Math.max(lo[i], g[2]), r = Math.min(hi[i], g[3]); if (l <= r) { lo[i] = l; hi[i] = r; } });
@@ -200,6 +210,10 @@
         return;
       }
     }
+    if (p) for (let k = 0; k < T.links.length; k++) if ((A.mask >> k) & 1) { // 옆으로 꺾어 들어가는 갈림길의 입구 앞을 지나는 중: 입구 폭 안이면 아직 들어갈 수 있음 (놓친 것이 아님)
+      const L = T.links[k], ex = c.x - L.xs[0], ez = c.z - L.zs[0], a = ex * L.tx[0] + ez * L.tz[0], b = ex * L.nx[0] + ez * L.nz[0], n = p.il[k] ? p.il[k][0] : -1; if (n < 0 || a > 0 || a < -30 || b > L.hl[0] + 2 || b < -L.hr[0] - 2 || Math.abs(L.ys[0] - y) > 3 || Math.abs(c.d) > T.hl[c.hi] + T.hr[c.hi]) continue;
+      A.i = n; A.t = A.a = 0; A.d = b - p.sh[n]; edge(A, p); return;
+    }
     if (p && c.rail > 1 && (A.mask >> (c.rail - 2)) & 1) return; // 레일에 실려 가는 중 (끌려가며 조금 벗어난 것)
     // 처음이거나 길에서 벗어남: 실제로 있는 길을 찾음
     const k = Track.linkAt(T, c.x, c.z, loc, 1), on = k >= 0 && Math.abs(Track.yAt(T.links[k], loc.s) - y) < Track.LAYER ? k : -1, ls = loc.s;
@@ -208,7 +222,8 @@
     let m = p ? A.mask : A.want;
     if (on >= 0 && usable(T.links[on]) && !(inMain && ls < 12)) { const L = T.links[on]; m |= 1 << on; for (let q = 0; q < T.links.length; q++) if (q !== on && (m >> q) & 1) { const O = T.links[q], a = pmod(O.sA - L.sA, T.len), w = pmod(L.sB - L.sA, T.len), v = pmod(L.sA - O.sA, T.len), w2 = pmod(O.sB - O.sA, T.len); if (a < w || v < w2) m &= ~(1 << q); } }
     else for (let q = 0; q < T.links.length; q++) if ((m >> q) & 1) { const L = T.links[q], e = pmod(s - L.sA, T.len); if (e > 3 && e < pmod(L.sB - L.sA, T.len) - 3 && on !== q) m &= ~(1 << q); }
-    A.lane = p ? laneAt(T, on, on >= 0 ? ls : s, c.x, c.z) : null; const q = pathOf(T, m, A.iv, !!p, A.lane); let n = on >= 0 && q.il[on] ? q.il[on][Math.min(T.links[on].N - 1, Math.max(0, Math.round(ls / T.links[on].ds)))] : -1; if (n < 0) n = q.im[hi]; if (n < 0) n = 0;
+    A.lane = p ? laneAt(T, on, on >= 0 ? ls : s, c.x, c.z) : null; if (A.lane && pathOf(T, m, A.iv, true).rt[A.lane[0]] === A.lane[1]) A.lane = null; // (고른 길 그대로면 새로 만들지 않음)
+    const q = pathOf(T, m, A.iv, !!p, A.lane); let n = on >= 0 && q.il[on] ? q.il[on][Math.min(T.links[on].N - 1, Math.max(0, Math.round(ls / T.links[on].ds)))] : -1; if (n < 0) n = q.im[hi]; if (n < 0) n = 0;
     A.mask = m; A.P = q; seek(A, q, c.x, c.z, y, n, 14, 14); edge(A, q);
   }
   // 지금까지의 진행 (한 바퀴 안에서, 본 코스로 친 거리)
@@ -294,7 +309,7 @@
     for (let k = 1; k <= 13; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
   };
   // 조심스러운 봇(care): 30m 앞까지 길이 꺾이는 만큼 미리 브레이크를 밟아 속도를 줄임 (90도 굽이 앞에서 care 1마다 약 7km/h씩 더)
-  const tooFast = (A, c) => { const p = A.P, y0 = p.yaw[A.i]; let m = 0; for (let k = 2; k <= 10; k++) m = Math.max(m, Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0))); return Math.hypot(c.vx, c.vz) > P.VMAX - A.care * Math.min(1.2, m); };
+  const tooFast = (A, c) => { const p = A.P, y0 = p.yaw[A.i]; let m = 0; for (let k = 2; k <= 10; k++) m = Math.max(m, Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0))); return m > 0.3 && Math.hypot(c.vx, c.vz) > P.VMAX - A.care * Math.min(1.2, m); };
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
@@ -322,7 +337,7 @@
     const bytes = (t) => { if (typeof Buffer !== 'undefined') return new Int8Array(Buffer.from(t, 'base64')); const q = atob(t), r = new Int8Array(q.length); for (let i = 0; i < r.length; i++) r[i] = q.charCodeAt(i); return r; };
     return { x: new Float32Array(d.L[0].n), mean: Float32Array.from(d.mean), inv: Float32Array.from(d.inv), L: d.L.map((l) => { const q = bytes(l.w), w = new Float32Array(q.length); for (let i = 0; i < l.n; i++) for (let k = 0; k < l.m; k++) w[i * l.m + k] = q[i * l.m + k] * l.s[i]; return { n: l.n, m: l.m, w, b: Float32Array.from(l.b), out: new Float32Array(l.m) }; }) };
   }
-  function setNet(d) { return (net = d && unpack(d)); }
+  function setNet(d) { if (d && d.cut) table = d.cut; return (net = d && unpack(d)); }
   function forward(W, x, o) {
     let a = W.x; const n0 = a.length, mean = W.mean, inv = W.inv; for (let i = 0; i < n0; i++) { const v = (x[o + i] - mean[i]) * inv[i]; a[i] = v > 6 ? 6 : v < -6 ? -6 : v; }
     for (let q = 0; q < W.L.length; q++) {
