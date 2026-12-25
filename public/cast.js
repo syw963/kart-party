@@ -101,7 +101,7 @@ function pose(c, t, p, live) {
     p.ran = ran; p.ri = i; if (p.rx || p.rz) { const k = Math.exp(-Kart.P.BLEND * live), e = Math.hypot(p.rx, p.rz) < 0.01 ? 0 : k; p.rx *= e; p.rz *= e; p.dx += p.rx; p.dz += p.rz; }
   } else p.ran = false;
   if (p.px != null && Math.hypot(p.dx - p.px, p.dz - p.pz) > 14) p.hi = -1; p.px = p.dx; p.pz = p.dz; // (멀리 건너뛰었으면 코스 위 자리를 처음부터 다시 찾음)
-  p.gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, y); p.hi = loc.i; p.rs = loc.s; p.rd = loc.d;
+  p.gy = Track.edgeY(T, p.dx, p.dz, y, Track.groundAt(T, p.dx, p.dz, p.hi, loc, y), loc); p.hi = loc.i; p.rs = loc.s; p.rd = loc.d;
   p.y = p.flags & F.FALL ? y : p.flags & F.AIR ? Math.max(y, p.gy) : p.gy; p.sp = Math.hypot(p.vx, p.vz);
 }
 // 시각 t의 상자 · 바나나 · 로켓

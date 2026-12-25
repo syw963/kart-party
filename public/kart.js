@@ -1099,7 +1099,7 @@
     p.ex *= k; p.ez *= k; p.eyaw *= Math.exp(-P.BLEND * h);
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {
-      const gy = Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
+      const gy = Track.edgeY(T, p.dx, p.dz, p.y, Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y), loc); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
       p.gz = T.grav || 1;
       if (p.flags & (F.AIR | F.FALL)) { p.vy -= P.G * p.gz * h; p.y += p.vy * h; if (p.y < gy && !(p.flags & F.FALL)) p.y = gy; } else p.y = gy; // (낭떠러지에서 떨어지는 차는 길 높이에서 멈추지 않음)
       p.gy = gy;
