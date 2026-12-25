@@ -3072,6 +3072,12 @@
     return -1;
   }
 
+  // 벽 없는 가장자리 밖으로 조금(EDGE까지) 나간 자리면 그 지름길 번호 (길 끝에 걸쳐 있거나 막 굴러 나간 차의 순위 · 진행이 옆 본 코스로 튀지 않게)
+  function linkEdge(T, x, z, out) {
+    for (let k = 0; k < T.links.length; k++) { const L = T.links[k]; if (L.rail || !L.cl) continue; locate(L, x, z, null, 0, out); if (!out.end && L.cl[out.i] & (out.d > 0 ? 1 : 2) && Math.abs(out.d) <= halfAt(L, out) + EDGE) return k; }
+    return -1;
+  }
+
   // (x, z) 자리의 땅 높이. out에는 본 코스 기준 { i, s, d }와 y.
   // 본 코스 안에서는 본 코스 높이, 지름길 안에서는 지름길 높이. 둘이 만나는 경계에서 높이가 뚝 끊기지 않도록
   // 본 코스 가장자리에서 3m에 걸쳐 서서히 지름길 높이로 넘어감 (끊기면 그 턱에서 차가 튀어 오름)
@@ -3223,7 +3229,7 @@
     if (out) out.k = -1;
     if (!T.layered && !T.free) return s;
     if (Math.abs(d) <= (T.uneven ? (d > 0 ? T.hl : T.hr)[Math.floor(pmod(s, T.len) / T.ds) % T.N] : T.half) + 1 && sameLevel(T, s, y)) return s;
-    const k = linkAt(T, x, z, tmpP); if (k < 0) return s;
+    let k = linkAt(T, x, z, tmpP); if (k < 0 && T.hasCliff) k = linkEdge(T, x, z, tmpP); if (k < 0) return s;
     const L = T.links[k]; if (!(sameLevel(L, tmpP.s, y) || overGap(L, tmpP.s, y)) || (!T.layered && !L.free)) return s;
     if (out) { out.k = k; out.ls = tmpP.s; }
     return (L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * tmpP.s / L.len) % T.len;
