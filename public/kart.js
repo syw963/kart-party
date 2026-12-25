@@ -356,6 +356,8 @@
     c.flatT = P.FLAT_T; c.fx = x; c.fz = z; c.fyaw = yaw; c.ghostT = P.FLAT_GHOST; c.ev |= 512;
     c.vx = 0; c.vz = 0; c.w = 0; c.vy = 0; c.air = 0; c.drift = 0; c.driftT = 0; c.deep = 0; c.slip = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.rail = 0; c.ibs = 0; afterDriftOff(c); edgeOff(c);
   }
+  // 드리프트를 놓을 때 이보다 빨라야 끌기로 이어짐 (m/s): 부스터 · 발판 없이 낼 수 있는 가장 빠른 속도 바로 위
+  function dragV(c) { return P.IB_V * (c.K || TYPES[0]).v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON; }
   // 드리프트를 놓은 뒤의 상태(끌기 · 순간 부스터 때)를 지움
   function afterDriftOff(c) { c.dd = 0; c.ddT = 0; c.drag = 0; c.dragT = 0; c.dragL = 0; c.ibArm = 0; c.ibT = 0; }
   function edgeOff(c) { c.hang = 0; c.edge = -9; c.tip = c.tipX = c.tipZ = c.tvX = c.tvZ = 0; c.off = 0; c.lipT = 0; c.out = 0; } // 길 가장자리에 걸친 상태를 지움
@@ -622,7 +624,7 @@
         const long = c.driftT >= P.MINI_MIN && !air;
         if (long) { c.miniT = Math.max(c.miniT, P.MINI_T); c.ev |= 2; }
         c.dd = c.drift; c.ddT = 0; c.dragT = 0; c.ibArm = long ? 1 : 0; // 놓은 뒤 미끄러지는 동안: 끌기 · 순간 부스터
-        const e = go && !air && Math.hypot(c.vx, c.vz) > P.IB_V * K.v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON && c.slip * c.dd > P.DRAG_CUT ? clamp((P.DRAG_MAX - c.slip * c.dd) / 0.4, 0, 1) : 0; if (e > 0.25) { c.drag = 1; c.dragL = e; c.dragT = 0; c.ev |= 16384; } // 빠르면 그대로 끌기로 이어짐 (너무 깊게 꺾었다 놓으면 힘이 모자라 곧 펴짐)
+        const e = go && !air && Math.hypot(c.vx, c.vz) > dragV(c) && c.slip * c.dd > P.DRAG_CUT ? clamp((P.DRAG_MAX - c.slip * c.dd) / 0.4, 0, 1) : 0; if (e > 0.25) { c.drag = 1; c.dragL = e; c.dragT = 0; c.ev |= 16384; } // 빠르면 그대로 끌기로 이어짐 (너무 깊게 꺾었다 놓으면 힘이 모자라 곧 펴짐)
         c.drift = 0; c.driftT = 0;
       }
     }
@@ -1610,5 +1612,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, dragV, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });
