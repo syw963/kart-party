@@ -1,5 +1,5 @@
 // 라인 연습(가장 빠른 봇이 달린 길을 바닥 화살표로, public/lineview.js · public/lines.json) 검사 (15초쯤)
-//   node tools/line-check.js [사진 폴더]      코스마다 라인이 있고 길 위에 있는지 + 진짜 브라우저에서 켜고 끄기 · 겹침 · 따라가기 (사진 폴더를 적으면 사진도)
+//   node tools/line-check.js [사진 폴더]      코스마다 라인이 있고 길 위에 있는지 + 진짜 브라우저에서 켜고 끄기 · 겹침 · 따라가기 · 지금 바퀴의 라인만 보이는지 (사진 폴더를 적으면 사진도)
 //   node tools/line-check.js text             라인 파일만 (1초. 코스를 고친 뒤 '다시 뽑을 코스'를 볼 때)
 'use strict';
 const fs = require('fs'), path = require('path'), Track = require('../public/track.js'), LV = require('../public/lineview.js');
@@ -63,7 +63,14 @@ async function check([name, w, h], full) {
     await race({ line: false }); await adv(3000); s = await st(); say('끄고 출발하면 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
     await race({ item: true }); await adv(3000); s = await st(); say('아이템전에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
     await race({ track: 'drill' }); await adv(3000); s = await st(); say('기술 연습장에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
-    await race({ watch: true, bots: 1 }); await adv(9000); s = await st(); say('봇 주행 구경에서도 보임', s.main > 15 && s.at >= 0, s); await page.evaluate(() => window.__practice.lobby());
+    await race({ watch: true, bots: 1, laps: 2 }); await adv(9000); s = await st(); say('봇 주행 구경에서도 보임', s.main > 15 && s.at >= 0, s);
+    // 봇이 2바퀴를 끝까지 달리는 동안 매 화면: 그려진 화살표가 모두 한 바퀴 안에서 이어지고(지난 · 다음 바퀴 것이 안 섞임), 내 차 앞에 끊기지 않고 있고, 다 달리면 사라짐
+    await page.evaluate(() => window.__practice.lobby()); await race({ watch: true, bots: 1, laps: 2 }); const lap = { mix: [], gone: [], laps: 0, end: null };
+    for (let q = 0; q < 30 && !lap.end; q++) { const r = await page.evaluate(() => { const g = window.__game, mix = [], gone = []; let laps = 0, end = null; for (let k = 0; k < 240 && !end; k++) { window.__adv(16.7); const s = g.lineState(), d = g.debug(), L = s.L, m = d.scene.getObjectByName('line'), e = m.instanceMatrix.array, lo = Math.max(0, s.from - 1), hi = Math.min(L.n - 1, s.from + 23), now = [d.ps.lap, d.ps.next, s.at, s.from, s.main]; laps = Math.max(laps, d.ps.lap);
+        if (d.ps.lap >= 2) { window.__adv(50); end = { left: g.lineState().main, finished: g.debug().finished }; break; }
+        if (s.main !== hi - lo + 1 || (d.ps.lap < 0 && s.from > 0) || (d.ps.next === 0 && d.ps.lap >= 0 && s.from < L.n / 2)) mix.push(now); if (!s.main) gone.push(now);
+        for (let i = 0; i < s.main; i++) if (Math.hypot(e[i * 16 + 12] - L.x[lo + i], e[i * 16 + 14] - L.z[lo + i]) > 1) { mix.push(now); break; } } return { mix, gone, laps, end }; }); lap.mix.push(...r.mix); lap.gone.push(...r.gone); lap.laps = Math.max(lap.laps, r.laps); lap.end = r.end; }
+    say('지금 바퀴의 라인만 보임 (결승선에서 끊기고, 선을 넘으면 다음 바퀴 것)', lap.end && lap.laps >= 1 && !lap.mix.length && !lap.gone.length, { ...lap, mix: lap.mix.slice(0, 3), gone: lap.gone.slice(0, 3) }); say('다 달리면 라인이 사라짐', lap.end && lap.end.finished && !lap.end.left, lap.end); await page.evaluate(() => window.__practice.lobby());
     await page.evaluate(() => { const T = window.Track.build('snow'); T.len += 1; }); await race({ track: 'snow' }); await adv(3000); s = await st(); say('코스 모양이 바뀌었으면 틀린 라인 대신 알려 줌', !s.main && s.box && /없어요/.test(s.text), s);
   }
   const errs = page.errors.filter((e) => !/GPU stall|라인을 뽑은 뒤에/.test(e)); say('오류 없음', !errs.length, errs.slice(0, 3)); await page.context().close();
