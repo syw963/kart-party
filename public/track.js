@@ -2517,7 +2517,7 @@
         if (!Number.isFinite(q[2])) for (const j of C.jumps) if (j[1] <= s0 + 1 && j[1] >= s0 - 40) back = Math.min(back, j[0] - 25);
         if (!C.gap) C.gap = new Uint8Array(C.N);
         if (!C.cl) C.cl = new Uint8Array(C.N);
-        C.gaps.push({ s0, s1, back: C.open ? Math.max(0, back) : back });
+        C.gaps.push({ s0, s1, a: Math.ceil(s0 / C.ds) * C.ds, b: Math.ceil(s1 / C.ds) * C.ds, back: C.open ? Math.max(0, back) : back }); // a ~ b: 바닥이 실제로 안 그려지는 데 (길바닥은 점과 점 사이를 한 칸으로 그림). 떨어지는 선도 여기
         for (let i = Math.ceil(s0 / C.ds); i * C.ds < s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) { C.gap[k] = 1; C.cl[k] |= 3; } }
       }
     };
@@ -3052,6 +3052,9 @@
     if (!A) return C.hw ? C.hw[i] : C.half; // (코스를 짓는 도중에는 아직 없음)
     return A[i] + (A[j] - A[i]) * Math.max(0, Math.min(1, o.s / C.ds - i));
   }
+  // 벽 없는 가장자리(낭떠러지)의 진짜 길 끝: 연석이 halfAt보다 RIM만큼 더 나가 있음. 그림(game.js의 연석 · 절벽 면)과 주행(kart.js의 떨어지는 선)이 같은 숫자를 써서 보이는 끝 = 떨어지는 끝 (재는 도구: tools/rim-check.js)
+  const RIM = 0.3;
+  function rimAt(C, o) { return C.cl && (C.cl[o.i] & (o.d > 0 ? 1 : 2)) ? RIM : 0; } // 자리 o가 있는 쪽: 벽이 없으면 RIM, 벽이 있으면 0
   // 본 코스 s 위치의 좌우 기울기(뱅크). 없으면 0
   function bankAt(T, s) {
     if (!T.bk) return 0;
@@ -3072,7 +3075,7 @@
   function linkAt(T, x, z, out, pad, y) { // pad: 길 가장자리 밖으로 이만큼까지는 그 길로 침 (m). y: 있으면 그 높이에 있는 길만 (위아래로 겹친 코스)
     for (let k = 0; k < T.links.length; k++) {
       const L = T.links[k]; if (L.rail) continue; locate(L, x, z, null, 0, out); // (레일은 땅이 아님)
-      if (!out.end && Math.abs(out.d) <= halfAt(L, out) + (pad || 0) && (y === undefined || sameLevel(L, out.s, y))) return k; // (양 끝에서 좁아지는 폭 그대로)
+      if (!out.end && Math.abs(out.d) <= halfAt(L, out) + rimAt(L, out) + (pad || 0) && (y === undefined || sameLevel(L, out.s, y))) return k; // (양 끝에서 좁아지는 폭 그대로)
     }
     return -1;
   }
@@ -3086,7 +3089,7 @@
   // 화면에서 자리만 받은 차(다른 폰의 차 · 중계 · 다시 보기)의 땅 높이 gy(groundAt이 구한 것, o: 그때의 본 코스 자리)가 그 차의 높이 y와 훌쩍 다르면: 갈림길 끝에 걸쳐 있어서 옆 본 코스의 높이가 나온 것일 수 있음 → 그 갈림길의 높이
   const eY = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
   function rideY(T, x, z, y, gy, o) {
-    if (!T.hasCliff || Math.abs(gy - y) < 0.6 || Math.abs(o.d) <= halfAt(T, o)) return gy;
+    if (!T.hasCliff || Math.abs(gy - y) < 0.6 || Math.abs(o.d) <= halfAt(T, o) + rimAt(T, o)) return gy;
     const k = linkEdge(T, x, z, eY); if (k < 0) return gy;
     const h = yAt(T.links[k], eY.s); return Math.abs(h - y) < Math.abs(gy - y) ? h : gy;
   }
@@ -3211,7 +3214,8 @@
       const b = bankAt(T, FS);
       if (b) { const lim = halfAt(T, out) + 1; y += Math.max(-lim, Math.min(lim, FD)) * b; }
     }
-    const over = Math.abs(out.d) - T.half;
+    let D = Math.abs(out.d); if (T.cl && T.cl[out.i]) { const w = halfAt(T, out); if (D > w && D <= w + rimAt(T, out)) D = w; } // (벽 없는 쪽의 연석 위도 본 코스)
+    const over = D - T.half;
     if (over > 0 && T.plazas.length) { const k = plazaAt(T, x, z); if (k >= 0) { y += (T.plazas[k].y - y) * ease(over / 3); out.y = y; return y; } } // 광장 안: 광장 바닥 높이
     if (over > 0 && T.areas && T.areas.length) { const k = areaAt(T, x, z), A = k >= 0 ? T.areas[k] : null; // 다각형 광장 안: 그 바닥 높이 (폭을 채우는 조각은 그 길의 높이)
       if (A && !(T.layered && yRef != null && !A.C && Math.abs(A.y - yRef) > LAYER)) { let ya = A.y; if (A.C) ya = stripY(A, x, z); y += (ya - y) * ease(over / 3); out.y = y; return y; } }
@@ -3385,5 +3389,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
+  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, RIM, rimAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });

@@ -364,7 +364,7 @@
     const t = clamp(o.s / C.ds - i, 0, 1), half = A[i] + (A[j] - A[i]) * t, sl = (A[j] - A[i]) / C.ds, sg = o.d > 0 ? 1 : -1;
     let ov = Math.abs(o.d) - (half - P.R), nx = o.nx * sg, nz = o.nz * sg;
     if (sl) { const kk = 1 / Math.hypot(1, sl); nx = (nx + sl * o.nz) * kk; nz = (nz - sl * o.nx) * kk; ov *= kk; } // (길의 진행 방향 = (-o.nz, o.nx))
-    if (!guard && C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음 (guard: 아이템에 맞아 도는 동안은 벽이 있는 셈)
+    if (!guard && C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { ov -= Track.RIM; if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음 (guard: 아이템에 맞아 도는 동안은 벽이 있는 셈)
     addWall(ov, nx, nz);
   }
 
@@ -417,12 +417,12 @@
   const offLevel = (y) => eOff !== null && Math.abs(y - eOff) > 2 * P.EDGE_LIP; // eOff: 가장자리에서 굴러 나가 날고 있으면 그때 길 끝의 높이. 그보다 뚜렷이 높거나 낮은 다른 길은 없는 셈 침 (높은 길 옆면에 박거나 아래 길로 뛰어내려 질러가지 않게: 그대로 떨어짐)
   function edgeSee(C, o, k) {
     if (eOff !== null && offLevel(Track.yAt(C, o.s))) return;
-    const gp = !!(C.gap && C.gap[o.i]), sg = o.d > 0 ? 1 : -1, ov = Math.abs(o.d) - Track.halfAt(C, o), open = !!(C.cl && (C.cl[o.i] & (sg > 0 ? 1 : 2)));
+    const gp = !!(C.gap && C.gap[o.i]), sg = o.d > 0 ? 1 : -1, rim = Track.rimAt(C, o), open = rim > 0, ov = Math.abs(o.d) - Track.halfAt(C, o) - rim; // (벽 없는 쪽의 끝 = 눈에 보이는 연석의 바깥 끝)
     if (ov <= 0 && !gp) { if (-ov > eIn) { eIn = -ov; inX = o.nx * sg; inZ = o.nz * sg; inOpen = open; } return; } // (끊긴 길 위는 길 밖)
     const key = gp && ov <= 0 ? Math.min(ov, -1) : ov; if (key >= eKey) return; // (끊긴 자리의 옆 멀리는 그냥 길 밖: 그 거리로 견줌)
     eKey = key; ed.open = gp || open; fo.k = k; fo.s = o.s; fo.y = Track.yAt(C, o.s); ed.e = ov; ed.nx = o.nx * sg; ed.nz = o.nz * sg;
     if (gp) { // 끊긴 곳: 가까운 쪽 길 끝까지 (길의 진행 방향 = (-nz, nx))
-      let a = 1e9, dir = 1; for (const g of C.gaps) for (let w = C.open ? 0 : -1; w <= (C.open ? 0 : 1); w++) { const u = o.s + w * C.len, p = u - g.s0, q = g.s1 - u; if (p < -1 || q < -1) continue; if (p <= q) { a = Math.max(p, 0); dir = 1; } else { a = Math.max(q, 0); dir = -1; } }
+      let a = 1e9, dir = 1; for (const g of C.gaps) for (let w = C.open ? 0 : -1; w <= (C.open ? 0 : 1); w++) { const u = o.s + w * C.len, p = u - g.a, q = g.b - u; if (p < -1 || q < -1) continue; if (p <= q) { a = Math.max(p, 0); dir = 1; } else { a = Math.max(q, 0); dir = -1; } }
       const side = Math.max(0, ov), e = Math.hypot(a, side); ed.e = e;
       if (e > 1e-6) { ed.nx = (-o.nz * dir * a + o.nx * sg * side) / e; ed.nz = (o.nx * dir * a + o.nz * sg * side) / e; } else { ed.nx = -o.nz * dir; ed.nz = o.nx * dir; }
     }
@@ -967,7 +967,8 @@
       if (!c.out) { c.out = 1; c.outK = fo.k; c.outS = fo.s; }
       if (hang === 3 && !c.air) { c.air = 1; c.airT = 0; c.off = 1; c.offY = fo.y; c.vy = clamp(c.vy, -6, 2); }
       if (c.off && Math.abs(fo.y - c.offY) < 1) c.offY = fo.y; // (비탈길: 나란히 가는 길 끝의 높이를 따라감. 훌쩍 다르면 아래로 지나가는 다른 길이므로 그대로)
-      if (c.air ? c.y < (c.off ? c.offY - P.EDGE_LIP : fo.y - 0.6) : c.tip > P.TIP_MAX) { // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
+      if (c.air ? c.y < (c.off ? c.offY - P.EDGE_LIP : fo.y - 0.6) || (c.off && c.tip > P.TIP_MAX) : c.tip > P.TIP_MAX) { // (굴러 나가 떠 있는 동안에도 다 넘어갔으면 떨어진 것: 옆으로 누운 채 길에 다시 내려앉지 않게)
+        // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
         const vn = 2 - (c.vx * c.edX + c.vz * c.edZ); if (vn > 0) { c.vx += c.edX * vn; c.vz += c.edZ * vn; } // (절벽 면에 끼어 떨어지지 않게 바깥으로 조금)
         fo.k = c.outK; fo.s = c.outS; // (날아가는 동안 다른 길이 더 가까워졌어도, 벗어난 그 길에서 다시 출발)
         fallStart(c, T, T.ledge || (T.lv && c.hi >= 0 && (T.lv[c.hi] & 1)) ? 0 : undefined); return;
