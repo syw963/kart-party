@@ -442,6 +442,7 @@
   const J0 = (J, c) => (J.k < 0 ? c.d : lk.d); // 발사대가 있는 길에서의 옆 자리
   function step(c, inp, T) {
     const exTap = inp.exceed; inp.exceed = false; // (레일 · 떨어지는 중에 누른 것은 버림)
+    if (!inp.go || c.rail || c.spinT > 0 || c.flatT > 0 || c.fallT > 0) c.exOn = 0; // 완주 · 자동 이동 · 미끄러짐 · 떨어짐: 그 자리에서 꺼지고 남은 게이지는 그대로
     if (c.flatT > 0) { flatStep(c, inp, T); return; }
     if (c.fallT > 0) { fallStep(c, inp, T); return; }
     if (T.warp && !c.snap && !c.rail && c.hi >= 0 && c.s >= T.warp.s0 && c.s < T.warp.s1 - 2 && Math.abs(c.d) <= T.hw[c.hi] + 2) warpGo(c, T);
@@ -586,6 +587,7 @@
 
     // --- 익시드: 달리면 차고, 누르면 다 떨어질 때까지 최고 속도 · 가속이 올라감
     if (go && !T.noEx) { // (T.noEx: 익시드 없이 달려 견주는 도구용)
+      const was = c.ex;
       if (c.exW > 0) c.exW -= h; else if (c.hit > 8 && !c.exOn) { c.exW = P.EX_HIT_T; c.ex = Math.min(1, c.ex + P.EX_HIT); } // 벽에 세게 부딪힘 (c.hit: 지난 스텝의 충돌)
       if (exTap && !c.exOn && !air && c.ex >= P.EX_MIN) {
         c.exOn = 1; c.ev |= 65536; vf = c.vx * sy + c.vz * cy;
@@ -593,7 +595,7 @@
       }
       if (c.exOn) { c.ex -= h / P.EX_T; if (c.ex <= 0) { c.ex = 0; c.exOn = 0; } }
       else if (c.ex < 1) {
-        const was = c.ex; c.ex = Math.min(1, was + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
+        c.ex = Math.min(1, c.ex + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
         if (was < P.EX_MIN && c.ex >= P.EX_MIN) c.ev |= 131072; else if (c.ex >= 1) c.ev |= 262144;
       }
     }

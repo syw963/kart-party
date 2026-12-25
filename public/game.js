@@ -583,6 +583,8 @@ function petPut(k) {
 }
 function petAdd(j, k, m, color) { const L = fleet.list[j], i = fleet.n[j]; if (i >= L.instanceMatrix.count) return; L.setMatrixAt(i, petM.multiplyMatrices(k.group.matrix, m)); if (color) L.setColorAt(i, color); fleet.n[j]++; }
 // 견인: 누가 얼마나 끌리고 있는지. 다른 차의 것은 이미 받은 진행(바퀴 · 거리)으로 여기서 스스로 셈 (따로 오는 소식이 없음). far(o): 그 차가 달린 거리 (모르면 음수), mine: 내 차가 달린 거리
+// 중계 · 다시 보기의 차: 지름길에서 거리가 잠깐 뒤로 튀어도 앞의 값을 씀 (3초까지. 장면이 바뀌거나 되감기면 새로)
+function castRun(o) { const v = o.p.total > 0 ? o.p.total : -1, d = castAt - o.runT; if (!(d >= 0 && d < 3000) || !(v < o.run)) { o.run = v; o.runT = castAt; } return o.run; }
 function towPets(dt, far, mine) {
   let lead = mine; for (const o of others.values()) { o.far = o.p.t < 0 ? -1 : far(o); if (o.far > lead) lead = o.far; }
   lead = Math.min(lead, towMax);
@@ -2072,6 +2074,7 @@ function placeExceed(sl, sr, st, sb) {
   const busy = EDITABLE.filter((c) => c !== 'bExceed').map((c) => box(root.querySelector('.' + c), 5)); busy.push({ x: gw - sr - 146, y: 0, r: gw, b: st + 168 }, { x: gw / 2 - 80, y: gh - sb - 92, r: gw / 2 + 80, b: gh }); // 지도 · 속도계 자리도
   const free = (x, y) => x >= sl && y >= st && x + w <= gw - sr && y + h <= gh - sb && !busy.some((q) => x < q.r && x + w > q.x && y < q.b && y + h > q.y);
   if (!custom.bBoost && free(el.offsetLeft, el.offsetTop)) return;
+  { const Q = els.boost, w2 = Q.offsetWidth, h2 = Q.offsetHeight; busy.push({ x: Q.offsetLeft - 0.4 * w2 - 5, y: Q.offsetTop - 0.28 * h2 - 5, r: Q.offsetLeft + 0.2 * w2 + 5, b: Q.offsetTop + 0.32 * h2 + 5 }); } // 아이템전의 둘째 칸 (부스터 버튼 왼쪽 위, itemview.js의 .bItem2)
   const B = els.boost, cx = B.offsetLeft + B.offsetWidth / 2, cy = B.offsetTop + B.offsetHeight / 2, side = cx > gw / 2 ? -1 : 1;
   for (let d = (B.offsetWidth + w) / 2 + 28; d < gw * 0.6; d += 24) for (const a of [0, 0.5, -0.5, 1, -1, 1.57, -1.57, 2.2, -2.2, 3.14]) {
     const x = cx + side * Math.sin(a) * d - w / 2, y = cy - Math.cos(a) * d - h / 2;
@@ -2351,7 +2354,7 @@ function frame(v) {
   if (inp.go) for (const o of others.values()) { if (o.p.t < 0 || (o.p.flags & F.DONE)) continue; const q = o.wake || (o.wake = { x: 0, z: 0, vx: 0, vz: 0, y: 0 }); q.x = o.p.dx; q.z = o.p.dz; q.vx = o.p.vx; q.vz = o.p.vz; q.y = o.p.y; wakeList.push(q); }
   Kart.wake(me, wakeList, dt);
   if (!watching) { // 견인: 1등과 벌어진 만큼 (중계를 보는 동안은 stage.draw가)
-    const lead = towPets(dt, (o) => (o.lap < 0 ? -1 : Track.total(T, o, o.s)), inp.go && ps.lap >= 0 ? Track.total(T, ps, myS()) : -1), was = me.tow > 0.4;
+    const lead = towPets(dt, (o) => Track.run(T, o, o.s), inp.go ? Track.run(T, ps, myS()) : -1), was = me.tow > 0.4;
     Kart.tow(me, inp.go && towOn ? Track.behind(T, lapsTotal, lead, ps, myS()) : 0, dt);
     if (me.tow > 0.4) { if (!was && (!towTold || t - towGone > 20000)) { towTold = true; const q = Kart.petOf(me.pet); setText(els.toast, '견인! ' + q.name + q.sub + ' 끌어 줘요'); lapToastUntil = t + 1600; sfx('mini'); } towGone = t; }
   }
@@ -2630,7 +2633,7 @@ function syncOthers(snap) {
 }
 function applyGrid(m) {
   setWatch(false);
-  me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = me.pet; myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
+  me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = me.pet; myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
@@ -2681,7 +2684,7 @@ export function onMessage(m) {
     setText(els.toast, (m.rec ? '코스 신기록! ' : '개인 최고 기록! ') + fmt(m.ms) + (m.prev ? ' (' + ((m.ms - m.prev) / 1000).toFixed(2) + '초)' : ''));
     lapToastUntil = performance.now() + 3400; sfx('gain');
   } else if (m.t === 'fin') {
-    if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); }
+    if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); if (m.tow) { setText(els.toast, '견인 받음(기록 제외)'); lapToastUntil = performance.now() + 2600; } }
   } else if (m.t === 'state') {
     applyState(m);
   } else if (m.t === 'pong') {
@@ -2857,7 +2860,7 @@ export const stage = {
       o.rolled = showOther(o, 0, t, dt) ? Object.assign(o.rolled || {}, wS0) : null;
       if (!o.rolled && T.bk && o.p.hi >= 0 && o.p.y - o.p.gy < 0.3) o.kart.group.rotation.z += Math.atan(Track.bankAt(T, o.p.hi * T.ds)); // 기울어진 굽이: 차도 길을 따라 기울어짐
     }
-    towPets(dt, (o) => (o.p.total > 0 ? o.p.total : -1), -1);
+    towPets(dt, castRun, -1);
     const who = aim(camera); camera.updateMatrixWorld();
     if (townView) townView(camera, who);
     skidFlush(); if (itemOn()) items.frame(t, dt, camera);

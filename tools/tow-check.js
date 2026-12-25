@@ -45,7 +45,7 @@ function race(id, levels, seed, mode, turn, item) {
       else if (t - q.sAt > 4) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), m = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet); m.hi = c.hi; m.gauge = c.gauge; m.boosters = c.boosters; m.ghostT = 1.5; q.c = c = m; q.sAt = t; stuck++; }
       const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);
       if (!Track.linkPass(T, q.ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, q.ps, s);
-      q.tot = Track.total(T, q.ps, s); q.s = s; if (q.ps.lap >= 0 && q.tot > lead) lead = q.tot;
+      q.tot = Track.total(T, q.ps, s); q.s = s; if (q.ps.lap >= 0) lead = Math.max(lead, Track.run(T, q.ps, s));
       if (Track.finished(T, q.ps, laps)) { q.fin = t; done++; }
     }
     for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (cars[a].fin == null && cars[b].fin == null) Kart.collideCars(cars[a].c, cars[b].c, res);
