@@ -28,16 +28,16 @@ const CELL = 40, BACK = [30, 320], ENT = 0.45, FARB = [230, 380]; // FARB: 지�
 const TABLE = (() => { try { return JSON.parse(require('fs').readFileSync(process.env.LINKS || path.join(__dirname, 'links.json'))); } catch (e) { return {}; } })();
 class Spots {
   constructor(ids, w, more, skip) { // more: { 코스: 배 } 그 코스의 자리를 더 자주
-    this.c = {}; this.more = more || {}; this.list = []; ids.forEach((id, q) => { const T = Track.build(id), parts = [[-1, T.len], ...T.links.map((L, k) => [k, L.len]).filter(([k]) => Brain.usable(T.links[k]) && Brain.pathOf(T, 1 << k, 0).mask)], M = this.c[id] = {};
-      for (const [k, len] of parts) { const n = Math.max(1, Math.ceil(len / CELL)); M[k] = { at: this.list.length, n }; for (let i = 0; i < n; i++) this.list.push({ id, k, s: (i + 0.5) * CELL, w: w[q], x: this.more[id] || 1, ent: k >= 0 && !i && !((skip && skip[id]) || []).includes(k) ? (pmod(T.links[k].sB - T.links[k].sA, T.len) - T.links[k].len < -50 ? 0.1 : 1) : 0, r: 0, n: 1 }); } });
+    this.c = {}; this.more = more || {}; this.list = []; ids.forEach((id, q) => { const T = Track.build(id), parts = [[-1, T.p2p ? T.fin : T.len], ...T.links.map((L, k) => [k, L.len]).filter(([k]) => Brain.usable(T.links[k]) && Brain.pathOf(T, 1 << k, 0).mask)], M = this.c[id] = {}, p0 = Brain.pathOf(T, 0, 0), on = new Set(); for (let i = 0; i < p0.N; i++) if (p0.lk[i] < 0) on.add(Math.floor(p0.pr[i] / CELL)); // (on: 정말 달리는 자리. 결승선 너머와 웜홀이 건너뛰는 길은 뺌)
+      for (const [k, len] of parts) { const n = Math.max(1, Math.ceil(len / CELL)); M[k] = { at: this.list.length, n }; for (let i = 0; i < n; i++) this.list.push({ id, k, s: (i + 0.5) * CELL, w: w[q], p: 0, x: k < 0 && !on.has(i) ? 0 : this.more[id] || 1, ent: k >= 0 && !i && !((skip && skip[id]) || []).includes(k) ? (pmod(T.links[k].sB - T.links[k].sA, T.len) - T.links[k].len < -50 ? 0.1 : 1) : 0, r: 0, n: 1 }); } });
     this.sum = new Float64Array(this.list.length); this.ent = this.list.filter((q) => q.ent); this.esum = new Float64Array(this.ent.length); this.t = 0;
   }
   note(id, k, s, r) { const g = this.c[id][k]; if (!g) return; const q = this.list[g.at + Math.min(g.n - 1, Math.max(0, Math.floor(s / CELL)))]; q.r = q.r * 0.9995 + r; q.n = q.n * 0.9995 + 1; } // (지나간 걸음마다의 벌. 오래된 것은 잊음)
   pick(R) {
-    const rate = (q) => (q.n < 40 ? 0.2 : Math.min(2, q.r / q.n * 14)); // (14걸음 = 한 자리를 한 번 지나는 동안)
+    const rate = (q) => (q.n < 40 ? 8 / (40 + q.p) : Math.min(2, q.r / q.n * 14)); // (14걸음 = 한 자리를 한 번 지나는 동안)
     if (this.t-- <= 0) { let a = 0; this.t = 300; this.list.forEach((q, i) => { a += (rate(q) + 0.003) * q.x; this.sum[i] = a; }); a = 0; this.ent.forEach((q, i) => { a += (rate(q) + 0.15) * q.ent * q.x; // (멀리 도는 갈림길은 조금만)
       this.esum[i] = a; }); }
-    const E = this.ent.length && R() < ENT, S = E ? this.esum : this.sum, v = R() * S[S.length - 1]; let a = 0, b = S.length - 1; while (a < b) { const m = (a + b) >> 1; if (S[m] < v) a = m + 1; else b = m; } return (E ? this.ent : this.list)[a];
+    const E = this.ent.length && R() < ENT, S = E ? this.esum : this.sum, v = R() * S[S.length - 1]; let a = 0, b = S.length - 1; while (a < b) { const m = (a + b) >> 1; if (S[m] < v) a = m + 1; else b = m; } const q = (E ? this.ent : this.list)[a]; q.p++; return q; // (p: 고른 횟수. 아무리 골라도 아무도 안 지나가는 자리는 차츰 덜 고름)
   }
 }
 // 지금 부스터를 누르면 정말 나가는지 (botbrain.js press와 같게. 반응이 늦은 봇은 누르는 때가 나중이라 모름)

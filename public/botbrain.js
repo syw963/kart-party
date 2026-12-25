@@ -179,7 +179,7 @@
   // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, risk: 건널목에서 무리하는 비율(1 = 스스로 어림), rnd: 난수 }
   function agent(o) {
     return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, risk: 1, temp: 0, mir: 1, rnd: Math.random,
-      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, tt: 0, back: 0, rec: 0, b0: 0, jam: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, ovr: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
+      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, tt: 0, back: 0, rec: 0, b0: 0, jam: 0, q: [], pv: 1, nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, ovr: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
   // 길 p의 점 i0 둘레(앞 f칸 · 뒤 b칸)에서 (x, z)에 가장 가까운 자리 → A.i · A.a(그 점에서 앞으로 간 거리) · A.d(옆 자리)
@@ -205,7 +205,8 @@
     if (A.T !== T) { A.T = T; A.P = p = null; if (A.slot >= 0) { A.want = choose(T, A.slot, A.cut); A.iv = A.slot % 3; } A.want = A.mask = pathOf(T, A.want, A.iv).mask; }
     if (p) {
       const far = seek(A, p, c.x, c.z, y, A.i, 6, 10); edge(A, p);
-      if (A.d < A.hi + 1.5 && A.d > A.lo - 1.5 && far < A.d * A.d + 9) {
+      const M = c.hang > 1 ? 8 : 1.5; // (길 가장자리에 걸쳐 바퀴가 뜬 동안에는 조금 더 벗어나도 아직 이 길: 옆의 다른 길로 옮겨 치면 앞길이 통째로 딴 길로 보임)
+      if (A.d < A.hi + M && A.d > A.lo - M && far < A.d * A.d + 9) {
         if (A.mask !== A.want && p.lk[A.i] < 0) { // 원래 고른 길로 되돌릴 수 있는지: 다른 비트의 갈림길 구간(어귀 80m 앞 ~ 만나는 곳) 밖이면
           const s = p.pr[A.i]; let m = A.mask; for (let k = 0; k < T.links.length; k++) if (((A.mask ^ A.want) >> k) & 1) { const L = T.links[k], e = pmod(s - (L.sA - 60), T.len); if (e > pmod(L.sB - L.sA, T.len) + 66 || (e < 45 && s < L.sA)) m ^= 1 << k; }
           if (m !== A.mask) { const q = pathOf(T, m, A.iv, true), n = q.im[c.hi >= 0 ? c.hi : 0]; if (n >= 0) { A.mask = m; A.P = q; seek(A, q, c.x, c.z, y, n, 8, 8); edge(A, q); } }
@@ -241,7 +242,7 @@
   // ---------- 보는 것 ----------
   const LOOK = [2, 5, 9, 14, 20, 27, 35, 44, 54, 66, 80, 96, 115, 140], NL = LOOK.length, FLAG = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12], NF = FLAG.length, NC = 4, NH = 4;
   const FAR = [170, 205, 245, 290, 340]; // 더 먼 앞길: 부스터를 지금 쓸지 아낄지는 그것이 끝날 때쯤(2.8초, 120m 뒤)의 길이 정함
-  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16 + 6;
+  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16 + 6 + NH * 2;
   const TRV = [0, 1, 2, 3, 4, 5, 0, 6, 0, 7, 0, 8, 0, 0], trv = new Float32Array(16); // TRV: LOOK 가운데 가는 방향에서도 볼 것 (5 · 9 · 14 · 20 · 27 · 44 · 66 · 96m)
   const cz = new Float64Array(NC * 7), hz = new Float64Array(NH * 7);
   function insert(B, n, w, key, a, b, c, d, e, f) { // 가까운 것 n개만 (w칸짜리 줄, 첫 칸 = 거리)
@@ -280,8 +281,8 @@
     }
     for (let k = 0; k < NC; k++) { const q = k * 7; if (cz[q] < 1e8) { const r = Math.sqrt(cz[q]); out[o++] = 1; out[o++] = cz[q + 1] / 15; out[o++] = clamp(cz[q + 2] * m / 5, -4, 4); out[o++] = clamp(cz[q + 3] / 10, -3, 3); out[o++] = clamp(cz[q + 4] * m / 8, -3, 3); out[o++] = Math.exp(-r / 4); } else for (let e = 0; e < 6; e++) out[o++] = 0; }
     // 길 위의 것: 바나나 · 떨어뜨린 바나나 · 지형지물 (움직이는 것은 빠르기까지)
-    for (let k = 0; k < NH; k++) hz[k * 7] = 1e9;
-    const see = (x, z, y, r, vx, vz, kind) => { const dx = x - c.x, dz = z - c.z, q = dx * dx + dz * dz; if (q > 3600 || Math.abs(y - c.y) > 2.5) return; const f = dx * sy + dz * cy, l = dx * cy - dz * sy; if (f < -2 - r || Math.abs(l) > 14 + r) return; insert(hz, NH, 7, q, f, l, r, (vx || 0) * cy - (vz || 0) * sy, kind, 0); };
+    for (let k = 0; k < NH; k++) hz[k * 7] = 1e9; const fc = Math.cos(fr - c.yaw), fs = Math.sin(fr - c.yaw); // (깊이 누워 있을 때는 가는 쪽에 있는 것도 봄)
+    const see = (x, z, y, r, vx, vz, kind) => { const dx = x - c.x, dz = z - c.z, q = dx * dx + dz * dz; if (q > 3600 || Math.abs(y - c.y) > 2.5) return; const f = dx * sy + dz * cy, l = dx * cy - dz * sy; if ((f < -2 - r || Math.abs(l) > 14 + r) && (f * fc + l * fs < 0 || Math.abs(l * fc - f * fs) > 10 + r)) return; insert(hz, NH, 7, q, f, l, r, (vx || 0) * cy - (vz || 0) * sy, kind, 0); };
     { const B = T.bananas, gone = T.banGone; for (let k = 0; k < B.length; k++) if (!gone[k]) see(B[k].x, B[k].z, B[k].y, P.BAN_R, 0, 0, 1); }
     if (T.drops) for (const b of T.drops) see(b.x, b.z, b.y, P.BAN_R, 0, 0, 1);
     { const O = T.obs; for (let k = 0; k < O.length; k++) { const b = O[k]; see(b.x, b.z, b.y, b.r + P.R, b.vx, b.vz, -1); } }
@@ -300,7 +301,7 @@
     // 내 차
     const e = wrap(c.yaw - p.yaw[A.i]) * m, hi = m > 0 ? A.hi - A.d : A.d - A.lo, lo = m > 0 ? A.d - A.lo : A.hi - A.d;
     out[o++] = vf / 30; out[o++] = clamp(vl * m / 15, -3, 3); out[o++] = sp / 30; out[o++] = c.w * m / 3; out[o++] = c.steer * m; out[o++] = c.grip / 10; out[o++] = clamp(c.slip * m, -2, 2);
-    out[o++] = Math.sin(e); out[o++] = Math.cos(e); out[o++] = clamp((hi - off * m) / 6, -1, 3); out[o++] = clamp((lo + off * m) / 6, -1, 3); out[o++] = Math.exp(-Math.max(0, hi - 0.8) / 1.5); out[o++] = Math.exp(-Math.max(0, lo - 0.8) / 1.5);
+    out[o++] = Math.sin(e); out[o++] = Math.cos(e); out[o++] = clamp((hi + off * m) / 6, -1, 3); out[o++] = clamp((lo - off * m) / 6, -1, 3); out[o++] = Math.exp(-Math.max(0, hi + off * m - 0.8) / 1.5); out[o++] = Math.exp(-Math.max(0, lo - off * m - 0.8) / 1.5);
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = (c.drift || c.dd) && c.sT >= P.SLIDE_T ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
     out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
@@ -338,6 +339,7 @@
     // 지금 두 손을 떼면 미끄러짐이 끝날 때 어디에 어느 쪽을 보고 있을지: 그때 차 머리와 길의 방향, 양쪽 벽까지, 달릴 줄에서 벗어난 정도, 그때까지 가는 거리 (kart.js leadOf)
     { const L = Kart.leadOf(c, sp); let q = A.i, r = A.a + L.len; while (q !== p.brk && r > p.cs[q + 1] - p.cs[q]) { r -= p.cs[q + 1] - p.cs[q]; if (++q === N) q = 0; }
       const d = (L.x - p.x[q]) * p.nx[q] + (L.z - p.z[q]) * p.nz[q], a = wrap(L.yaw - p.yaw[q]) * m; out[o++] = Math.sin(a); out[o++] = Math.cos(a); out[o++] = clamp((m > 0 ? p.hi[q] - d : d - p.lo[q]) / 6, -3, 3); out[o++] = clamp((m > 0 ? d - p.lo[q] : p.hi[q] - d) / 6, -3, 3); out[o++] = clamp((d - p.d[q]) * m / 6, -3, 3); out[o++] = L.len / 50; } // 미끄러지기 시작한 지 · 찬 게이지가 차가 펴지기를 기다리는 중 · 가는 방향과 길의 방향
+    for (let k = 0; k < NH; k++) { const q = k * 7, on = hz[q] < 1e8, f = hz[q + 1], l = hz[q + 2]; out[o++] = on ? clamp((l * fc - f * fs) * m / 5, -3, 3) : 0; out[o++] = on ? clamp((f * fc + l * fs) / 20, -1, 3) : 0; } // 길 위의 것을 가는 방향에서 본 옆 · 앞
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
@@ -366,10 +368,10 @@
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
-    if (A.noDrag && c.drag && !dr && st * c.dd > 0.5) st = 0;
     if (A.noIb && c.ibT > 0) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
+    if (A.noDrag && c.drag && !dr && st * c.dd > 0.5) st = 0; // (끌기를 못 하는 봇: 저절로 이어지는 것을 같은 쪽 방향키로 더 끌지 못함. 위에서 드리프트를 뺀 뒤에 봐야 함)
     if (A.care && !c.drift && !c.air && !A.tt && tooFast(A, c)) br = true;
     if (br && !dr && !c.drift && !c.air && Math.hypot(c.vx, c.vz) < 12 && !A.T.timed) br = false; // 느린데 또 브레이크를 밟아서 제자리에서 앞뒤로만 왔다 갔다 하지 않게 (앞으로 돌고 뒤로 도로 돎)
     A.tb = c.boosters > 0 || c.inf ? A.tb + 1 : 0; if (!(c.ibT > 0) && (!(c.boosters > 0 || c.inf) || c.boostT > 0.12 || A.tb < A.save * 15)) boost = 0; // 쓸 것이 있을 때만, 쓰는 중이 아닐 때만 누름 (순간 부스터는 언제나)
@@ -385,10 +387,10 @@
   }
   // 행동 하나를 정한 뒤 (1초에 15번): 손이 느린 봇(hold)은 몇 번에 한 번만 새로 정하고, 반응이 늦은 봇(lag)은 줄에 세웠다가 lag번 뒤에 누름
   function act(A, c, inp, v) {
-    if (c.flatT > 0 || c.fallT > 0) { inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.hold = false; A.q.length = 0; return; }
+    if (c.flatT > 0 || c.fallT > 0) { inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.hold = false; A.q.length = 0; A.pv = 1; return; }
     if (A.tick++ % keep(A)) v = A.last; else { const a = v % NACT; A.last = a; A.h3 = A.h2; A.h2 = A.h1; A.h1 = a; }
     const n = slow(A); if (!A.lag) return press(A, c, inp, v);
-    A.q.push(v); while (A.q.length > n + 1) A.q.shift(); press(A, c, inp, A.q.length <= n ? 1 : A.q.shift());
+    A.q.push(v); while (A.q.length > n + 1) A.q.shift(); const w = A.q.length <= n ? A.pv % NACT : A.q.shift(); A.pv = w; press(A, c, inp, w); // (줄이 모자라면 누르던 대로: 여기서 손을 떼면 드리프트가 도중에 끊김)
   }
   function drift0(A) { if (A.sloppy) A.nz += -A.nz * 0.05 + (A.rnd() + A.rnd() + A.rnd() - 1.5) * 0.63 * A.sloppy; } // 어림이 어긋나는 정도: 1.3초에 걸쳐 천천히 바뀜 (크기 ≈ sloppy m)
 
