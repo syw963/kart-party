@@ -51,6 +51,7 @@ node server.js
   - **반대 방향키**는 살짝이면 얇게, 더 누르면 펴지며 끝나요.
   - 깊을수록 작게 돌지만 많이 느려지고, 얇으면 거의 안 느려질 뿐 아니라 최고 속도가 최대 20km/h쯤 더 높아져요. 30도 넘게 꺾어 놓으면(드리프트를 0.65초 넘게 누르면) 끌기로 안 이어지고 펴져요. 완만하고 긴 굽이에 좋아요.
   - 만든 근거: 카트라이더 러쉬플러스의 조작 순서를 글로 찾아 맞춘 것이에요(빠른 상태에서 살짝 누르고 떼면 관성으로 이어짐, 같은 쪽 톡톡 = 늘리기, 반대쪽 = 얇게 · 끊기, 깊으면 감속). 초 · 각도 · 게이지의 정확한 값은 찾지 못해 이 게임에 맞게 정했어요.
+- 미끄러지는 동안 길에 남는 타이어 자국은 4초 뒤부터 옅어져 6초면 사라져요(`public/game.js`의 `SKID_KEEP` · `SKID_FADE`).
 - **순간 부스터**: 드리프트를 0.35초 넘게 하고 놓은 뒤 **차가 펴지는 순간**(끌기를 했으면 끌기가 끝나고 차가 펴질 때) 부스터 버튼이 `순간!`으로 반짝이고 `틱` 소리가 나요. 그 뒤 0.45초 안에 부스터 버튼을 누르면 순간 부스터(0.6초, 순간 가속보다 빠름)가 붙어요. **모아 둔 부스터는 줄지 않아요**(부스터를 쓰려면 한 번 더 누름). 부스터가 켜져 있는 동안에는 순간 부스터가 없어서, 누르면 바로 다음 부스터가 나가요. 아직 미끄러지는 중에 누르면 `조금 일찍!`이 뜨고 그 드리프트의 순간 부스터는 놓쳐요(부스터가 있으면 부스터는 그대로 써요).
 - **브레이크 드리프트**: 드리프트 중에 브레이크를 같이 누르면 1.4배 더 크게 돌아요(급한 굽이 · U턴용). 평소 브레이크보다 약하게 느려져요.
 - 봇도 실력에 따라 끌기 · 순간 부스터를 써요(쉬움 · 보통은 안 쓰고, 실력이 높은 봇은 곧은 길에서도 좌우로 짧은 드리프트를 이어 게이지를 모음). 숫자는 `public/kart.js` `P`의 `DRAG_*` · `IB_*` · `BRAKE_DRIFT*`, 실력마다 쓰는 기술은 같은 파일 `BOT.LEVELS`의 `noIb` · `noDrag` · `noSnake`예요.
@@ -643,9 +644,10 @@ public/updates.js  업데이트 소식 (연습 화면의 ver와 바뀐 내용. �
 | `record-store-check.js` | 기록 저장소 규칙(`firestore.rules`): 올리기 · 순위 · 지우기가 되고, 남의 이름 · 지난주 · 느린 기록은 막히는지 (Firebase 흉내 저장소가 켜져 있어야 함. 준비는 파일 맨 위) |
 | `shots.js` · `plot.js` | 코스의 한 자리를 3D 화면 · 위에서 본 그림으로 저장 |
 | `hud-shot.js` | 주행 중인 폰 화면을 화면 위 표시(미니맵 등)까지 그대로 저장 |
+| `skid-check.js` | 드리프트 자국: 찍힌 뒤 4초는 그대로 · 6초 뒤에는 없는지(진짜로 그린 그림의 색으로), 다시 시작 · 다시 보기의 장면이 바뀔 때 지워지는지, 코스마다 봇 8대가 남기는 자국이 칸(`game.js`의 `SKID_N`) 안에 드는지(25초쯤). 코스를 적으면 3)은 그 코스만, `PICS=폴더`는 사진도 저장 |
 | `updates-check.js` | 업데이트 소식(`public/updates.js`)의 모양과, 연습 화면에서 `ver`와 소식 창이 폰 크기마다 제대로 뜨는지 (10초쯤, `text`를 붙이면 모양만 바로) |
 
-`perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `pass-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` · `drill-live` · `drill-server` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).
+`perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `pass-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` · `drill-live` · `drill-server` · `skid-check` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).
 
 ## 다음 단계
 
