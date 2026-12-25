@@ -590,15 +590,19 @@ const SCRAPE = new THREE.Color(0xffb53a), LEAN_BODY = 0.2, LEAN_MID = 0.45; // L
 const leanV = new THREE.Vector3(), leanQ = new THREE.Quaternion(), leanI = new THREE.Quaternion(), leanE = new THREE.Euler();
 const leanNew = () => ({ hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0 });
 function leanOff(k) { k.eg = k.at = null; k.drop = 0; k.reach = 0; k.roll = 0; k.rollOn = false; k.scr = null; if (k.leaned) { k.leaned = false; k.shadow.visible = true; k.shadow.position.set(0, 0.03, 0); k.shadow.quaternion.identity(); } }
-function leanKart(k, real, x, y, z, yaw, flags, hi, t, dt) {
+function leanKart(k, real, x, y, z, gy, yaw, flags, hi, t, dt) { // gy: 땅 높이 (떠 있는 동안 그림자가 남는 곳)
   const fall = !!(flags & F.FALL), air = !!(flags & F.AIR); dt = Math.min(0.05, dt || 0.016);
   if (!T || !T.hasCliff || flags & (F.FLAT | F.RAIL) || (k.fell && !fall)) { k.fell = fall; if (k.eg || k.leaned || k.drop) leanOff(k); return; }
   k.fell = fall;
   const sy = Math.sin(yaw), cy = Math.cos(yaw), q = real || k.eg || (k.eg = leanNew());
-  if (!real && !fall) Kart.edgeStep(q, T, x, z, sy, cy, hi, y, air, dt);
+  if (!real && !fall) Kart.edgeLook(q, T, x, z, sy, cy, hi, y, air, dt);
   k.at = q; // (skidCar: 길 밖으로 나간 바퀴는 자국을 안 남김)
   let a = q.tip; const hang = fall ? 3 : q.hang, dir = a > 1e-4 ? 1 / a : 0, dx = q.tipX * dir, dz = q.tipZ * dir;
-  if (fall) { if (a > 0.15) { k.rollOn = true; k.roll = (k.roll || 0) + Kart.clamp(Math.hypot(q.tvX, q.tvZ), 1.2, 2.6) * dt; } } // 넘어가던 쪽으로 계속 구르며 떨어짐
+  if (fall) {
+    const pit = T.theme.pit, down = pit ? y < 0.5 - pit.deep : !!real && real.ffl > -1e8 && y <= real.ffl + 0.01; // 바닥(얕은 구덩이 · 아래 땅)에 닿음
+    if (down) { const e = 1 - Math.exp(-dt * 9), r = k.roll || 0; k.roll = r + (Math.round((a + r) / Math.PI) * Math.PI - a - r) * e; k.drop = (k.drop || 0) * (1 - e); } // 가까운 쪽으로 납작하게 누움
+    else if (a > 0.15) { k.rollOn = true; k.roll = (k.roll || 0) + Kart.clamp(Math.hypot(q.tvX, q.tvZ), 1.2, 2.6) * dt; } // 넘어가던 쪽으로 계속 구르며 떨어짐
+  }
   else {
     if (q.hang) k.reach = Math.abs(q.edX * cy - q.edZ * sy) * P.WHEEL_X + Math.abs(q.edX * sy + q.edZ * cy) * P.WHEEL_Z;
     if (!air) { const want = Math.min((k.reach || 0) * Math.sin(a), LEAN_BODY / Math.cos(a) + Math.max(0, q.edge) * Math.tan(a)); k.drop = (k.drop || 0) + (want - (k.drop || 0)) * (1 - Math.exp(-dt * 30)); } // 안쪽 바퀴가 닿은 채 내려앉다가, 밑바닥이 길 끝에 닿으면 그 점을 축으로 돎
@@ -611,7 +615,7 @@ function leanKart(k, real, x, y, z, yaw, flags, hi, t, dt) {
   }
   leanI.copy(g.quaternion).invert();
   const put = (o, wx, wy, wz) => o.position.set(wx - g.position.x, wy - g.position.y, wz - g.position.z).applyQuaternion(leanI), n = Kart.clamp(q.edge + 0.7, 0, 1); // 땅(세계)의 자리를 기운 차 기준으로
-  k.shadow.visible = hang < 3; if (k.shadow.visible) { put(k.shadow, x - q.edX * n, y + 0.03, z - q.edZ * n); k.shadow.quaternion.copy(leanI).multiply(leanQ.setFromEuler(leanE.set(0, yaw, 0))); } // 그림자는 길 위에 평평하게, 길 끝 안쪽으로 당겨서
+  k.shadow.visible = hang < 3; if (k.shadow.visible) { put(k.shadow, x - q.edX * n, (air ? Math.min(y, gy) : y) + 0.03, z - q.edZ * n); k.shadow.quaternion.copy(leanI).multiply(leanQ.setFromEuler(leanE.set(0, yaw, 0))); } // 그림자는 길 위에 평평하게, 길 끝 안쪽으로 당겨서
   const mv = Math.hypot(k.vx || 0, k.vz || 0);
   if (hang && hang < 3 && !air && mv > 5 && a > 0.07) { // 밑바닥이 길 끝에 긁히는 불꽃: 닿은 자리에서 뒤로 튐
     if (!k.scr) k.scr = [new THREE.Object3D(), new THREE.Object3D()];
@@ -2414,7 +2418,7 @@ function showOther(o, back, t, dt) {
   return rolled;
 }
 
-const leanOther = (o, t, dt) => leanKart(o.kart, null, o.kart.wx, o.p.y, o.kart.wz, o.p.dyaw, o.p.flags, o.p.hi, t, dt); // 길 끝에 걸쳐 기운 모습 (showOther 다음에)
+const leanOther = (o, t, dt) => leanKart(o.kart, null, o.kart.wx, o.p.y, o.kart.wz, o.p.gy, o.p.dyaw, o.p.flags, o.p.hi, t, dt); // 길 끝에 걸쳐 기운 모습 (showOther 다음에)
 
 // ---------- 매 화면 ----------
 function frame(v) {
@@ -2562,7 +2566,7 @@ function frame(v) {
   const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(Track.bankAt(T, me.s)) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
   camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 + fly * Kart.clamp(me.w * 0.24, -0.28, 0.28) + (me.fallT > 0 ? 0 : 0.22 * (me.tipX * Math.cos(yaw) - me.tipZ * Math.sin(yaw))) - camRoll) * (1 - Math.exp(-dt * 6));
   if (!warpedNow) myKart.group.rotation.z = bankA;
-  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, yaw, Kart.flagsOf(me), me.hi, t, dt);
+  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, Kart.flagsOf(me), me.hi, t, dt);
   if (me.hang && me.hang < 3 && !me.air && sp > 5 && me.tip > 0.07) { sfx('scrape'); shake = Math.max(shake, 0.05); } // 길 끝에 걸쳐 밑바닥이 긁힘
   skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.drag || me.spinT > 0 || Math.abs(me.slip) > 0.22)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도
   skidFlush();

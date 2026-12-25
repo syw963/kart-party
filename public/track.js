@@ -3080,7 +3080,7 @@
 
   // 화면에서 자리만 받은 차(다른 폰의 차 · 중계 · 다시 보기)의 땅 높이 gy(groundAt이 구한 것, o: 그때의 본 코스 자리)가 그 차의 높이 y와 훌쩍 다르면: 갈림길 끝에 걸쳐 있어서 옆 본 코스의 높이가 나온 것일 수 있음 → 그 갈림길의 높이
   const eY = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
-  function edgeY(T, x, z, y, gy, o) {
+  function rideY(T, x, z, y, gy, o) {
     if (!T.hasCliff || Math.abs(gy - y) < 0.6 || Math.abs(o.d) <= halfAt(T, o)) return gy;
     const k = linkEdge(T, x, z, eY); if (k < 0) return gy;
     const h = yAt(T.links[k], eY.s); return Math.abs(h - y) < Math.abs(gy - y) ? h : gy;
@@ -3380,5 +3380,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, edgeY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
+  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });

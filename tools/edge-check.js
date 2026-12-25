@@ -4,6 +4,7 @@
 //  그대로 두기: 무게중심이 나간 채 그대로 → 잠깐 버티다가 떨어짐. 바퀴가 다 나가면 더 빨리 떨어짐
 //  튀어 나가기: 빠르게 옆으로 → 떨어짐
 //  그동안 자리 · 높이가 툭 튀지 않는지, 같은 버튼이면 똑같이 달리는지(타임어택)도 봄
+//  다른 폰의 차: 소식과 소식 사이에도 길 높이를 그대로 따라가는지, 뛰는 동안 땅 높이(그림자 자리)는 길에 남는지 (낭떠러지가 없는 코스도 다 봄)
 // node tools/edge-check.js [코스id...]   (몇 초)     VERBOSE=1: 어긋난 자리마다 한 줄
 'use strict';
 const Track = require('../public/track.js'), Kart = require('../public/kart.js'), P = Kart.P, H = P.H;
@@ -39,8 +40,23 @@ function spots(T, C) {
   }
   return out;
 }
+// 본 코스를 따라 33m/s로 달리는 다른 폰의 차: 소식 하나 뒤 0.12초 동안 화면의 높이와 길 높이의 차이, 3m 떠 있을 때의 땅 높이
+function others(T) {
+  let road = 0, sky = 0; const o = {}, v = 33;
+  for (let i = 4; i < T.N - 30; i += 9) {
+    let skip = false; for (let k = i - 3; k < i + 12; k++) if ((T.gap && T.gap[k]) || (T.rail && T.rail[k]) || (T.wp && T.wp[k]) || Math.abs(T.ys[k + 1] - T.ys[k]) > 0.5) skip = true; if (skip) continue;
+    for (const up of [0, 3]) {
+      const p = Kart.proxyNew(), y = Track.groundAt(T, T.xs[i], T.zs[i], i, o, T.ys[i]); p.hi = i;
+      Kart.proxySample(p, { x: T.xs[i], z: T.zs[i], yaw: Math.atan2(T.tx[i], T.tz[i]), vx: T.tx[i] * v, vz: T.tz[i] * v, w: 0, y: y + up, vy: 0, flags: up ? Kart.F.AIR : 0, t: 1000 }, 1000, T);
+      for (let n = 1; n <= 14; n++) { Kart.proxyStep(p, H, 1000 + n * H * 1000, T); const g = Track.groundAt(T, p.dx, p.dz, p.hi, o, T.ys[i]); if (up) sky = Math.max(sky, Math.abs(p.gy - g)); else road = Math.max(road, Math.abs(p.y - g)); }
+    }
+  }
+  return [road, sky];
+}
 for (const id of ids) {
-  const T = Track.build(id); T.now = 0; T.t0 = 0; if (T.banGone) T.banGone.fill(1); if (!T.hasCliff) continue;
+  const T = Track.build(id); T.now = 0; T.t0 = 0; if (T.banGone) T.banGone.fill(1);
+  const [road, sky] = others(T); if (road > 0.02 || sky > 0.02) { bad++; console.log(id.padEnd(11), `✗ 다른 폰의 차: 길에서 ${road.toFixed(2)}m, 뛰는 동안 땅 높이 ${sky.toFixed(2)}m 어긋남`); }
+  if (!T.hasCliff) continue;
   T.obs = T.obs || []; const S = []; [T, ...T.links].forEach((C, k) => { for (const [i, sg] of spots(T, C)) S.push([C, i, sg, k - 1]); });
   const cnt = { ride: 0, back: 0, stay: 0, off: 0 }, no = []; let tFall = 0, tOff = 0, tip = 0, slow = 0;
   for (const [C, i, sg, k] of S) {

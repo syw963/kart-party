@@ -422,6 +422,12 @@
     q.tip = Math.hypot(q.tipX, q.tipZ); eOff = null;
     return hang;
   }
+  // 자리만 받는 차(다른 폰의 차 · 봇 · 중계 · 이은 영상)의 기운 모습. 내 차의 보호 시간(guard)은 안 보고, 떨어졌다는 소식이 늦어도 떨어지기 직전 각(TIP_MAX)에서 멈춤
+  function edgeLook(q, T, x, z, sy, cy, hint, ly, fly, h) {
+    const g = guard; guard = false; edgeStep(q, T, x, z, sy, cy, hint, ly, fly, h); guard = g;
+    if (q.tip > P.TIP_MAX) { const k = P.TIP_MAX / q.tip; q.tipX *= k; q.tipZ *= k; q.tip = P.TIP_MAX; q.tvX = q.tvZ = 0; }
+    return q.hang;
+  }
   // 점프 중 벽을 넘어 코스 밖으로 나갔는지: 내 층의 어느 길 · 광장 안에도 없고, 가장 가까운 길에서 벽 바깥면(+ 차 반지름)보다 더 나감. 맞으면 fo에 그 길 · 자리 · 높이
   function overWall(T, x, z, hint, ly) {
     const lay = T.layered, m = 0.6 + P.R;
@@ -1099,7 +1105,7 @@
     p.ex *= k; p.ez *= k; p.eyaw *= Math.exp(-P.BLEND * h);
     p.dx = p.x + p.ex; p.dz = p.z + p.ez; p.dyaw = p.yaw + p.eyaw;
     if (T) {
-      const gy = Track.edgeY(T, p.dx, p.dz, p.y, Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y), loc); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
+      const gy = Track.rideY(T, p.dx, p.dz, p.y, Track.groundAt(T, p.dx, p.dz, p.hi, loc, p.y), loc); p.hi = loc.i; // (다른 차도 자기 높이에 가까운 층의 길을 따라감)
       p.gz = T.grav || 1;
       if (p.flags & (F.AIR | F.FALL)) { p.vy -= P.G * p.gz * h; p.y += p.vy * h; if (p.y < gy && !(p.flags & F.FALL)) p.y = gy; } else p.y = gy; // (낭떠러지에서 떨어지는 차는 길 높이에서 멈추지 않음)
       p.gy = gy;
@@ -1606,5 +1612,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });

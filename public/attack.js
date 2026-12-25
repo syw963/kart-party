@@ -174,8 +174,8 @@
     c.drift = on(F.DRIFT_R) ? 1 : on(F.DRIFT_L) ? -1 : 0; c.drag = on(F.DRAG) ? 1 : 0; c.boostT = hold(F.BOOST, 0); c.padT = 0; c.miniT = hold(F.MINI, 0); c.spinT = hold(F.SPIN, 0); c.ghostT = hold(F.GHOST, 0); c.flatT = hold(F.FLAT, 0); c.fallT = hold(F.FALL, 0); c.rail = on(F.RAIL) ? c.rail || 1 : 0; c.exOn = on(F.EX) ? 1 : 0; c.air = on(F.AIR) ? 1 : 0;
     c.gauge = v[7] / QG; c.boosters = v[8]; c.ex = v[9] / QG; c.ct = 0; c.hit = 0;
     const sp = Math.hypot(c.vx, c.vz); c.slip = sp > 4 && !c.air ? Kart.clamp(wrap(Math.atan2(c.vx, c.vz) - c.yaw), -1.2, 1.2) : 0; if (Math.abs(c.slip) > 1.19) c.slip = 0;
-    c.ly = Track.edgeY(T, c.x, c.z, at.y, Track.groundAt(T, c.x, c.z, far ? null : c.hi, L1, at.y), L1); c.hi = L1.i; c.s = L1.s; c.d = L1.d; c.y = c.air || c.fallT ? at.y : c.ly; c.snap = 0;
-    if (T.hasCliff && !c.fallT && !c.flatT && !c.rail) Kart.edgeStep(c, T, c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), c.hi, c.ly, c.air, H); // 길 끝에 걸쳐 기운 모습
+    c.ly = Track.rideY(T, c.x, c.z, at.y, Track.groundAt(T, c.x, c.z, far ? null : c.hi, L1, at.y), L1); c.hi = L1.i; c.s = L1.s; c.d = L1.d; c.y = c.air || c.fallT ? at.y : c.ly; c.snap = 0;
+    if (far || c.flatT || c.rail || (was & F.FALL && !c.fallT)) Kart.edgeOff(c); else if (T.hasCliff && !c.fallT) Kart.edgeLook(c, T, c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), c.hi, c.ly, c.air, H); // 길 끝에 걸쳐 기운 모습 (다시 출발하면 바로 섬)
     c.ev |= (up(F.BOOST) ? 1 : 0) | (up(F.MINI) && !on(F.BOOST) ? 2 : 0) | (up(F.EX) ? 65536 : 0) | (up(F.AIR) ? 16 : 0) | (was & F.AIR && !on(F.AIR) ? 8 : 0) | (up(F.FALL) ? 2048 : 0) | (up(F.FLAT) ? 512 : 0) | (up(F.RAIL) ? 32 : 0) | (far ? 1024 : 0);
   }
 
