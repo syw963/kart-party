@@ -3,7 +3,7 @@
 // 하는 일: 가장 빠른 봇이 달린 길을 바닥에 색 화살표로 보여 줌. 색은 그 자리에서 봇이 누르고 있던 버튼 (아래 LOOKS)
 //  - 봇의 길은 public/lines.json (tools/ai/lines.js가 봇을 달리게 해서 만듦). 봇을 다시 가르쳤거나 코스 · 주행 숫자를 바꿨으면 그 도구를 다시 돌릴 것
 //  - 코스가 라인을 뽑을 때와 다르면(sign이 다름) 틀린 길을 보여 주지 않게 그 코스의 라인은 안 나옴
-//  - 겉모습뿐이라 주행 계산 · 기록에는 영향이 없음. 내 차 앞 AHEAD개만 그려서 그리기 명령은 많아야 세 번
+//  - 겉모습뿐이라 주행 계산 · 기록에는 영향이 없음. 내 차 앞 AHEAD개만 그려서 그리기 명령은 많아야 두 번
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(null); // (tools/ai/lines.js · tools/line-check.js)
   else root.LineView = factory(root);
@@ -19,9 +19,9 @@
     { color: '#1fa8ff', name: '부스터', icon: '⚡' },
   ];
   const GO = 0, LEFT = 1, RIGHT = 2, BRAKE = 3, BOOST = 4;
-  const MARKS = [null, { color: '#1fa8ff', word: '부스터' }, { color: '#1fa8ff', word: '순간!' }, { color: '#ff5edb', word: '익시드' }]; // 버튼을 누르는 자리의 양옆 날개와 글자판
+  const MARKS = [null, { color: '#1fa8ff', word: '부스터' }, { color: '#1fa8ff', word: '순간!' }, { color: '#ff5edb', word: '익시드' }]; // 버튼을 누르는 자리의 화살표 색과 글자판
   const LEAN = 0.3;          // 드리프트 화살표의 코를 그쪽으로 기울이는 정도 (색을 헷갈려도 모양으로 보이게)
-  const ROWS = 2;            // 날개를 몇 줄 놓을지
+  const ROWS = 2;            // 누르는 자리부터 화살표 몇 개를 그 색으로 칠할지 (옆에 화살표를 더 놓으면 여러 바퀴의 라인이 겹친 것처럼 보여서, 언제나 한 줄만 그림)
   const SIGN_D = 4.6, SIGN_W = 1.5, SIGN_Y = 0.7, SIGN_K = 2; // 누르는 자리 옆에 세운 글자판: 라인에서 옆으로 · 반폭(높이도 이만큼) · 바닥에서 띄운 높이 (m), 몇 번째 화살표부터 (코앞에서는 화면을 가리니 안 그림)
   const ALPHA = 0.7, EDGE = 0.45; // 화살표 색 · 검은 테두리의 진하기 (0 안 보임 ~ 1 안 비침). 너무 낮추면 밝은 길에서 색을 가리기 어려움
   const LIFT = 0.27;         // 화살표를 땅에서 띄우는 높이 (m). 그려진 바닥이 계산한 땅보다 0.2m 남짓 높은 곳이 있어서, 더 낮추면 거기서 화살표가 묻힘
@@ -108,7 +108,7 @@
     const MAX = AHEAD + BEHIND + 1, geo = arrowGeo(THREE), over = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }, mat = new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true }, over));
     const mesh = (n, order, name) => { const m = new THREE.InstancedMesh(geo, mat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); return dress(m, order, name); };
     const dress = (m, order, name) => { m.frustumCulled = false; m.renderOrder = order; m.name = name; m.visible = false; m.layers.set(K.layer); K.scene.add(m); return m; };
-    const main = mesh(MAX, 3, 'line'), wing = mesh(MAX * 2, 3, 'line-wing'); main.count = wing.count = 0;
+    const main = mesh(MAX, 3, 'line'); main.count = 0;
     const WORDS = 8, wg = new THREE.BufferGeometry(), wp = new Float32Array(WORDS * 12), wu = new Float32Array(WORDS * 8), wi = []; for (let i = 0; i < WORDS; i++) wi.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     wg.setAttribute('position', new THREE.BufferAttribute(wp, 3).setUsage(THREE.DynamicDrawUsage)); wg.setAttribute('uv', new THREE.BufferAttribute(wu, 2).setUsage(THREE.DynamicDrawUsage)); wg.setIndex(wi); wg.setDrawRange(0, 0);
     const words = dress(new THREE.Mesh(wg, new THREE.MeshBasicMaterial(Object.assign({ map: wordsTex(THREE) }, over))), 4, 'line-word'); K.camera.layers.enable(K.layer);
@@ -121,7 +121,7 @@
     function place() { // 색 설명이 조작 버튼(왼손 배치나 옮겨 둔 버튼)과 겹치면 단추 옆으로, 거기도 겹치면 접어 둠
       box.classList.remove('side', 'fold'); if (!shown || !hits()) return; box.classList.add('side'); if (hits()) box.classList.add('fold');
     }
-    const paint = () => { const v = on && shown && !covered && !!L && at >= 0; main.visible = wing.visible = v; words.visible = v && wg.drawRange.count > 0; };
+    const paint = () => { const v = on && shown && !covered && !!L && at >= 0; main.visible = v; words.visible = v && wg.drawRange.count > 0; };
     const face = () => { box.classList.toggle('off', !shown); say(!L ? (book ? '이 코스는 라인이 아직 없어요' : '라인 불러오는 중') : shown ? '라인 켬' : '라인 끔'); goal.textContent = L ? '봇 ' + (loop ? '한 바퀴 ' : '완주 ') + clock(timeOf(T.id)) : ''; };
     function toggle() { if (!on || !L) return; shown = !shown; at = -1; drawn = null; lookAt = 0; face(); paint(); }
     // i번 화살표의 이웃 (끊긴 곳 너머면 자기 자신). 한 바퀴 코스는 끝과 처음이 이어짐
@@ -144,9 +144,9 @@
       X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X); O.addScaledVector(Y, LIFT);
       X.toArray(frames, o); Y.toArray(frames, o + 3); Z.toArray(frames, o + 6); O.toArray(frames, o + 9); return o;
     }
-    // o의 면 위에 화살표 하나: 앞으로 f · 왼쪽으로 d 옮긴 자리에, 폭 sx · 길이 sz배로. lean: 코를 왼쪽으로 기울이는 정도
-    function put(m, k, o, f, d, sx, sz, lean, c) {
-      const F = frames, e = m.instanceMatrix.array, q = k * 16; for (let j = 0; j < 3; j++) { const x = F[o + j], y = F[o + 3 + j], z = F[o + 6 + j]; e[q + j] = x * sx; e[q + 4 + j] = y; e[q + 8 + j] = z * sz + x * lean; e[q + 12 + j] = F[o + 9 + j] + z * f + x * d; }
+    // o의 면 위에 화살표 하나. lean: 코를 왼쪽으로 기울이는 정도
+    function put(m, k, o, lean, c) {
+      const F = frames, e = m.instanceMatrix.array, q = k * 16; for (let j = 0; j < 3; j++) { const x = F[o + j], y = F[o + 3 + j], z = F[o + 6 + j]; e[q + j] = x; e[q + 4 + j] = y; e[q + 8 + j] = z + x * lean; e[q + 12 + j] = F[o + 9 + j]; }
       e[q + 3] = e[q + 7] = e[q + 11] = 0; e[q + 15] = 1; c.toArray(m.instanceColor.array, k * 3);
     }
     function lapFrom(ps, laps) { // 지금 바퀴의 첫 화살표(출발선)에서 세어 내 차가 몇 번째 화살표에 있는지. 출발선에 못 미쳤으면 음수, 결승선을 넘었으면 L.n 이상 → 지난 바퀴 · 다음 바퀴의 화살표는 안 그림
@@ -155,15 +155,15 @@
       return at < AHEAD && ps.lap >= 0 && ps.next === 0 ? at + L.n : at; // 아직 선을 안 넘었는데 가장 가까운 화살표는 벌써 선 너머의 것
     }
     function fill() { // 내 차 앞의 화살표들을 다시 늘어놓음 (다음 화살표로 넘어갔을 때만). 한 바퀴의 끝(결승선)에서 멈춤
-      let n = 0, w = 0, nw = 0; const most = (light ? AHEAD_LITE : AHEAD) + BEHIND;
-      for (let k = -BEHIND, wingAt = 0, wingC = null; k + BEHIND < most; k++) {
+      let n = 0, nw = 0; const most = (light ? AHEAD_LITE : AHEAD) + BEHIND;
+      for (let k = -BEHIND, since = ROWS, press = null; k + BEHIND < most; k++) {
         const i = from + k; if (i < 0) continue; if (i >= L.n) break;
-        const o = frameOf(i), dir = L.dir[i]; put(main, n++, o, 0, 0, 1, 1, dir === LEFT ? LEAN : dir === RIGHT ? -LEAN : 0, colors[L.kind[i]]);
-        let mk = L.mark[i]; if (k === -BEHIND) for (let b = 1, j = i; b < ROWS && b <= i && !mk; b++) { j = step(j, -1); if (L.mark[j]) { mk = L.mark[j]; wingAt = b; } } else if (mk) wingAt = 0; // (첫 화살표 앞에서 시작한 날개도 이어서)
-        if (mk) { wingC = marks[mk]; if (!wingAt && k >= SIGN_K && nw < WORDS) word(nw++, o, i, mk); }
-        if (wingC && wingAt < ROWS) { for (const s of [1, -1]) put(wing, w++, o, 0, s * 2.95, 0.55, 0.8, 0, wingC); wingAt++; }
+        const o = frameOf(i), dir = L.dir[i], mk = L.mark[i];
+        if (!n) for (let b = 1, j = i; b < ROWS && b <= i && !mk; b++) { j = step(j, -1); if (L.mark[j]) { press = marks[L.mark[j]]; since = b; break; } } // (첫 화살표 앞에서 누른 것도 이어서)
+        if (mk) { press = marks[mk]; since = 0; if (k >= SIGN_K && nw < WORDS) word(nw++, o, i, mk); }
+        put(main, n++, o, dir === LEFT ? LEAN : dir === RIGHT ? -LEAN : 0, since++ < ROWS ? press : colors[L.kind[i]]);
       }
-      main.count = n; wing.count = w; for (const m of [main, wing]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      main.count = n; main.instanceMatrix.needsUpdate = true; main.instanceColor.needsUpdate = true;
       wg.setDrawRange(0, nw * 6); if (nw) { wg.attributes.position.needsUpdate = true; wg.attributes.uv.needsUpdate = true; } drawn = from;
     }
     function word(k, o, i, mk) { // 누르는 자리 옆에 세운 글자판: 길이 더 넓은 쪽에, 달려오는 쪽을 보고
@@ -197,7 +197,7 @@
       toggle,
       cover(v) { covered = v; paint(); }, // 중계 · 다시 보기 동안에는 숨김
       stop() { on = false; run++; box.hidden = true; paint(); },
-      el: box, state: () => ({ on, shown, covered, n: L ? L.n : 0, at, from, far: Math.sqrt(far), main: main.visible ? main.count : 0, wing: wing.visible ? wing.count : 0, word: words.visible ? wg.drawRange.count / 6 : 0, kind: L && at >= 0 ? L.kind[at] : -1, L }),
+      el: box, state: () => ({ on, shown, covered, n: L ? L.n : 0, at, from, far: Math.sqrt(far), main: main.visible ? main.count : 0, word: words.visible ? wg.drawRange.count / 6 : 0, kind: L && at >= 0 ? L.kind[at] : -1, L }),
     };
   }
   return { load, make, sign, pack, unpack, timeOf, clock, LOOKS, MARKS, has: (id) => !!(book && book[id]) };
