@@ -2075,6 +2075,62 @@
         { y: 26.46, bare: 'in', edge: '-', clear: 5.8, pts: [[-209.46, 4.94], [-202.6, -20.98], [-175.52, -13.8], [-182.38, 12.1]] },
       ],
     },
+    // 기술 연습장 — 순위 없이 드리프트 기술을 구역마다 하나씩 익히는 맵 (끝나지 않고 계속 돎. 구역 · 판정 · 시범은 public/drill.js)
+    //  짧은 드리프트 → ㄱ자 → U턴 → S자 → 끌기 → 지그재그 직선 → 부스터 겹치기 → 얼음 → 자유 연습 마당 → 출발선
+    drill: {
+      name: '기술 연습장', width: 26, laps: 1, sectors: 8, drill: true,
+      theme: { sky: '#bfe3f7', ground: ['#8fcf6e', '#86c665'], road: ['#5b6270', '#636b79'], kerb: ['#e8463a', '#f6f7f9'], wall: ['#f6f7f9', '#e8463a'], wallTop: ['#d7dbe2', '#c23a30'], bank: ['#8a93a3', '#7d8696'], stand: false, tree: { leaf: '#58b04e', leaves: ['#4fa84b', '#6cbb55', '#3f9b4b', '#8cc65a'], trunk: '#7a5a3c', r: 2.5, h: 5.2, seg: 7, shape: 'round', max: 260 }, sign: 'turn',
+        // 구역마다 벽 · 연석 색이 다름 (지금 몇 번 구역인지 색으로 알 수 있게. drilldeco.js의 TONE과 같은 색)
+        skins: {
+          z1: { floor: 'dlot', kerb: ['#1fa56a', '#f6f7f9'], wall: ['#1fa56a', '#f6f7f9'], top: ['#188454', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z2: { floor: 'dlot', kerb: ['#2f7de0', '#f6f7f9'], wall: ['#2f7de0', '#f6f7f9'], top: ['#2564b3', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z3: { floor: 'dlot', kerb: ['#7a55d6', '#f6f7f9'], wall: ['#7a55d6', '#f6f7f9'], top: ['#6144ab', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z4: { floor: 'dlot', kerb: ['#e2453c', '#f6f7f9'], wall: ['#e2453c', '#f6f7f9'], top: ['#b43730', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z5: { floor: 'dlot', kerb: ['#e0862a', '#f6f7f9'], wall: ['#e0862a', '#f6f7f9'], top: ['#b36b21', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z6: { floor: 'dlot', kerb: ['#0f9fb0', '#f6f7f9'], wall: ['#0f9fb0', '#f6f7f9'], top: ['#0c7f8c', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z7: { floor: 'dlot', kerb: ['#d8437f', '#f6f7f9'], wall: ['#d8437f', '#f6f7f9'], top: ['#ac3565', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z8: { floor: 'dlot', kerb: ['#e5a400', '#f6f7f9'], wall: ['#e5a400', '#f6f7f9'], top: ['#b78300', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z9: { floor: 'dlot', kerb: ['#3f9fe6', '#f6f7f9'], wall: ['#3f9fe6', '#f6f7f9'], top: ['#327fb8', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z10: { floor: 'dlot', kerb: ['#a63df0', '#f6f7f9'], wall: ['#a63df0', '#f6f7f9'], top: ['#8430c0', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          z11: { floor: 'dlot', kerb: ['#4b5a78', '#f6f7f9'], wall: ['#4b5a78', '#f6f7f9'], top: ['#3c4860', '#d7dbe2'], bank: ['#8a93a3', '#7d8696'] },
+          yard: { floor: 'dyard', kerb: ['#ffc21a', '#30333e'], wall: ['#ffc21a', '#30333e'], top: ['#d9a30e', '#4b5060'], bank: ['#8a93a3', '#7d8696'] },
+        },
+        skinAt: [[-1, 0, 242, 'z1'], [-1, 242, 441, 'z2'], [-1, 441, 590, 'z3'], [-1, 590, 714, 'z4'], [-1, 714, 987, 'z5'], [-1, 987, 1174, 'z6'], [-1, 1174, 1444, 'z7'], [-1, 1444, 1684, 'z8'], [-1, 1684, 1934, 'z9'], [-1, 1934, 2160, 'z11'], [-1, 2160, 2309, 'z10'], [-1, 2309, 2400, 'z1']],
+        skinArea: 'yard',
+        town: { // 장식 (형식은 drilldeco.js. 부딪히지 않음). 바닥 안내선은 drill.js의 시범에서 저절로 그려짐
+          sky: ['#dff1fb', '#c4e5f8', '#8fc8ee', '#5aa5dd', '#4b98d5'], sun: [0.7, 210], clouds: ['#ffffff', '#dcebf6'], skyline: 'hills',
+          drill: {
+            yard: [-147, 58, 44, 190], garage: [-52, 29, Math.PI, 8], control: [18, 30], hangar: [150, 262, Math.PI], lot: [196, 262, 4, 9],
+            stands: [[2262, 1, 48], [1530, 1, 60], [1290, 1, 48]],
+            tyres: [[96, 142, 1], [176, 212, -1], [276, 326, 1], [372, 424, -1], [476, 560, 1], [628, 684, -1], [764, 800, 1], [800, 840, -1], [892, 928, -1], [926, 964, 1], [1010, 1146, 1], [1764, 1824, 1], [1844, 1904, -1], [1928, 1980, 1], [2140, 2196, 1]],
+            ads: [[2196, 2317, 1], [0, 92, 1], [218, 274, 1], [428, 474, 1], [566, 624, -1], [1160, 1760, 1], [2200, 2312, -1], [1980, 2138, -1]],
+            lights: [[20, 1], [150, 1], [345, -1], [455, 1], [600, -1], [720, 1], [860, 1], [985, -1], [1040, 1], [1200, 1], [1340, 1], [1460, -1], [1600, 1], [1700, -1], [1800, 1], [1940, 1], [2060, 1], [2250, 1]],
+            flags: [[2200, 2310, 14, 1], [6, 90, 14, 1], [1180, 1700, 26, -1]],
+            tents: [[60, 1], [240, 1], [350, 1], [440, 1], [580, -1], [735, 1], [850, 1], [880, -1], [1000, 1], [1180, 1], [1400, 1], [1640, 1], [1720, 1], [1990, 1], [2100, 1]],
+            boxes: [[104, 40, 0.1, 2], [96, 78, 1.6, 3], [104, 112, 1.6, 2], [240, 92, 0, 2], [232, 130, 1.5, 3], [340, 120, 0.2, 2], [560, 200, 0.3, 3], [590, 280, 0, 2], [460, 245, 0.1, 2], [330, 285, 0, 2], [90, 225, 1.5, 3], [92, 258, 1.6, 2], [250, 262, 1.6, 2], [-90, 250, 0, 2], [430, 180, 0.4, 2], [610, 215, 1.2, 2]],
+          },
+        },
+      },
+      corners: [
+        [0, 0, 0],
+        [118, 0, 20], [173, 55, 20],                       // 1 짧은 드리프트 (45° 둘)
+        [285, 55, 18], [285, 159, 18],                     // 2 ㄱ자 (90° 둘)
+        [397, 159, 18], [397, 199, 18], [279, 199, 10.5], [279, 221, 10.5], // 3 U턴 둘 (둘째는 좁아서 브레이크 드리프트)
+        [397, 245, 20], [416, 278, 20], [508, 278, 20], [527, 245, 20], // 4 S자 둘
+        [639, 245, 34], [639, 317, 34],                    // 5 끌기 (반지름 34의 긴 굽이)
+        [-61, 317, 28], [-61, 225, 28], [-153, 225, 24],   // 6 지그재그 직선 → 7 부스터 직선 → 8 얼음 (90° 둘)
+        [-153, 0, 24],                                     // 9 자유 연습 마당 옆
+      ],
+      narrow: [[618, 706, 16]],
+      pads: [[1484, 0, 16], [1552, 0, 16]],
+      zones: [[1757, 1831, 'ice'], [1837, 1911, 'ice']],
+      areas: [{ pts: [[-147, 44], [40, 44], [58, 62], [58, 172], [40, 190], [-147, 190]] }], // 자유 연습 마당
+      islands: [
+        { pts: [[-54.3, 120.1], [-56.3, 123.7], [-59.9, 125.7], [-64.1, 125.7], [-67.7, 123.7], [-69.7, 120.1], [-69.7, 115.9], [-67.7, 112.3], [-64.1, 110.3], [-59.9, 110.3], [-56.3, 112.3], [-54.3, 115.9]] },
+        { pts: [[11.7, 120.1], [9.7, 123.7], [6.1, 125.7], [1.9, 125.7], [-1.7, 123.7], [-3.7, 120.1], [-3.7, 115.9], [-1.7, 112.3], [1.9, 110.3], [6.1, 110.3], [9.7, 112.3], [11.7, 115.9]] },
+        { pts: [[-26.8, 66.9], [-28.1, 68.2], [-29.9, 68.2], [-31.2, 66.9], [-31.2, 65.1], [-29.9, 63.8], [-28.1, 63.8], [-26.8, 65.1]], h: 0.8 },
+      ],
+    },
   };
 
   const WARN = 2.5;   // 건널목: 기차가 닿기 이만큼 전부터 경보등이 켜지고 차단기가 내려옴 (초)
@@ -2231,7 +2287,7 @@
   // 코스 목록에 보여 줄 숫자만 (길이 · 편도인지 · 결승선 자리 · 바퀴 수): 계산의 맨 앞부분(outline)만 해서 코스를 다 짓는 것보다 훨씬 빠름
   function meta(id) {
     if (!has(DEFS, id)) return null;
-    if (!has(metas, id)) { const T = has(cache, id) ? cache[id] : outline(id, scaleDef(DEFS[id])); metas[id] = { len: T.len, p2p: T.p2p, fin: T.fin, laps: T.laps }; }
+    if (!has(metas, id)) { const T = has(cache, id) ? cache[id] : outline(id, scaleDef(DEFS[id])); metas[id] = { len: T.len, p2p: T.p2p, fin: T.fin, laps: T.laps, drill: T.drill }; }
     return metas[id];
   }
   function outline(id, def) { // 중심선 · 이름 · 결승선
@@ -2241,7 +2297,7 @@
     T.iceGrip = def.iceGrip || 0; // 빙판 지대(zones 'ice')의 접지력 배율을 코스마다 따로 (빼면 Kart.P.ICE_GRIP). 클수록 덜 미끄러움
     T.ledge = !!def.ledge; // 높은 곳에 떠 있는 길 (탑 · 다리): 옹벽 · 골짜기 대신 얇은 길판만 그리고, 떨어지면 땅 0m까지 떨어짐
     // 편도 코스: 결승선이 출발선과 다른 곳(s = T.fin)에 있음. 구간은 출발선~결승선을 sectors개로 나누고, 결승선 뒤가 마지막 구간 하나
-    T.p2p = !!def.finishAt; T.fin = 0; T.hide = null;
+    T.p2p = !!def.finishAt; T.fin = 0; T.hide = null; T.drill = !!def.drill; // drill: 기술 연습장 (바퀴 · 순위 · 결승이 없음. drill.js)
     if (T.p2p) {
       const o = {}; locate(T, def.finishAt[0], def.finishAt[1], null, 0, o);
       T.fin = Math.round(o.s); T.sectors = (def.sectors || SECTORS) + 1;
@@ -3188,7 +3244,7 @@
     return Math.min(T.sectors - 1, Math.max(0, Math.floor(s / T.len * T.sectors)));
   }
   // 완주했는지: 보통 코스는 정해진 바퀴 수만큼 출발선을 지나면, 편도 코스는 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면
-  function finished(T, ps, laps) { return T.p2p ? ps.lap >= 0 && ps.next === 0 : ps.lap >= laps; }
+  function finished(T, ps, laps) { return T.drill ? false : T.p2p ? ps.lap >= 0 && ps.next === 0 : ps.lap >= laps; }
   function hidden(T, s) { return !!T.hide && s > T.hide[0] && s < T.hide[1]; }
   function advance(T, ps, s) {
     if (sectorOf(T, s) !== ps.next) return false;
@@ -3245,7 +3301,8 @@
   }
   // 코스 목록. fresh = 신맵: 가장 최근에 넣은 코스 NEW_COURSES개 (맵 밴에서 못 뺌). DEFS의 맨 뒤에 새 코스를 더하면 저절로 신맵이 되고, 가장 오래된 신맵은 보통 맵이 됨
   const NEW_COURSES = 3;
-  function list() { const ids = Object.keys(DEFS); return ids.map((id, k) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt, fresh: k >= ids.length - NEW_COURSES })); }
+  //  drill: 연습장 (순위가 없어서 랜덤 · 맵 밴 · 신맵에서 뺌)
+  function list() { const ids = Object.keys(DEFS), race = ids.filter((id) => !DEFS[id].drill); return ids.map((id) => ({ id, name: DEFS[id].name, laps: DEFS[id].laps, p2p: !!DEFS[id].finishAt, drill: !!DEFS[id].drill, fresh: race.indexOf(id) >= race.length - NEW_COURSES })); }
 
   // 펼친 길 위의 자리(점 번호 k, 가운데에서 옆으로 d, 면에서 뜬 높이 h) → 화면에 그릴 3D 자리(o.x, o.y, o.z)와 그 면의 축(위 o.ux.., 왼쪽 o.lx.., 앞 o.tx..)
   function surfI(T, k, d, h, o) {

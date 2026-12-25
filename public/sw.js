@@ -5,11 +5,11 @@
 //    새 화면을 받았으면 게임 파일도 (끊기지 않는 한) 새것을 기다림. (예전 화면 + 새 kart.js가 섞이면 봇이 멈추는 등 고장남)
 //  - 웹(GitHub Pages)에 올렸을 때만 practice.html이 이 파일을 등록함. node server.js로 여는 게임에는 안 걸림.
 //  - 게임 파일을 새로 만들면 아래 FILES에 이름을 더해 주세요(안 더해도 인터넷이 될 때는 그냥 받아 씀).
-const CACHE = 'kart-practice-9'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
+const CACHE = 'kart-practice-10'; // (바꾸면 설치할 때 모든 파일을 한 번에 새로 받아 둠)
 const BIG = 'kart-campus-1'; // 캠퍼스 묶음만 따로: 게임을 고쳐 위 번호가 바뀔 때마다 11MB를 다시 받지 않게 번호가 바뀌어도 남겨 둠 (묶음의 파일 이름이 바뀌어 옛 파일을 비워야 할 때만 이 번호를 올림)
 const FILES = [
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
-  'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
+  'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png',
 ];

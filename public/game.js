@@ -68,6 +68,7 @@ const wakeList = [];
 let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, exShown = 0, exAt = 0, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
+let drill = null; // 기술 연습장의 연습 카드 · 시범 · 판정 (drill.js)
 let towOn = false, towMax = 0, towGone = 0, towTold = false; // 견인: 메인 화면 설정, 결승까지의 거리, 풀린 지(ms 시각), 이번 판에 알려 줬는지
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
 let cast = null, watching = false, castOn = false, finAt = 0, myMs = 0; // 폰의 중계 · 다시 보기(cast.js): 지금 그 화면인지 · 중계 그림을 그리는 중인지 · 내가 결승선을 넘은 때(화면 시계) · 내 기록
@@ -2161,6 +2162,7 @@ function exceedPress() {
   inp.exceed = true;
 }
 function press(k, down) {
+  if (drill && down && k !== 'reset') drill.user(); // (시범을 보던 중에 버튼을 누르면 그때부터 내가 운전)
   if (k === 'L') btnL = down; else if (k === 'R') btnR = down;
   else if (k === 'drift') inp.drift = down;
   else if (k === 'brake') inp.brake = down;
@@ -2201,6 +2203,7 @@ function bindInput() {
   const key = (e, down) => {
     if (!running) return;
     const c = e.code;
+    if (drill && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { if (drill.key(c)) { e.preventDefault(); return; } if (/^(Arrow(Left|Right|Down)|Key[ADSZXVE]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) drill.user(); }
     if (c === 'ArrowLeft' || c === 'KeyA') keyL = down;
     else if (c === 'ArrowRight' || c === 'KeyD') keyR = down;
     else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyZ') inp.drift = down;
@@ -2248,9 +2251,11 @@ const myS = () => Track.progress(T, me.x, me.z, me.ly, me.s, me.d);
 
 // 복귀: 코스 가운데 쪽으로 돌아가 정면을 보고 다시 출발 (벽에 끼었을 때). 1.5초 동안은 다른 차와 부딪히지 않음.
 function doReset() {
+  if (drill) drill.user();
   const now = performance.now();
   if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
   resetAt = now;
+  if (drill && drill.yard()) { drill.key('Minus'); return; } // (자유 연습 마당: 담 너머 길이 아니라 마당 처음 자리로)
   const rh = Math.max(0, T.hw[me.hi >= 0 ? me.hi : 0] - 2.5);
   let p = Track.backAt(T, me.x, me.z, me.ly, me.s, me.d, Kart.clamp(me.d, -rh, rh) * 0.5), onLink = (!!p.link && T.layered) || !!T.ledge;
   Track.progress(T, me.x, me.z, me.ly, me.s, me.d, gTmp);
@@ -2262,6 +2267,11 @@ function doReset() {
   me = Kart.keepGauge(Kart.create(p.x, p.z, p.yaw, me.kt, me.pet), me); me.hi = hi; me.ghostT = 1.5; me.y = p.y;
   if (onLink) { me.snap = 0; me.ly = p.y; } // (층을 그대로 둠: 다리 밑에서 복귀해도 다리 위로 안 올라감)
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
+  if (drill) drill.lost();
+}
+// 연습장: 내 차를 c로 바꿔서 그 자리로 옮김 (카메라도 바로 따라감)
+function putCar(c) {
+  c.inf = me.inf; me = c; me.y = Track.groundAt(T, c.x, c.z, null, gTmp, null); px = me.x; py = me.y; pz = me.z; pyaw = camYaw = me.yaw; camY = me.y; camBoost = 0; camRoll = 0; wrongT = 0;
 }
 
 // ---------- 시계 ----------
@@ -2371,7 +2381,8 @@ function frame(v) {
     px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
     T.now = srvNow(); T.t0 = goAt || 0; // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산. t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차)
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
-    Kart.step(me, inp, T);
+    if (drill) { drill.before(me, inp); const ev = me.ev; me.ev = 0; Kart.step(me, inp, T); const all = ev | me.ev; drill.after(me, inp); me.ev = all; } // (연습장: 이번 스텝에 생긴 일만 판정에 넘김)
+    else Kart.step(me, inp, T);
     if (api.auto) api.auto.after(me, inp, T);
     if (watching) continue; // (중계를 보는 동안 다른 차의 자리는 cast.js가 정함)
     if (itemOn()) items.step();
@@ -2545,8 +2556,10 @@ function hud(t, now, sp) {
   els.boost.classList.toggle('ready', me.boosters > 0 && !itemOn());
   els.gauge.parentNode.classList.toggle('drag', !!me.drag && me.boosters < P.BOOSTERS_MAX);
   const n = 1 + [...others.values()].filter((o) => o.p.t >= 0).length;
-  setText(els.pn, String(myRank())); setText(els.pt, '/' + n);
-  if (T.p2p) setText(els.lap, '결승까지 ' + (finished ? 0 : ps.lap < 0 ? Math.round(T.fin) : Math.max(0, Math.round(T.fin - me.s))) + 'm'); // 편도 코스: 남은 거리
+  if (T.drill) { setText(els.pn, '연습장'); setText(els.pt, ''); } else { setText(els.pn, String(myRank())); setText(els.pt, '/' + n); }
+  if (drill) drill.frame();
+  if (T.drill) setText(els.lap, '연습 중');
+  else if (T.p2p) setText(els.lap, '결승까지 ' + (finished ? 0 : ps.lap < 0 ? Math.round(T.fin) : Math.max(0, Math.round(T.fin - me.s))) + 'm'); // 편도 코스: 남은 거리
   else setText(els.lap, Math.min(lapsTotal, Math.max(1, ps.lap + 1)) + ' / ' + lapsTotal + ' 바퀴');
   if (!finished) {
     const hurry = endLeft >= 0 && phase === 'race'; els.time.classList.toggle('hurry', hurry);
@@ -2557,7 +2570,7 @@ function hud(t, now, sp) {
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
   const k = me.hi >= 0 ? me.hi : 0, along = me.vx * T.tx[k] + me.vz * T.tz[k];
-  wrongT = along < -4 && inp.go ? wrongT + 0.08 : 0;
+  wrongT = along < -4 && inp.go && !(drill && drill.free()) ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
 }
 // 미니맵: 코스 전체가 아니라 내 차 둘레만 크게. 내 차는 아래쪽 가운데에 두고, 보는 방향(카메라)이 늘 위쪽이 되게 지도를 돌려서 바로 앞길이 넓게 보임
@@ -2625,7 +2638,7 @@ const sendFast = (m) => (api.fast || api.send)(m);
 const massOf = (pl) => (Number.isFinite(pl.m) && pl.m > 0 ? pl.m : 1);
 function newProxy(m) { const p = Kart.proxyNew(); p.m = m || 1; return p; }
 function syncOthers(snap) {
-  const my = api.me(), keep = new Set(); towOn = !!snap.settings.tow; towMax = T ? (T.p2p ? T.fin : snap.laps * T.len) : 0;
+  const my = api.me(), keep = new Set(); towOn = !!snap.settings.tow && !snap.drill; towMax = T ? (T.p2p ? T.fin : snap.laps * T.len) : 0;
   for (const pl of snap.players) {
     if (!pl.racing || (my && pl.id === my.id && !watching)) continue; // (중계 · 다시 보기에는 내 차도 나옴)
     keep.add(pl.id);
@@ -2648,6 +2661,7 @@ function applyGrid(m) {
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
+  if (drill) { drill.close(); drill = null; } if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx }); // (구경 중에는 봇이 몰아서 카드가 없음)
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
   resultOn(false);
 }
@@ -2838,7 +2852,7 @@ export function start(a) {
   if (Sfx) { Sfx.unlock(); Sfx.engineStart(); }
 }
 export function stop() {
-  running = false; setWatch(false); if (Sfx) Sfx.engineStop();
+  running = false; setWatch(false); if (drill) { drill.close(); drill = null; } if (Sfx) Sfx.engineStop();
   clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
   if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
@@ -2899,4 +2913,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }

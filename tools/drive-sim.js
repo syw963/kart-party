@@ -2,7 +2,7 @@
 // node tools/drive-sim.js [코스id...]   LAPS=2 VERBOSE=1 DRV=center,hugL JSON=out.json KT=카트 종류(0~4)
 'use strict';
 const { Track, DRIVERS, simulate, group } = require('./sim.js');
-const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id);
+const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((t) => !t.drill).map((t) => t.id);
 const LAPS = Number(process.env.LAPS) || 2, VERB = !!process.env.VERBOSE;
 const keys = process.env.DRV ? process.env.DRV.split(',') : Object.keys(DRIVERS);
 const KINDS = [['stuck', '끼임'], ['off', '벽뚫음'], ['nan', 'NaN'], ['sjump', '순간이동'], ['level', '층튐'], ['pop', '툭밀림'], ['kink', '턱'], ['micro', '살짝뜸'], ['yaw', '확돎'], ['wall', '벽'], ['dip', '급감속'], ['air', '점프'], ['flat', '납작'], ['fall', '추락']];

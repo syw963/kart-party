@@ -2,7 +2,7 @@
 // 서버가 운전하는 봇이 (1) 모두 완주하는지 (2) 끼어서 '길 가운데로 복귀'(순간이동)를 몇 번 하는지 (3) 서버가 오류 없이 도는지를 확인. 낭떠러지로 떨어졌다 돌아온 것은 복귀가 아니라 '추락'으로 따로 보여 줌 (봇끼리 부딪혀 떨어질 수 있음).
 // node tools/server-check.js [봇 실력 0~7] [코스id...]   (ITEM=1: 아이템전으로. 폰이 받은 아이템 소식의 수도 보여 줌)
 const { spawn } = require('child_process'), path = require('path'), WebSocket = require('ws'), Track = require('../public/track.js');
-const level = process.argv[2] != null ? +process.argv[2] : 2, ids = process.argv.slice(3).length ? process.argv.slice(3) : Track.list().map((x) => x.id);
+const level = process.argv[2] != null ? +process.argv[2] : 2, ids = process.argv.slice(3).length ? process.argv.slice(3) : Track.list().filter((x) => !x.drill).map((x) => x.id);
 function one(id, port) {
   return new Promise((done) => {
     const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), GRACE_SEC: '45', HUB_URL: '' }), stdio: ['ignore', 'pipe', 'pipe'] });

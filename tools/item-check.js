@@ -54,7 +54,7 @@ function race(id, levels, seed, item) {
 }
 const LV = (process.env.LEVELS || '0,0,1,1,1,2,2,3').split(',').map(Number), RACES = Number(process.env.RACES) || 4;
 if (!isMainThread) { const { id, seed } = workerData, out = [[], []]; for (let r = 0; r < RACES; r++) for (const it of [0, 1]) out[it].push(race(id, LV, seed + r * 7919, it)); parentPort.postMessage({ id, out }); return; }
-const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id);
+const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((x) => !x.drill).map((x) => x.id);
 if (process.env.BOXES) {
   for (const id of IDS) { const T = Track.build(id), B = Items.boxes(T), rows = [...new Set(B.map((b) => b.s))]; console.log(id.padEnd(12), 'len', Math.round(T.p2p ? T.fin : T.len), '줄', rows.map((s) => Math.round(s) + '(' + B.filter((b) => b.s === s).length + ')').join(' ')); }
   return;

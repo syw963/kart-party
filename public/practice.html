@@ -29,6 +29,7 @@
   .trk { background: #282b38; border-radius: 12px; padding: 10px 10px 9px; text-align: left; line-height: 1.25; }
   .trk b { display: block; font-size: 15px; }
   .trk span { font-size: 12px; color: #a9adbd; }
+  .trk.drill { box-shadow: inset 0 0 0 2px #5be37d; }
   .trk.sel { background: #ff3d8b; }
   .trk.sel span { color: #ffe3ef; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -67,9 +68,11 @@
   #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
   #bar button.alt { background: #2b2e3b; }
   #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; white-space: nowrap; }
+  #quit.drill { left: calc(220px + env(safe-area-inset-left)); } /* (기술 연습장: 왼쪽 위의 연습 카드 옆) */
   @media (orientation: portrait) {
     /* 세로로 든 폰: 주행 화면(game.js)이 90도 돌아가 있으므로 그 위에 뜨는 버튼도 같이 돌림 (안 돌리면 방향 버튼을 덮고, 글자가 세로로 끊김) */
     #quit { left: calc(100% - 36px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+    #quit.drill { left: calc(100% - 36px - env(safe-area-inset-right)); top: calc(220px + env(safe-area-inset-top)); }
     #bar { left: calc(12px + env(safe-area-inset-left)); top: 27%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
   }
   [hidden] { display: none !important; }
@@ -165,7 +168,7 @@ window.__fs = (function () {
 // 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
 // 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
@@ -183,7 +186,7 @@ try { sessionStorage.removeItem('kp-practice-fresh'); } catch (e) { /* 저장을
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
 const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = Kart.BOT.LEVELS.map((l, i) => l.name || '실력 ' + (i + 1)); // 봇 실력 이름 (kart.js)
-const COUNT_MS = 4500, GRACE_MS = 10000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000, TOW_REC = 3;
+const COUNT_MS = 4500, GRACE_MS = 10000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, DRILL_MAX_MS = 60 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000, TOW_REC = 3;
 const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kart.js의 Kart.BOT)
 
 // ---------- 설정 (이 기기에 기억) ----------
@@ -202,24 +205,25 @@ const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000;
 
 function renderLobby() {
   const box = $('tracks'); box.textContent = '';
-  for (const t of list) {
+  for (const t of [...list].sort((a, b) => b.drill - a.drill)) { // (연습장이 맨 앞)
     const TT = Track.meta(t.id), b = document.createElement('button'); b.className = 'trk' + (t.id === S.track ? ' sel' : '');
     const n = document.createElement('b'); n.textContent = t.name; const d = document.createElement('span');
-    d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (best[t.id] ? ' · ' + fmt(best[t.id]) : '');
+    if (TT.drill) { b.classList.add('drill'); d.textContent = '드리프트 · 기술 10가지 연습'; } else d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (best[t.id] ? ' · ' + fmt(best[t.id]) : '');
     b.append(n, d); b.onclick = () => { S.track = t.id; if (!TT.p2p) S.laps = TT.laps; save(); }; box.appendChild(b);
   }
   const T0 = Track.meta(S.track); // (목록은 meta만으로 만듦: 스물일곱 코스를 모두 짓느라 화면이 몇 초 늦게 뜨지 않게)
-  $('laps').textContent = T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p;
-  $('bots').textContent = S.bots; $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
+  $('laps').textContent = T0.drill ? '계속' : T0.p2p ? '편도' : S.laps; $('lapm').disabled = $('lapp').disabled = !!T0.p2p || T0.drill;
+  $('bots').textContent = T0.drill ? '없음' : S.bots; $('botm').disabled = $('botp').disabled = T0.drill; // (연습장: 혼자 여유 있게)
+  $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
   renderKts(); renderPets();
-  $('mspeed').classList.toggle('sel', !S.item); $('mitem').classList.toggle('sel', !!S.item);
-  $('modeinfo').textContent = S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
+  const item = S.item && !T0.drill; $('mspeed').classList.toggle('sel', !item); $('mitem').classList.toggle('sel', !!item); $('mspeed').disabled = $('mitem').disabled = T0.drill;
+  $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('lite').textContent = S.lite ? '가볍게' : '보통'; $('lite').classList.toggle('sel', !!S.lite);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban);
   clearTimeout(mapTimer); drawMap(Track.buildSteps(S.track));
   const bk = Kart.TYPES[bestK[S.track]];
-  $('rec').textContent = best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
+  $('rec').textContent = T0.drill ? '순위도 끝도 없이 달려요. 왼쪽 카드에서 구역을 고르고, 시범을 보고 따라 해 보세요' : best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
   prep();
 }
 // 고른 코스의 그림 · 바나나 단추: 코스 모양을 다 계산해야 나오므로, 단추를 누른 것이 바로 보이게 7ms씩 나눠서 계산한 뒤에 그림 (이미 계산한 코스는 바로)
@@ -291,7 +295,7 @@ const now = () => performance.now(), loc = {}, loc2 = {};
 let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false, IG = null, itemEv = []; // IG: 아이템전이면 이번 판의 아이템 상태 (items.js), itemEv: 주행 화면에 아직 안 알려 준 아이템 소식
 const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, pet: p.pet | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
-const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, laps, settings: { bump: S.bump, inf: false, ban: S.ban, tow: S.tow, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, drill: T.drill, laps, settings: { bump: S.bump, inf: false, ban: S.ban, tow: S.tow, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
 const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, lite: () => !!S.lite };
 const tell = (m) => { if (on) game.onMessage(m); };
 
@@ -299,14 +303,14 @@ function startRace() {
   clearTimeout(mapTimer); T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
   T.routes; if ((S.bots || watch) && Kart.BOT.LEVELS[S.level].line) Kart.raceLine(T, T); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
   players = [];
-  for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, kt: S.basic ? 0 : Math.floor(Math.random() * Kart.TYPES.length), pet: Math.floor(Math.random() * Kart.PETS.length), bot: true, slot: k }); // 봇 카트 종류 · 펫은 판마다 무작위
+  for (let k = 0; k < (T.drill ? 0 : S.bots); k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, kt: S.basic ? 0 : Math.floor(Math.random() * Kart.TYPES.length), pet: Math.floor(Math.random() * Kart.PETS.length), bot: true, slot: k }); // 봇 카트 종류 · 펫은 판마다 무작위
   players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, kt: myKt(), pet: S.pet | 0, bot: false }); // 나는 맨 뒤에서 출발
   me = players[players.length - 1];
   goAt = now() + COUNT_MS; endAt = 0; results = []; banBack = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차)
   T.banGone.fill(S.ban ? 0 : 1);
   itemEv = []; IG = null;
-  if (S.item) { IG = Items.create(T, laps, (e, id) => { if (id == null || id === 1) itemEv.push(e); }); for (const p of players) Items.join(IG, p.id, p.bot ? S.level : null); } else Items.off(T);
+  if (S.item && !T.drill) { IG = Items.create(T, laps, (e, id) => { if (id == null || id === 1) itemEv.push(e); }); for (const p of players) Items.join(IG, p.id, p.bot ? S.level : null); } else Items.off(T);
   players.forEach((p, k) => {
     const g = Track.grid(T, k);
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: g.y || 0, vy: 0, f: 0, T: now() };
@@ -316,9 +320,8 @@ function startRace() {
     else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt, pet: p.pet, item: IG ? 1 : 0 };
   });
   phase = 'race';
-  $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').textContent = watch ? '구경 끝내기' : '나가기';
+  $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').classList.toggle('drill', T.drill && !watch); $('quit').textContent = watch ? '구경 끝내기' : '나가기';
   if (on) game.stop();
-  on = true; game.start(api);
   clearInterval(watchTimer);
   // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
   api.auto = null;
@@ -338,6 +341,7 @@ function startRace() {
       },
     };
   }
+  on = true; game.start(api); // (구경인지(api.auto) 정한 뒤에 켬)
   clearInterval(timer); timer = setInterval(tick, 16);
 }
 function toLobby() {
@@ -359,7 +363,7 @@ let towAt = 0;
 function towAll(t) {
   const dt = Math.min(0.1, Math.max(0, (t - towAt) / 1000)); towAt = t; if (t < goAt) return;
   let lead = -Infinity; for (const p of players) if (p.ps.lap >= 0) lead = Math.max(lead, Track.run(T, p.ps, p.s));
-  for (const p of players) { if (p.finishT != null) continue; const gap = S.tow ? Track.behind(T, laps, lead, p.ps, p.s) : 0; if (p.bot) Kart.tow(p.car, gap, dt); else if (gap > 0) p.towM += Kart.towV(p.pet, gap) * dt; }
+  for (const p of players) { if (p.finishT != null) continue; const gap = S.tow && !T.drill ? Track.behind(T, laps, lead, p.ps, p.s) : 0; if (p.bot) Kart.tow(p.car, gap, dt); else if (gap > 0) p.towM += Kart.towV(p.pet, gap) * dt; }
 }
 const wakeAll = [], traffic = [], botCars = [], bots = [], hitRes = {}; let botErr = false;
 function runBots(t) {
@@ -413,6 +417,7 @@ function onCar(p, a, f, ts) {
   p.hi = loc.i; st.hi = loc.i; st.s = loc.s; st.d = loc.d; // (st.s · st.d: 봇이 이 차를 비켜 갈 때 보는 길 위 자리)
   const s = Track.progress(T, st.x, st.z, st.y, loc.s, loc.d), prev = p.prev;
   p.prev = { s, t: ts }; p.s = s;
+  if (T.drill) return; // 연습장: 바퀴 · 기록 · 결승이 없음
   if (Track.strayed(T, st.x, st.z, loc, loc2)) return;
   if (Track.linkPass(T, p.ps, st.x, st.z, st.y, loc.s, loc.d)) return;
   if (Track.sectorOf(T, s) !== p.ps.next) return;
@@ -465,6 +470,7 @@ function tick() {
   tell({ t: 'w', tm, c, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined });
   if (itemEv.length) { const e = itemEv; itemEv = []; tell({ t: 'items', tm, e }); } // (서버처럼 아이템 소식은 따로)
   if (t < goAt) return;
+  if (T.drill) { if (t - goAt > DRILL_MAX_MS) toLobby(); return; }
   if ((endAt && t >= endAt) || t - goAt > RACE_MAX_MS) return endRace();
   if (players.every((p) => p.finishT != null) && endAt > t + HOLD_MS) endAt = t + HOLD_MS; // 모두 들어옴
 }

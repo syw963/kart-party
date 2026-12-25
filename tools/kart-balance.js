@@ -155,7 +155,7 @@ if (!isMainThread) {
 const MODES = ['solo', 'pack', 'push', 'feel', 'all'];
 const mode = MODES.includes(process.argv[2]) ? process.argv[2] : 'all';
 const ids = process.argv.slice(MODES.includes(process.argv[2]) ? 3 : 2);
-const IDS = ids.length ? ids : Track.list().map((x) => x.id);
+const IDS = ids.length ? ids : Track.list().filter((x) => !x.drill).map((x) => x.id);
 const JOBS = Number(process.env.JOBS) || os.cpus().length, RACES = Number(process.env.RACES) || 12;
 function runAll(job) {
   return new Promise((resolve) => {
