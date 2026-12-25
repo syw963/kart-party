@@ -61,7 +61,7 @@
   //  (기차 · 셔터 · 화물차는 '경기 시계'(출발 신호부터 흐른 시간)로 움직여서 경기마다 같은 박자로 시작함)
   const DEFS = {
     blue: {
-      name: '블루 서킷', width: 24, laps: 3,
+      name: '블루 서킷', width: 24, laps: 4,
       corners: [
         [0, 0, 0],
         [160, 0, 18],                                             // ㄱ자
@@ -83,7 +83,7 @@
     },
     // 선셋 캐니언: 짧고 빠른 코스. 346m 직선에 점프대 2개 + 부스터 발판, 도로를 뛰어넘는 지름길
     canyon: {
-      name: '선셋 캐니언', width: 24, laps: 4, sectors: 5,
+      name: '선셋 캐니언', width: 24, laps: 5, sectors: 5,
       theme: { sky: '#ffc891', ground: ['#e0aa62', '#d79f57'], road: ['#5b5560', '#655e69'], kerb: ['#ff8a2a', '#fff1d6'], wall: ['#d9532b', '#fff1d6'], wallTop: ['#b23f1e', '#e6d6b8'], bank: ['#b98a55', '#c79862'], dirt: ['#8f6a45', '#9b7550'],
         tree: { leaf: '#c46a34', trunk: null, r: 2.8, h: 4.2, seg: 5 } },
       corners: [
@@ -102,7 +102,7 @@
     },
     // 눈꽃 고개: 미끄러운 눈길. 지그재그로 산을 올라갔다가 긴 내리막으로 내려옴. 급경사 지름길
     snow: {
-      name: '눈꽃 고개', width: 24, laps: 3, sectors: 4, grip: 0.25,
+      name: '눈꽃 고개', width: 24, laps: 4, sectors: 4, grip: 0.25,
       theme: { sky: '#cfe3f7', ground: ['#f2f6fb', '#e6edf6'], road: ['#8fa3b8', '#9aadc1'], kerb: ['#3aa0e8', '#ffffff'], wall: ['#2d7fd6', '#ffffff'], wallTop: ['#2565ad', '#dfe7f1'], bank: ['#b9c6d6', '#c6d2e0'], dirt: ['#b89a6a', '#c4a676'],
         tree: { leaf: '#5f9d8c', trunk: '#6b513c', r: 2.2, h: 5.5, seg: 6 } },
       corners: [
@@ -121,7 +121,7 @@
     },
     // 숲속 꼬불길: 좌우로 다섯 번 연달아 꺾이는 S자 구간(드리프트를 이어 가는 곳) + U턴 두 번
     forest: {
-      name: '숲속 꼬불길', width: 24, laps: 3,
+      name: '숲속 꼬불길', width: 24, laps: 5,
       theme: { sky: '#a9dcf2', ground: ['#3f8f4a', '#398543'], road: ['#6b6259', '#746a60'], kerb: ['#f2e6c9', '#8a5a33'], wall: ['#8a5a33', '#e8d8b0'], wallTop: ['#6e4525', '#cdbb92'], bank: ['#7c6a52', '#8a775d'], dirt: ['#a98557', '#b59162'],
         tree: { leaf: '#2b7a3a', trunk: '#6b4a2f', r: 2.9, h: 7.5, seg: 6 } },
       corners: [
@@ -139,7 +139,7 @@
     },
     // 도심 질주: 고가도로를 크게 돌고, 시내 블록의 ㄱ자 네 번(또는 블록을 가로지르는 골목 지름길), 다리 점프
     city: {
-      name: '도심 질주', width: 24, laps: 3, sectors: 4,
+      name: '도심 질주', width: 24, laps: 4, sectors: 4,
       theme: { sky: '#a6c8ea', ground: ['#8d96a2', '#959eaa'], road: ['#3b3f4a', '#444855'], kerb: ['#ffd23a', '#22242c'], wall: ['#e3e6ec', '#ff5a3c'], wallTop: ['#c3c8d2', '#d0452b'], bank: ['#6f7682', '#7a818d'], dirt: ['#5a6070', '#646b7c'],
         tree: { shape: 'box', leaf: '#6a7b93', trunk: null, r: 2.6, h: 15, seg: 4 } },
       corners: [
@@ -155,7 +155,7 @@
     },
     // 네온 시티: 길고 복잡한 밤 코스. 계단처럼 꺾이는 ㄱ자 5연속, 시케인 2개, U턴 2개, 점프대 4개, 지름길 2개
     neon: {
-      name: '네온 시티', width: 24, laps: 2, sectors: 6,
+      name: '네온 시티', width: 24, laps: 3, sectors: 6,
       theme: { sky: '#151b3f', ground: ['#1f2749', '#242d55'], road: ['#2e3243', '#363b4e'], kerb: ['#ff3df2', '#35f0ff'], wall: ['#7a3cff', '#18e0ff'], wallTop: ['#5a2bd0', '#10b0d0'], bank: ['#2c3466', '#343d76'], dirt: ['#3f4f86', '#4a5b96'],
         tree: { leaf: '#8a5cff', trunk: null, r: 1.9, h: 9, seg: 4 } },
       corners: [
@@ -181,7 +181,7 @@
     },
     // 바나나 정글: 길 곳곳에 바나나 껍질. 밟으면 뱅글 돌면서 느려짐 (밟힌 바나나는 잠깐 사라졌다가 다시 생김)
     banana: {
-      name: '바나나 정글', width: 24, laps: 3, sectors: 4,
+      name: '바나나 정글', width: 24, laps: 4, sectors: 4,
       theme: { sky: '#9fe3ff', ground: ['#58b24a', '#4fa843'], road: ['#7b6c58', '#857560'], kerb: ['#ffd23a', '#2f8a3a'], wall: ['#3f9a3a', '#ffe27a'], wallTop: ['#2f7a2c', '#e0c45a'], bank: ['#6f8a4c', '#7b9656'], dirt: ['#a98557', '#b59162'],
         tree: { leaf: '#2f9a4a', trunk: '#8a6a3c', r: 3.2, h: 5, seg: 7 } },
       corners: [
@@ -210,7 +210,7 @@
     },
     // 두 갈래 해변: 길이 둘로 갈라졌다가 다시 만나는 곳이 두 군데. 두 길의 길이는 같고 성격이 다름
     fork: {
-      name: '두 갈래 해변', width: 24, laps: 3, sectors: 4,
+      name: '두 갈래 해변', width: 24, laps: 4, sectors: 4,
       theme: { sky: '#8fd6ff', ground: ['#f0dca0', '#e8d294'], road: ['#5a6170', '#646b7a'], kerb: ['#ff6f61', '#ffffff'], wall: ['#19b5c9', '#ffffff'], wallTop: ['#1493a4', '#dfeef0'], bank: ['#cdb980', '#d8c48b'], dirt: ['#b89a6a', '#c4a676'],
         tree: { leaf: '#3fae5a', trunk: '#9a7a4c', r: 2.8, h: 3.6, seg: 6 } },
       corners: [
@@ -235,7 +235,7 @@
     },
     // 화산 갈림길: 넓고 편하지만 멀리 돌아가는 길과, 짧지만 좁고 꼬불꼬불하고 바나나가 깔린 길 중에 골라 달림
     volcano: {
-      name: '화산 갈림길', width: 24, laps: 3, sectors: 3,
+      name: '화산 갈림길', width: 24, laps: 4, sectors: 3,
       theme: { sky: '#5b2b2a', ground: ['#3b3036', '#43363c'], road: ['#2b2b31', '#34343b'], kerb: ['#ff6a1a', '#ffd23a'], wall: ['#ff4a1a', '#2a2024'], wallTop: ['#c8380f', '#1d1719'], bank: ['#4a3a3e', '#55444a'], dirt: ['#5a2f22', '#663626'],
         tree: { leaf: '#6a4a44', trunk: null, r: 2.4, h: 4.5, seg: 5 } },
       corners: [
@@ -323,7 +323,7 @@
     //  → 고가(방금 지난 길 위를 건넘) → 내려와서 헤어핀 둘 → 가운데 좁은 다리 → (여기부터 좌우 반대로) 헤어핀 둘 → 고가로 올라감
     //  → 고리(좁은 길, 돌며 내려감) → 고가 밑 → 오른쪽 길 → 오른쪽 아래 U턴 → 출발선
     twin: {
-      name: '쌍고리 마을', width: 14, scale: 1.5, laps: 1, sectors: 4, autoNarrow: true, bank: 0.2, // (scale: 미니맵 1픽셀 = 1.5m로 통째로 키움 → 길 폭 21m, 고리 10.5m)
+      name: '쌍고리 마을', width: 14, scale: 1.5, laps: 2, sectors: 4, autoNarrow: true, bank: 0.2, // (scale: 미니맵 1픽셀 = 1.5m로 통째로 키움 → 길 폭 21m, 고리 10.5m)
       theme: { river: { x: 3, w: 14 }, houses: true,  sky: '#8fd0f2', ground: ['#6fbf5e', '#7ac868'], road: ['#6a6660', '#726e68'], kerb: ['#e8a33a', '#f4f4f4'], wall: ['#c9503e', '#f6efe2'], wallTop: ['#a53f31', '#ddd3c2'], bank: ['#b7a98f', '#c3b59b'],
         dirt: ['#b08d5c', '#bb9866'], tree: { leaf: '#58b04a', trunk: '#7a5a3c', r: 2.6, h: 5, seg: 7 } },
       corners: [
@@ -351,7 +351,7 @@
     //  → 좁은 길 → 지그재그 → 헤어핀 → 아치(가운데에 기둥 줄이 있는 넓은 길: 바깥 길 / 안쪽 좁은 길) → 아랫길
     //  → 오른쪽 끝의 아주 가는 줄 = 오르막 다리(자동 이동 레일, 지하에서 지상으로) → 직각 코너 구간(네모로 돌아가는 길, 상자를 뛰어넘는 지름길 셋) → 출발선
     tunnel: {
-      name: '지하 터널', width: 16, scale: 1.4, laps: 1, sectors: 4, autoNarrow: true, bank: 0.16, // (scale: 미니맵 1픽셀 = 1.68m로 통째로 키움 → 길 폭 22m)
+      name: '지하 터널', width: 16, scale: 1.4, laps: 2, sectors: 4, autoNarrow: true, bank: 0.16, // (scale: 미니맵 1픽셀 = 1.68m로 통째로 키움 → 길 폭 22m)
       theme: { sky: '#15161c', ground: ['#23252d', '#282a33'], road: ['#3a3c45', '#41434d'], kerb: ['#ffd23a', '#20222b'], wall: ['#b5372f', '#d8cdb8'], wallTop: ['#8f2a24', '#b9ae99'], bank: ['#4a4d58', '#555864'],
         dirt: ['#4d4a44', '#58554e'], tree: { leaf: '#3b3e49', r: 1.6, h: 9, seg: 4, shape: 'box' } },
       corners: [
@@ -392,7 +392,7 @@
     //  → 굵은 오르막 → 네모 고리(가로지르는 길 = 좁은 내리막 지름길) → 두 번째 직각 코너에서 8m 아래로 떨어지며 꺾음 → 아주 가는 길 → 웜홀
     //  미니맵의 선 굵기대로 폭을 줌: 넓은 칸 28m · 보통 14m · 가는 선 9.5~12m · 맨 끝의 가장 가는 선 7m. 채워진 원 = 둥근 방(그 안은 어디든 달릴 수 있음), 빈 원 = 한가운데 탑이 선 고리 방
     temple: {
-      name: '신들의 탑', width: 22, laps: 1, sectors: 4, warp: [2991, 3834], autoNarrow: true, bank: 0.14,
+      name: '신들의 탑', width: 22, laps: 2, sectors: 4, warp: [2991, 3834], autoNarrow: true, bank: 0.14,
       curveGrip: 3.5, gravity: 1.5, // 굽이(통 구간 · 꽈배기 길 · 기울어진 굽이)에서 접지력이 더 붙는 몫을 3.5배로(통 속 3.8배, 기울어진 굽이 1.98배), 중력은 1.5배 → 길에 착 붙어서 도는 코스
       // 말린 길(그림만): 미니맵의 원 넷 = 파란 통 속을 크게 휘돌아 나가는 구간(통째로 기울어짐), 왼쪽 오르막 = 통 속에서 한 바퀴 돌아가는 꽈배기 길
       rolls: [[459, 574, -60, 20], [691, 805, -60, 20], [1168, 1283, 60, 20], [1366, 1503, 60, 24], [2292, 2491, 360, 14, 'tw']],
@@ -415,7 +415,7 @@
     //  → 컨베이어 갈림: ㄷ자로 돌아가는 길(ㄱ자 넷 = 드리프트로 게이지를 채우는 곳) / 바깥 줄로 곧장 가면 벽의 문으로 들어가는 자동 이동 레일(약 3초 빠름)
     //  → 뒤쪽 직선 → 오르막 굽이 → 6m 고가 위 U턴 둘 → 내리막 점프 → 마지막 ㄱ자
     toy: {
-      name: '태엽 장난감 공장', width: 24, laps: 3, sectors: 4,
+      name: '태엽 장난감 공장', width: 24, laps: 4, sectors: 4,
       theme: { sky: '#bfe6ff', ground: ['#f3d27a', '#eecb6f'], road: ['#5f6678', '#687083'], kerb: ['#ff5a5f', '#ffffff'], wall: ['#3fa7ff', '#ffd23a'], wallTop: ['#2f86d6', '#e0b51f'], bank: ['#d9b56f', '#e2c07c'], dirt: ['#b98a55', '#c79862'],
         tree: { shape: 'box', leaf: '#ff7b6b', trunk: null, r: 2.1, h: 4.2, seg: 4 } },
       corners: [
@@ -468,7 +468,7 @@
     // 붉은 절벽 협곡: 10m 높이의 절벽 길. 끊긴 길을 점프존으로 건너뛰고(못 건너면 추락), 계단처럼 세 번 뚝 떨어져 내려옴.
     //  가속 지대 · 좌우로 오가는 드럼통 · 굽이 안쪽 모래(감속) · 마지막 굽이 빙판. 첫 굽이는 난간 없는 절벽 다리 지름길로 질러감
     gorge: {
-      name: '붉은 절벽 협곡', width: 22, laps: 2,
+      name: '붉은 절벽 협곡', width: 22, laps: 3,
       theme: { sky: '#ffcf9e', ground: ['#c98a4b', '#bf8043'], road: ['#4d4650', '#564e59'], kerb: ['#ff7a2a', '#fff1d6'], wall: ['#b5532e', '#f3e2c4'], wallTop: ['#8f3f22', '#d9c6a4'], bank: ['#9a6a45', '#a87650'], dirt: ['#8f6a45', '#9b7550'],
         tree: { leaf: '#6f9a3c', trunk: '#6b4a2f', r: 2.2, h: 5.5, seg: 5 } },
       corners: [[0, 0, 0], [300, 0, 45], [380, 160, 40], [250, 300, 50], [60, 300, 35], [-60, 380, 40], [-220, 300, 45], [-220, 80, 50], [-120, 0, 40]],
@@ -489,7 +489,7 @@
     // 강철 프레스 공장: 8m 높이 철골 2층을 달림. 번갈아 쿵쿵 내려오는 프레스 둘 사이를 지그재그로, 난간 없는 2층 가장자리,
     //  계단 낙하 둘로 1층에 내려와 냉동 창고(지붕 + 빙판) → 바닥이 끊긴 곳을 점프존으로 넘고 → 컨베이어(가속 지대) · 자동 이동 레일 지름길
     factory: {
-      name: '강철 프레스 공장', width: 24, laps: 3,
+      name: '강철 프레스 공장', width: 24, laps: 4,
       theme: { sky: '#3a3f4c', ground: ['#4a4f59', '#51565f'], road: ['#5a5e68', '#636771'], kerb: ['#ffd23a', '#22252e'], wall: ['#e0682a', '#3a3f4c'], wallTop: ['#b8521f', '#2b2e38'], bank: ['#6b7280', '#757c8a'], dirt: ['#6a6f7a', '#747985'],
         tree: { leaf: '#8a93a3', trunk: '#3b3f48', r: 1.6, h: 6, seg: 4 } },
       corners: [[0, 0, 0], [240, 0, 35], [240, 170, 30], [90, 170, 25], [90, 290, 30], [-150, 290, 40], [-150, 0, 35]],
@@ -512,7 +512,7 @@
     //  시장 대로(위로 끊어진 다리) → 모래 언덕 셋 → 오아시스 광장(섬 다섯) → 수로 거리 | 지붕 길 → 계단으로 떨어지는 지하 저수지 → 궁전을 끼고 도는 오르막
     //  → 난간 길 → 끊어진 다리 점프존 → 성벽 · 낭떠러지 → 뛰어내려 갑자기 넓어지는 유적 | 수도교 → 구르는 항아리
     bazaar: {
-      name: '바람탑 장터', width: 24, laps: 2, sectors: 5,
+      name: '바람탑 장터', width: 24, laps: 3, sectors: 5,
       theme: { sky: '#f3dcae', ground: ['#e6c384', '#dfb978'], road: ['#80705f', '#8a7a68'], kerb: ['#18a8a0', '#fff1d6'], wall: ['#d98f4e', '#fff1d6'], wallTop: ['#18a8a0', '#f2dcae'], bank: ['#cfa06a', '#d8ac78'], dirt: ['#b98a55', '#c49763'],
         tree: { shape: 'palm', leaf: '#4f9f4e', trunk: null, r: 3.2, h: 8, max: 170 }, islandTop: ['#5a9a4e', '#64a656'], pillar: '#d6c9a4', pillarTop: '#3c8078',
         // 구역마다 다른 옷: floor = 바닥 그림(towndeco.js FLOORS), 나머지는 [번갈아 칠하는 두 색]
@@ -601,7 +601,7 @@
     },
     // 노을 운하길 — 탑과 분수 → 회랑 연속 U턴 → 수로와 다리 → 두 계단 → 가로수길 → 돌문 안쪽 → 두 단차 → 결승
     amberquay: {
-      name: '노을 운하길', width: 24, laps: 2, sectors: 4,
+      name: '노을 운하길', width: 24, laps: 3, sectors: 4,
       theme: {
         sky: '#f7c79c', ground: ['#8d8a5c', '#878457'], road: ['#77747a', '#827f81'], stand: false,
         kerb: ['#efb741', '#333648'], wall: ['#b9a791', '#cdbca4'], wallTop: ['#efe0c4', '#dccbad'], bank: ['#a8967f', '#b5a48c'], pillar: '#e6c79d', pillarTop: '#984e36',
@@ -904,7 +904,7 @@
     },
     // 토우 성곽길 — 정우가 그린 그림(1px = 0.55m) 그대로. 성문 → ㄷ자 골목 → 성벽 위 → (하늘 아래 벽 없는 직각 흙길 · 나무 회랑 · 고분 정원 | 지붕 아래 벽 없는 직각 흙길) → 흙 발굴장 → 고가 S자 → 결승 점프
     clayfort: {
-      name: '토우 성곽길', width: 34, laps: 2, sectors: 5,
+      name: '토우 성곽길', width: 34, laps: 3, sectors: 5,
       theme: {
         sky: '#cfeaf8', ground: ['#7fb85a', '#78b054'], road: ['#5b6579', '#647086'], kerb: ['#2f63b8', '#f6f4ea'], wall: ['#b4b7b5', '#9a9da1'], wallTop: ['#e4e2d6', '#c9cac4'], bank: ['#9da1a1', '#a9adab'], pillar: '#b4b7b5', pillarTop: '#59636f', stand: false, tree: { shape: 'round', leaf: '#4d9a4c', leaves: ['#4d9a4c', '#5fae52', '#3f8a48', '#79bd5a', '#e8b23c', '#58a353'], trunk: null, r: 2.7, h: 7.4, max: 130 },
         pit: { deep: 4, floor: '#c77d42', side: '#d08c52', rects: [[210.7, 289.3, -239.8, -162.2], [293.7, 331.7, -210.1, -162.2], [210.7, 289.3, -316.2, -267.3]] }, // 낭떠러지 · 끊긴 길 아래: 바닥이 보이는 발굴 구덩이
@@ -1151,7 +1151,7 @@
     // 설산 얼음 바다 — 정우가 그린 그림(1px = 0.45m, 높이 1 = 0.45m) 그대로, 굽이만 조금 넓게. 산꼭대기 출발 → 눈길 물결 → 급내리막 갈림길 → 내리막 스위치백 → 나무다리 → 얼음 동굴 → 바다 얼음길 → 얼음 광장
     //  → 얼음성 언덕(또는 유리 얼음 지름길) → 나무 오르막 → 헤어핀 오르막 → 얼어붙은 연못 → 발사대 대점프. 한 바퀴가 길어서 1바퀴
     icesea: {
-      name: '설산 얼음 바다', width: 34.3, laps: 1, sectors: 7, grip: 0.6, iceGrip: 0.2,
+      name: '설산 얼음 바다', width: 34.3, laps: 2, sectors: 7, grip: 0.6, iceGrip: 0.2,
       theme: {
         sky: '#b9ccf1', ground: ['#dbe6f7', '#cfdcf2'], road: ['#f7faff', '#e8eff9'], kerb: ['#34466b', '#425882'], wall: ['#dfeafa', '#c3d5f0'], wallTop: ['#ffffff', '#f1f6fe'], bank: ['#b9cdea', '#a9c0e2'], pillar: '#b9cfe6', pillarTop: '#ffffff', stand: false, gate: '#2f7fd6', line: ['#ffffff', '#2f7fd6', 3, 3], tree: { shape: 'pine', leaf: '#4f8a8a', trunk: '#6b4a30', snow: '#f6fbff', r: 2.7, h: 8, seg: 6, max: 460 }, skinArea: 'snow',
         terrain: { cell: 8, slope: 3, plain: 8, shoulder: 10, flats: [[-42.6, 33.2, 188.1, 24], [-41.4, -34.8, 188.1, 24]], sea: [[68.9, -588.4], [19.4, -516.4], [0.5, -475.9], [-11.7, -446.6], [-19.4, -421.9], [-22.9, -385.9], [-33.3, -338.6], [-42.3, -311.6], [-52.6, -289.6], [-65.3, -266.6], [-78.3, -250.9], [-90.9, -243.2], [-115.7, -236.9], [-142.7, -235.1], [-196.7, -234.7], [-243.9, -236.5], [-261.9, -232.9], [-277.7, -226.1], [-293.4, -214.9], [-311.4, -198.2], [-324.9, -187], [-351.9, -164.9], [-372.2, -153.2], [-392.4, -146.9], [-412.7, -144.2], [-430.7, -144.7], [-453.2, -149.6], [-475.7, -159.5], [-493.7, -170.3], [-513.9, -185.2], [-534.1, -198.7], [-554.4, -205.9], [-574.6, -211.3], [-637.6, -212.2], [-772.6, -210.4], [-1222.7, -228.4], [-1222.7, -1128.4], [68.9, -1128.4]], shore: 35, cuts: [[4133, 4200, 62, 52], [2742, 2814, 1.5, 34]], peaks: [[-25.7, 113.6, 262, 330], [-178.7, 104.6, 236, 300], [149.8, 95.6, 240, 320], [-336.2, 100.1, 232, 280], [-502.7, 100.1, 196, 280], [289.4, -30.4, 200, 260], [302.9, -201.4, 168, 240], [311.9, -363.4, 120, 220], [-673.6, -61.9, 150, 240], [-202.1, -198.7, 50, 60]] }, // 길 높이를 따라 솟은 땅과 바다 (icedeco.js)
@@ -1432,7 +1432,7 @@
     // 민사고 다이브 — 정우가 준 민사고 캠퍼스 3D 구조 위에 짠 길 (지도 1m = 게임 2m, 땅 높이 1.2배, x = -동쪽, z = 북쪽). 운동장 → 정문 언덕 점프 → 가정교육관 → 체육관 코트 → 능선 → 비탈숲
     //  → 한옥 대문 → 영어교육관 → 덕고관(2층에서 8층까지 저절로) → 하늘 유턴 → 11층에서 두 번 날아 주차장 → 충무관 나선(1층 → 3층) → 다산관 3층 · 소강당 다이빙 → 1층 되돌아 관통 → 연못 점프 → 트랙. 1바퀴
     kmla: {
-      name: '민사고 다이브', width: 18, laps: 1, sectors: 8, ledge: true, smooth: 3,
+      name: '민사고 다이브', width: 18, laps: 2, sectors: 8, ledge: true, smooth: 3,
       theme: { // 정우가 준 민사고 3D 파일을 그대로 띄우고, 건물 바닥 · 마당 · 진짜 도로를 그대로 달림 (campus.js, 묶음은 tools/campus가 구움). 높이 = (해발 - 545) × 2
         sky: '#dbe9f3', road: ['#5f6064', '#686a6f'], kerb: ['#d8483a', '#f4f4f4'], wall: ['#f3f1ea', '#27496b'], wallTop: ['#27496b', '#f3f1ea'], bank: ['#d9d6cc', '#c9c6bc'], stand: false, gate: '#27496b', line: ['#ffffff', '#27496b', 2.6, 3], tree: { max: 0 },
         campus: { set: 'dive',

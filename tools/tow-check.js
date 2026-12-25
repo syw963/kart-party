@@ -24,7 +24,7 @@ function race(id, levels, seed, mode, turn, item) {
   T.banGone.fill(0); T.t0 = 0; Items.off(T); const banBack = [];
   const G = item ? Items.create(T, laps, () => {}, rnd) : null;
   const order = levels.map((l) => [rnd(), l]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
-  const cars = order.map((lv, k) => { const g = Track.grid(T, k); if (G) Items.join(G, k, lv); const cfg = BOT.config(k, lv); if (item) cfg.gauge = 1; const kt = Math.floor(rnd() * Kart.TYPES.length), pet = (k + turn) % NP; return { k, lv, pet, c: Kart.create(g.x, g.z, g.yaw, kt, pet), cfg, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, tot: 0, s: 0, towT: 0, towSum: 0 }; });
+  const cars = order.map((lv, k) => { const g = Track.grid(T, k); if (G) Items.join(G, k, lv); const cfg = BOT.config(k, lv, rng(seed * 31 + k)); const kt = Math.floor(rnd() * Kart.TYPES.length), pet = (k + turn) % NP; return { k, lv, pet, c: Kart.create(g.x, g.z, g.yaw, kt, pet), cfg, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, tot: 0, s: 0, towT: 0, towSum: 0 }; });
   const res = {}, maxT = T.len * laps / 12 + 90; let done = 0, leader = -1, lead = 0, falls = 0, stuck = 0, swaps = 0;
   for (let i = 0; i * H < maxT && done < n; i += 2) {
     const t = i * H; T.now = t * 1000;
@@ -38,7 +38,7 @@ function race(id, levels, seed, mode, turn, item) {
         Kart.autoDrive(c, q.inp, T, q.cfg.drive); Kart.step(c, q.inp, T);
         if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
         if (c.ev & 2048) falls++;
-        Kart.botPace(c, q.inp, q.cfg, go); c.ev = 0;
+        c.ev = 0;
       }
       if (!go) continue;
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }

@@ -187,7 +187,7 @@ function make(K) {
   function auto(t) { // 봇 주행 구경: 내 차의 아이템도 저절로 씀
     if (threat && threat.left < 900 && guardAt() >= 0) { press(0); return; }
     if (t < autoAt) return; autoAt = t + 700; const me = K.me();
-    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 && !me.drift && Math.abs(me.steer) < 0.3 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { use(i); return; } }
+    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { use(i); return; } }
   }
   function frame(t, dt, cam) { // t: 화면 시각. 그리기 바로 앞에 부름
     if (!on) return;

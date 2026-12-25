@@ -7,13 +7,13 @@
 'use strict';
 const os = require('os');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
-const { Track, Kart } = require('./sim.js');
+const { Track, Kart, rng } = require('./sim.js');
 const P = Kart.P, H = P.H, BOT = Kart.BOT, TOP = BOT.LEVELS.length - 1;
 if (process.env.P) Object.assign(P, JSON.parse(process.env.P));
 const LV = (process.env.LEVELS || [0, TOP >> 1, TOP].join(',')).split(',').map(Number);
 
 function run(id, lv, ex) {
-  const T = Track.build(id), laps = T.p2p ? 1 : T.laps, g = Track.grid(T, 0), cfg = BOT.config(0, lv), inp = Kart.newInput(), ps = Track.newProgress(), maxT = T.len * laps / 12 + 90;
+  const T = Track.build(id), laps = T.p2p ? 1 : T.laps, g = Track.grid(T, 0), cfg = BOT.config(0, lv, rng(77 + lv)), inp = Kart.newInput(), ps = Track.newProgress(), maxT = T.len * laps / 12 + 90;
   let c = Kart.create(g.x, g.z, g.yaw, 0, 0), uses = 0, on = 0, full = 0, falls = 0, stuck = 0, sx = c.x, sz = c.z, sAt = 0, started = false; const back = [];
   T.noEx = !ex; T.banGone.fill(0); T.t0 = 0; cfg.drive.cars = [];
   for (let i = 0; i * H < maxT; i++) {
@@ -23,7 +23,7 @@ function run(id, lv, ex) {
     Kart.autoDrive(c, inp, T, cfg.drive); Kart.step(c, inp, T);
     if (c.ev & 64) { T.banGone[c.ban] = 1; back.push({ i: c.ban, t: t + 6 }); }
     if (c.ev & 2048) falls++; if (c.ev & 65536) uses++; if (c.exOn) on += H; else if (c.ex >= P.EX_MAX) full += H;
-    Kart.botPace(c, inp, cfg, true); c.ev = 0;
+    c.ev = 0;
     if (Math.hypot(c.x - sx, c.z - sz) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0) { sx = c.x; sz = c.z; sAt = t; }
     else if (t - sAt > 4) { const b = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(b.x, b.z, b.yaw, c.kt, c.pet); n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; c = n; sAt = t; stuck++; }
     const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);

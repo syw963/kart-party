@@ -22,6 +22,7 @@ const qrcode = require('qrcode-generator');
 const Track = require('./public/track.js');
 const Kart = require('./public/kart.js'); // 봇은 서버가 폰과 같은 계산으로 직접 몰아요
 const Items = require('./public/items.js'); // 아이템전 규칙
+const Brain = require('./public/botbrain.js'); // 봇의 운전 (학습한 신경망. 불러 두면 Kart.autoDrive가 이걸로 봇을 몲)
 const MapView = require('./public/mapview.js'); // 코스 모양 그림 (맵 밴 후보에 씀)
 
 // ---------- 설정 (환경 변수로 바꿀 수 있음) ----------
@@ -440,11 +441,10 @@ function runBots(t) {
       p.acc -= P.H;
       p.inp.go = go; c.inf = settings.inf && !IG ? 1 : 0;
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
-      Kart.autoDrive(c, p.inp, T, cfg.drive); // (둘레의 차를 보고 비켜 감: 앞차에 곧 닿겠으면 옆줄로 앞지르고, 나란히 가는 차 쪽으로는 안 감)
+      Kart.autoDrive(c, p.inp, T, cfg.drive); // 봇도 사람이 누르는 버튼만 누름. 차는 사람과 똑같음 (botbrain.js)
       T.now = t; // 빙빙 도는 지형지물의 자리
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
-      Kart.botPace(c, p.inp, cfg, go); // 실력만큼 빠르기 · 게이지 (앞이 막혔으면 발을 뗌)
       c.ev = 0;
     }
   }
@@ -605,8 +605,8 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   const list = [...players.values()].filter((p) => p.connected && !(T.drill && p.bot)); // (연습장에는 봇이 안 나옴: 배우는 사람 앞을 막지 않게)
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
-  // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 레이싱 라인(그걸 타는 봇만) · 아이템 상자 자리
-  if (list.some((p) => p.bot)) { T.routes; if (BOT_LEVELS[settings.botLevel].line) Kart.raceLine(T, T); } // (T.routes는 읽기만 해도 계산됨)
+  // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 봇이 달릴 길 · 아이템 상자 자리
+  const slots = list.filter((p) => p.bot).map((p) => p.slot); for (const f of Brain.prepare(T, slots, settings.botLevel)) f();
   if (itemRace()) Items.boxes(T);
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
@@ -615,6 +615,7 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   list.forEach(putOn);
   startItems(list);
   phase = 'race';
+  const more = Brain.prepare(T, slots, settings.botLevel, true), at = goAt, step = () => { const f = more.shift(); if (!f || goAt !== at || phase !== 'race') return; f(); setTimeout(step, 30); }; step(); // 봇이 옆 길로 밀렸을 때 갈아탈 길은 카운트다운 동안 하나씩
   console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
@@ -641,7 +642,7 @@ function putOn(p, k) {
   p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.cut = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
   p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
   Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-  if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt, p.rpet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); if (itemRace()) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+  if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt, p.rpet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
   send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, pet: p.rpet, item: itemRace() ? 1 : 0 });
 }
 

@@ -57,18 +57,18 @@
     DRAG_W: 1.8,         // 끌기 중 방향키를 누르고 있을 때 도는 빠르기 (rad/s)
     DRAG_W_FREE: 0.8,    // 끌기 중 방향키를 뗀 사이에도 이만큼은 계속 돎 (탄력)
     DRAG_GRIP: 2.6,      // 끌기 중 접지력 (드리프트처럼 낮음: 비스듬히 미끄러짐)
-    DRAG_LOSS: 0.35,     // 톡톡 누르는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율)
+    DRAG_LOSS: 0.2,      // 톡톡 누르는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율)
     DRAG_TAP: 0.16,      // 이보다 오래 누르고 있으면 '꾹 누름'
     DRAG_HOLD_LOSS: 1.6, // 꾹 누르고 있는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율): 길게 누를수록 감속이 큼
-    DRAG_GAUGE: 0.3,     // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율)
+    DRAG_GAUGE: 0.7,     // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율)
     DRAG_ACC: 1,         // 끌기 중 엔진 힘 (드리프트 중에는 DRIFT_ACC로 줄지만 끌기는 그대로)
     IB_SLIP: 0.25,       // 순간 부스터: 드리프트를 놓은 뒤 미끄러지는 각이 이보다 작아지면(차가 펴지면) 누를 때가 열림 (rad). 끌기를 하면 끌기가 끝날 때
     IB_WIN: 0.45,        // 그때부터 이 시간 안에 부스터 버튼을 누르면 순간 부스터 (부스터 개수는 그대로). 차가 펴지기 전에 누르면 이번 것은 놓침 (초)
-    IB_T: 0.5,           // 순간 부스터 지속 시간
+    IB_T: 0.6,           // 순간 부스터 지속 시간
     IB_V: 38,            // 순간 부스터 최고 속도 (드리프트 끝에 저절로 붙는 순간 가속 VMINI보다 빠름)
     IB_KICK: 3,          // 순간 부스터가 터지는 순간 붙는 속도
-    BRAKE_DRIFT: 1.3,    // 드리프트 중 브레이크: 이만큼 더 크게 돎 (급한 굽이 · U턴). 대신 속도를 잃음
-    BRAKE_DRIFT_DEC: 12, // 드리프트 중 브레이크의 감속 (m/s², 평소 브레이크 BRAKE보다 약함)
+    BRAKE_DRIFT: 1.4,    // 드리프트 중 브레이크: 이만큼 더 크게 돎 (급한 굽이 · U턴). 대신 속도를 잃음
+    BRAKE_DRIFT_DEC: 9,  // 드리프트 중 브레이크의 감속 (m/s², 평소 브레이크 BRAKE보다 약함)
     G: 28,               // 중력 (실제보다 세게 해서 점프가 짧고 묵직함)
     VY_UP: 80,           // 땅을 따라 위로 솟는 속도가 붙는 한계 (m/s²). 작을수록 짧은 턱에서 덜 튐
     SLOPE: 14,           // 비탈에서 속도가 바뀌는 정도 (오르막은 느려지고 내리막은 빨라짐)
@@ -146,8 +146,8 @@
   //  mass 무게: 차끼리 부딪히면 무거울수록 덜 밀리고 상대를 더 세게 밂 (같은 무게면 예전처럼 반씩).
   //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy), sturdyMin ~ sturdyMax 안 (무거우면 덜 잃고, 가벼우면 더 잃음)
   // 손에 느껴지는 차이(출발 · 도는 크기 · 미끄러짐 · 밀림)는 크게, 한 바퀴 시간은 평균이 비슷하게: 시간에 가장 크게 먹는 최고 속도(v)는 칸이 작음
-  // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (봇 운전 · 사람 흉내 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). feel로 체감 숫자를 봄
-  const STEP = { v: 0.01, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.08, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
+  // 숫자는 tools/ai/balance.js로 스스로 배운 봇이 모든 코스를 달려서 맞춤 (잘하는 운전 · 서툰 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). 체감 숫자는 tools/kart-balance.js feel
+  const STEP = { v: 0.007, accV: 0.006, massV: 0.001, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.05, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
     { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고 덜 미끄러지며, 드리프트로 게이지가 빨리 참' },
@@ -157,7 +157,7 @@
   ];
   function applyBars(t) { // 막대 → 배율
     const [b0, b1, b2, b3] = t.bars.map((b) => b - 3);
-    return Object.assign(t, { v: 1 + b0 * STEP.v, acc: 1 + b1 * (b1 < 0 ? STEP.accDown : STEP.acc), turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: Math.max(0.2, 1 + b3 * STEP.mass), sturdy: Math.min(STEP.sturdyMax, Math.max(STEP.sturdyMin, Math.pow(1 + b3 * STEP.mass, -STEP.sturdy))) });
+    return Object.assign(t, { v: (1 + b0 * STEP.v) * (1 + Math.max(0, b1) * STEP.accV + Math.max(0, b3) * STEP.massV), acc: 1 + b1 * (b1 < 0 ? STEP.accDown : STEP.acc), turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: Math.max(0.2, 1 + b3 * STEP.mass), sturdy: Math.min(STEP.sturdyMax, Math.max(STEP.sturdyMin, Math.pow(1 + b3 * STEP.mass, -STEP.sturdy))) });
   }
   TYPES.forEach(applyBars);
   const typeOf = (kt) => TYPES[kt | 0] || TYPES[0];
@@ -182,7 +182,7 @@
     if (v <= 0 && c.tow < 0.02) { c.tow = 0; c.towA = 0; return; }
     c.tow += (v - c.tow) * k; c.towA += (towAcc(c.pet, gap) - c.towA) * k;
   }
-  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 서버 봇의 '실력' 보정이 씀
+  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 검사 도구가 씀
   function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.ibs > 0 ? P.IB_V : c.miniT > 0 ? P.VMINI : P.VMAX) * K.v; }
 
   // 깃발 (다른 폰에 알려 주는 상태)
@@ -1073,18 +1073,23 @@
   // 봇이 익시드를 쓸 때: 반 개 넘게 찼고, 거의 곧은 길에서 차가 길을 따라 똑바로 갈 때 (굽이에서 쓰면 바깥으로 밀림)
   const EX_AT = 0.55;
   function exceedNow(c, inp, bend, err) { return c.ex >= EX_AT && !c.exOn && !c.drift && !inp.brake && !inp.hold && bend < 0.35 && Math.abs(err) < 0.12; }
-  // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
+  // opt.ai가 있으면 학습한 신경망이 운전함 (봇: BOT.config가 넣어 줌). 없으면 규칙으로 운전함 (검사 도구 · 신경망을 못 불렀을 때)
   function autoDrive(c, inp, T, opt) {
-    const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || (o.line ? AUTO_LINE : AUTO), gain = K.gain / (c.K || TYPES[0]).turn; // (잘 도는 카트는 방향키를 덜 꺾음: 사람이 그 차에 맞춰 꺾는 것처럼. 기본 카트는 그대로)
+    if (opt && opt.ai && BOT.brain) return BOT.brain.drive(opt.ai, c, inp, T, opt.cars);
+    c.cap = 0; script(c, inp, T, opt);
+    if (c.cap > 0 && inp.go && !c.rail && !(c.air && c.toss < 0)) { const sp = Math.hypot(c.vx, c.vz); if (sp > c.cap) { const k = Math.max(c.cap / sp, 1 - (c.boostT > 0 || c.padT > 0 ? 2 : 0.8) * P.H); c.vx *= k; c.vz *= k; } } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (부스터 · 발판으로 빨라지는 중이면 브레이크까지)
+  }
+  // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
+  function script(c, inp, T, opt) {
+    const o = opt || {}, sp = Math.hypot(c.vx, c.vz), K = o.k || AUTO, gain = K.gain / (c.K || TYPES[0]).turn; // (잘 도는 카트는 방향키를 덜 꺾음: 사람이 그 차에 맞춰 꺾는 것처럼. 기본 카트는 그대로)
     inp.hold = false;
-    const smart = !!o.line; aimed = false; // smart: 레이싱 라인을 타는 봇 (초월 · 종말)
     const i0 = c.hi >= 0 ? c.hi : 0, skew = T.hl !== T.hr; // skew: 좌우 폭이 다른 코스 (widths)
     if (T.routes.length && Math.abs(c.d) < 120 && islandDrive(c, inp, T, o, K, gain, sp, -1)) return; // 섬 사이로 난 길
     const offMain = T.links.length && Math.abs(c.d) > (c.d > 0 ? T.hl : T.hr)[i0] + 1; // 본 코스 밖 (부딪혀 밀리거나 거기서 떨어졌다 다시 출발해서, 안 고른 지름길 위에 있을 수 있음)
     if ((o.cut || o.easy || offMain) && T.links.length) { // 지름길로 가는 봇: 지름길 위에 있으면 그 길의 중심선을 따라감
       for (let m = 0; m < T.links.length; m++) {
         const k = T.lorder[m], L = T.links[k];
-        if (L.dead || (L.rail && (!L.door || smart))) continue; // 막힌 길 · 레일은 따라가지 않음 (문이 있는 레일은 지름길처럼 줄을 맞춰 들어감. 라인을 타는 봇은 레일보다 빨라서 안 감)
+        if (L.dead || (L.rail && !L.door)) continue; // 막힌 길 · 레일은 따라가지 않음 (문이 있는 레일은 지름길처럼 줄을 맞춰 들어감)
         const mine = !L.nobot && (L.parent >= 0 ? rnd01(k * 7 + Math.round((o.lane || 0) * 10)) > 0.5 : (L.long ? o.easy : o.cut) && (!L.split || o.fork)); // (갈림길에서 또 갈라지는 길은 봇마다 정해진 대로 절반쯤) 뛰어넘어야 하는 길은 안 감. 멀리 돌아가는 쉬운 길은 쉬운 길로 가는 봇(o.easy)만, 길이가 같은 갈림길은 봇의 절반만
         if (!mine && !offMain) continue;
         Track.locate(L, c.x, c.z, null, 0, lk);
@@ -1108,29 +1113,27 @@
         const j = Math.max(0, Math.min(L.N - 1, Math.round((lk.s + 9 + sp * 0.45) / L.ds)));
         let ln = 0; // 지름길에서도 둘레의 차를 비켜 감 (지름길은 짧고 곧아서 내 차 기준 앞 · 옆 거리로 봄)
         nBlk = 0; prStop = null;
-        const LR = smart && !L.rail ? raceLine(T, L) : null, lb = LR ? lineAt(LR, lk.s + LINE.lk0 + sp * LINE.lk1) : 0; if (LR) ln = lb;
         const own = L.uneven, room = Math.min(L.hl[j], L.hl[lk.i]) - 1.9, roomR = Math.min(L.hr[j], L.hr[lk.i]) - 1.9; // own: 폭이 바뀌는 갈림길
-        if (!LR && own && L.cl === null && !nearJ && room + roomR > 0) ln = (room - roomR) / 2; // (좌우 폭이 다르면 실제 길 한가운데로)
-        if (T.presses.length) ln = pressLane(T, L, lk.s, lk.d, ln, sp, LR);
+        if (own && L.cl === null && !nearJ && room + roomR > 0) ln = (room - roomR) / 2; // (좌우 폭이 다르면 실제 길 한가운데로)
+        if (T.presses.length) ln = pressLane(T, L, lk.s, lk.d, ln, sp);
         for (let i = 0; i < T.obs.length; i++) { // 갈림길 위에서 움직이는 지형지물: 움직이는 자리 전체를 비켜 감 (본 코스와 같은 방법)
           const ob = T.obs[i]; if (!ob.mv || ob.lk !== k) continue;
           const ds = ob.ls - lk.s, need = ob.r + 2.1 + ob.mv.R, oi = Math.max(0, Math.min(L.N - 1, Math.round(ob.ls / L.ds))); if (ds < -3 || ds > 16 + sp * 1.2) continue;
           if (nBlk < 16) { blk[nBlk++] = ob.ld - need; blk[nBlk++] = ob.ld + need; }
-          if (Math.abs(ob.ld - (LR ? lineAt(LR, ob.ls) : ln)) >= need) continue;
+          if (Math.abs(ob.ld - ln) >= need) continue;
           const l = ob.ld + need, r = ob.ld - need, okL = l <= L.hl[oi] - 1.7, okR = -r <= L.hr[oi] - 1.7; if (okL || okR) ln = okL && (!okR || Math.abs(l - lk.d) < Math.abs(r - lk.d)) ? l : r;
         }
         if (T.routes.length && islandDrive(c, inp, T, o, K, gain, sp, k, lk.s)) return; // 갈림길 위의 섬들
         c.lk = 1; c.ln = NaN; c.cap = 0; // (lk: 지금 지름길 위. 이때 ln은 본 코스 기준이 아니라서 남에게 안 알림)
         if (o.cars) { const lim = L.cl || L.gap || L.half < 5 ? 0 : Math.max(0, (own ? Math.min(room, roomR) : L.half - 1.9)); nTr = 0; // (난간 없는 · 끊긴 · 좁은 지름길에서는 줄을 안 바꾸고 한 줄로: 앞차에 막히면 발만 뗌)
            trafficLocal(c, o.cars, sp, lk.d); if (nTr) { ln = pickLane(c, sp, clamp(ln, -lim, lim), -lim, lim, lk.d); c.cap = capV; } else c.tl = NaN; }
-        let ax = L.xs[j] + L.nx[j] * ln, az = L.zs[j] + L.nz[j] * ln;
-        if (LR) { aim(c, LR, lk.s, LINE.lk0 + sp * LINE.lk1, ln - lb); ax = at0.x; az = at0.z; }
+        const ax = L.xs[j] + L.nx[j] * ln, az = L.zs[j] + L.nz[j] * ln;
         const e = iceErr(c, Math.atan2(ax - c.x, az - c.z), sp, o);
         inp.steer = clamp(-e * gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
         afterDrift(c, inp, e, o, lk.d, L.half, K);
-        if (LR) pace(c, inp, LR, lk.s, sp); else if (T.icy) icePace(c, inp, T, L, lk.s, sp);
+        if (T.icy) icePace(c, inp, T, L, lk.s, sp);
         if (nearJ) { inp.boost = false; if (sp > P.VBOOST * 1.02 && !c.air) { inp.brake = true; inp.drift = false; } } // 점프대 앞에서는 부스터를 안 쓰고 부스터 속도 넘게는 안 달림 (너무 멀리 날아가 굽이 밖으로 떨어지지 않게)
         dodge(c, inp, T, sp, o.dodge, lk.d, L.half);
         if (wait) { inp.brake = true; inp.hold = true; inp.drift = false; inp.boost = false; }
@@ -1141,11 +1144,10 @@
     let lane = o.lane || 0, hold = false, pStop = null;
     const mid = skew ? (T.hl[i0] - T.hr[i0]) / 2 : 0, hfw = skew ? (T.hl[i0] + T.hr[i0]) / 2 : T.hw[i0]; // 지금 자리에서 길 한가운데의 d · 실제 반폭
     if (skew) { const k = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % T.N) + T.N) % T.N; lane += (T.hl[k] - T.hr[k]) / 2; } // 줄은 '실제 길 한가운데' 기준
-    const R = smart ? raceLine(T, T) : null, look = K.look0 + sp * (K.look1 + (R && c.icy ? ICE.look : 0)), lb = R ? lineAt(R, c.s + look) : 0, own = o.lane || 0; if (R) lane = lb + own;
     nBlk = 0;
     if (T.belt && c.rail === 1 && T.belt[i0]) { // 컨베이어 위: 다음 발판 쪽으로 옮겨 감 (잘 못하는 봇은 가던 줄 그대로)
-      let to = lane, best = Math.max(60, sp * 1.3); if (!R && o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
-      if (!R) { inp.steer = clamp((c.d - to) * 0.9, -1, 1); inp.drift = false; inp.brake = false; inp.boost = false; return; }
+      let to = lane, best = Math.max(60, sp * 1.3); if (o.cut) for (const q of T.pads) if (!q.link && q.s - c.s > -q.len * 0.4 && q.s - c.s < best) { best = q.s - c.s; to = q.d; }
+      inp.steer = clamp((c.d - to) * 0.9, -1, 1); inp.drift = false; inp.brake = false; inp.boost = false; return;
     }
     if (T.zones.length) { // 지대: 감속 지대가 가려는 줄에 걸리면 옆으로 비킴(빈 줄이 있으면), 폭 일부만 덮은 가속 지대는 그 위로
       const lim = T.hl[i0] - 1.9, limR = T.hr[i0] - 1.9;
@@ -1154,12 +1156,11 @@
         let ds = z.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
         if (ds > 16 + sp * 1.2 || ds < -(z.s1 - z.s0)) continue;
         const mud = z.k === 2 || z.k === 4; if (mud && nBlk < 16) { blk[nBlk++] = z.d0 - 2; blk[nBlk++] = z.d1 + 2; } // (둘레의 차를 비킬 때 감속 지대 · 풀밭으로는 안 감)
-        if (R && (z.k === 1 || Math.abs(clamp(lineAt(R, clamp(c.s, z.s0, z.s1)) + own, z.d0 - 1.5, z.d1 + 1.5) - lineAt(R, clamp(c.s, z.s0, z.s1)) - own) > 0)) continue; // (라인이 이미 비켜 감 · 이미 밟고 감)
         if (mud && lane > z.d0 - 2 && lane < z.d1 + 2) { const l = z.d1 + 2, r = z.d0 - 2; if (l <= lim || r >= -limR) { lane = l <= lim && r >= -limR ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r; hold = true; } }
         else if (z.k === 1 && z.d1 - z.d0 < lim + limR && z.d1 - z.d0 > 3) lane = clamp(lane, Math.max(-limR, z.d0 + 1.5), Math.min(lim, z.d1 - 1.5));
       }
     }
-    if (T.presses.length) { lane = pressLane(T, T, c.s, c.d, lane, sp, R); if (prHold) hold = true; pStop = prStop; }
+    if (T.presses.length) { lane = pressLane(T, T, c.s, c.d, lane, sp); if (prHold) hold = true; pStop = prStop; }
     if (T.obs.length) { // 앞에 놓인 지형지물: 지금 가려는 줄에 걸리면 옆줄로 (가까운 쪽, 길 안에서)
       const far = 16 + sp * 1.2, lim = T.hl[i0] - 1.7, limR = T.hr[i0] - 1.7;
       for (let i = 0; i < T.obs.length; i++) {
@@ -1168,20 +1169,18 @@
         if (ds < -3 || ds > far || Math.abs(ob.y - c.y) > 2.5) continue;
         const need = ob.r + 2.1 + (ob.mv ? ob.mv.R : 0); // 빙빙 도는 것은 도는 원 전체를 비켜 감 (한쪽에 늘 빈 줄이 있게 놓음)
         if (nBlk < 16) { blk[nBlk++] = ob.d - need; blk[nBlk++] = ob.d + need; } // (둘레의 차를 비킬 때 이 줄로는 안 감)
-        if (R && !(ob.mv && ob.mv.lap) && Math.abs(ob.d - lineAt(R, ob.s) - own) >= need) continue; // (라인이 이미 비켜 감)
         if (ob.mv) hold = true; if (Math.abs(ob.d - lane) >= need) continue;
         const l = ob.d + need, r = ob.d - need;
         lane = l <= lim && r >= -limR ? (Math.abs(l - c.d) < Math.abs(r - c.d) ? l : r) : l <= lim ? l : r;
       }
     }
-    let boxed = false, calm = false; // calm: 라인을 타는 봇이 얼음 위에서 점프대로 가는 중 (좌우로 흔들리며 뛰면 코스 밖으로 날아가므로 멀리 보고 차분하게)
+    let boxed = false;
     { // 좁아지는 구간: 가려는 줄이 길 밖이 되지 않게
-      const N = T.N, ti = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % N) + N) % N, ni = c.hi >= 0 ? c.hi : ti, wOf = (A) => Math.max(0, (hold ? A[ni] : R ? A[ti] : Math.min(A[ti], A[ni])) - 1.9), hl = wOf(T.hl), hr = skew ? wOf(T.hr) : hl; // (도는 지형지물을 비키는 동안은 지금 자리의 폭만 봄)
+      const N = T.N, ti = ((Math.round((c.s + K.look0 + sp * K.look1) / T.ds) % N) + N) % N, ni = c.hi >= 0 ? c.hi : ti, wOf = (A) => Math.max(0, (hold ? A[ni] : Math.min(A[ti], A[ni])) - 1.9), hl = wOf(T.hl), hr = skew ? wOf(T.hr) : hl; // (도는 지형지물을 비키는 동안은 지금 자리의 폭만 봄)
       // 점프대 앞 · 뒤(공중에서 벽을 넘어 코스 밖으로 나가지 않게)는 양쪽 벽에서 K.jump만큼 더 떨어져서 달림
       let jm = 0;
       if (T.jumps.length) for (let k = 0; k < T.jumps.length; k++) { let ds = T.jumps[k][0] - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len; if (ds < 30 + sp * 0.8 && ds > -(T.jumps[k][1] - T.jumps[k][0]) - 35) { jm = K.jump || AUTO.jump; break; } }
       if (c.air) jm = K.jump || AUTO.jump;
-      calm = !!(R && jm && c.icy);
       let mL = jm, mR = jm; // 왼쪽 · 오른쪽 가장자리에서 더 떨어질 거리
       if (T.cl) { // 낭떠러지(벽 없는 쪽): 그쪽 가장자리에서 K.cliff만큼 더 떨어져서 달림 (지금 자리 · 보는 자리 · 그 사이 중 하나라도 열려 있으면)
         const ci = c.hi >= 0 ? c.hi : ti, mi = ((Math.round((c.s + (K.look0 + sp * K.look1) / 2) / T.ds) % N) + N) % N, a = T.cl[ci] | T.cl[ti] | T.cl[mi];
@@ -1195,7 +1194,7 @@
         if (L.bside > 0) mL = Math.max(mL, TR.mouth); else mR = Math.max(mR, TR.mouth);
       }
       let lo = -hr + mL, hi = hl - mR;
-      if (skew && !hold && !R) { // 좌우 폭이 따로 바뀌는 코스: 앞에서 좁아지는 쪽을 미리 비켜 둠 (뚝 좁아지는 벽에 박지 않게)
+      if (skew && !hold) { // 좌우 폭이 따로 바뀌는 코스: 앞에서 좁아지는 쪽을 미리 비켜 둠 (뚝 좁아지는 벽에 박지 않게)
         let a = -1e9, b = 1e9; for (let e = 0; e < 12 + sp * 1.3; e += 2) { const k = ((c.hi >= 0 ? c.hi : ti) + Math.round(e / T.ds)) % N, na = Math.max(a, 1.9 - T.hr[k]), nb = Math.min(b, T.hl[k] - 1.9); if (na > nb) break; a = na; b = nb; }
         if (a + mL <= b - mR) { lo = a + mL; hi = b - mR; }
       }
@@ -1203,7 +1202,6 @@
       // 둘레의 차: 앞차에 곧 닿겠으면 옆줄로 비켜서 앞지르고, 바로 옆 차 쪽으로는 줄을 안 바꿈 (o.cars가 없으면 예전 그대로)
       c.lk = 0; c.cap = 0;
       if (o.cars && lo < hi && !c.air) {
-        if (o.draft && !jm && !hold) lane = clamp(slipLane(c, T, R, o.cars, sp, lane), lo, hi);
         nTr = 0; trafficTrack(c, T, o.cars, sp);
         if (nTr) {
           if (jm && Number.isFinite(c.ln)) { const keep = clamp(c.ln, lo, hi); lane = pickLane(c, sp, keep, keep, keep, c.d); } // 점프대 앞뒤: 줄을 바꾸지 않고 곧게 (비스듬히 뛰면 벽을 넘어 코스 밖으로 떨어짐). 막히면 발만 뗌
@@ -1213,13 +1211,13 @@
       }
       c.ln = lane; // 지금 가려는 줄 (다른 봇이 비킬 때 봄)
     }
-    let tgt = at0; if (R) aim(c, R, c.s, calm ? look * ICE.far : look, lane - lb); else tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
-    const err = iceErr(c, Math.atan2(tgt.x - c.x, tgt.z - c.z), sp, o, calm); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
+    const tgt = Track.posAt(T, c.s + K.look0 + sp * K.look1, lane);
+    const err = iceErr(c, Math.atan2(tgt.x - c.x, tgt.z - c.z), sp, o); // +면 yaw를 늘려야 함 = 화면 왼쪽으로
     inp.steer = clamp(-err * gain, -1, 1);
-    const bend = Math.abs(wrap((R ? lineYaw(R, c.s + 14 + sp) : Track.posAt(T, c.s + 14 + sp * 1.0, 0).yaw) - c.yaw)); // 조금 더 앞의 길이 지금 방향에서 얼마나 꺾이는지
+    const bend = Math.abs(wrap(Track.posAt(T, c.s + 14 + sp * 1.0, 0).yaw - c.yaw)); // 조금 더 앞의 길이 지금 방향에서 얼마나 꺾이는지
     inp.brake = false;
     if (c.air) { inp.drift = false; return; }
-    if (!c.drift) inp.drift = o.drift !== false && sp > 14 && Math.abs(err) > K.on + (calm ? ICE.on : 0);
+    if (!c.drift) inp.drift = o.drift !== false && sp > 14 && Math.abs(err) > K.on;
     else {
       if (!c.dk) c.dk = (o.drag || 0) > rnd01(Math.round(c.x * 3.1 + c.z * 7.3)) ? 1 : -1; // 이번 드리프트 뒤에 끌기를 할지 (드리프트마다 한 번 정함)
       inp.drift = (c.driftT < K.hold || Math.abs(err) > K.off) && sp > 10; // 방향이 맞으면 풂
@@ -1233,9 +1231,9 @@
       let ds = k.s0 - c.s; if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len;
       if (ds > -(k.s1 - k.s0) * 0.5 && ds < 4 + sp * 0.8 && sp > 13 + k.r * 0.9) { inp.brake = true; break; }
     }
-    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && !(T.cl && !R && bareAhead(T, c.s)) && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
+    if ((c.boosters > 0 || c.inf) && bend < 0.25 && Math.abs(err) < 0.1 && c.boostT <= 0 && !c.drift && !boxed && !(T.cl && bareAhead(T, c.s)) && c.grip > 0.8 * P.GRIP * (c.K || TYPES[0]).grip * (T.grip || 1)) inp.boost = true; // (앞이 막혀 있으면 부스터를 아껴 둠)
     if (exceedNow(c, inp, bend, err) && !boxed) inp.exceed = true;
-    if (R) pace(c, inp, R, c.s, sp); else if (T.icy) icePace(c, inp, T, T, c.s, sp);
+    if (T.icy) icePace(c, inp, T, T, c.s, sp);
     afterDrift(c, inp, err, o, c.d - mid, hfw, K);
     dodge(c, inp, T, sp, o.dodge, c.d - mid, hfw);
     if (pStop !== null) stopAt(pStop, sp, inp);
@@ -1243,22 +1241,20 @@
   }
   // ---- 미끄러운 길에서의 봇 운전 (빙판 · 눈길. 그 밖의 길에서는 예전과 똑같음) ----
   // tau: 가는 방향을 이 시간 안에 겨눈 쪽으로 돌리려 함 (초), slip: 그러려고 차 머리를 가는 방향에서 이만큼까지 더 꺾음 (rad), turn: 돌 수 있는 빠르기 (rad/s, 접지력이 떨어진 만큼 줄임), dec: 미리 줄일 때의 감속 (m/s²)
-  // 라인을 타는 봇(초월 · 종말): look 더 멀리 보는 시간 (초), line · vmin 라인의 빠르기 배율, ldec 미리 줄일 때의 감속 (브레이크가 약해진 만큼 더 줄임)
-  // lead · on · far: 점프대 앞에서 차분하게 — 차 머리가 도는 것을 미리 보고(초) · 드리프트를 덜 걸고(rad) · 더 멀리 봄(배)
-  const ICE = { tau: 0.25, slip: 1.2, turn: 4.5, dec: 9, look: 0.15, line: 1, vmin: 1, ldec: 24, lead: 0.15, on: 0.3, far: 1.6 };
+  const ICE = { tau: 0.25, slip: 1.2, turn: 4.5, dec: 9 };
   const slick = (ice) => ice < 1 ? P.ICE_DRIFT + (1 - P.ICE_DRIFT) * ice : 1; // 드리프트로 돌 때 접지력이 남는 비율 (step과 같은 식)
   // (o.ice === false: 차 머리만 봄. 검사 도구의 '사람 흉내'는 늦게 꺾어서 이 되돌림을 하면 오히려 좌우로 흔들림)
   // 겨눈 쪽(ang)으로 가려면 차 머리를 얼마나 더 돌려야 하는지. 얼음에서는 머리를 돌려도 차가 바로 안 따라오므로 '가는 방향'을 보고 더 꺾거나 미리 되돌림
-  function iceErr(c, ang, sp, o, calm) {
+  function iceErr(c, ang, sp, o) {
     if (!c.icy || o.ice === false || sp < 8 || c.air) return wrap(ang - c.yaw);
-    const dir = Math.atan2(c.vx, c.vz); return wrap(dir + clamp(wrap(ang - dir) / (ICE.tau * Math.max(c.grip, 1)), -ICE.slip, ICE.slip) - c.yaw - (calm ? c.w * ICE.lead : 0));
+    const dir = Math.atan2(c.vx, c.vz); return wrap(dir + clamp(wrap(ang - dir) / (ICE.tau * Math.max(c.grip, 1)), -ICE.slip, ICE.slip) - c.yaw);
   }
   // 그 자리(길 C의 s)의 접지력 배율
   function iceAt(T, C, s) {
     let g = T.grip || 1; const Z = C.zones; if (Z) for (let i = 0; i < Z.length; i++) if (Z[i].k === 3 && s >= Z[i].s0 && s <= Z[i].s1) { g *= T.iceGrip || P.ICE_GRIP; break; }
     return g;
   }
-  // 미끄러운 굽이 앞에서 미리 줄임 (라인을 안 타는 봇). 굽이마다 낼 수 있는 빠르기를 한 번만 계산해 둠
+  // 미끄러운 굽이 앞에서 미리 줄임 굽이마다 낼 수 있는 빠르기를 한 번만 계산해 둠
   function icePace(c, inp, T, C, s, sp) {
     if (!C.icev) C.icev = (C.corners || []).filter((k) => Math.abs(k.turn) > 0.5).map((k) => { const g = Math.min(iceAt(T, C, k.s0 + 1), iceAt(T, C, (k.s0 + k.s1) / 2)); return g < 1 ? [k.s0, k.s1, Math.max(14, ICE.turn * slick(g) * k.r)] : null; }).filter(Boolean);
     const open = C !== T || T.open;
@@ -1278,14 +1274,14 @@
   // 길 C(본 코스 · 갈림길) 위의 (s, d)에서 다음 프레스를 보고 갈 줄을 고름: 가려는 줄에 걸리면 옆의 빈 줄로(prHold), 빈 줄이 없고 내가 지나갈 때 내려와 있을 것 같으면 그 앞에 섬(prStop = 멈출 자리까지 남은 거리, 아니면 null)
   let prHold = false, prStop = null;
   function stopAt(d, sp, inp) { const stop = sp * sp / (2 * P.BRAKE); if (d > stop * 0.5 && d <= stop + 1 + sp * 0.06) { inp.brake = true; inp.hold = true; inp.drift = false; inp.boost = false; } } // 프레스 앞에 섬 (이미 못 서면 그대로 지나감)
-  function pressLane(T, C, s, d, lane, sp, R) {
+  function pressLane(T, C, s, d, lane, sp) {
     prHold = false; prStop = null;
     const rt = Track.raceT(T); let Pr = null, ds = 1e9; // 가장 가까운(아직 다 안 지나간) 프레스 하나만 봄 (여럿을 한꺼번에 보면 번갈아 놓인 것끼리 줄이 엇갈림)
     for (const q of T.presses) { if (q.C !== C) continue; let e = q.s - s; if (!C.open) { if (e < -T.len / 2) e += T.len; else if (e > T.len / 2) e -= T.len; } if (e >= -q.len / 2 - 3 && e <= 90 && e < ds) { ds = e; Pr = q; } }
     if (!Pr) return lane;
     const lim = C.hl[Pr.i] - 1.9, limR = C.hr[Pr.i] - 1.9, lo = Pr.d - Pr.w / 2 - 2.4, hi = Pr.d + Pr.w / 2 + 2.4, fl = hi <= lim ? hi : null, fr = lo >= -limR ? lo : null;
     if ((fl !== null || fr !== null) && nBlk < 16) { blk[nBlk++] = lo; blk[nBlk++] = hi; } // (둘레의 차를 비킬 때 프레스 밑으로는 안 감)
-    const my = R ? lineAt(R, Pr.s) : lane; if (my < lo || my > hi) return lane; // 내 줄은 비어 있음
+    if (lane < lo || lane > hi) return lane; // 내 줄은 비어 있음
     if (fl !== null || fr !== null) { prHold = true; return fl === null ? fr : fr === null ? fl : Math.abs(fl - d) < Math.abs(fr - d) ? fl : fr; } // 옆에 빈 줄이 있으면 늘 그쪽으로 (지그재그)
     // 길 전체를 막는 프레스: 지나갈 때 내려와 있을 것 같으면 그 앞에 섬
     const v = Math.max(sp, 12), tin = Math.max(0, (ds - Pr.len / 2 - 3) / v - 0.3), tout = Math.max(0, (ds + Pr.len / 2 + 3) / v + 0.3);
@@ -1296,14 +1292,6 @@
   // 섬이 있는 자리: 섬 사이로 난 길(Track.build의 T.routes) 하나를 골라 그 가운데 선을 따라감. 봇마다 · 지날 때마다 다른 길을 고름.
   // k: 지금 달리는 길(-1 = 본 코스, 아니면 갈림길 번호), s: 그 길 위의 자리(본 코스는 c.s). 섬이 있는 자리가 아니면 false (평소처럼 운전)
   const rt0 = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
-  // 섬 사이 길 하나를 지나는 데 걸리는 시간 어림: 자리마다 돌 수 있는 빠르기(R.v)에, 미리 줄이고(20) 다시 빨라지는(25 m/s²) 것까지
-  function routeTime(R) {
-    if (R.tm) return R.tm;
-    const v = Float64Array.from({ length: R.N }, (_, i) => Math.min(R.v[i], 48)); let t = 0;
-    for (let i = 1; i < R.N; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] * v[i - 1] + 50 * R.ds)); for (let i = R.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 40 * R.ds));
-    for (let i = 0; i < R.N; i++) t += R.ds / Math.max(3, v[i]);
-    return (R.tm = t);
-  }
   function islandDrive(c, inp, T, o, K, gain, sp, k, s) {
     let g = -1; if (k < 0) s = c.s;
     for (let i = 0; i < T.routes.length && g < 0; i++) { const G = T.routes[i]; if (G.k !== k) continue; let u = s; if (k < 0) { if (u < G.sA - T.len / 2) u += T.len; else if (u > G.sB + T.len / 2) u -= T.len; } if (u >= G.sA - 8 - sp * 0.4 && u <= G.sB) g = i; }
@@ -1312,7 +1300,6 @@
     if (c.rg !== g) { // 들어설 때 한 번 고름. 짧은 길일수록 조금 더 자주
       c.rg = g; let sum = 0; for (const R of L) sum += (L[0].len / R.len) ** 3;
       let u = rnd01(Math.round((o.lane || 0) * 10) * 7 + Math.round(c.x * 3.1 + c.z * 7.3) + g * 13) * sum; c.rr = 0; while (c.rr < L.length - 1 && (u -= (L[0].len / L[c.rr].len) ** 3) > 0) c.rr++;
-      if (o.line) { let b = 1e9; for (let i = 0; i < L.length; i++) { const t = routeTime(L[i]) * (1 + 0.05 * rnd01(u * 7 + i * 3.7)); if (t < b) { b = t; c.rr = i; } } } // 초월 · 종말: 가장 빨리 지나갈 수 있는 길로 (비슷하면 그때그때)
     }
     if (c.rr < 0) return false; // (이미 다 지나감)
     let R = L[c.rr]; Track.locate(R, c.x, c.z, null, 0, lk);
@@ -1382,7 +1369,7 @@
   // 가장 조금 비키는 쪽으로 꺾음. w가 클수록 넉넉하게 피함 (0이면 안 피함). d, half: 지금 달리는 길에서 내 옆 위치와 길의 반폭
   const SHIFT = [0, 1.6, -1.6, 3.2, -3.2, 4.8, -4.8, 6.4, -6.4];
   function dodge(c, inp, T, sp, w, d, half) {
-    const D = T.drops || NONE, nD = w === 0 ? 0 : D.length, nB = w === 0 || aimed ? 0 : T.bananas.length, O = T.obs, nO = (aimed ? 0 : O.length) + nD; // 지형지물은 바나나를 안 피하는 봇도 피함. D: 아이템전에서 차들이 떨어뜨린 바나나 (aimed: 레이싱 라인이 앞의 바나나 · 지형지물을 이미 비켜 감)
+    const D = T.drops || NONE, nD = w === 0 ? 0 : D.length, nB = w === 0 ? 0 : T.bananas.length, O = T.obs, nO = O.length + nD; // 지형지물은 바나나를 안 피하는 봇도 피함. D: 아이템전에서 차들이 떨어뜨린 바나나
     if ((!nB && !nO) || c.air) return;
     const W = w || 2.2, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), look = 9 + sp * 0.75, B = T.bananas, gone = T.banGone;
     let n = 0, first = look; // 가장 가까운 줄(앞뒤 6m 안에 나란히 놓인 것들)만 봄 — 엇갈려 놓인 바나나는 하나씩 차례로 피함
@@ -1407,134 +1394,6 @@
     }
   }
   const near = new Float64Array(8), nearW = new Float64Array(8), NONE = [];
-
-  // ---------- 레이싱 라인 (초월 · 종말 봇) ----------
-  // 코스마다 한 바퀴를 가장 빠르게 도는 줄(굽이는 바깥에서 들어가 안쪽을 스치고 바깥으로 나옴)을 한 번만 계산해 두고 따라 달림. 새 코스도 저절로 됨.
-  // 숫자는 20개 코스를 봇 혼자 되풀이해 달려서(벽에 박는 것도 벌점) 맞춘 것
-  const LINE = {
-    step: 6, iter: 400,      // 점 사이 거리 (m) · 다듬는 횟수
-    len: 0.15,               // 짧은 길을 얼마나 좋아하는지 (0이면 덜 꺾이는 것만 봄)
-    edge: 3.7,               // 벽에서 떨어지는 거리 (m)
-    ban: 2.72,              // 바나나에서 떨어지는 거리 (m)
-    join: 6,                 // 갈림길 앞뒤로 이어서 보는 본 코스의 점 수 (들어갈 때 · 나올 때의 꺾임)
-    jump0: 30, jump1: 35,    // 점프대 앞 · 뒤로 이만큼은 가장자리에 덜 붙음 (m)
-    turn: 2.92,              // 돌 수 있는 빠르기 (rad/s): 반지름 r인 자리는 turn × r (m/s)까지
-    vmin: 31.6,              // 굽이 때문에 이보다 더 줄이지는 않음 (m/s)
-    dec: 32,                 // 미리 줄일 때의 감속 (m/s²)
-    over: 1.05,              // 낼 수 있는 빠르기보다 이만큼 넘게 빠르면 브레이크
-    bt: 1.32, bv: 38,         // bt초 뒤의 자리에서 bv(m/s)보다 느려야 하면 부스터를 아낌
-    fly: 1.41, flyR: 90, slack: 6, // 점프: 나는 거리 배율 · 이보다 급한 굽이 앞에는 착지해 있어야 함 (m) · 봐주는 거리 (m)
-    lk0: 7.1, lk1: 0.37,     // 갈림길에서 앞을 보는 거리 (m, m/s마다). 본 코스는 아래 AUTO_LINE의 look0 · look1
-  };
-  const lnr = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }, at0 = { x: 0, z: 0 };
-  let aimed = false;
-  function raceLine(T, C) {
-    if (C.rline) return C.rline;
-    const main = C === T, open = !main || !!T.open, n = Math.max(6, Math.round(C.len / LINE.step)), G = C.len / n;
-    // 점: 본 코스는 한 바퀴, 갈림길은 앞뒤로 본 코스 몇 칸을 이어 붙임 (들어갈 때 · 나올 때의 꺾임까지 봄)
-    let pre = 0, post = 0;
-    if (!main && !(C.parent >= 0)) { Track.locate(T, C.xs[0], C.zs[0], null, 0, lnr, C.ys[0]); if (Math.abs(lnr.d) < T.half) pre = LINE.join; Track.locate(T, C.xs[C.N - 1], C.zs[C.N - 1], null, 0, lnr, C.ys[C.N - 1]); if (Math.abs(lnr.d) < T.half) post = LINE.join; }
-    const M = n + (main ? 0 : 1) + pre + post, F = () => new Float64Array(M), bx = F(), bz = F(), nx = F(), nz = F(), lo = F(), hi = F(), sl = F(), sh = F(), d = F(), px = F(), pz = F(), v = F();
-    const at = (i) => (open ? (i < 0 ? 0 : i > M - 1 ? M - 1 : i) : ((i % M) + M) % M);
-    const wrapS = (e) => (open ? e : e < -C.len / 2 ? e + C.len : e > C.len / 2 ? e - C.len : e);
-    const span = (s0, s1, f) => { for (let i = pre; i < M - post; i++) if (Math.abs(wrapS((i - pre) * G - (s0 + s1) / 2)) <= (s1 - s0) / 2) f(i); }; // 그 길의 s0~s1에 있는 점마다
-    const put = (i, e) => { d[i] = e; px[i] = bx[i] + nx[i] * e; pz[i] = bz[i] + nz[i] * e; };
-    for (let i = 0; i < M; i++) {
-      const out = i < pre ? C.sA - (pre - i) * G : i >= M - post ? C.sB + (i - (M - post) + 1) * G : null, Q = out === null ? C : T, N = Q.N, k = out === null ? Math.min(N - 1, Math.round((i - pre) * G / C.ds)) : (Math.round(out / T.ds) % N + N) % N;
-      bx[i] = Q.xs[k]; bz[i] = Q.zs[k]; nx[i] = Q.nx[k]; nz[i] = Q.nz[k];
-      let a = -1e9, b = 1e9, mL = 0, mR = 0;
-      for (let e = -LINE.step; e <= LINE.step; e++) { const q = Q.open ? clamp(k + e, 0, N - 1) : (k + e + N) % N; a = Math.max(a, -Q.hr[q]); b = Math.min(b, Q.hl[q]); if (Q.cl) { if (Q.cl[q] & 2) mL = AUTO.cliff; if (Q.cl[q] & 1) mR = AUTO.cliff; } }
-      if (!main && out === null) { // 갈림길이 아직(벌써) 본 코스 위를 지나는 어귀: 본 코스의 폭까지 씀
-        Track.locate(T, bx[i], bz[i], null, 0, lnr, C.ys[k]); const m = lnr.i;
-        if (lnr.d < T.hl[m] - 3 && -lnr.d < T.hr[m] - 3 && T.tx[m] * C.tx[k] + T.tz[m] * C.tz[k] > 0.9 && !(T.cl && T.cl[m])) { a = Math.min(a, -T.hr[m] - lnr.d); b = Math.max(b, T.hl[m] - lnr.d); }
-      }
-      const edge = main && T.belt && T.belt[k] ? P.BELT_EDGE : LINE.edge; a += edge + mL; b -= edge + mR; if (a > b) a = b = (a + b) / 2; // (컨베이어: 떨어지지 않으므로 가장자리까지 씀)
-      lo[i] = a; hi[i] = b; sl[i] = -1e9; sh[i] = 1e9;
-    }
-    const only = (i, a, b) => { const l = Math.max(lo[i], a), r = Math.min(hi[i], b); if (l <= r) { lo[i] = l; hi[i] = r; } }, mid = (i) => { lo[i] = hi[i] = (lo[i] + hi[i]) / 2; };
-    for (const j of C.jumps) span(j[0] - LINE.jump0, j[1] + LINE.jump1, (i) => only(i, lo[i] + AUTO.jump, hi[i] - AUTO.jump));
-    for (const q of T.pads) if (main ? !q.link : q.link === C) span(q.s - G, q.s + G, (i) => only(i, q.d - q.w / 2 + 1, q.d + q.w / 2 - 1)); // 부스터 발판은 꼭 밟음
-    for (const z of C.zones || []) if (z.k === 1) span(z.s0, z.s1, (i) => only(i, z.d0 + 1.5, z.d1 - 1.5));
-    if (main) { if (T.warp) span(T.warp.s0 - 10, T.warp.s1 + 10, mid); for (const r of T.rails) span(r[0] - 10, r[1] + 5, mid); }
-    for (let i = 0; i < M; i++) put(i, clamp(0, lo[i], hi[i]));
-    if (pre) put(0, clamp(lineAt(raceLine(T, T), C.sA - pre * G), lo[0], hi[0])); if (post) put(M - 1, clamp(lineAt(raceLine(T, T), C.sB + post * G), lo[M - 1], hi[M - 1]));
-    if (pre) lo[0] = hi[0] = d[0]; if (post) lo[M - 1] = hi[M - 1] = d[M - 1];
-    // 다듬기: 덜 꺾이고(이웃한 점들의 꺾임) 짧게(LINE.len만큼). 점마다 옆으로만 옮김
-    const B = LINE.len, W = 1.6 / (6 + 2 * B);
-    const relax = () => { for (let it = 0; it < LINE.iter; it++) for (let i = 0; i < M; i++) {
-      if (lo[i] === hi[i]) continue;
-      const a2 = at(i - 2), a1 = at(i - 1), b1 = at(i + 1), b2 = at(i + 2), ex = px[a1] - 2 * px[i] + px[b1], ez = pz[a1] - 2 * pz[i] + pz[b1];
-      const gx = px[a2] - 2 * px[a1] + 2 * px[i] - 2 * px[b1] + px[b2] - (2 + B) * ex, gz = pz[a2] - 2 * pz[a1] + 2 * pz[i] - 2 * pz[b1] + pz[b2] - (2 + B) * ez;
-      put(i, clamp(d[i] - W * (nx[i] * gx + nz[i] * gz), lo[i], hi[i]));
-    } };
-    relax();
-    // 길 위의 바나나 · 지형지물 · 감속 지대 · 프레스: 지금 줄에서 가장 가까운 빈 틈으로 지나가게 범위를 좁힌 뒤 다시 다듬음
-    const badOn = (C) => { // 길 C 위에서 막힌 자리들 [s0, s1, d0, d1]
-      const main = C === T, bad = [], add = (x, z, y, r) => { Track.locate(C, x, z, null, 0, lnr, main ? y : undefined); if (!lnr.end && Math.abs(lnr.d) < C.half + 4) bad.push([lnr.s - 3, lnr.s + 3, lnr.d - r, lnr.d + r]); };
-      for (const b of T.bananas) if (!b.fly) add(b.x, b.z, b.y, LINE.ban);
-      for (const o of T.obs) { const r = o.r + (o.mv ? o.mv.R : 0), on = main ? !o.off && Number.isFinite(o.s) : T.links[o.lk] === C, s = main ? o.s : o.ls, e = main ? o.d : o.ld; if (o.mv && o.mv.lap) continue; if (on) bad.push([s - r - 3, s + r + 3, e - r - 2.4, e + r + 2.4]); else if (!main && !o.mv) add(o.x, o.z, o.y, r + 2.4); }
-      for (const z of C.zones || []) if (z.k === 2 || z.k === 4) bad.push([z.s0 - 3, z.s1, z.d0 - 2, z.d1 + 2]);
-      for (const q of T.presses) if (q.C === C) bad.push([q.s - q.len / 2 - 4, q.s + q.len / 2 + 2, q.d - q.w / 2 - 2.6, q.d + q.w / 2 + 2.6]);
-      return bad;
-    };
-    const bad = badOn(C), bad2 = pre || post ? badOn(T) : [];
-    if (bad.length || bad2.length) {
-      for (let i = 0; i < M; i++) {
-        if (lo[i] === hi[i]) continue;
-        const out = i < pre || i >= M - post, s = i < pre ? C.sA - (pre - i) * G : i >= M - post ? C.sB + (i - (M - post) + 1) * G : (i - pre) * G;
-        const H = (out ? bad2 : bad).filter((q) => Math.abs(out ? s - (q[0] + q[1]) / 2 : wrapS(s - (q[0] + q[1]) / 2)) <= (q[1] - q[0]) / 2 + G / 2).sort((a, b) => a[2] - b[2]); if (!H.length) continue;
-        let u = lo[i], best = 1e9, l = lo[i], r = hi[i];
-        for (let k = 0; k <= H.length; k++) { const e = k < H.length ? Math.min(H[k][2], hi[i]) : hi[i]; if (e >= u) { const q = Math.abs(clamp(d[i], u, e) - d[i]) + (e - u < 1 ? 2 : 0); if (q < best) { best = q; l = u; r = e; } } if (k < H.length) u = Math.max(u, H[k][3]); }
-        if (best < 1e9) { if (l > lo[i]) sl[i] = Math.max(sl[i], l - 0.5); if (r < hi[i]) sh[i] = Math.min(sh[i], r + 0.5); }
-        lo[i] = l; hi[i] = r; put(i, clamp(d[i], l, r));
-      }
-      relax();
-    }
-    // 자리마다 낼 수 있는 빠르기: 줄이 꺾이는 정도(앞뒤 두 칸)로 정하고, 뒤에서부터 미리 줄일 수 있게 낮춤
-    const sg = F(), R = F(), W2 = 2, iceI = (i) => i < pre || i >= M - post ? iceAt(T, T, i < pre ? C.sA - (pre - i) * G : C.sB + (i - (M - post) + 1) * G) : iceAt(T, C, (i - pre) * G), grAt = (i) => slick(iceI(i)); // grAt: 미끄러운 자리에서는 느리게
-    for (let i = 0; i < M; i++) { const j = at(i + 1); sg[i] = Math.hypot(px[j] - px[i], pz[j] - pz[i]); }
-    for (let i = 0; i < M; i++) {
-      const a = at(i - W2), a1 = at(i - W2 + 1), b1 = at(i + W2 - 1), b = at(i + W2); let L = 0; for (let k = -W2; k < W2; k++) L += sg[at(i + k)];
-      const th = a === a1 || b === b1 ? 0 : Math.abs(wrap(Math.atan2(px[b] - px[b1], pz[b] - pz[b1]) - Math.atan2(px[a1] - px[a], pz[a1] - pz[a])));
-      R[i] = th > 0.03 && L < 60 ? L * (1 - 0.5 / W2) / th : 999; const gr = grAt(i); v[i] = clamp(LINE.turn * (gr < 1 ? gr * ICE.line : 1) * R[i], LINE.vmin * (gr < 1 ? Math.sqrt(gr) * ICE.vmin : 1), 99);
-    }
-    for (const j of C.jumps) if (!j[5]) { // 점프: 착지하고 나서 굽이를 돌 수 있을 만큼만 빠르게 (공중에서는 못 꺾음. 착지 자리가 정해진 발사대는 빼고)
-      let c = 0; const i0 = pre + Math.ceil(j[1] / G); while (c < 20 && R[at(i0 + c)] > LINE.flyR) c++;
-      const room = c * G + LINE.slack, g = P.G * (T.grav || 1), len = j[1] - j[0]; let vj = 99;
-      for (; vj > 36; vj--) { const vy = Math.min(vj * j[2] / len, P.VY_UP * len / vj); if (vj * LINE.fly * (vy + Math.sqrt(vy * vy + 2 * g * j[2])) / g <= room) break; }
-      span(j[0] - 6, j[1] + 3, (i) => { v[i] = Math.min(v[i], vj); });
-    }
-    for (let r = open ? 1 : 0; r < 2; r++) for (let i = M - 1; i >= 0; i--) { const j = at(i + 1); if (j !== i && sg[i] < 30) v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * (T.icy && iceI(i) < 1 ? ICE.ldec * (P.ICE_BRAKE + (1 - P.ICE_BRAKE) * iceI(i)) : LINE.dec) * sg[i])); }
-    C.rline = { n: M, G, pre, open, d, v, px, pz, bx, bz, nx, nz, sl, sh };
-    if (main) for (const L of T.links) if (!L.rail && !L.dead) raceLine(T, L); // 갈림길 것도 지금 같이 (경기 중에 계산하느라 멈칫하지 않게)
-    return C.rline;
-  }
-  const lineU = (R, s) => { let u = s / R.G + R.pre; if (R.open) u = clamp(u, 0, R.n - 1.001); else { u %= R.n; if (u < 0) u += R.n; } return u; };
-  function lineAt(R, s) { const u = lineU(R, s), i = Math.floor(u) % R.n, j = (i + 1) % R.n; return R.d[i] + (R.d[j] - R.d[i]) * (u - Math.floor(u)); }
-  function lineYaw(R, s) { const i = Math.floor(lineU(R, s)) % R.n, j = (i + 1) % R.n; return Math.atan2(R.px[j] - R.px[i], R.pz[j] - R.pz[i]); }
-  // 라인 위 s + look 자리를 겨눔. 거기까지 곧게 가면 벽이나 바나나에 걸리면 겨누는 자리를 당김. off: 라인에서 옆으로 비켜 갈 거리(둘레의 차)
-  function aim(c, R, s, look, off) {
-    const n = R.n; aimed = false;
-    for (let t = 0; ; t++) {
-      const u = lineU(R, s + look), i = Math.floor(u) % n, j = (i + 1) % n, f = u - Math.floor(u);
-      at0.x = R.px[i] + (R.px[j] - R.px[i]) * f + R.nx[i] * off; at0.z = R.pz[i] + (R.pz[j] - R.pz[i]) * f + R.nz[i] * off;
-      const ux = at0.x - c.x, uz = at0.z - c.z; let ok = true, k = Math.floor(lineU(R, s + 3)) + 1;
-      for (let m = 0; m < 14; m++, k++) {
-        if (R.open && k > n - 1) break; k %= n; if (k === j) break;
-        const tx = -R.nz[k], tz = R.nx[k], dn = ux * tx + uz * tz; let g = Math.abs(dn) < 1e-6 ? -1 : ((R.bx[k] - c.x) * tx + (R.bz[k] - c.z) * tz) / dn; if (g <= 0 || g >= 1) continue;
-        const e = (c.x + ux * g - R.bx[k]) * R.nx[k] + (c.z + uz * g - R.bz[k]) * R.nz[k]; if (e < R.sl[k] || e > R.sh[k]) { ok = false; break; }
-      }
-      if (ok) { aimed = true; return; }
-      if (t >= 6 || look < 11) return;
-      look *= 0.82;
-    }
-  }
-  // 라인을 타는 봇의 빠르기: 굽이 · 점프 앞에서 미리 줄이고, 곧 줄여야 하면 부스터를 아낌
-  function pace(c, inp, R, s, sp) {
-    const v = (e) => R.v[Math.floor(lineU(R, s + e)) % R.n];
-    if (sp > v(sp * 0.05) * LINE.over) inp.brake = true;
-    if (c.boostT <= 0 && v(sp * LINE.bt) < LINE.bv) inp.boost = false;
-  }
 
   // ---------- 둘레의 차 비켜 가기 (봇) ----------
   // 둘레의 차마다 '그 차가 있는 옆 자리 범위(trA~trB, 길 가운데에서 왼쪽 +) · 얼마나 신경 쓸지(trW, 0~1) · 어디 있는지(trK)'를 모은 뒤 pickLane이 갈 줄을 고름.
@@ -1572,17 +1431,6 @@
       const qi = q.hi >= 0 ? q.hi : ci;
       addCar(ds, q.d, q.lk ? NaN : q.ln, q.vx * T.nx[qi] + q.vz * T.nz[qi] - myVl, q, sp, c.d);
     }
-  }
-  // 슬립스트림 노리기 (종말 봇): 앞이 곧은 길이고 바로 앞(4~22m)에 나만큼 빠른 차가 있으면 그 차 뒤로 줄을 옮김. 걸려서 빨라지면 pickLane이 옆줄로 빼서 앞지름
-  function slipLane(c, T, R, cars, sp, lane) {
-    if (sp < 25 || c.drift || Math.abs(wrap(lineYaw(R, c.s + 20 + sp * 1.5) - lineYaw(R, c.s))) > 0.25) return lane;
-    let best = 22, to = lane;
-    for (let i = 0; i < cars.length; i++) {
-      const q = cars[i]; if (!q || q === c || !solid(q) || Math.abs((q.y || 0) - c.y) > 2 || !(Math.abs(q.d - c.d) < 7)) continue;
-      let ds = q.s - c.s; if (!T.open) { if (ds < -T.len / 2) ds += T.len; else if (ds > T.len / 2) ds -= T.len; }
-      if (ds > 4 && ds < best && Math.hypot(q.vx, q.vz) > sp - 4) { best = ds; to = q.d; }
-    }
-    return to;
   }
   // 지름길 위: 내 차 기준 앞 · 왼쪽 거리로 봄 (지름길은 짧고 곧음). d: 지름길 가운데에서 내 자리
   function trafficLocal(c, cars, sp, d) {
@@ -1630,44 +1478,35 @@
     return best;
   }
   const AUTO = { look0: 10, look1: 0.5, gain: 2.4, on: 0.35, off: 0.22, hold: 0.2, vBrake: 99, bBrake: 2.2, cliff: 2.2, jump: 2.6, dragErr: 0.06, dragRoom: 2.5 }; // jump: 점프대 앞뒤에서 벽에서 더 떨어지는 거리 (m) // cliff: 낭떠러지 쪽 가장자리에서 더 떨어지는 거리 (m). dragErr: 가려는 쪽이 드리프트 쪽으로 이만큼 넘게 남아 있으면 끌기를 이어 감, dragRoom: 바깥쪽 벽까지 이만큼(m)은 남아 있어야 끌기
-
-  const AUTO_LINE = Object.assign({}, AUTO, { look0: 9.5, look1: 0.35, gain: 4, on: 0.2, off: 0.14 }); // 라인을 타는 봇: 라인이 이미 부드러워서 더 가까이 보고 더 꺾음. 드리프트도 더 일찍 걸고 끝까지 돌림 (게이지가 더 참)
-
   // ---------- 봇 (서버 · 혼자 연습 · 검사 도구가 같이 씀) ----------
-  // 실력: 최고 속도 비율(1보다 크면 사람보다 빠름), 게이지가 차는 배율, 지름길 · 출발 부스터를 쓰는지.
-  // 봇마다 달리는 줄과 속도를 조금씩 다르게. 실력이 높을수록 가운데 줄(가장 빠른 줄)에 가깝게 달림
-  // risk: 기차 · 셔터 앞에서 '먼저 지나갈 수 있다'고 무리하는 정도 (무리하다가 깔려서 납작해질 수 있음. 실력이 높을수록 안 함)
-  // ib · drag: 드리프트를 놓은 뒤 순간 부스터 · 끌기를 하는 확률 (드리프트마다 정함. 실력이 높을수록 자주)
+  // 봇의 차는 어느 실력이든 사람과 똑같음 (최고 속도 · 가속 · 게이지에 이득 없음). 운전은 학습한 신경망이 하고(botbrain.js), 실력은 '손과 기술'의 차이로만 나눔:
+  //  lag: 본 것에 늦게 반응함 (1 = 1/15초)   hold: 이만큼에 한 번만 새로 정함 (1 = 1초에 15번)   sloppy: 어림이 어긋나는 정도 (m)
+  //  rest: 드리프트를 하고 나서 다음 드리프트까지 쉬는 시간 (초)   save: 부스터를 묵혔다 쓰는 시간 (초)   care: 굽이 앞에서 미리 브레이크를 밟는 정도 (m/s)
+  //  risk: 건널목에서 기차가 걸리겠는데도 무리해서 지나가려는 비율 (1 = 기다리지 않고 스스로 어림해서 지나감. 가장 센 봇)
+  //  noDrag: 끌기를 못 함   noIb: 순간 부스터를 못 함   noSnake: 곧은 길에서는 드리프트를 안 함   cut: 빠른 지름길로 가는 봇의 비율   start: 출발 부스터 (2 딱 맞춤, 1 조금 어긋남, 0 못 함)
   const BOT = {
-    LANES: [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5],
     LEVELS: [
-      { name: '쉬움', speed: 0.93, gauge: 1, cut: 0, start: 1, lane: 1, dodge: 1.1, risk: 0.5, ib: 0.15, drag: 0 }, // 바나나를 잘 못 피함
-      { name: '보통', speed: 1.0, gauge: 1.3, cut: 0.5, start: 2, lane: 0.8, dodge: 1.6, risk: 0.35, ib: 0.5, drag: 0.3 }, // 사람과 같은 차, 절반은 지름길
-      { name: '어려움', speed: 1.07, gauge: 1.8, cut: 1, start: 2, lane: 0.6, dodge: 2.2, risk: 0.2, ib: 0.8, drag: 0.6 }, // 조금 더 빠른 차, 모두 지름길
-      { name: '최강', speed: 1.13, gauge: 2.5, cut: 1, start: 2, lane: 0.4, dodge: 2.2, risk: 0.1, ib: 0.9, drag: 0.8 },
-      { name: '지옥', speed: 1.19, gauge: 3.5, cut: 1, start: 2, lane: 0.3, dodge: 2.4, risk: 0, ib: 0.95, drag: 0.9 },
-      { name: '신', speed: 1.25, gauge: 5, cut: 1, start: 2, lane: 0.2, dodge: 2.4, risk: 0, ib: 1, drag: 1 },
-      { name: '초월', speed: 1.24, gauge: 6, cut: 1, start: 2, lane: 0.2, dodge: 2.4, risk: 0, ib: 1, drag: 1, line: 1 }, // 차는 신과 거의 같은데 레이싱 라인을 탐 (raceLine)
-      { name: '종말', speed: 1.42, gauge: 7, cut: 1, start: 2, lane: 0.2, dodge: 2.4, risk: 0, ib: 1, drag: 1, line: 1, draft: 1 }, // 레이싱 라인 + 더 빠른 차 + 곧은 길에서는 앞차 바람길로 들어감
+      { name: '쉬움', start: 0, cut: 0, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 20, save: 99, care: 9, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '보통', start: 0, cut: 0.4, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 12, save: 30, care: 4, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '어려움', start: 1, cut: 0.7, ai: { risk: 0.3, lag: 2, hold: 2, sloppy: 0.6, rest: 7, save: 14, care: 1, noDrag: 1, noSnake: 1 } },
+      { name: '최강', start: 1, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 5, save: 8, noSnake: 1 } },
+      { name: '지옥', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 3, save: 4.5, noSnake: 1 } },
+      { name: '신', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 1.8, save: 2.5, noSnake: 1 } },
+      { name: '초월', start: 2, cut: 1, ai: { risk: 0.3, lag: 1, hold: 1, sloppy: 0.4, rest: 1.2, save: 1.8 } },
+      { name: '종말', start: 2, cut: 1, ai: { } },
     ],
-    // slot: 봇 번호 (0부터). fork: 길이가 같은 갈림길에서 봇의 절반은 본 코스, 절반은 다른 길로 감. dodge: 바나나를 피하는 폭. easy: 멀리 돌아가는 쉬운 길로 감 (쉬움 · 보통 봇의 절반)
-    config(slot, level) {
-      const base = BOT.LEVELS[level] || BOT.LEVELS[1], jitter = 1 - ((slot * 37) % 5) * 0.008;
-      return { speed: base.speed * jitter, gauge: base.gauge, start: base.start, drive: { lane: BOT.LANES[slot % BOT.LANES.length] * base.lane, cut: base.cut >= 1 || (base.cut > 0 && slot % 2 === 0), fork: slot % 2, easy: base.cut < 1 && slot % 2 === 1, dodge: base.dodge, risk: base.risk, ib: base.ib, drag: base.drag, line: base.line, draft: base.draft } };
+    brain: null, // botbrain.js가 불리면 { agent, drive }를 넣음. 없으면 규칙으로 짠 옛 운전(script)으로 달림
+    // slot: 봇 번호 (0부터). 같은 실력이라도 봇마다 가는 길(갈림길 · 섬 사이)이 조금씩 다름
+    cutOf(slot, level) { return (slot * 0.618 + 0.3) % 1 < (BOT.LEVELS[level] || BOT.LEVELS[1]).cut; }, // 지름길로 가는 봇인지
+    config(slot, level, rnd) { // rnd: 봇의 어림이 어긋나는 난수 (시험 도구가 같은 판을 다시 달리게 할 때)
+      const b = BOT.LEVELS[level] || BOT.LEVELS[1], cut = BOT.cutOf(slot, level);
+      return { start: b.start, drive: { cut, fork: slot % 2, ai: BOT.brain ? BOT.brain.agent(Object.assign({ slot, cut }, rnd ? { rnd } : null, b.ai)) : null } };
     },
   };
-  // 봇의 실력만큼 빠르기 · 게이지 맞추기 (step 바로 뒤에 부름). go: 경기 중(출발 뒤 · 완주 전)
-  function botPace(c, inp, cfg, go) {
-    const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0) + c.tow + (c.exOn ? P.EX_V : 0); // (카트 종류의 최고 속도 × 실력)
-    if (c.rail || (c.air && c.toss < 0)) { /* 자동 이동 레일 위 · 발사대에서 날아가는 동안은 실력과 상관없이 그대로 (늦추면 건너편에 못 닿음) */ }
-    else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - (c.boostT > 0 || c.padT > 0 ? 2 : 0.8) * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함. 부스터 · 발판으로 빨라지는 중이면 브레이크까지)
-    else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
-    else if (cfg.speed > 1 && go && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * P.H / sp; c.vx *= k; c.vz *= k; } // 실력만큼 더 빠르게 (건널목 · 셔터 앞에 서는 중에는 빼고)
-    if (cfg.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (cfg.gauge - 1) * P.H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } } // 게이지가 더 빨리 참
-  }
 
   // 예전 화면을 위한 빈 함수: 연타 부스터(PR #21에서 없앰)를 부르던 혼자 연습 · 게임 화면이 폰에 저장된 채로 열려 새 kart.js와 섞여도 오류로 봇이 멈추지 않게 (늘 '안 됨')
   function tapBoost() { return false; }
+  function botPace() {} // (마찬가지: 봇의 차를 실력만큼 빠르게 하던 것. 이제 봇의 차는 사람과 똑같음)
 
   // 한 기계가 둘 다 계산하는 두 차의 충돌 (서버 · 혼자 연습의 봇끼리). collide와 같은 식이지만 두 차를 모두 바로 옮기고 둘 다 살짝 돎.
   // 레일 위 · 떨어지는 중 · 복귀 직후(깜빡임)인 차는 지나감 (폰 화면의 collide와 같음)
@@ -1696,5 +1535,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });

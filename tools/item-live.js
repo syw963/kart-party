@@ -14,12 +14,12 @@ let srv = null;
   await host.evaluate(([id, laps]) => { const s = window.__host.send; s({ t: 'track', id }); s({ t: 'laps', n: laps }); s({ t: 'bots', n: 5 }); s({ t: 'botlevel', v: 1 }); }, [id, laps]);
   await host.click('#mitem'); await wait(500); if (dir) { await host.screenshot({ path: dir + '/live-lobby.png' }); await phones[0].screenshot({ path: dir + '/live-phone-lobby.png' }); }
   await host.evaluate(() => { window.__n = {}; const f = window.__host.send; f({ t: 'start' }); });
-  const drive = (p) => p.evaluate(async () => { // 차를 봇처럼 몲 (3D는 안 그림: 이 컴퓨터에는 그래픽 카드가 없어서 느림)
+  const drive = async (p) => { await p.addScriptTag({ url: '/botnet.js' }); await p.addScriptTag({ url: '/botbrain.js' }); return p.evaluate(async () => { // 차를 봇처럼 몲 (3D는 안 그림: 이 컴퓨터에는 그래픽 카드가 없어서 느림)
     for (let k = 0; k < 200; k++) { const d = window.__game && window.__game.debug(); if (d && d.running && d.api && d.me) break; await new Promise((r) => setTimeout(r, 50)); }
-    const d = window.__game.debug(), cfg = Kart.BOT.config(6, 2); let on = false, sx = 0, sz = 0, at = 0; cfg.gauge = 1; window.__render = window.__render || d.renderer.render; d.renderer.render = () => {}; window.__sent = {};
+    const d = window.__game.debug(), cfg = Kart.BOT.config(6, 2); let on = false, sx = 0, sz = 0, at = 0; window.__render = window.__render || d.renderer.render; d.renderer.render = () => {}; window.__sent = {};
     const send = d.api.send; d.api.send = (m) => { if (m.t === 'use') window.__sent[m.k] = (window.__sent[m.k] || 0) + 1; else if (m.t === 'touch') window.__sent.touch = (window.__sent.touch || 0) + 1; send(m); };
-    d.api.auto = { before(c, inp, T) { if (!inp.go) return; if (!on) { on = true; } inp.boost = inp.boost && c.boosters > 0; const b = inp.boost; Kart.autoDrive(c, inp, T, cfg.drive); inp.boost = b; }, after(c, inp) { if (!inp.go) return; Kart.botPace(c, inp, cfg, true); const t = performance.now(); if (Math.hypot(c.x - sx, c.z - sz) > 5 || c.fallT > 0 || inp.hold) { sx = c.x; sz = c.z; at = t; } else if (t - at > 4000) { at = t; window.__game.reset(); } } };
-  });
+    d.api.auto = { before(c, inp, T) { if (!inp.go) return; if (!on) { on = true; } inp.boost = inp.boost && c.boosters > 0; const b = inp.boost; Kart.autoDrive(c, inp, T, cfg.drive); inp.boost = b; }, after(c, inp) { if (!inp.go) return; const t = performance.now(); if (Math.hypot(c.x - sx, c.z - sz) > 5 || c.fallT > 0 || inp.hold) { sx = c.x; sz = c.z; at = t; } else if (t - at > 4000) { at = t; window.__game.reset(); } } };
+  }); };
   await Promise.all(phones.map(drive));
   const look = (p) => p.evaluate(() => { const d = window.__game.debug(), s = d.items; return { phase: d.phase, fin: d.finished, lap: d.ps && d.ps.lap, s: d.me ? Math.round(d.me.s) : null, slots: s.slots.map((q) => q.k + (q.n > 1 ? '×' + q.n : '')), drops: s.drops.length, gone: s.gone.filter((g) => g > d.srvNow()).length, seq: s.seq, sent: window.__sent, item: s.on }; });
   let reloaded = false, shot = 0; const t0 = Date.now();
