@@ -2,7 +2,7 @@
 //   node tools/ai/balance.js karts [코스id...]    카트 5종을 같은 솜씨로 몰 때 '기본' 대비 완주 시간 차(%), 코스마다 가장 빠른 카트
 //   node tools/ai/balance.js skills [코스id...]   기능 하나를 못 쓰게 했을 때 늦어지는 정도(%) = 그 기능의 이득
 //   node tools/ai/balance.js pack [코스id...]     종류를 섞은 8대가 부딪히며 달린 평균 등수
-//   LV=0,1,2  솜씨(잘하는 봇 · 기술을 거의 안 쓰는 봇 · 기술은 다 쓰지만 손이 느린 봇)   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에
+//   LV=0,1,2  솜씨(잘하는 봇 · 기술을 거의 안 쓰는 봇 · 기술은 다 쓰지만 손이 느린 봇)   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에   ONLY='순간 부스터,끌기'  그 기능만
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P;
@@ -25,8 +25,8 @@ function job(m) {
   const o = Object.assign({}, LVS[m.lv], S || {}); delete o.set; if (o.add) { for (const k in o.add) o[k] = (o[k] || 0) + o.add[k]; delete o.add; } const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
 }
 if (!isMainThread) { if (workerData === 'balance') parentPort.on('message', (m) => { if (!m) process.exit(0); parentPort.postMessage({ m, r: job(m) }); }); return; }
-const args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().filter((x) => !x.drill).map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();
-for (const id of IDS) for (const lv of LV) for (let run = 0; run < RUNS; run++) { if (mode === 'karts') for (let kt = 0; kt < NT; kt++) todo.push({ mode, id, lv, run, kt }); else if (mode === 'skills') SKILLS.forEach((_, sk) => { if (!(lv === 1 && (sk === 1 || sk === 2 || sk === 3))) todo.push({ mode, id, lv, run, sk }); }); else todo.push({ mode, id, lv, run }); }
+const ONLY = process.env.ONLY && process.env.ONLY.split(','), args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().filter((x) => !x.drill).map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();
+for (const id of IDS) for (const lv of LV) for (let run = 0; run < RUNS; run++) { if (mode === 'karts') for (let kt = 0; kt < NT; kt++) todo.push({ mode, id, lv, run, kt }); else if (mode === 'skills') SKILLS.forEach((q, sk) => { if ((!ONLY || !sk || ONLY.includes(q[0].split('(')[0])) && !(lv === 1 && (sk === 1 || sk === 2 || sk === 3))) todo.push({ mode, id, lv, run, sk }); }); else todo.push({ mode, id, lv, run }); }
 todo.sort((a, b) => Track.build(a.id).len * (Track.build(a.id).laps || 1) - Track.build(b.id).len * (Track.build(b.id).laps || 1)); // 긴 것부터 (pop)
 const n = Math.min(Number(process.env.JOBS) || os.cpus().length, todo.length); let live = n;
 for (let j = 0; j < n; j++) { const w = new Worker(__filename, { workerData: 'balance', env: process.env }), next = () => w.postMessage(todo.pop() || null); w.on('message', (q) => { got.push(q); next(); }); w.on('error', (e) => { console.error(e); process.exit(1); }); w.on('exit', () => { if (--live === 0) end(); }); next(); }

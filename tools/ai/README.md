@@ -32,4 +32,4 @@ cp /tmp/run1/last.npz tools/ai/model.npz                                        
 
 ## 난이도
 
-차는 모두 같고 `public/kart.js`의 `BOT.LEVELS`에서 '손과 기술'만 다르게 해요: 반응이 늦음(`lag`) · 손이 느림(`hold`) · 어림이 어긋남(`sloppy`) · 못 쓰는 기술(`noDrag` · `noIb` · `noSnake`) · 드리프트 사이에 쉬는 초(`rest`) · 다 모은 부스터를 묵히는 초(`save`) · 굽이 앞에서 미리 줄이는 정도(`care`). 학습할 때 이런 봇들도 섞어서 배우게 해서, 숫자만 바꾸면 다시 학습하지 않아도 돼요.
+차는 모두 같고 `public/kart.js`의 `BOT.LEVELS`에서 '손과 기술'만 다르게 해요: 반응이 늦음(`lag`) · 손이 느림(`hold`) · 어림이 어긋남(`sloppy`) · 못 쓰는 기술(`noDrag` · `noIb` · `noSnake`) · 드리프트 사이에 쉬는 초(`rest`) · 다 모은 부스터를 묵히는 초(`save`) · 굽이 앞에서 미리 줄이는 정도(`care`) · 건널목에서 무리하는 비율(`risk`). 벽 없는 직각 굽이가 앞에 있으면(`botbrain.js` `tight`) `lag` · `hold` · `rest`를 잠깐 풀어 줘요. 안 그러면 쉬운 봇이 같은 굽이에서 떨어지기만 되풀이해요. 학습할 때 이런 봇들도 섞어서 배우게 해서, 숫자만 바꾸면 다시 학습하지 않아도 돼요.
