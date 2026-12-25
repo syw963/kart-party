@@ -333,7 +333,6 @@
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
     if (A.noDrag && c.drag && st * c.dd > 0.5) st = 0;
-    if (!dr) A.lk = 0; else if (c.drift && c.driftT > P.DRIFT_MAX_T - 0.04) A.lk = 1; if (A.lk) dr = false; // 너무 오래 누르면 감기므로 놓았다가 다시 누름 (예전에는 저절로 풀렸고, 그렇게 배웠음)
     if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
