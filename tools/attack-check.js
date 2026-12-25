@@ -9,8 +9,8 @@ const ids = require.main !== module ? [] : process.argv.slice(2).length ? proces
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // 봇이 사람 버튼으로 한 판. wild: 가끔 마구 눌러서 벽 · 추락 · 복귀도 섞음
-function drive(id, kt, wild) {
-  const T = Track.build(id), laps = T.p2p ? 1 : T.laps || Track.meta(id).laps, A = Attack.recorder(T, kt, laps, 0), R = A.R, c = R.c, inp = Kart.newInput(), rnd = rng(7 + kt), o = { lane: 0, ib: 1, drag: 1, cut: true };
+function drive(id, kt, wild, seed = 7) {
+  const T = Track.build(id), laps = T.p2p ? 1 : T.laps || Track.meta(id).laps, A = Attack.recorder(T, kt, laps, 0), R = A.R, c = R.c, inp = Kart.newInput(), rnd = rng(seed + kt), o = { lane: 0, ib: 1, drag: 1, cut: true };
   let stuck = { x: c.x, z: c.z, n: 0 }, mad = 0, mb = Attack.NONE;
   for (let n = 0; n < 120 * 60 * 12; n++) {
     inp.go = true; const w = T.now, z = T.t0, g = T.banGone; T.now = Attack.GO + n * Attack.MS; T.t0 = Attack.GO; T.banGone = R.ban; Kart.autoDrive(c, inp, T, o); T.now = w; T.t0 = z; T.banGone = g;
@@ -21,6 +21,16 @@ function drive(id, kt, wild) {
     if (A.step(b)) return { T, run: A.done(0) };
   }
   return { T, run: null };
+}
+// 달리는 내내(지름길 안 · 공중에서도) 복귀를 누른다면 어디로 가는지: 조금 전까지 실제로 달린 길에서 얼마나 떨어진 곳인지의 최댓값 (멀면 복귀로 앞질러 갈 수 있음)
+function resets(id) {
+  const T = Track.build(id), R = Attack.open(T, 0, T.p2p ? 1 : 1), inp = R.inp, c = R.c, o = { lane: 0, ib: 1, drag: 1, cut: true }, trail = []; let max = 0, n = 0, at = null;
+  for (let k = 0; k < 120 * 200 && R.fin == null; k++) {
+    Attack.live(R, () => { inp.go = true; Kart.autoDrive(c, inp, T, o); }); Attack.judge(R, c.x, c.z, c.y); if (k % 12 === 0) { Kart.markRoad(c, T, R.road); }
+    trail.push(c.x, c.z); if (trail.length > 2 * 120 * 25) trail.splice(0, 2400);
+    if (k % 30 === 0 && k > 240 && Attack.canReset(R)) { const m = Object.assign({}, R.road); Kart.markRoad(c, T, m); const q = Kart.comeback(c, T, m); let d = 1e9; for (let i = 0; i < trail.length; i += 2) d = Math.min(d, Math.hypot(trail[i] - q.x, trail[i + 1] - q.z)); n++; if (d > max) { max = d; at = { s: Math.round(R.s), t: +(k / 120).toFixed(1), road: m, air: c.air }; } }
+  }
+  return { max, n, at };
 }
 module.exports = { drive };
 if (require.main === module) main();
@@ -35,7 +45,7 @@ if (process.argv[2] === 'math') { // track.js의 똑같은 수학: 브라우저(
   for (const [y, x] of [[0, 1], [-0, 1], [0, -1], [-0, -1], [1, 0], [-1, 0], [0, 0], [-0, 0], [0, -0], [-0, -0], [1, -1], [-1, -1], [1e-300, -1], [5, 1e-300]]) if (!Object.is(M.atan2(y, x), Math.atan2(y, x)) && Math.abs(M.atan2(y, x) - Math.atan2(y, x)) > 1e-15) { ok = false; console.log('✗ atan2', y, x, M.atan2(y, x), Math.atan2(y, x)); }
   console.log(worst, ok ? '맞음' : '틀림'); process.exit(ok ? 0 : 1);
 }
-const out = []; let bad = 0; const fail = (s) => { bad++; console.log('  ✗ ' + s); };
+const more = new Set(['skybell', 'kmla', 'kmla3', 'icesea', 'twindragon']), out = []; let bad = 0; const fail = (s) => { bad++; console.log('  ✗ ' + s); };
 const f = (ms) => (ms / 1000).toFixed(2);
 for (const id of ids) {
   const list = []; let line = id.padEnd(11);
@@ -60,13 +70,15 @@ for (const id of ids) {
       { const cut = Math.floor(D.C.length / 3), C = D.C.slice(0, 1).concat(D.C.slice(cut)), n = (C.length - 1) * Attack.CK; try1('앞의 1/3을 건너뜀', Object.assign({}, run, { ms: Math.round(n * Attack.MS), d: Attack.encode([n, 1], C, D.sp, D.lap) }), same); }
     }
     { const I = D.I.slice(); let k = 2 * Math.floor(I.length / 4); while (I[k] < 20) k += 2; I[k + 1] = I[k + 1] & ~3 | ((I[k + 1] & 3) + 1) % 3; try1('버튼 하나를 고침', Object.assign({}, run, { d: Attack.encode(I, D.C, D.sp, D.lap) }), true); }
-    try1('카트를 바꿔 적음', Object.assign({}, run, { kt: 4 }), true);
+    try1('카트를 바꿔 적음', Object.assign({}, run, { kt: 4 }), true); for (const same of [true, false]) try1('최고 바퀴만 줄임', Object.assign({}, run, { lap: 5000 }), same);
   }
+  // 떨어짐 · 복귀가 섞인 진짜 기록이 계산이 바뀐 뒤에도 안 버려지는지
+  if (more.has(id)) { let n = 0; for (let k = 0; k < 6; k++) { const { T, run } = drive(id, k % 5, true, 100 + k * 13); if (!run) continue; n++; for (const same of [true, false]) { const v = Attack.verify(T, run, same); if (!v.ok) fail(`${id}: 섞어 달린 진짜 기록(${k}, ${same ? '같은 판' : '다른 판'})인데 '${v.why}' ${JSON.stringify(v)}`); } } line += ` · 섞어 달린 ${n}판도 맞음`; }
+  { const r = resets(id); line += ` · 복귀 ${r.n}번 가장 앞으로 ${r.max.toFixed(1)}m`; if (r.max > 15) fail(`${id}: 복귀로 ${r.max.toFixed(0)}m 옮겨짐 (${JSON.stringify(r.at)})`); }
   console.log(line);
 }
 if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(out));
-const phys = Attack.physOf(fs.readFileSync(path.join(__dirname, '../public/kart.js'), 'utf8'), fs.readFileSync(path.join(__dirname, '../public/track.js'), 'utf8'));
-console.log(`주행 계산 표시: blue ${phys('blue')} · snow ${phys('snow')}`);
+console.log(`주행 계산 표시: blue ${Attack.phys('blue')} · snow ${Attack.phys('snow')}`);
 { const w = Attack.weekOf(Date.UTC(2026, 11, 27, 14, 59, 59)), w2 = Attack.weekOf(Date.UTC(2026, 11, 27, 15, 0, 0)); if (w2 !== w + 1) fail('월요일 0시(KST)에 주가 안 바뀜'); }
 console.log(bad ? `✗ ${bad}개 틀림` : '모두 맞음'); process.exit(bad ? 1 : 0);
 }

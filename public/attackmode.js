@@ -56,38 +56,37 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const ver = () => (Array.isArray(window.KartUpdates) ? '1.' + window.KartUpdates.length : '');
 
-  // 지금 쓰는 주행 계산의 표시 (attack.js physOf). 게임 파일을 글로 한 번 더 읽음 (방금 받은 것이라 브라우저가 들고 있음)
-  let physP = null;
-  const phys = async (id) => { try { return (await (physP || (physP = Promise.all(['kart.js', 'track.js'].map((f) => fetch(f + (window.__kpV || '')).then((r) => { if (!r.ok) throw new Error(f); return r.text(); }))).then(([a, b]) => Attack.physOf(a, b)))))(id); } catch (e) { physP = null; return ''; } };
   // 여러 화면에 나눠서 계산 (한 번에 6ms)
-  async function slow(it) { for (;;) { const until = performance.now() + 6; do { const r = it.next(); if (r.done) return r.value; } while (performance.now() < until); await wait(0); } }
+  async function slow(it) { for (;;) { const busy = on && phase === 'race', until = performance.now() + (busy ? 2 : 6); do { const r = it.next(); if (r.done) return r.value; } while (performance.now() < until); await wait(busy ? 30 : 0); } } // (달리는 중에는 아주 조금씩)
 
   // ---------- 내 기록 (이 기기에. 이름을 정했으면 그 이름 앞으로) ----------
   const mineKey = (k, wk) => 'ta/' + (Rec.user() ? Rec.user().name : '') + (wk == null ? '/a/' : '/w/') + k;
-  const mine = (k, wk) => { const r = store.get(mineKey(k, wk), null); return r && r.d && (wk == null || r.wk === wk) ? r : null; }; // wk를 주면 그 주의 것만
-  function keepMine(k, run, wk) { const was = mine(k, wk); if (was && was.ms <= run.ms) return false; store.set(mineKey(k, wk), Object.assign({}, run, wk == null ? {} : { wk })); quick.clear(); return true; }
+  const mem = new Map(), load = (q) => mem.get(q) || store.get(q, null); // mem: 이 기기에 저장하지 못한 것 (저장 공간이 없거나 막힌 브라우저: 화면을 닫을 때까지만)
+  const keep = (q, r) => { store.set(q, r); const w = store.get(q, null); if (w && w.ms === r.ms && w.up === r.up && w.phys === r.phys) mem.delete(q); else mem.set(q, r); };
+  const mine = (k, wk) => { const r = load(mineKey(k, wk)); return r && r.d && (wk == null || r.wk === wk) ? r : null; }; // wk를 주면 그 주의 것만
+  function keepMine(k, run, wk) { const was = mine(k, wk); if (was && was.ms <= run.ms) return false; keep(mineKey(k, wk), Object.assign({}, run, wk == null ? {} : { wk })); quick.clear(); return true; }
   const quick = new Map(), best = (tid) => { const k = keyOf(tid); if (!quick.has(k)) { const r = mine(k); quick.set(k, r ? r.ms : 0); } return quick.get(k); }; // 코스 단추에 보여 줄 내 최고 (매번 저장본을 다 읽지 않게)
+  const nameless = () => { const wk = weekNow(), L = []; for (const t of list) for (const w of [null, wk]) { const k = keyOf(t.id), q = 'ta/' + (w == null ? '/a/' : '/w/') + k, r = load(q); if (r && r.d && (w == null || r.wk === w)) L.push({ k, w, q, r }); } return L; }; // 이름 없이 낸 기록들
   function adopt() { // 이름을 정하기 전에 낸 기록을 그 이름 앞으로 옮김
-    const wk = weekNow();
-    for (const t of list) { const k = keyOf(t.id); for (const w of [null, wk]) { const a = 'ta/' + (w == null ? '/a/' : '/w/') + k, r = store.get(a, null); if (r && r.d && (w == null || r.wk === w)) keepMine(k, r, w); try { localStorage.removeItem('kp-practice-' + a); } catch (e) { /* 저장을 못 쓰는 브라우저 */ } } }
+    for (const { k, w, q, r } of nameless()) { keepMine(k, r, w); mem.delete(q); try { localStorage.removeItem('kp-practice-' + q); } catch (e) { /* 저장을 못 쓰는 브라우저 */ } }
     quick.clear();
   }
 
   // ---------- 순위판에서 받은 것 ----------
-  const bad = new Set(store.get('ta-bad', [])), tagOf = (e) => e.uid + '/' + e.ms; // 다시 달려 보니 가짜였던 기록: 이 기기에서 안 보여 줌
-  const good = (L) => L.filter((e) => !bad.has(tagOf(e)) && e.ms > 0 && Kart.TYPES[e.kt]);
-  const top = async (wk, k) => good(await Rec.top(wk, k, 15)).slice(0, 10);
-  const rankOf = async (wk, k, ms) => { const [n, L] = await Promise.all([Rec.rank(wk, k, ms), Rec.top(wk, k, 15)]); return Math.max(1, n - L.filter((e) => e.ms < ms && bad.has(tagOf(e))).length); }; // (걸러 낸 가짜는 빼고 셈)
+  const bad = new Set(store.get('ta-bad', [])), tagOf = (e, k) => Attack.phys(k.replace(/-\d+$/, '')) + '/' + e.uid + '/' + e.ms; // 다시 달려 보니 가짜였던 기록: 이 기기에서 안 보여 줌 (주행 계산이 바뀌면 다시 봄)
+  const good = (L, k) => L.filter((e) => !bad.has(tagOf(e, k)) && e.ms > 0 && Kart.TYPES[e.kt]);
+  const top = async (wk, k) => good(await Rec.top(wk, k, 15), k).slice(0, 10);
+  const rankOf = async (wk, k, ms) => { const [n, L] = await Promise.all([Rec.rank(wk, k, ms), Rec.top(wk, k, 15)]); return Math.max(1, n - L.filter((e) => e.ms < ms && bad.has(tagOf(e, k))).length); }; // (걸러 낸 가짜는 빼고 셈)
   // 그 순위판의 1위를 달린 데이터까지. 진짜로 달린 것인지 다시 달려 보고, 아니면 그다음 사람
   const champs = new Map();
   function champ(wk, id) {
-    const k = keyOf(id), ck = (wk == null ? 'a' : wk) + '/' + k, h = champs.get(ck); if (h && performance.now() - h.t < 60000) return h.p;
+    const k = keyOf(id), ck = (wk == null ? 'a' : wk) + '/' + k, h = champs.get(ck); if (h && performance.now() - h.t < 600000) return h.p; // (10분 동안은 다시 안 받음: 무료 저장소의 하루 한도를 아끼게)
     const p = (async () => {
       for (const e of (await top(wk, k)).slice(0, 5)) {
         const r = await Rec.get(wk, k, e.uid); if (!r) continue; // (그새 더 빠른 것으로 바뀌었으면 r이 새것)
-        const run = { ms: r.ms, lost: r.lost, lap: r.lap, laps: lapsOf(id), kt: r.kt, d: r.run }, same = r.phys === await phys(id), T = await slow(Track.buildSteps(id)), v = await slow(Attack.check(T, run, same));
-        if (v.ok) return { uid: r.uid, name: r.name, skin: r.skin, at: r.at, ver: r.ver, ms: r.ms, run, same };
-        console.warn('기록을 거름', k, r.name, r.ms, v); bad.add(tagOf(r)); store.set('ta-bad', [...bad].slice(-200));
+        const run = { ms: r.ms, lost: r.lost, lap: r.lap, laps: lapsOf(id), kt: r.kt, d: r.run }, same = r.phys === Attack.phys(id), T = await slow(Track.buildSteps(id)), v = await slow(Attack.check(T, run, same));
+        if (v.ok) return { uid: r.uid, name: r.name, skin: r.skin, at: r.at, ver: r.ver, ms: r.ms, run, same, sp: v.sp };
+        console.warn('기록을 거름', k, r.name, r.ms, v); bad.add(tagOf(r, k)); store.set('ta-bad', [...bad].slice(-200));
       }
       return null;
     })();
@@ -98,18 +97,21 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   // ---------- 기록 올리기 ----------
   // 이름을 정했고 저장소가 있으면 이번 주 · 역대 순위판에 올림. 못 올린 것은 이 기기에 남아 있다가 다음에 다시
   async function send(id) {
-    const k = keyOf(id), wk = weekNow(), out = { week: false, all: false }, ph = await phys(id);
+    const k = keyOf(id), wk = weekNow(), out = { week: false, all: false }, ph = Attack.phys(id), me = Rec.user(), gone = () => !me || !Rec.user() || Rec.user().uid !== me.uid; // gone: 그새 이름을 바꿨음
     for (const w of [wk, null]) {
-      const r = mine(k, w); if (!r || r.up) continue;
-      if (!r.phys) { r.phys = r.ver === ver() ? ph : 'old'; } // (계산 표시를 못 받은 채 달린 기록)
-      const v = await slow(Attack.check(await slow(Track.buildSteps(id)), r, r.phys === ph)); if (!v.ok) { console.warn('내 기록을 확인하지 못함', v); store.set(mineKey(k, w), Object.assign(r, { up: 2 })); out.why = v.why; continue; }
-      const did = await Rec.put(w, k, r); store.set(mineKey(k, w), Object.assign(r, { up: 1 })); if (did) out[w == null ? 'all' : 'week'] = true;
+      const q = mineKey(k, w), r = gone() ? null : mine(k, w); if (!r || r.up) continue;
+      const v = await slow(Attack.check(await slow(Track.buildSteps(id)), r, r.phys === ph)); if (!v.ok) { console.warn('내 기록을 확인하지 못함', v); keep(q, Object.assign(r, { up: 2 })); out.why = v.why; continue; }
+      if (gone()) break; const did = await Rec.put(w, k, r), now = load(q); if (now && now.ms === r.ms) keep(q, Object.assign(now, { up: 1 })); if (did) out[w == null ? 'all' : 'week'] = true;
     }
     if (out.week || out.all) champs.clear(); return out;
   }
-  async function sendAll() { for (const t of list) { const k = keyOf(t.id); if ([weekNow(), null].some((w) => { const r = mine(k, w); return r && !r.up; })) await send(t.id); } }
+  let sending = null; const sendAll = () => sending || (sending = every().finally(() => { sending = null; })); // 아직 못 올린 것을 모두
+  async function every() { if (Rec.ready && Rec.user()) for (const t of list) { const k = keyOf(t.id); if ([weekNow(), null].some((w) => { const r = mine(k, w); return r && !r.up; })) await send(t.id); } }
   // 다른 기기에서 낸 내 기록이 더 빠르면 받아 둠
-  async function pull(id) { if (!Rec.user()) return; const k = keyOf(id), r = await Rec.get(null, k, Rec.user().uid); if (r) keepMine(k, { ms: r.ms, lost: r.lost, lap: r.lap, laps: lapsOf(id), kt: r.kt, d: r.run, phys: r.phys, ver: r.ver, at: r.at, up: 1 }); }
+  async function pull(id) {
+    const u = Rec.user(), k = keyOf(id), wk = weekNow(); if (!u) return;
+    for (const w of [null, wk]) { const r = await Rec.get(w, k, u.uid); if (!Rec.user() || Rec.user().uid !== u.uid) return; if (r) keepMine(k, { ms: r.ms, lost: r.lost, lap: r.lap, laps: lapsOf(id), kt: r.kt, skin: r.skin, d: r.run, phys: r.phys, ver: r.ver, at: r.at, up: 1 }, w); }
+  }
 
   // ---------- 달리기 ----------
   let on = false, phase = '', T = null, id = '', laps = 1, epoch = 0, lost = 0, R = null, rec = null, G = null, fin = null, film = null, ghosts = [], ref = null, want = 0, level = 0, held = Attack.NONE, pulse = 0, timer = 0, before = null, state = null;
@@ -120,7 +122,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     lost(ms) { epoch += ms; if (R && !fin) lost += ms; }, reset() { want |= B.RESET; }, boost(l) { level = l; },
     time: () => (fin ? fin.ms : R ? R.n * MS + (film ? 0 : lost) : 0),
     step(c, inp) {
-      if (!inp.go) { Kart.step(c, inp, T); return; }
+      if (!inp.go && !R) { Kart.step(c, inp, T); return; } // (완주하면 go가 꺼지지만 반투명 상대는 마저 달림)
       if (!R) { if (film) { G = Attack.follow(T, film.run, film.same, S.pet | 0, c); R = G.R; } else { rec = Attack.recorder(T, c.kt, laps, S.pet | 0, c); R = rec.R; } A.ban = R.ban; }
       for (const g of ghosts) g.step();
       if (fin) { idle.go = false; Kart.step(c, idle, T); return; }
@@ -140,8 +142,8 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     result: (o) => (film ? filmEnd(o) : showEnd(o)),
   };
   // 반투명 상대: 적어 둔 기록을 다시 달림
-  function ghostRun(name, color, h) {
-    const g = { name, color, skin: h.skin | 0, on: true, done: false }, F = Attack.follow(T, h.run, h.same, 0); g.car = F.R.c; g.ps = F.R.ps; g.s = 0; g.sp = F.D.sp;
+  function ghostRun(name, color, h, tag) { // tag: 차 위의 짧은 이름표
+    const g = { name, tag, color, skin: h.skin | 0, on: true, done: false }, F = Attack.follow(T, h.run, h.same, 0); g.car = F.R.c; g.ps = F.R.ps; g.s = 0; g.sp = F.D.sp;
     g.step = () => { if (!g.done && !F.step()) g.done = true; if (g.done) { rest(g.car); return; } g.car.ev = 0; Attack.judge(F.R, g.car.x, g.car.z, g.car.y); g.s = F.R.s; };
     return g;
   }
@@ -158,33 +160,35 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     };
     return g;
   }
-  const pub = (g, i) => ({ id: i + 2, name: g.name, color: g.color, skin: g.skin, pet: null, bot: true, ghost: true, connected: true, racing: true, lap: 0, best: null, fin: null, place: null });
+  const pub = (g, i) => ({ id: i + 2, name: g.tag || g.name, color: g.color, skin: g.skin, pet: null, bot: true, ghost: true, connected: true, racing: true, lap: 0, best: null, fin: null, place: null });
   const meOf = () => (film ? { id: 1, name: film.name, color: COLORS[3], skin: film.skin | 0 } : { id: 1, name: '나', color: COLORS[0], skin: S.skin | 0 });
   const snap = () => ({ t: 'state', phase, track: id, trackName: T.name, p2p: T.p2p, drill: false, laps, settings: { bump: false, inf: false, ban: true, tow: false, basic: false, item: false }, goAt: GO, endAt: 0, now: Math.round(A.now()), players: [Object.assign({ pet: S.pet | 0, bot: false, connected: true, racing: true, lap: -1, best: null, fin: null, place: null }, meOf())].concat(ghosts.map(pub)), results: [], mine: { kt: film ? film.run.kt : S.kt | 0 } });
   const api = { snap, me: meOf, grid: () => { const g = Track.grid(T, 0); return { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: 0, kt: film ? film.run.kt : S.kt | 0, pet: S.pet | 0, item: 0 }; }, send() {}, lite: () => !!S.lite, attack: A };
 
   // 출발. o.film: 1위 영상으로 볼 기록, o.quick: 바로 다시 달리기(짧게 셈)
-  let busy = 0;
+  let busy = 0, pend = ''; // pend: 상대 기록이나 영상을 받느라 기다리는 코스
+  function cancel() { if (!pend) return; busy++; pend = ''; $('go').textContent = '출발!'; } // 기다리는 동안 다른 것을 누름
   async function start(o = {}) {
     const my = ++busy, tid = o.id || S.track; if (Track.meta(tid).drill) return;
-    clearTimeout(timer); closeBox();
+    closeBox(); pend = tid; if (!(o.quick && on)) clearTimeout(timer);
     // 고른 상대의 기록을 기다림 (대기실에서 이미 받아 뒀으면 바로. 인터넷이 느리면 3초까지만)
     let W = null, V = null; const need = !o.film && Rec.ready;
-    if (need) { const say = setTimeout(() => { if (busy === my && !on) $('go').textContent = '상대 기록 받는 중…'; }, 250); [W, V] = await Promise.all([orNull(champ(weekNow(), tid), S.gh.week ? 3000 : 400), orNull(champ(null, tid), S.gh.all ? 3000 : 400)]); clearTimeout(say); $('go').textContent = '출발!'; if (busy !== my) return; }
+    if (need) { const say = setTimeout(() => { if (busy === my && !on) $('go').textContent = '상대 기록 받는 중…'; }, 250); const was = o.quick && before && before.id === tid ? before : null, late = (b) => (was ? 300 : b ? 3000 : 400); [W, V] = await Promise.all([orNull(champ(weekNow(), tid), late(S.gh.week)), orNull(champ(null, tid), late(S.gh.all))]); clearTimeout(say); if (busy !== my) return; $('go').textContent = '출발!'; if (was) { W = W || (was.wk === weekNow() ? was.week : null); V = V || was.all; } } // (바로 다시 달릴 때는 기다리지 않고 아까 받은 것으로)
+    pend = ''; clearTimeout(timer); closeBox();
     if (on) { on = false; game.stop(); }
     id = tid; T = Track.build(id); T.routes; laps = lapsOf(id); film = o.film || null; phase = 'race'; R = rec = G = fin = null; lost = 0; want = level = pulse = 0; held = Attack.NONE; A.gap = null; A.ban = null; A.watch = film; state = null;
-    ghosts = []; ref = null; A.ghosts.clear(); const k = keyOf(id), ph = await phys(id), pb = mine(k), PB = pb && { run: pb, same: pb.phys === ph, skin: S.skin }; before = { week: W, all: V, mine: pb }; if (busy !== my) return;
+    ghosts = []; ref = null; A.ghosts.clear(); const k = keyOf(id), pb = mine(k), PB = pb && { run: pb, same: pb.phys === Attack.phys(id), skin: S.skin }; before = { id, wk: weekNow(), week: W, all: V, mine: pb };
     if (!film) {
       if (S.gh.bot) { for (const f of window.Brain ? window.Brain.prepare(T, [0], S.level) : Kart.BOT.LEVELS[S.level].line ? [() => Kart.raceLine(T, T)] : []) f(); }
       const add = (g) => { ghosts.push(g); return g; }, same = (a, b) => a && b && a.uid === b.uid && a.ms === b.ms; let gw = null, ga = null, gm = null, gb = null; const me = Rec.user();
       try {
-        if (S.gh.week && W) gw = add(ghostRun('이번 주 1등 ' + W.name, COLORS[3], W));
-        if (S.gh.all && V && !(gw && same(W, V))) ga = add(ghostRun('역대 1등 ' + V.name, COLORS[4], V));
+        if (S.gh.week && W) gw = add(ghostRun('이번 주 1등 ' + W.name, COLORS[3], W, '1등 ' + W.name));
+        if (S.gh.all && V && !(gw && same(W, V))) ga = add(ghostRun('역대 1등 ' + V.name, COLORS[4], V, '역대 ' + V.name));
         if (S.gh.mine && PB && !((gw && me && W.uid === me.uid && W.ms === pb.ms) || (ga && me && V.uid === me.uid && V.ms === pb.ms))) gm = add(ghostRun('내 최고', COLORS[6], PB));
         if (S.gh.bot) gb = add(ghostBot(S.level, S.kt | 0));
       } catch (e) { console.warn('반투명 상대를 못 세움', e); }
       // 구간마다 견줄 기록: 이번 주 1등 → 역대 1등 → 내 최고 → 봇 (반투명으로 안 세웠어도 받아 둔 것이 있으면)
-      const spOf = (h) => { try { return Attack.decode(h.run.d).sp; } catch (e) { return []; } };
+      const spOf = (h) => { if (h.sp) return h.sp; try { return Attack.decode(h.run.d).sp; } catch (e) { return []; } };
       ref = W ? { name: '1등보다', sp: spOf(W) } : V ? { name: '역대 1등보다', sp: spOf(V) } : PB ? { name: '내 최고보다', sp: spOf(PB) } : gb ? { name: '봇보다', sp: gb.sp } : null;
     }
     ghosts.forEach((g, i) => A.ghosts.set(i + 2, g));
@@ -199,9 +203,8 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   }
   async function save(f) { // 이 기기에 남기고, 될 때 저장소에 올림
     const k = keyOf(id), tid = id, wk = weekNow(), my = busy, was = before.mine, s = state = { pb: !was || f.ms < was.ms, was, text: '' };
-    const run = Object.assign({}, f, { ver: ver(), at: Rec.now(), skin: S.skin | 0, phys: '' }), a = keepMine(k, run), w = keepMine(k, run, wk), ph = await phys(tid);
-    if (ph) for (const q of [a && null, w && wk]) { if (q === false) continue; const r = mine(k, q); if (r && r.ms === f.ms) { r.phys = ph; store.set(mineKey(k, q), r); } }
-    if (!Rec.ready) s.text = '기록은 이 기기에 저장돼요. 모두의 순위는 준비 중이에요';
+    const run = Object.assign({}, f, { ver: ver(), at: Rec.now(), skin: S.skin | 0, phys: Attack.phys(tid) }), a = keepMine(k, run), w = keepMine(k, run, wk), lose = (a && mem.has(mineKey(k))) || (w && mem.has(mineKey(k, wk)));
+    if (!Rec.ready) s.text = lose ? '이 기기에 저장할 수 없어서, 화면을 닫으면 기록이 사라져요' : '기록은 이 기기에 저장돼요. 모두의 순위는 준비 중이에요';
     else if (!Rec.user()) { s.text = w ? '이름을 정하면 이 기록을 순위에 올릴 수 있어요' : ''; s.ask = w; }
     else await upload(tid, my, s, w);
     again(my);
@@ -209,7 +212,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   const again = (my) => { if (busy === my && on && phase === 'result') { tell(snap()); bar(); } }; // 결과 상자를 새로 그림
   async function upload(tid, my, s, fresh) { // fresh: 이번 주 내 기록을 고침
     const k = keyOf(tid), wk = weekNow(); s.ask = false; if (fresh) { s.text = '순위에 올리는 중…'; again(my); }
-    try { if (fresh) { const r = await send(tid); s.text = r.why ? '기록을 확인하지 못해서 순위에는 안 올렸어요' : ''; } const m = mine(k, wk); if (m) s.rank = await rankOf(wk, k, m.ms); }
+    try { if (fresh) { const r = await send(tid); s.text = r.why ? '기록을 확인하지 못해서 순위에는 안 올렸어요' : ''; } const m = await Rec.mine(wk, k); if (m) s.rank = await rankOf(wk, k, m.ms); } // (순위판에 있는 내 것으로: 다른 폰에서 더 빨리 달렸을 수 있음)
     catch (e) { s.ask = e.code === 'who'; if (fresh) s.text = s.ask ? '이름과 비밀번호를 다시 넣으면 순위에 올려요' : '지금은 못 올렸어요 (' + e.message + '). 다음에 저절로 다시 올려요'; }
   }
   // 결과 상자 (game.js의 오른쪽 상자)
@@ -226,18 +229,19 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   function bar() {
     const b = $('tabar'); b.textContent = ''; b.hidden = false;
     if (film) { const f = film; b.append(btn('', '이 기록과 겨루기', () => { S.gh[f.wk == null ? 'all' : 'week'] = true; redraw(true); start({ id }); }), btn('alt', '다시 보기', () => start({ id, film: f })), btn('alt', '닫기', toLobby)); return; }
-    b.append(btn('', '다시 달리기', () => start({ id, quick: true })), state && state.ask ? btn('alt', '이름 정하기', () => nameBox(() => { const my = busy; upload(id, my, state, true).then(() => again(my)); })) : btn('alt', '트랙 레코드', () => boardBox(true, id)), btn('alt', '코스 고르기', toLobby));
+    b.append(btn('', '다시 달리기', () => start({ id, quick: true })), state && state.ask ? btn('alt', '이름 정하기', () => nameBox(() => { const my = busy; return upload(id, my, state, true).then(() => again(my)); })) : btn('alt', '트랙 레코드', () => boardBox(true, id)), btn('alt', '코스 고르기', toLobby));
   }
-  function stop() { busy++; clearTimeout(timer); closeBox(); if (on) { on = false; game.stop(); } phase = ''; R = rec = G = fin = film = null; ghosts = []; A.ghosts.clear(); A.watch = null; $('tabar').hidden = $('redo').hidden = true; $('go').textContent = '출발!'; }
+  function stop() { busy++; pend = ''; clearTimeout(timer); closeBox(); if (on) { on = false; game.stop(); } phase = ''; R = rec = G = fin = film = null; ghosts = []; A.ghosts.clear(); A.watch = null; $('tabar').hidden = $('redo').hidden = true; $('go').textContent = '출발!'; }
 
   // ---------- 창 (순위 · 이름) ----------
-  let box = null, boxDone = null;
-  function closeBox() { if (!box) return; box.remove(); box = null; $('lobby').inert = false; document.body.style.overflow = ''; const f = boxDone; boxDone = null; if (f) f(); }
+  let box = null;
+  function closeBox() { if (!box) return; box.remove(); box = null; $('lobby').inert = false; document.body.style.overflow = ''; }
+  const shut = () => { cancel(); closeBox(); }; // 사람이 창을 닫음 (받던 영상도 그만)
   function openBox(cls, title, small) {
-    closeBox(); box = el('div', 'tabox' + (cls ? ' ' + cls : '')); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.tabIndex = -1; const b = el('div', 'box'), hd = el('div', 'hd'), h = el('h2', '', title), s = el('small', '', small || ''); h.append(s); hd.append(h, Object.assign(btn('x', '×', closeBox), { ariaLabel: '닫기' })); b.append(hd); box.append(b);
-    const me = box; box.onclick = (e) => { if (e.target === me) closeBox(); }; document.body.appendChild(box); $('lobby').inert = true; document.body.style.overflow = 'hidden'; box.focus({ preventScroll: true }); return { b, h, s };
+    cancel(); closeBox(); box = el('div', 'tabox' + (cls ? ' ' + cls : '')); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.tabIndex = -1; const b = el('div', 'box'), hd = el('div', 'hd'), h = el('h2', '', title), s = el('small', '', small || ''); h.append(s); hd.append(h, Object.assign(btn('x', '×', shut), { ariaLabel: '닫기' })); b.append(hd); box.append(b);
+    const me = box; box.onclick = (e) => { if (e.target === me) shut(); }; document.body.appendChild(box); $('lobby').inert = true; document.body.style.overflow = 'hidden'; box.focus({ preventScroll: true }); return { b, h, s };
   }
-  window.addEventListener('keydown', (e) => { if (!box) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeBox(); } }, true); // (창이 떠 있을 때 누른 키가 뒤의 출발 · 나가기로 안 가게)
+  window.addEventListener('keydown', (e) => { if (!box) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); shut(); } }, true); // (창이 떠 있을 때 누른 키가 뒤의 출발 · 나가기로 안 가게)
 
   // 이번 주(week) · 역대 트랙 레코드 창
   function boardBox(week, first) {
@@ -250,14 +254,15 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
       nm.textContent = nameOf(tid); nm.append(el('small', '', lapText(tid)));
       if (week) { const a = Attack.weekStart(wk), left = Attack.weekStart(wk + 1) - Rec.now(), h = Math.floor(left / 36e5); o.s.textContent = day(a) + ' ~ ' + day(a + 6 * 864e5) + ' · 월요일 0시에 새로 시작 (' + (h >= 24 ? Math.floor(h / 24) + '일 ' + (h % 24) + '시간' : h >= 1 ? h + '시간' : '1시간도 안') + ' 남음)'; } else o.s.textContent = '지금까지의 모든 기록 · 게임이 바뀌면 옛 기록이 더 빠를 수 있어서 날짜와 ver를 같이 적어요';
       ft.textContent = ''; ft.append(btn('tab big', week ? '역대 트랙 레코드' : '이번 주 트랙 레코드', () => boardBox(!week, tid)));
-      const film = btn('tab big hot', '▶ 1위 영상', () => watch(week, tid)); film.disabled = true; ft.prepend(film);
+      const film = btn('tab big hot', '▶ 1위 영상', () => { film.textContent = '받는 중…'; watch(week, tid); }); film.disabled = true; ft.prepend(film);
       const msg = (t) => { L.textContent = ''; L.append(el('div', 'msg', t)); };
       if (!Rec.ready) { const m = mine(k, wk); msg('모두의 기록을 모으는 저장소가 아직 준비 중이에요.' + (m ? ' 지금 내 기록은 ' + fmt(m.ms) + '이에요.' : '')); return; }
       msg('불러오는 중…');
       try {
-        const [E, last] = await Promise.all([top(wk, k), week ? top(wk - 1, k).catch(() => []) : []]); if (!ok()) return; L.textContent = ''; const u = Rec.user();
+        const [E, last] = await Promise.all([top(wk, k), week ? champ(wk - 1, tid).catch(() => null) : null]), n0 = bad.size; if (!ok()) return; L.textContent = ''; const u = Rec.user();
         E.forEach((e, i) => L.append(line(e, i + 1, u && e.uid === u.uid, wk, k, draw))); if (!E.length) msg(week ? '이번 주에는 아직 아무도 안 달렸어요. 첫 1위가 되어 보세요!' : '아직 기록이 없어요. 첫 기록을 남겨 보세요!'); film.disabled = !E.length;
-        if (last.length) { const p = el('div', 'r'), n = el('span', 'n', '지난주 1위 ' + last[0].name); p.append(n, el('em', '', fmt(last[0].ms))); L.append(p); }
+        if (last) { const p = el('div', 'r'); p.append(el('span', 'n', '지난주 1위 ' + last.name), el('em', '', fmt(last.ms))); if (Rec.admin()) p.append(wipe(last, wk - 1, k, draw)); L.append(p); }
+        champ(wk, tid).then(() => { if (bad.size !== n0 && ok()) draw(); }, () => { /* 못 받음 */ }); // (1위가 진짜로 달린 것인지 뒤에서 확인하고, 가짜면 빼고 다시 그림)
         if (u && !E.some((e) => e.uid === u.uid)) { const m = await Rec.get(wk, k, u.uid); if (m) { const n = await rankOf(wk, k, m.ms); if (ok()) L.append(line(m, n, true, wk, k, draw)); } }
       } catch (e) { if (ok()) msg(e.message); }
     }
@@ -266,12 +271,13 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   function line(e, n, me, wk, k, again) {
     const r = el('div', 'r' + (me ? ' me' : '') + (n === 1 ? ' first' : '')), K = Kart.typeOf(e.kt), nm = el('span', 'n', e.name); if (e.kt) { const u = el('u', '', K.short); u.style.color = K.color; nm.append(u); }
     nm.append(el('small', '', [/-1$/.test(k) ? '' : '최고 바퀴 ' + fmt(e.lap), wk == null && e.at ? day(e.at) : '', wk == null && e.ver ? 'ver ' + e.ver : ''].filter(Boolean).join(' · '))); r.append(el('b', '', n), nm, el('em', '', fmt(e.ms)));
-    if (Rec.admin()) { const d = btn('del', '지우기', async () => { if (d.textContent !== '정말?') { d.textContent = '정말?'; return; } d.disabled = true; try { await Rec.remove(wk, k, e.uid); champs.clear(); again(); } catch (x) { d.textContent = '안 됨'; } }); r.append(d); }
+    if (Rec.admin()) r.append(wipe(e, wk, k, again));
     return r;
   }
+  function wipe(e, wk, k, again) { const d = btn('del', '지우기', async () => { if (d.textContent !== '정말?') { d.textContent = '정말?'; return; } d.disabled = true; try { await Rec.remove(wk, k, e.uid); champs.clear(); again(); } catch (x) { d.textContent = '안 됨'; } }); return d; } // (관리자 이름으로 들어왔을 때만)
   async function watch(week, tid) {
-    if (window.Sfx) window.Sfx.unlock(); const wk = week ? weekNow() : null, my = ++busy; let h = null, why = '';
-    try { h = await champ(wk, tid); } catch (e) { why = e.message; } if (busy !== my) return;
+    if (window.Sfx) window.Sfx.unlock(); const wk = week ? weekNow() : null, my = ++busy; pend = tid; let h = null, why = '';
+    try { h = await champ(wk, tid); } catch (e) { why = e.message; } if (busy !== my) return; pend = '';
     if (!h) { note(why || '볼 수 있는 1위 기록이 아직 없어요'); return; }
     start({ id: tid, film: Object.assign({ wk, title: week ? '이번 주 1위' : '역대 1위' }, h) });
   }
@@ -286,16 +292,20 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     f.append(a, p, m, go, el('p', '', '처음 쓰는 이름이면 새로 만들고, 전에 만든 이름이면 비밀번호로 이어서 써요. 다른 폰에서도 같은 이름을 쓸 수 있어요.'), el('p', '', '모두에게 보이니 본명 말고 별명으로, 비밀번호는 다른 곳에서 안 쓰는 것으로 정해 주세요. 잊어버리면 찾을 수 없어요.'));
     f.onsubmit = async (e) => {
       e.preventDefault(); if (go.disabled) return; m.textContent = ''; go.disabled = true; go.textContent = '확인하는 중…'; const mineBox = box;
-      try { await Rec.login(a.value, p.value); } catch (x) { m.textContent = x.message; go.disabled = false; go.textContent = '시작'; return; }
-      adopt(); champs.clear(); if (box === mineBox) closeBox(); redraw(); if (then) then(); else sendAll().then(() => redraw(), () => { /* 다음에 다시 */ });
+      let r; try { r = await Rec.login(a.value, p.value); } catch (x) { m.textContent = x.message; go.disabled = false; go.textContent = '시작'; return; }
+      const n = new Set(nameless().map((q) => q.k)).size, go2 = (yes) => { if (yes) adopt(); champs.clear(); quick.clear(); closeBox(); redraw(); Promise.resolve(then && then()).then(sendAll).then(() => redraw(), () => { /* 다음에 다시 */ }); };
+      if (box !== mineBox) { if (r.fresh) adopt(); champs.clear(); quick.clear(); redraw(); return; }
+      if (r.fresh || then || !n) { go2(true); return; } // (방금 달린 기록을 올리려고 들어온 것이면 바로)
+      f.textContent = ''; f.onsubmit = (x) => x.preventDefault(); f.append(el('p', '', '이 기기에 이름 없이 낸 기록이 ' + n + '개 코스에 있어요. ' + Rec.user().name + ' 이름으로 순위에 올릴까요? 다른 사람이 달린 것이면 그냥 두세요.'), btn('tab big hot', '내 기록이에요, 올리기', () => go2(true)), btn('tab big', '그냥 두기', () => go2(false)));
     };
     o.b.append(f); a.focus();
   }
 
   // ---------- 대기실 ----------
-  let drawn = '';
+  let drawn = '', swept = false;
   function lobby(show) {
-    const c = $('ta'); $('lobby').classList.toggle('ta', show); c.hidden = !show; if (!show) return;
+    const c = $('ta'); $('lobby').classList.toggle('ta', show); c.hidden = !show; if (pend && !box && (!show || pend !== S.track)) cancel(); if (!show) return;
+    if (!swept && Rec.ready && Rec.user()) { swept = true; sendAll().catch(() => { /* 다음에 다시 */ }); } // (지난번에 못 올린 기록)
     const tid = S.track, k = keyOf(tid), wk = weekNow(), my = tid + '/' + Date.now(); drawn = my; c.textContent = '';
     c.append(el('h2', '', '타임어택 · ' + nameOf(tid) + ' ' + lapText(tid)));
     const row = (label, value, small, b) => { const r = el('div', 'line'), v = el('span', 'v', value); if (small) v.append(el('small', '', small)); r.append(el('span', 'k', label), v); if (b) r.append(b); return r; };
@@ -317,5 +327,5 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     }, 350);
   }
 
-  return { start, stop, lobby, best, board: boardBox, active: () => on, phase: () => (on ? phase : ''), again: () => start({ id, quick: true }), watch, state: () => ({ on, phase, R, rec, G, fin, film, ghosts, T, lost, state, before, A }), champ, name: nameBox };
+  return { start, stop, lobby, best, board: boardBox, active: () => on, phase: () => (on ? phase : ''), again: () => start({ id, quick: true }), watch, film: () => on && !!film, state: () => ({ on, phase, R, rec, G, fin, film, ghosts, T, lost, state, before, A }), champ, name: nameBox };
 }

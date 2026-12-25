@@ -101,7 +101,7 @@ async function open(o = {}) {
   if (!srv) srv = await serve();
   if (!browser) browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: o.w || 844, height: o.h || 390 }, deviceScaleFactor: o.dsf || 1 });
-  const page = await ctx.newPage(); const errors = []; for (const f in o.files || {}) await page.route('**/' + f + '*', (r) => r.fulfill({ contentType: 'text/javascript', body: o.files[f] })); // (files: 이 파일들은 다른 내용으로)
+  const page = await ctx.newPage(); const errors = [], files = Object.assign({ 'record-config.js': "window.KartRecordConfig = { project: '', key: '', admin: '관리자' };" }, o.files); for (const f in files) await page.route('**/' + f + '*', (r) => r.fulfill({ contentType: 'text/javascript', body: files[f] })); // (시험이 진짜 기록 저장소를 건드리지 않게 늘 빈 주소로) (files: 이 파일들은 다른 내용으로)
   if (o.date) await page.addInitScript((d) => { window.__date0 = d; }, o.date);
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   await page.addInitScript(initScript); await page.addInitScript(() => { try { localStorage.setItem('kp-practice-ver', '99999'); } catch (e) { /* 무시 */ } }); // (업데이트 소식 창이 안 뜨게)

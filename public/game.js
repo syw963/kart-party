@@ -488,7 +488,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
   if (ghost) for (const [x, z] of [[-0.68, 0.72], [0.68, 0.72], [-0.7, -0.74], [0.7, -0.74]]) sk.parts.push({ geo: wheelGeo.clone(), color: '#23252e', m: mat4(x, 0.3 * sk.wheel, z, 0, sk.wheel, sk.wheel, sk.wheel) }); // (반투명 차는 바퀴까지 한 덩어리로)
   const body = new THREE.Mesh(merge(sk.parts), ghost ? new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false }) : vcMat);
   const g = new THREE.Group();
-  if (ghost) { const deep = new THREE.Mesh(body.geometry, ghostDeep); deep.renderOrder = 3; body.renderOrder = 4; g.add(deep); } // 깊이만 먼저 그려서 차 속이 겹쳐 비치지 않게
+  if (ghost) { const deep = new THREE.Mesh(body.geometry, ghostDeep); deep.renderOrder = 3; body.renderOrder = 4; body.add(deep); } // 깊이만 먼저 그려서 차 속이 겹쳐 비치지 않게
   g.add(body);
   // 바퀴 · 그림자 · 불꽃은 자리만 들고 있고, 그리는 것은 drawFleet이 모든 차의 것을 한꺼번에 함 (차마다 따로 그리면 한 대에 그리기 명령이 여덟 번)
   const spot = (x, y, z, sx, sy, sz) => { const q = new THREE.Object3D(); q.position.set(x, y, z); q.scale.set(sx, sy, sz); return q; };
@@ -512,7 +512,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const c = cv.getContext('2d'); c.font = '800 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const tw = c.measureText(name).width, badge = tc && tw + 30 <= 250, nx = badge ? 128 + 15 : 128; // 티어가 있으면 이름 앞에 티어 색 마름모
-    c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, nx, 34); c.fillStyle = '#fff'; c.fillText(name, nx, 34);
+    c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; const fit = tw > 246 ? 246 : undefined; c.strokeText(name, nx, 34, fit); c.fillStyle = '#fff'; c.fillText(name, nx, 34, fit); // (긴 이름은 좁혀서 다 보이게)
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; g.add(label);
@@ -2596,7 +2596,7 @@ function hud(t, now, sp) {
   else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
-  const lk = T.links.length ? Track.linkAt(T, me.x, me.z, gTmp) : -1, W = lk >= 0 ? T.links[lk] : T, k = lk >= 0 ? gTmp.i : me.hi >= 0 ? me.hi : 0, along = me.vx * W.tx[k] + me.vz * W.tz[k]; // (갈림길 위에서는 그 길이 가는 방향으로)
+  const lk = T.links.length ? Track.linkAt(T, me.x, me.z, gTmp, 0, me.ly) : -1, W = lk >= 0 ? T.links[lk] : T, k = lk >= 0 ? gTmp.i : me.hi >= 0 ? me.hi : 0, along = me.vx * W.tx[k] + me.vz * W.tz[k]; // (갈림길 위에서는 그 길이 가는 방향으로)
   wrongT = along < -4 && inp.go && !(drill && drill.free()) ? wrongT + 0.08 : 0;
   els.warn.classList.toggle('on', wrongT > 1.2);
 }
@@ -2886,7 +2886,7 @@ export function stop() {
   if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null; attack = null;
-  if (root) { root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
+  if (root) { root.classList.remove('atk', 'replay'); root.hidden = true; resultOn(false); } // (결과를 켜 둔 채 닫으면 대기실에서 여는 버튼 편집 화면에 버튼이 안 보임)
 }
 // ---------- 중계 화면 (cast.js가 씀. 메인 화면은 늘, 폰은 watching일 때) ----------
 // 메인 화면에는 '내 차'가 없음. 코스 · 차 · 장치 · 아이템 그림은 폰과 똑같은 것을 쓰고, 어느 시각을 어디서 볼지는 cast.js가 정함.

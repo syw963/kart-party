@@ -52,11 +52,12 @@
   }
   function logout() { user = null; token = ''; store.set('user', null); }
   async function key() { // 쓸 때 내는 표 (한 시간짜리라 다 되면 다시 받음)
-    if (!user) throw err('who', '이름을 먼저 정해 주세요');
+    const me = user; if (!me) throw err('who', '이름을 먼저 정해 주세요');
     if (token && Date.now() < tokenAt) return token;
     let r; try { r = await ask(TOK + '/token', 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(user.refresh), '', true); }
-    catch (e) { if (e.code !== 'net' && e.code !== 'quota') { logout(); throw err('who', '이름과 비밀번호를 다시 넣어 주세요'); } throw e; }
-    token = r.id_token; tokenAt = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 120000; user.refresh = r.refresh_token || user.refresh; store.set('user', user); return token;
+    catch (e) { if (/TOKEN_EXPIRED|REFRESH_TOKEN|USER_DISABLED|USER_NOT_FOUND|INVALID_GRANT/i.test(e.code)) { logout(); throw err('who', '이름과 비밀번호를 다시 넣어 주세요'); } throw e; } // (저장소가 잠깐 아픈 것이면 이름표를 그대로 두고 다음에 다시)
+    if (!r || !r.id_token) throw err('net', '인터넷 연결을 확인해 주세요');
+    if (user !== me) throw err('who', '이름을 다시 정해 주세요'); token = r.id_token; tokenAt = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 120000; user.refresh = r.refresh_token || user.refresh; store.set('user', user); return token;
   }
 
   // ---------- 읽기 · 쓰기 ----------
@@ -81,7 +82,7 @@
   });
   // 기록 올리기: 지금 있는 내 것보다 빠를 때만. 올렸으면 true
   async function put(wk, trk, run) {
-    const k = await key(), was = await mine(wk, trk); if (was && was.ms <= run.ms) return false;
+    const me = user, k = await key(), was = await mine(wk, trk); if (user !== me) throw err('who', '이름을 다시 정해 주세요'); if (was && was.ms <= run.ms) return false;
     const f = { name: user.name, ms: run.ms, lost: run.lost, lap: run.lap, kt: run.kt, skin: run.skin | 0, ver: run.ver || '', phys: run.phys || '', run: run.d }, fields = {}; for (const q in f) fields[q] = pack(f[q]);
     await ask(DB + ':commit', { writes: [{ update: { name: NAME + parent(wk) + '/' + trk + '/' + user.uid, fields }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }, k);
     seen.clear(); return true;

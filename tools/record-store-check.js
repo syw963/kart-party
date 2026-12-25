@@ -37,6 +37,9 @@ const no = async (name, f, code) => { try { const v = await f(); ok(name, false,
   await deny('지난주에', Bs, `/week/${wk - 1}/${trk}/ME`, F()); await deny('다음 주에', Bs, `/week/${wk + 1}/${trk}/ME`, F()); await deny('더 느린 것으로', Bs, `/week/${wk}/${trk}/ME`, F({ ms: N(99000) }));
   await deny('말이 안 되게 빠른 것', Bs, `/week/${wk}/snow-3/ME`, F({ ms: N(1000) })); await deny('이상한 코스 이름', Bs, `/week/${wk}/BLUE/ME`, F()); await deny('모르는 칸', Bs, `/week/${wk}/snow-3/ME`, F({ x: S('1') }));
   await deny('시각을 꾸며서', Bs, `/week/${wk}/snow-3/ME`, F({ at: { timestampValue: '2020-01-01T00:00:00Z' } }), false, false); await deny('너무 큰 데이터', Bs, `/week/${wk}/snow-3/ME`, F({ run: S('x'.repeat(200000)) }));
+  for (const [w, n] of [['안 보이는 글자', 'Speedy7\u200b'], ['빈칸', '   '], ['줄바꿈', 'a\nb'], ['뒤에 빈칸', '관리자 ']]) { // 이메일까지 그 이름으로 직접 만들어서
+    const r = await (await fetch(cfg.auth + '/accounts:signUp?key=fake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'k' + Buffer.from(n.toLowerCase()).toString('hex') + '@kart.invalid', password: 'kart:zzzz', returnSecureToken: true }) })).json(); await deny('이름에 ' + w, { m: { user: JSON.stringify({ uid: r.localId, refresh: r.refreshToken }) } }, `/week/${wk}/snow-3/ME`, F({ name: S(n) })); }
+  await deny('달린 데이터가 시간보다 너무 긺', Bs, `/week/${wk}/snow-3/ME`, F({ run: S('x'.repeat(40000)) })); await deny('달린 데이터에 이상한 글자', Bs, `/week/${wk}/snow-3/ME`, F({ run: S('가'.repeat(5000)) }));
   await deny('남의 기록 지우기', Bs, `/week/${wk}/${trk}/${au}`, null, true); await deny('엉뚱한 곳에 쓰기', Bs, '/etc/ME', F());
   ok('제대로 된 것은 됨', (await raw(Bs, `/all/records/snow-3/ME`, F())) === 200);
   const all = await fetch(cfg.db + `/projects/${P}/databases/(default)/documents/week/${wk}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: trk }] } }) }); ok('막음: 개수를 안 정하고 통째로 읽기', all.status === 403, all.status);

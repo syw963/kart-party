@@ -10,8 +10,8 @@
 //
 // 좌표: x, z가 땅, y가 높이. 방향(yaw)이 0이면 +z를 보고, 앞 방향은 (sin yaw, cos yaw).
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Track = factory();
+  const T = factory(); T.text = () => String(factory); // 지금 돌고 있는 이 파일의 글 (타임어택이 '같은 주행 계산인지' 알아보는 데 씀)
+  if (typeof module === 'object' && module.exports) module.exports = T; else root.Track = T;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
@@ -3064,10 +3064,10 @@
   }
 
   // (x, z)가 들어 있는 지름길 번호 (없으면 -1). out에는 그 지름길에서의 s, d
-  function linkAt(T, x, z, out, pad) { // pad: 길 가장자리 밖으로 이만큼까지는 그 길로 침 (m)
+  function linkAt(T, x, z, out, pad, y) { // pad: 길 가장자리 밖으로 이만큼까지는 그 길로 침 (m). y: 있으면 그 높이에 있는 길만 (위아래로 겹친 코스)
     for (let k = 0; k < T.links.length; k++) {
       const L = T.links[k]; if (L.rail) continue; locate(L, x, z, null, 0, out); // (레일은 땅이 아님)
-      if (!out.end && Math.abs(out.d) <= halfAt(L, out) + (pad || 0)) return k; // (양 끝에서 좁아지는 폭 그대로)
+      if (!out.end && Math.abs(out.d) <= halfAt(L, out) + (pad || 0) && (y === undefined || sameLevel(L, out.s, y))) return k; // (양 끝에서 좁아지는 폭 그대로)
     }
     return -1;
   }

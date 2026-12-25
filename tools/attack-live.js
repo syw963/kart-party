@@ -23,7 +23,7 @@ const driver = () => {
 async function store() {
   const make = require('../public/records.js'), Attack = require('../public/attack.js'), Track = require('../public/track.js'), Kart = require('../public/kart.js'), cfg = new Function('window', emu + 'return window.KartRecordConfig')({}), wk = Attack.weekOf(Date.now()), trk = track + '-' + (Track.meta(track).p2p ? 1 : Track.meta(track).laps);
   for (const u of ['http://127.0.0.1:8080/emulator/v1/projects/demo-kart/databases/(default)/documents', 'http://127.0.0.1:9099/emulator/v1/projects/demo-kart/accounts']) await fetch(u, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
-  const box = () => { const m = {}; return { get: (k) => m[k] || null, set: (k, v) => { m[k] = v; } }; }, phys = Attack.physOf(fs.readFileSync(path.join(__dirname, '../public/kart.js'), 'utf8'), fs.readFileSync(path.join(__dirname, '../public/track.js'), 'utf8'))(track);
+  const box = () => { const m = {}; return { get: (k) => m[k] || null, set: (k, v) => { m[k] = v; } }; }, phys = Attack.phys(track);
   const { drive } = require('./attack-check.js'), runs = [drive(track, 1, false).run, drive(track, 0, true).run].sort((x, y) => x.ms - y.ms); // 번개가 더 빠름
   const user = async (n) => { const R = make(cfg, box()); await R.login(n, '1234'); return R; }, a = await user('번개'), b = await user('거북이'), c = await user('사기꾼'), put = async (R, r, w = [wk, null]) => { for (const q of w) await R.put(q, trk, Object.assign({ skin: 3, ver: '1.55', phys }, r)); };
   await put(a, runs[0]); await put(b, runs[1]); await put(c, Object.assign({}, runs[0], { ms: runs[0].ms - 9000, lap: runs[0].lap - 9000 })); // 사기꾼: 시간만 9초 줄임
@@ -41,6 +41,12 @@ async function store() {
   await page.evaluate(() => { const [a, p] = document.querySelectorAll('.tabox input'); a.value = '새사람'; p.value = '0000'; document.querySelector('.tabox form').requestSubmit(); }); ok(await until(() => /이번 주 \d+위/.test(document.querySelector('#game .result').innerText)), '이름을 정하자 순위에 올라감', await text('#game .result .box')); await shot('s-result2');
   const t = await make(cfg, box()).top(wk, trk); ok(t.some((e) => e.name === '새사람'), '저장소에 들어감', t.map((e) => [e.name, e.ms])); await click('트랙 레코드'); await until(() => /새사람/.test(document.querySelector('.tabox') ? document.querySelector('.tabox').innerText : '')); await shot('s-week2');
   await page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); }); ok(await page.evaluate(() => !document.querySelector('.tabox') && window.__practice.ta.active()), 'Esc는 창만 닫음');
+  // 있던 이름으로 들어가면 이름 없이 낸 기록을 올릴지 물어봄 · 상대 기록을 기다리는 동안 다른 코스를 누르면 안 떠남
+  await page.evaluate(() => { window.Records.logout(); window.__practice.lobby(); }); await page.evaluate(([k, r]) => localStorage.setItem('kp-practice-ta//a/' + k, JSON.stringify(r)), [trk, Object.assign({ skin: 0, ver: '1.55', phys, at: Date.now() }, runs[1])]); await tick(20);
+  await click('이름 정하기'); await page.evaluate(() => { const [a, p] = document.querySelectorAll('.tabox input'); a.value = '거북이'; p.value = '1234'; document.querySelector('.tabox form').requestSubmit(); }); ok(await until(() => /이름 없이 낸 기록이 1개/.test((document.querySelector('.tabox') || {}).innerText || '')), '이름 없이 낸 기록은 물어보고 올림'); await shot('s-ask');
+  await click('그냥 두기'); await tick(10); ok(await page.evaluate((k) => !!localStorage.getItem('kp-practice-ta//a/' + k), trk), '그냥 두면 그대로 남음');
+  await page.evaluate(() => { const g = window.Records.top; window.Records.top = (...a) => new Promise((r) => setTimeout(() => r(g(...a)), 2500)); window.__practice.S.track = 'blue'; window.__practice.start(); }); await tick(10); const say = await page.evaluate(() => document.getElementById('go').textContent);
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /눈꽃/.test(b.textContent)).click()); await tick(200); ok(/받는 중/.test(say) && await page.evaluate(() => !window.__practice.ta.active()), '상대 기록을 기다리는 동안 다른 코스를 누르면 안 떠남', say);
   const errs = page.errors.filter((e) => !/GPU stall|Failed to load resource|기록을 거름/.test(e)); ok(!errs.length, '오류 없음', errs.slice(0, 5)); await B.close(); console.log(bad ? `✗ ${bad}개 틀림` : '모두 맞음'); process.exit(bad ? 1 : 0);
 }
 (async () => {

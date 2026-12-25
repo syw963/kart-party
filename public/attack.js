@@ -16,6 +16,7 @@
   const CK = 24;                      // 차의 자리를 적는 간격 (스텝: 0.2초)
   const BAN_BACK = 720;               // 밟은 바나나가 다시 생길 때까지 (스텝: 6초)
   const RESET_GAP = 360;              // 복귀는 3초에 한 번
+  const ROAD = 12;                    // 복귀할 자리를 적어 두는 간격 (스텝: 0.1초)
   const START_LATE = 120;             // 출발 부스터는 출발 신호 뒤 이 스텝 안에만 (0.55초 + 늦은 화면 몫)
   const SECTOR_MIN = 240;             // 다음 구간까지 적어도 이만큼은 걸림 (서버와 같이 2초)
   const NEAR = 0.08;                  // 다시 달린 차가 적어 둔 자리에서 이 안(m)이면 '똑같이 달림'
@@ -34,16 +35,25 @@
   }
   // 한 번의 달리기. car: 이 차를 그대로 씀 (주행 화면의 내 차)
   function open(T, kt, laps, pet, car) {
-    const c = startCar(T, kt, pet); if (car) Object.assign(car, c);
-    return { T, c: car || c, inp: Kart.newInput(), n: 0, laps: T.p2p ? 1 : laps, ban: new Uint8Array(T.bananas.length), back: [], resetAt: -RESET_GAP, boosted: false, seen: 0, // seen: 이번 스텝에 생긴 일 (kart.js의 ev)
+    const c = startCar(T, kt, pet), road = { k: -1, s: c.s, d: c.d, hi: c.hi }; if (car) Object.assign(car, c);
+    return { T, c: car || c, road, // road: 마지막으로 길 위를 달린 자리 (복귀하면 여기로)
+       inp: Kart.newInput(), n: 0, laps: T.p2p ? 1 : laps, ban: new Uint8Array(T.bananas.length), back: [], resetAt: -RESET_GAP, boosted: false, seen: 0, // seen: 이번 스텝에 생긴 일 (kart.js의 ev)
       ps: Track.newProgress(), hi: null, s: 0, was: null, secAt: 0, line: null, lap: [], sp: [], fin: null }; // line: 이번 바퀴에 출발선을 넘은 때(ms), lap: 바퀴 시간들(선에서 선까지), sp: 구간마다 지난 때, fin: 완주한 때
   }
   function step(R, b) {
     const c = R.c, i = R.inp, lv = b >> 7 & 3;
     if (lv && !R.boosted && R.n <= START_LATE) { R.boosted = true; Kart.startBoost(c, Math.min(2, lv)); }
-    if (b & B.RESET && canReset(R)) { R.resetAt = R.n; const n = Kart.comeback(c, R.T); n.ev = c.ev | 1024; Object.assign(c, n); }
+    if (b & B.RESET && canReset(R)) { R.resetAt = R.n; Kart.markRoad(c, R.T, R.road); const n = Kart.comeback(c, R.T, R.road); n.ev = c.ev | 1024; Object.assign(c, n); }
     i.go = true; i.steer = (b & 3) - 1; i.drift = !!(b & B.DRIFT); i.brake = !!(b & B.BRAKE); i.boost = !!(b & B.BOOST); i.exceed = !!(b & B.EXCEED); i.hold = false;
     live(R);
+    if (R.seen & 2048 && ahead(R) > 30) { const n = Kart.comeback(c, R.T, R.road); c.fx = n.x; c.fz = n.z; c.fy = n.y; c.fyaw = n.yaw; c.fl = R.road.k; } // (떨어져서 앞쪽 다른 길로 옮겨지는 것도 막음)
+    if (R.n % ROAD === 0) Kart.markRoad(c, R.T, R.road);
+  }
+  // 떨어진 차를 다시 놓을 자리(c.fx, c.fz)가 마지막으로 달리던 자리보다 얼마나 앞인지 (m)
+  function ahead(R) {
+    const T = R.T, c = R.c, on = (k, s) => (k < 0 ? s : T.links[k].sA + (((T.links[k].sB - T.links[k].sA) % T.len + T.len) % T.len) * s / T.links[k].len);
+    let s; if (c.fl >= 0 && T.links[c.fl]) { Track.locate(T.links[c.fl], c.fx, c.fz, null, 0, L1); s = on(c.fl, L1.s); } else { Track.locate(T, c.fx, c.fz, null, 0, L1, c.fy); s = L1.s; }
+    const go = s - on(R.road.k, R.road.s); return go - T.len * Math.round(go / T.len);
   }
   // 이 달리기의 시계와 바나나로 한 스텝. drive(c, inp): 버튼을 정함 (봇 상대가 씀. 코스는 다른 차들과 같이 쓰는 것이라 끝나면 되돌려 놓음)
   function live(R, drive) {
@@ -65,7 +75,9 @@
     const T = R.T, t = R.n * MS;
     Track.locate(T, x, z, R.hi, 30, L1, y); if (Math.abs(L1.d) > T.half + 1) Track.locate(T, x, z, null, 0, L1, y);
     R.hi = L1.i; const s = Track.progress(T, x, z, y, L1.s, L1.d), was = R.was; R.was = s; R.s = s;
-    if (Track.strayed(T, x, z, L1, L2) || Track.linkPass(T, R.ps, x, z, y, L1.s, L1.d) || Track.sectorOf(T, s) !== R.ps.next) return;
+    if (Track.strayed(T, x, z, L1, L2)) return;
+    const next = R.ps.next; if (Track.linkPass(T, R.ps, x, z, y, L1.s, L1.d)) { for (let k = next; k !== R.ps.next; k = (k + 1) % T.sectors) R.sp.push(t); return; } // (멀리 도는 갈림길로 건너뛴 구간도 지난 때를 적음: 다른 길로 온 기록과 같은 구간끼리 견주게)
+    if (Track.sectorOf(T, s) !== R.ps.next) return;
     if (R.secAt && R.n - R.secAt < SECTOR_MIN) return;
     R.secAt = R.n;
     const line = Track.advance(T, R.ps, s); let cross = t;
@@ -110,8 +122,7 @@
     R = reader(c); let p = null;
     while (!R.end()) {
       const v = []; for (let k = 0; k < 10; k++) { const x = p && k === 6 ? R.get() : R.gets(); v.push(!p ? x : k === 6 ? x ^ p[6] : k < 2 ? x + guess(p[k], p[k + 2]) : p[k] + x); }
-      if (p) { while (v[4] > TURN / 2) v[4] -= TURN; while (v[4] < -TURN / 2) v[4] += TURN; }
-      C.push(p = v);
+      v[4] -= TURN * Math.round(v[4] / TURN); C.push(p = v); if (C.length > Math.ceil(n / CK) + 1) break; // (끝없이 큰 값 · 긴 줄을 보내서 폰을 멈추게 하지 못하게)
     }
     R = reader(q); let w = 0; while (!R.end()) sp.push(w += R.get());
     R = reader(r); while (!R.end()) lap.push(R.get());
@@ -186,35 +197,42 @@
       }
     } else {
       const g = Track.grid(T, 0), dt = CK * H; if (Math.hypot(D.C[0][0] / QX - g.x, D.C[0][1] / QX - g.z) > 3) return { ok: false, why: '출발 자리가 다름' };
-      let odd = 0, jump = 0; // 적힌 속도와 움직인 거리가 안 맞는 토막(벽에 부딪히면 조금 생김) · 건너뛴 토막(웜홀 · 복귀)
+      let odd = 0, jump = 0, last = null, moved = false; // 적힌 속도와 움직인 거리가 안 맞는 토막(벽에 부딪히면 조금 생김) · 건너뛴 토막(웜홀 · 복귀)
       for (let k = 1; k * CK <= D.n; k++) {
         const a = D.C[k - 1], b = D.C[k], dx = (b[0] - a[0]) / QX, dz = (b[1] - a[1]) / QX, far = Math.hypot(dx, dz), rail = (a[6] | b[6]) & F.RAIL, sp = Math.max(Math.hypot(a[2], a[3]), Math.hypot(b[2], b[3])) / QV;
         if (far > sp * dt * 1.6 + 2.5) jump++; else if (sp > (rail ? 220 : 90)) return { ok: false, why: '너무 빠름' }; else if (!rail && Math.hypot(dx - (a[2] + b[2]) / QV / 2 * dt, dz - (a[3] + b[3]) / QV / 2 * dt) > 1) odd++;
       }
       if (odd > 5 + D.C.length * 0.06 || jump > 8 + run.laps * 4) return { ok: false, why: '움직임이 이상함', odd, jump };
       while (R.n < D.n + 3 && R.fin == null) {
-        const s = R.s, w = T.warp; R.n++; between(D, R.n, at); judge(R, at.x, at.z, at.y); if (R.n % 240 === 0) yield;
-        if (at.jump && R.n > 1) { const go = Math.abs(R.s - s), d = T.p2p ? go : Math.min(go, T.len - go); if (d > 60 && !(w && Math.abs(s - w.s0) < 60 && Math.abs(R.s - w.s1) < 60)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: s, to: R.s }; } // (복귀는 조금 뒤로만, 웜홀은 정해진 곳으로만 옮겨 줌)
+        const wait = T.p2p && R.ps.lap < 0, prev = R.s; R.n++; between(D, R.n, at); judge(R, at.x, at.z, at.y); if (R.n % 240 === 0) yield;
+        const k = Math.floor(R.n / CK), v = D.C[Math.min(k, D.C.length - 1)], v2 = D.C[Math.min(k + 1, D.C.length - 1)], OFF = F.FALL | F.FLAT | F.AIR | F.RAIL, w = T.warp; // (떠 있거나 떨어지는 동안의 자리는 아래쪽 다른 길로 잡힐 수 있어서 '마지막으로 달리던 자리'로 안 침)
+        if (at.jump && at.v === v2) { // 옮겨진 뒤: 마지막으로 달리던 자리보다 앞이면 안 됨 (복귀는 뒤로만, 웜홀은 정해진 곳으로만)
+          if (!moved && last != null) { const ahead = (s) => { const go = R.s - s + (wait ? T.len : 0); return T.p2p ? go : go - T.len * Math.round(go / T.len); }, a = ahead(last), b = ahead(prev), hole = w && Math.abs(last - w.s0) < 60 && Math.abs(R.s - w.s1) < 60; if (!hole && (Math.min(a, b) > 60 || Math.max(a, b) < -300 || v2[6] & (F.FALL | F.AIR))) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s }; }
+          moved = true; last = R.s;
+        } else { moved = false; if (!at.jump && !((v[6] | v2[6]) & OFF)) last = R.s; }
       } // (적어 둔 자리는 2cm 단위라, 끝 선에 살짝 못 미쳐 보일 수 있어서 3스텝 더)
     }
     if (R.fin == null) return { ok: false, why: '완주하지 않음' };
-    const gap = Math.abs(R.fin + run.lost - run.ms); // (적어 둔 자리는 2cm · 0.2초 간격이라 조금 어긋날 수 있음)
+    const gap = Math.abs(R.fin + run.lost - run.ms), best = Math.min(...R.lap); // (적어 둔 자리는 2cm · 0.2초 간격이라 조금 어긋날 수 있음)
     if (gap > (same ? 3 : 60)) return { ok: false, why: '시간이 다름', gap };
-    return { ok: true, bad, best: Math.min(...R.lap) };
+    if (Math.abs(best - run.lap) > (same ? 3 : 120)) return { ok: false, why: '최고 바퀴가 다름', best };
+    return { ok: true, bad, best, sp: R.sp };
   }
   const verify = (T, run, same) => { const it = check(T, run, same); let r; do r = it.next(); while (!r.done); return r.value; };
 
-  // 주행 계산이 같은 판인지 알아보는 표시: kart.js와 (다른 코스를 뺀) track.js의 글에서 설명 · 빈칸을 빼고 셈. 설명만 고친 것은 같은 판으로 봄
+  // 주행 계산이 같은 판인지 알아보는 표시: kart.js와 (다른 코스를 뺀) track.js, 이 파일의 달리는 부분의 글에서 설명 · 빈칸을 빼고 셈. 설명만 고친 것은 같은 판으로 봄
+  //  파일을 새로 받지 않고 지금 돌고 있는 함수의 글을 읽음 (화면을 열어 둔 사이에 새 판이 올라와도 틀린 표시를 안 붙이게)
   const bare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, '');
   function hash(s, h = 0x811c9dc5) { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
-  function physOf(kartText, trackText) {
-    const a = trackText.indexOf('const DEFS = {'), b = trackText.indexOf('\n  };', a), h = hash(bare(kartText) + bare(a < 0 || b < 0 ? trackText : trackText.slice(0, a) + trackText.slice(b)));
-    return (id) => hash(JSON.stringify(Track.DEFS[id]), h).toString(36);
+  let base = 0; const marks = new Map();
+  function phys(id) {
+    if (!base) { const t = Track.text(), a = t.indexOf('const DEFS = {'), b = t.indexOf('\n  };', a); base = hash(bare(Kart.text()) + bare(a < 0 || b < 0 ? t : t.slice(0, a) + t.slice(b)) + bare([startCar, open, step, ahead, live, canReset, judge].join('\n')) + [GO, BAN_BACK, RESET_GAP, ROAD, START_LATE, SECTOR_MIN]) || 1; }
+    if (!marks.has(id)) marks.set(id, hash(JSON.stringify(Track.DEFS[id]), base).toString(36)); return marks.get(id);
   }
 
   // 한 주는 한국 시간 월요일 0시부터. 몇 번째 주인지 (저장소 규칙 firestore.rules와 같은 계산)
   const WEEK = 7 * 864e5, MON = 313200000; // 1970년 1월 5일(월) 0시 KST
   const weekOf = (ms) => Math.floor((ms - MON) / WEEK), weekStart = (w) => w * WEEK + MON;
 
-  return { GO, CK, MS, B, NONE, START_LATE, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, physOf, weekOf, weekStart };
+  return { GO, CK, MS, B, NONE, START_LATE, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
 });
