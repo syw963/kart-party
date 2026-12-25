@@ -6,6 +6,7 @@
 //  KART_ROOT=다른 폴더/public                  그 판을 잼 (예전 판과 비교)
 //  LITE=1       '가벼운 그래픽'을 켜고 잼
 //  ITEM=1       아이템전으로 잼
+//  LINE=1       라인 연습(바닥 화살표)을 켜고 잼
 //  BOTS=7  LVL=3  SECS=60(경기를 이만큼만)  EVERY=15(몇 장마다 진짜로 그려 볼지)
 //  SLOW=4       폰처럼 느린 CPU 흉내 (배수)
 //  PROF=1       계산 시간을 많이 쓴 함수까지
@@ -29,6 +30,7 @@ function probe(o) {
   const S = window.__practice.S; Object.assign(S, { track: o.track, bots: o.bots, level: o.level, laps: 9, bump: true, ban: true });
   if (o.lite != null) S.lite = !!o.lite;
   if (o.item) S.item = true;
+  S.line = !!o.line;
   const t0 = real(); window.__practice.watch(true); window.__practice.start(); P.build = real() - t0;
   const d = window.__game.debug(), r = d.renderer, gl = r.getContext(), px = new Uint8Array(4), orig = r.render.bind(r);
   const fin = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // 한 점을 읽어 오면 그리기가 다 끝날 때까지 기다림
@@ -60,7 +62,7 @@ const stat = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length ||
 async function one(track) {
   const page = await B.open({ dsf: 2 }), cdp = await page.context().newCDPSession(page);
   if (SLOW > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW });
-  await page.evaluate(probe, { track, bots: BOTS, level: LVL, lite: E.LITE ? 1 : null, item: E.ITEM === '1' }); await B.settle(page);
+  await page.evaluate(probe, { track, bots: BOTS, level: LVL, lite: E.LITE ? 1 : null, item: E.ITEM === '1', line: E.LINE === '1' }); await B.settle(page);
   if (E.PROF) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 300 }); await cdp.send('Profiler.start'); }
   const total = Math.round((4.5 + SECS) * 60); let n = 0;
   while (n < total && await page.evaluate(([n, e]) => window.__pf.go(n, e), [60, EVERY])) n += 60;
