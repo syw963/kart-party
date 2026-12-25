@@ -14,9 +14,9 @@ for (const x of Track.list()) {
   const L = LV.unpack(q.d); let out = 0, turn = 0, marks = 0; if (L.n !== q.n) off.push(x.id + ' 개수');
   const near = (a, z, w) => Math.abs(o.d) < Track.halfAt(T, o) + w || Track.linkAt(T, a, z, {}, w) >= 0 || Track.plazaAt(T, a, z) >= 0 || (T.areas.length > 0 && Track.areaAt(T, a, z) >= 0);
   for (let i = 0; i < L.n; i++) {
-    const x1 = L.x[i], z1 = L.z[i], g = Track.groundAt(T, x1, z1, null, o, L.y[i]), air = L.y[i] - g > 0.5; if (L.mark[i]) marks++;
-    if (air) Track.locate(T, x1, z1, null, 0, o); // (높이는 빼고 가장 가까운 길)
-    if (!(L.y[i] - g > -1.5) || L.y[i] - g > 40 || !near(x1, z1, air ? 45 : 1.5)) out++; // (공중에서는 넉넉히: 봇은 점프대에서 벽을 넘어 다음 길에 내려앉기도 함)
+    const x1 = L.x[i], z1 = L.z[i], g = Track.groundAt(T, x1, z1, null, o, L.y[i]), over = g - L.y[i] > Track.LAYER, air = over || L.y[i] - g > 0.5; if (L.mark[i]) marks++;
+    if (air) Track.locate(T, x1, z1, null, 0, o); // (높이는 빼고 가장 가까운 길. over: 점프해서 제 층의 길이 없는 곳을 날아가는 중이라 위층 길이 잡힘. 하늘 종탑의 점프대)
+    if ((!over && !(L.y[i] - g > -1.5)) || L.y[i] - g > 40 || !near(x1, z1, air ? 45 : 1.5)) out++; // (공중에서는 넉넉히: 봇은 점프대에서 벽을 넘어 다음 길에 내려앉기도 함)
     if (!i || L.cut[i]) continue;
     const dx = x1 - L.x[i - 1], dz = z1 - L.z[i - 1], d = Math.hypot(dx, dz); if (d > 16) far.push(x.id + ' ' + i + '번 ' + d.toFixed(0) + 'm');
     if (i > 1 && !L.cut[i - 1] && L.dir[i - 1]) { const ax = L.x[i - 1] - L.x[i - 2], az = L.z[i - 1] - L.z[i - 2]; turn += Math.atan2(az * dx - ax * dz, ax * dx + az * dz) * (L.dir[i - 1] === 1 ? 1 : -1); } // (+x가 왼쪽: 왼쪽 드리프트에서는 왼쪽으로 돌아야 함)
