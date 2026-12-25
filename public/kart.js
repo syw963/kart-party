@@ -492,16 +492,17 @@
       k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k < 0 || T.links[k].dead || (T.links[k].gap && T.links[k].gap[cb.i])) return; s = cb.s;
     }
     let go = s - c.ws; if (k !== c.wk) go = mainS(T, k, s) - mainS(T, c.wk, c.ws); if (k < 0 || k !== c.wk) go -= T.len * Math.round(go / T.len);
-    if (go > -1 && go < (k === c.wk ? 3 : 12)) { c.wk = k; c.ws = s; }
+    let far = 12; if (k === c.wk) { const C = k < 0 ? T : T.links[k], i = clamp(Math.round(c.ws / C.ds), 0, C.N - 1); far = 3 + 1.25 * Math.hypot(c.x - C.xs[i], c.z - C.zs[i]); } // (같은 길: 끊긴 곳을 뛰어넘어 건너편 위로 왔으면 이어서. 휘돌아 온 먼 구간이면 길로는 훨씬 머니 안 침)
+    if (go > -1 && go < far) { c.wk = k; c.ws = s; }
   }
   // 길 C에서 s0에 있던 차를 s(그보다 뒤)에 다시 놓으려 할 때, 거기서 바로 또 떨어지거나 깔릴 자리면 더 뒤로 옮긴 s
   function clearBack(C, T, s0, s) {
     const near = (a) => (C.open ? a : a - C.len * Math.round((a - s0) / C.len)); // (한 바퀴 도는 길: s0와 가까운 쪽 숫자로)
     for (let n = 0; n < 4; n++) {
       const was = s;
-      if (C.gaps) for (const g of C.gaps) { // 끊긴 길의 앞: 달려와서 다시 뛸 수 있는 자리(back)로. 이미 건너와서 떨어졌으면 건너온 쪽 끝으로
-        const a = near(g.a), b = a + g.b - g.a, back = a - g.a + g.back; if (s <= back || s >= b + 2) continue;
-        if (s0 >= b) return Math.min(s0, b + 2);
+      if (C.gaps) for (const g of C.gaps) { // 끊긴 길의 앞: 달려와서 다시 뛸 수 있는 자리(back)로. 이미 건너와서 떨어졌으면 건너온 쪽에, 끝에서 조금 떨어져서 (바로 끝에 세우면 뒤로 가다가 또 떨어짐)
+        const a = near(g.a), b = a + g.b - g.a, back = a - g.a + g.back; if (s <= back || s >= b + 5) continue;
+        if (s0 >= b) return b + 5;
         const j = s0 < a - 3 && C.jumps.find((q) => q[3] > 0 && near(q[0]) > back && near(q[0]) < a); s = j ? Math.min(s, near(j[0]) - 3) : back; // (점프대 옆으로 떨어졌고 점프대가 속도를 붙여 주면: 그 바로 앞이면 됨)
         if (j) break;
       }
