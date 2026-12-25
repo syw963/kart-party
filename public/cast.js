@@ -565,7 +565,7 @@ export function frame(t, ms) { // 한 장 그리기. 보여 줄 것이 없으면
   } else { cover = 0; const s = api.now() - LAG - rec.go; if (!Number.isFinite(s)) return true; now = viewT = Math.max(viewT, s); if (!director) director = new Director(); if (phone) set(ui.wait, api.waiting()); }
   for (const [id, o] of stage.others) pose(rec.cars.get(id), now, o.p, reel ? null : dt);
   if (rec.item) items.set(itemsAt(now)); drawn = stage.size;
-  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); const s = (reel || director).shot; return s && s.a != null ? P(s.a) : null; } });
+  stage.draw({ now: now + rec.go, go: rec.go, dt, t, eye, cut: !!reel && !reel.shot, aim(cam) { shift(cam); if (reel) reel.aim(cam, dt, now); else director.update(now, dt, cam); labels(cam); const s = (reel || director).shot; return s && s.a != null ? P(s.a) : null; } });
   return true;
 }
 // 결과가 오른쪽을 가리는 동안: 그림의 가운데를 왼쪽으로 옮김 (화면은 가득 채운 채로)

@@ -692,48 +692,63 @@ function drawFleet() { // 내 차는 맨 뒤에 담음 → 뒤를 비추는 화�
 const fleetCount = (n) => fleet.list.forEach((m, j) => { m.count = n[j]; m.visible = n[j] > 0; });
 
 // ---------- 타이어 자국: 드리프트 · 끌기 · 바나나로 미끄러지는 동안 뒷바퀴가 길에 남기는 검은 줄 ----------
-// 띠 조각 SKID_N개를 한 덩어리로 돌려 씀(가장 오래된 것부터 덮어씀, 그리기는 한 번). 바퀴마다 지난 끝 모서리를 기억해 두고 SKID_STEP m마다 이어 붙임.
-// 바퀴 자리는 차 그림(group)에서 구해서, 기울어진 굽이 · 말린 길에서도 길 면에 붙음
-const SKID_N = 3000, SKID_HW = 0.12, SKID_STEP = 0.8, skP = new THREE.Vector3();
+// 찍힌 뒤 SKID_KEEP초는 그대로 있다가 SKID_FADE초 동안 옅어지며 사라짐. 새 판이 시작되거나 중계가 다른 때로 건너뛰면 모두 지움(skidClear).
+// 띠 조각 SKID_N개를 한 덩어리로 돌려 씀(그리기는 한 번). head · tail · sent = 지금까지 찍은 · 사라진 · 그래픽 카드로 보낸 조각 수(자리는 % SKID_N). 옅어지는 것은 조각마다 찍힌 때(born)를 두고 셰이더가 셈
+// 바퀴마다 지난 끝 모서리를 기억해 두고 SKID_STEP m마다 이어 붙임. 바퀴 자리는 차 그림(group)에서 구해서, 기울어진 굽이 · 말린 길에서도 길 면에 붙음
+const SKID_KEEP = 4, SKID_FADE = 2; // (초)
+const SKID_N = 9000, SKID_HW = 0.12, SKID_STEP = 0.8, skP = new THREE.Vector3(); // SKID_N: 가장 센 봇 8대가 6초 동안 남기는 것(5300쯤)보다 넉넉히 (모자라면 옅어지기 전에 덮어써서 뚝 끊김. 16383까지)
 let skid = null;
 function skidInit() {
   skid = null; if (lite) return; // (가벼운 그래픽: 자국 없음)
-  const pos = new Float32Array(SKID_N * 12), idx = new Uint16Array(SKID_N * 6);
-  for (let i = 0; i < SKID_N; i++) { const v = i * 4, o = i * 6; idx[o] = v; idx[o + 1] = v + 1; idx[o + 2] = v + 2; idx[o + 3] = v + 1; idx[o + 4] = v + 3; idx[o + 5] = v + 2; }
-  const g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(pos, 3); a.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('position', a); g.setIndex(new THREE.BufferAttribute(idx, 1));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x15161a, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-  m.frustumCulled = false; m.renderOrder = 1; m.name = 'skid'; m.visible = false; g.setDrawRange(0, 0); world.add(m);
-  skid = { a, pos, m, n: 0, used: 0, lo: SKID_N, hi: -1 };
+  const idx = new Uint16Array(SKID_N * 12); // (같은 차례를 두 번 이어 둠: 살아 있는 조각이 끝을 돌아 처음으로 이어져도 한 번에 그림)
+  for (let i = 0; i < SKID_N * 2; i++) { const v = i % SKID_N * 4, o = i * 6; idx[o] = v; idx[o + 1] = v + 1; idx[o + 2] = v + 2; idx[o + 3] = v + 1; idx[o + 4] = v + 3; idx[o + 5] = v + 2; }
+  const g = new THREE.BufferGeometry(), at = (n) => { const a = new THREE.BufferAttribute(new Float32Array(SKID_N * 4 * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; }, pos = at(3), born = at(1), now = { value: 0 };
+  g.setAttribute('position', pos); g.setAttribute('born', born); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const mat = new THREE.MeshBasicMaterial({ color: 0x15161a, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  mat.onBeforeCompile = (q) => {
+    q.uniforms.skNow = now; q.uniforms.skLife = { value: new THREE.Vector2(SKID_KEEP + SKID_FADE, SKID_FADE) };
+    q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute float born; uniform float skNow; uniform vec2 skLife; varying float vSk;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSk = clamp((skLife.x - skNow + born) / skLife.y, 0.0, 1.0);');
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSk;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= vSk;');
+  };
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; m.name = 'skid'; m.visible = false; g.setDrawRange(0, 0); world.add(m);
+  skid = { pos, born, m, now, t0: 0, head: 0, tail: 0, sent: 0 }; // t0: born의 0초 (화면 시계 ms)
+}
+function skidClear() {
+  if (!skid) return; skid.head = skid.tail = skid.sent = 0; skid.m.visible = false;
+  if (myKart) myKart.sk = null; for (const o of others.values()) o.kart.sk = null;
 }
 // 차 k가 지금 미끄러지는 중(on)이면 뒷바퀴 자국을 이어 붙임. 아니면 끊음 (다음에 미끄러질 때 새로 시작)
 function skidCar(k, on) {
   if (!skid || !on || !k.group.visible) { k.sk = null; return; }
   k.group.updateMatrixWorld(true);
   const e = k.group.matrixWorld.elements, ul = Math.hypot(e[4], e[5], e[6]) || 1, ux = e[4] / ul, uy = e[5] / ul, uz = e[6] / ul; // 차의 '위'
-  if (!k.sk) k.sk = [null, null];
+  if (!k.sk) k.sk = [null, null]; const t = performance.now(); if (skid.head === 0) skid.t0 = t; // (남은 자국이 없을 때 시계를 새로 잡음: 셰이더의 작은 숫자로도 정확하게)
   for (let i = 0; i < 2; i++) {
     skP.set(i ? 0.7 : -0.7, 0.03, -0.74).applyMatrix4(k.group.matrixWorld);
     if (k.at && k.at.hang && (k.at.hang > 1 || k.at.edge + (skP.x - e[12]) * k.at.edX + (skP.z - e[14]) * k.at.edZ > -SKID_HW)) { k.sk[i] = null; continue; } // 길 끝 밖으로 나간 바퀴 · 들린 바퀴
     const q = k.sk[i];
-    if (!q) { k.sk[i] = { x: skP.x, y: skP.y, z: skP.z, e: null }; continue; }
+    if (!q) { k.sk[i] = { x: skP.x, y: skP.y, z: skP.z, t, e: null }; continue; } // t: 여기를 지난 때 (화면 시계 ms)
     const dx = skP.x - q.x, dy = skP.y - q.y, dz = skP.z - q.z, L = Math.hypot(dx, dy, dz);
     if (L < SKID_STEP) continue;
-    if (L > 4) { q.x = skP.x; q.y = skP.y; q.z = skP.z; q.e = null; continue; } // 순간이동 (복귀 · 웜홀): 잇지 않음
+    if (L > 4) { q.x = skP.x; q.y = skP.y; q.z = skP.z; q.t = t; q.e = null; continue; } // 순간이동 (복귀 · 웜홀): 잇지 않음
     let sx = uy * dz - uz * dy, sy = uz * dx - ux * dz, sz = ux * dy - uy * dx; const sl = Math.hypot(sx, sy, sz) || 1; sx *= SKID_HW / sl; sy *= SKID_HW / sl; sz *= SKID_HW / sl; // 옆 = 위 × 가는 쪽
-    const A = skid.pos, o = skid.n * 12, b = q.e || [q.x - sx, q.y - sy, q.z - sz, q.x + sx, q.y + sy, q.z + sz];
+    const A = skid.pos.array, B = skid.born.array, n = skid.head++ % SKID_N, o = n * 12, b = q.e || [q.x - sx, q.y - sy, q.z - sz, q.x + sx, q.y + sy, q.z + sz];
     A[o] = b[0]; A[o + 1] = b[1]; A[o + 2] = b[2]; A[o + 3] = b[3]; A[o + 4] = b[4]; A[o + 5] = b[5];
     A[o + 6] = skP.x - sx; A[o + 7] = skP.y - sy; A[o + 8] = skP.z - sz; A[o + 9] = skP.x + sx; A[o + 10] = skP.y + sy; A[o + 11] = skP.z + sz;
-    q.e = [A[o + 6], A[o + 7], A[o + 8], A[o + 9], A[o + 10], A[o + 11]]; q.x = skP.x; q.y = skP.y; q.z = skP.z;
-    if (skid.n < skid.lo) skid.lo = skid.n; if (skid.n > skid.hi) skid.hi = skid.n;
-    skid.used = Math.max(skid.used, skid.n + 1); skid.n = (skid.n + 1) % SKID_N;
+    B[n * 4] = B[n * 4 + 1] = (q.t - skid.t0) / 1000; B[n * 4 + 2] = B[n * 4 + 3] = (t - skid.t0) / 1000;
+    q.e = [A[o + 6], A[o + 7], A[o + 8], A[o + 9], A[o + 10], A[o + 11]]; q.x = skP.x; q.y = skP.y; q.z = skP.z; q.t = t;
   }
 }
-function skidFlush() { // 이번 화면에서 새로 붙인 조각만 그래픽 카드로 보냄
-  if (!skid || skid.hi < skid.lo) return;
-  skid.m.visible = true; skid.m.geometry.setDrawRange(0, skid.used * 6); // (아직 안 쓴 조각은 안 그림)
-  skid.a.clearUpdateRanges(); skid.a.addUpdateRange(skid.lo * 12, (skid.hi - skid.lo + 1) * 12); skid.a.needsUpdate = true;
-  skid.lo = SKID_N; skid.hi = -1;
+function skidFlush(t) { // 매 화면: 다 사라진 조각을 빼고, 새로 붙인 조각만 그래픽 카드로 보냄 (t: 화면 시계 ms)
+  if (!skid || !skid.head) return;
+  const now = skid.now.value = (t - skid.t0) / 1000, B = skid.born.array, end = now - SKID_KEEP - SKID_FADE; skid.tail = Math.max(skid.tail, skid.head - SKID_N);
+  while (skid.tail < skid.head && B[skid.tail % SKID_N * 4 + 2] < end) skid.tail++;
+  if (skid.tail === skid.head) { skid.head = skid.tail = skid.sent = 0; skid.m.visible = false; return; } // 모두 사라짐: 처음 칸부터 다시
+  skid.m.visible = true; skid.m.geometry.setDrawRange(skid.tail % SKID_N * 6, (skid.head - skid.tail) * 6);
+  if (skid.sent < skid.head) {
+    const c = Math.max(skid.sent, skid.head - SKID_N) % SKID_N, b = skid.head % SKID_N, send = (q, w) => { if (c < b) q.addUpdateRange(c * w, (b - c) * w); else { q.addUpdateRange(c * w, (SKID_N - c) * w); if (b) q.addUpdateRange(0, b * w); } q.needsUpdate = true; }; // (보낸 범위는 three가 보내고 나서 비움)
+    send(skid.pos, 12); send(skid.born, 4); skid.sent = skid.head;
+  }
 }
 const skidOn = (f) => !!(f & (F.DRIFT_L | F.DRIFT_R | F.DRAG | F.SPIN)) && !(f & (F.AIR | F.RAIL | F.FALL | F.FLAT));
 
@@ -2574,7 +2589,7 @@ function frame(v) {
   myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, Kart.flagsOf(me), me.hi, t, dt);
   if (me.hang && me.hang < 3 && !me.air && sp > 5 && me.tip > 0.07) { sfx('scrape'); shake = Math.max(shake, 0.05); } // 길 끝에 걸쳐 밑바닥이 긁힘
   skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.drag || me.spinT > 0 || Math.abs(me.slip) > 0.22)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도
-  skidFlush();
+  skidFlush(t);
   shake *= Math.exp(-dt * 9);
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
   const dist = 5.3 + vk * 0.5 + camBoost * 1.5, cs = Math.sin(camYaw), cc = Math.cos(camYaw);
@@ -2759,7 +2774,7 @@ function syncOthers(snap) {
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
 function applyGrid(m) {
-  setWatch(false);
+  setWatch(false); skidClear();
   me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = me.pet; myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
@@ -2975,14 +2990,14 @@ export function stop() {
 export const stage = {
   open(el, pixels) { castEl = el; maxPixels = pixels; api = { me: () => null, send() {} }; }, // prepare보다 먼저 한 번
   ready: (track, light) => built && !job && worldKey === keyOf(track, light) && warmed === worldKey,
-  get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey + (campus ? '+campus' : ''); }, get size() { return gw + 'x' + gh + 'x' + quality + (job || late ? '|' + lastT : ''); }, get itemview() { return items; }, others,
+  get at() { return castAt; }, get T() { return T; }, get world() { return world; }, get camera() { return camera; }, get renderer() { return renderer; }, get quality() { return quality; }, get key() { return worldKey + (campus ? '+campus' : ''); }, get size() { return gw + 'x' + gh + 'x' + quality + (job || late ? '|' + lastT : ''); }, get itemview() { return items; }, others,
   sync(snap) { phase = snap.phase; syncOthers(snap); }, // 이번 판에 달리는 차들
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
-  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌
-  draw({ now, go, dt, t, eye, aim }) {
-    castOn = true; castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
+  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌, cut: 다시 보기의 새 장면 (자국을 지움. 다음 판이거나 시각이 건너뛰었으면 저절로)
+  draw({ now, go, dt, t, eye, aim, cut }) {
+    castOn = true; if (cut || go !== goAt || !(now > castAt - 200 && now < castAt + 1500)) skidClear(); castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
     moveDevices(dt, t); moveScenery(t);
     for (const o of others.values()) {
@@ -2994,7 +3009,7 @@ export const stage = {
     towPets(dt, castRun, -1);
     const who = aim(camera); camera.updateMatrixWorld();
     if (townView) townView(camera, who);
-    skidFlush(); if (itemOn()) items.frame(t, dt, camera);
+    skidFlush(t); if (itemOn()) items.frame(t, dt, camera);
     drawFleet(); if (campus) campus.tick(camera, true); renderer.render(scene, camera); castOn = false;
   },
 };
@@ -3025,4 +3040,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite, skid }; }
