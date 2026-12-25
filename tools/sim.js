@@ -10,11 +10,14 @@ const P = Kart.P, H = P.H, wrap = Kart.wrap, clamp = Kart.clamp;
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // 운전 방식
-//  bot: 서버 봇과 같은 autoDrive. speed > 1 이면 서버의 '실력' 보정(더 빠른 차)도 흉내
+//  net: 게임의 봇 (신경망, lv = 실력)
+//  bot: 규칙으로 짠 운전(autoDrive). speed > 1 이면 사람보다 빠른 차 (길 · 벽 검사를 더 거칠게)
 //  human: autoDrive가 낸 조작을 버튼(-1/0/1)으로 바꾸고 lag초 늦게 넣음
 //  hug: 한쪽 벽에 계속 붙어서 긁으며 달림 (side +1 왼쪽, -1 오른쪽)
 //  chaos: 3초 마구잡이 조작 → 5초 봇 운전을 되풀이 (구석에 끼는 곳 찾기)
 const DRIVERS = {
+  net0: { name: '게임 봇 쉬움', kind: 'bot', lv: 0 },
+  net7: { name: '게임 봇 종말', kind: 'bot', lv: 7 },
   center: { name: '봇 가운데', kind: 'bot', o: { lane: 0 } },
   left: { name: '봇 왼쪽 줄', kind: 'bot', o: { lane: 4.5 } },
   right: { name: '봇 오른쪽 줄', kind: 'bot', o: { lane: -4.5 } },
@@ -44,6 +47,7 @@ function simulate(id, drvKey, opt) {
   const g = Track.grid(T, opt.grid || 0);
   let c = Kart.create(g.x, g.z, g.yaw, opt.kt); const inp = Kart.newInput();
   const ps = Track.newProgress(), rnd = rng(drv.seed || 1);
+  const cfg = drv.lv === undefined ? drv.o : Kart.BOT.config(opt.grid || 0, drv.lv, rnd).drive;
   const ev = { wall: [], stuck: [], off: [], pop: [], kink: [], micro: [], air: [], yaw: [], dip: [], sjump: [], nan: [], level: [], flat: [], fall: [] };
   const st = { id, drv: drv.name, finished: false, t: 0, dist: 0, ev, maxSp: 0, avgSp: 0, trace: opt.trace ? [] : null };
   const maxT = opt.sec || (drv.kind === 'chaos' ? 240 : T.len * laps / 12 + 40);
@@ -57,7 +61,7 @@ function simulate(id, drvKey, opt) {
     inp.go = true; c.inf = drv.inf ? 1 : 0; if (drv.inf) c.boosters = P.BOOSTERS_MAX;
     const sp0 = Math.hypot(c.vx, c.vz);
     // --- 조작
-    if (drv.kind === 'bot') Kart.autoDrive(c, inp, T, drv.o);
+    if (drv.kind === 'bot') Kart.autoDrive(c, inp, T, cfg);
     else if (drv.kind === 'human') {
       Kart.autoDrive(c, inp, T, Object.assign({ ice: false }, drv.o)); // (얼음에서 미리 되돌리는 봇 솜씨는 안 씀)
       queue.push({ steer: Math.abs(inp.steer) < 0.3 ? 0 : Math.sign(inp.steer), drift: inp.drift, brake: inp.brake || inp.hold, boost: inp.boost }); // (사람에게는 '서 있기' 버튼이 없음: 브레이크를 누르고 있음)

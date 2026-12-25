@@ -603,7 +603,7 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
   // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 봇이 달릴 길 · 아이템 상자 자리
-  if (list.some((p) => p.bot)) for (const f of Brain.prepare(T)) f();
+  for (const f of Brain.prepare(T, list.filter((p) => p.bot).map((p) => p.slot), settings.botLevel)) f();
   if (settings.item) Items.boxes(T);
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)

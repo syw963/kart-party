@@ -21,7 +21,7 @@ function race(id, levels, seed, item) {
     if (e[0] === 'box') R.box++; else if (e[0] === 'hit') { R.hit++; hitN[e[1]]++; hitAt[e[1]] = now; if (e[3] === 'ban') R.ban++; else R.warn = Math.min(R.warn, now * 1000 - rkAt[e[4]]); } else if (e[0] === 'blk') R.blk++; else if (e[0] === 'miss') R.miss++; else if (e[0] === 'rk') { R.rk++; rkAt[e[1]] = now * 1000; }
   }, rnd) : null;
   const order = levels.map((l, i) => [rnd(), l]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
-  const cars = order.map((lv, k) => { const g = Track.grid(T, k); if (G) Items.join(G, k, lv); const cfg = BOT.config(k, lv); return { k, lv, c: Kart.create(g.x, g.z, g.yaw, Math.floor(rnd() * Kart.TYPES.length)), cfg, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, tot: 0 }; });
+  const cars = order.map((lv, k) => { const g = Track.grid(T, k); if (G) Items.join(G, k, lv); const cfg = BOT.config(k, lv, rng(seed * 31 + k)); return { k, lv, c: Kart.create(g.x, g.z, g.yaw, Math.floor(rnd() * Kart.TYPES.length)), cfg, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, tot: 0 }; });
   const res = {}, maxT = T.len * laps / 12 + 90; let done = 0, leader = -1;
   for (let i = 0; i * H < maxT && done < n; i += 2) {
     const t = now = i * H; T.now = t * 1000;

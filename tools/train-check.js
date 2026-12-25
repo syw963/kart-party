@@ -1,9 +1,9 @@
 // 경기 시계로 움직이는 장치(기차 · 셔터 · 화물차)가 있는 코스 검사: node tools/train-check.js [코스id...]
 //  1) 화물차가 기차와 겹치지 않는지, 네거리에서 화물차끼리 만나지 않는지, 초읽기 동안 출발 줄을 지나지 않는지 (장치가 한 바퀴 도는 시간 전체를 0.05초 간격으로)
-//  2) 봇(무리하지 않는 봇 · 무리하는 봇)을 여러 출발 시각으로 달려 보고: 다 완주하는지, 몇 번 납작해지는지, 건널목 · 셔터 앞에서 얼마나 기다리는지
+//  2) 게임의 봇(신경망) · 규칙으로 짠 운전(무리하지 않는 것 · 무리하는 것)을 여러 출발 시각으로 달려 보고: 다 완주하는지, 몇 번 납작해지는지, 건널목 · 셔터 앞에서 얼마나 기다리는지
 //  3) 사람처럼 브레이크만 누르고 있어도 건널목 앞에서 서는지 (뒤로 밀려가지 않는지)
 'use strict';
-const Track = require('../public/track.js'), Kart = require('../public/kart.js'), P = Kart.P, H = P.H;
+const { Track, Kart, rng } = require('./sim.js'), P = Kart.P, H = P.H;
 const ids = (process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id)).filter((id) => Track.build(id).timed);
 let bad = 0;
 for (const id of ids) {
@@ -28,7 +28,8 @@ for (const id of ids) {
   console.log(`화물차: 기차와 겹침 ${hitTrain}, 서로 겹침 ${hitTruck}, 초읽기 동안 출발 줄 위 ${onGrid}` + (T.trains.length && trucks.length ? `, 건널목에서 기차와 가장 가까웠던 때 ${minTrain.toFixed(1)}초 차이` : ''));
   if (hitTrain || hitTruck || onGrid) bad++;
   // ---- 2) 봇 ----
-  const run = (o, t0, kind) => {
+  const run = (o0, t0, kind) => {
+    const o = o0.lv === undefined ? o0 : Kart.BOT.config(1, o0.lv, rng(Math.round(t0 * 10) + 7)).drive; // lv: 게임의 봇(신경망), 나머지는 규칙으로 짠 운전
     const g = Track.grid(T, 0); let c = Kart.create(g.x, g.z, g.yaw); const inp = Kart.newInput(), ps = Track.newProgress();
     let t = t0, flat = 0, wait = 0, back = 0, lastX = c.x, lastZ = c.z, lastT = t, stuck = 0;
     for (; t < t0 + T.len * 3 / 10 + 60; t += H) {
@@ -44,7 +45,7 @@ for (const id of ids) {
     }
     return { done: false, t: t - t0, flat, wait, back, stuck };
   };
-  for (const [name, o, kind] of [['봇 가운데', { lane: 0 }], ['봇 지름길', { lane: 0.6, cut: true }], ['봇 왼쪽 줄', { lane: 4.5 }], ['봇 오른쪽 줄', { lane: -4.5 }], ['무리하는 봇', { lane: 2.5, risk: 1 }], ['무리하는 봇(지름길)', { lane: -1.2, cut: true, risk: 1 }], ['사람 흉내(브레이크로 기다림)', { lane: 1.2 }, 'human']]) {
+  for (const [name, o, kind] of [['게임의 봇 쉬움', { lv: 0, risk: 1 }], ['게임의 봇 어려움', { lv: 2, risk: 1 }], ['게임의 봇 종말', { lv: 7, risk: 1 }], ['봇 가운데', { lane: 0 }], ['봇 지름길', { lane: 0.6, cut: true }], ['봇 왼쪽 줄', { lane: 4.5 }], ['봇 오른쪽 줄', { lane: -4.5 }], ['무리하는 봇', { lane: 2.5, risk: 1 }], ['무리하는 봇(지름길)', { lane: -1.2, cut: true, risk: 1 }], ['사람 흉내(브레이크로 기다림)', { lane: 1.2 }, 'human']]) {
     let n = 0, done = 0, flat = 0, wait = 0, back = 0, stuck = 0, sum = 0, worst = 0;
     for (let t0 = 0; t0 < 30; t0 += 0.7) { const r = run(o, t0, kind); n++; if (r.done) done++; flat += r.flat; wait += r.wait; back += r.back; stuck += r.stuck; sum += r.t; worst = Math.max(worst, r.t); }
     console.log(`${name.padEnd(16)} ${n}번: 완주 ${done}, 3바퀴 평균 ${(sum / n).toFixed(1)}초(가장 긴 것 ${worst.toFixed(1)}초), 납작 ${flat}번, 기다린 시간 평균 ${(wait / n).toFixed(1)}초, 끼임 ${stuck}` + (kind === 'human' ? `, 브레이크로 뒤로 밀린 거리 평균 ${(back / n).toFixed(1)}m` : ''));

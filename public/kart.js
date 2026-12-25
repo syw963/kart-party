@@ -56,18 +56,18 @@
     DRAG_W: 1.8,         // 끌기 중 방향키를 누르고 있을 때 도는 빠르기 (rad/s)
     DRAG_W_FREE: 0.8,    // 끌기 중 방향키를 뗀 사이에도 이만큼은 계속 돎 (탄력)
     DRAG_GRIP: 2.6,      // 끌기 중 접지력 (드리프트처럼 낮음: 비스듬히 미끄러짐)
-    DRAG_LOSS: 0.35,     // 톡톡 누르는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율)
+    DRAG_LOSS: 0.2,      // 톡톡 누르는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율)
     DRAG_TAP: 0.16,      // 이보다 오래 누르고 있으면 '꾹 누름'
     DRAG_HOLD_LOSS: 1.6, // 꾹 누르고 있는 동안 미끄러지며 잃는 속도 (드리프트의 이 비율): 길게 누를수록 감속이 큼
-    DRAG_GAUGE: 0.3,     // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율)
+    DRAG_GAUGE: 0.6,     // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율)
     DRAG_ACC: 1,         // 끌기 중 엔진 힘 (드리프트 중에는 DRIFT_ACC로 줄지만 끌기는 그대로)
     IB_SLIP: 0.25,       // 순간 부스터: 드리프트를 놓은 뒤 미끄러지는 각이 이보다 작아지면(차가 펴지면) 누를 때가 열림 (rad). 끌기를 하면 끌기가 끝날 때
     IB_WIN: 0.45,        // 그때부터 이 시간 안에 부스터 버튼을 누르면 순간 부스터 (부스터 개수는 그대로). 차가 펴지기 전에 누르면 이번 것은 놓침 (초)
-    IB_T: 0.5,           // 순간 부스터 지속 시간
+    IB_T: 0.6,           // 순간 부스터 지속 시간
     IB_V: 38,            // 순간 부스터 최고 속도 (드리프트 끝에 저절로 붙는 순간 가속 VMINI보다 빠름)
     IB_KICK: 3,          // 순간 부스터가 터지는 순간 붙는 속도
-    BRAKE_DRIFT: 1.3,    // 드리프트 중 브레이크: 이만큼 더 크게 돎 (급한 굽이 · U턴). 대신 속도를 잃음
-    BRAKE_DRIFT_DEC: 12, // 드리프트 중 브레이크의 감속 (m/s², 평소 브레이크 BRAKE보다 약함)
+    BRAKE_DRIFT: 1.4,    // 드리프트 중 브레이크: 이만큼 더 크게 돎 (급한 굽이 · U턴). 대신 속도를 잃음
+    BRAKE_DRIFT_DEC: 9,  // 드리프트 중 브레이크의 감속 (m/s², 평소 브레이크 BRAKE보다 약함)
     G: 28,               // 중력 (실제보다 세게 해서 점프가 짧고 묵직함)
     VY_UP: 80,           // 땅을 따라 위로 솟는 속도가 붙는 한계 (m/s²). 작을수록 짧은 턱에서 덜 튐
     SLOPE: 14,           // 비탈에서 속도가 바뀌는 정도 (오르막은 느려지고 내리막은 빨라짐)
@@ -146,7 +146,7 @@
   //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy), sturdyMin ~ sturdyMax 안 (무거우면 덜 잃고, 가벼우면 더 잃음)
   // 손에 느껴지는 차이(출발 · 도는 크기 · 미끄러짐 · 밀림)는 크게, 한 바퀴 시간은 평균이 비슷하게: 시간에 가장 크게 먹는 최고 속도(v)는 칸이 작음
   // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (봇 운전 · 사람 흉내 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). feel로 체감 숫자를 봄
-  const STEP = { v: 0.01, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.08, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
+  const STEP = { v: 0.01, accV: 0.004, massV: 0.003, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.06, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
     { name: '코너링', short: '코너', color: '#4fe3c1', bars: [2, 3, 5, 2], desc: '작게 돌고 덜 미끄러지며, 드리프트로 게이지가 빨리 참' },
@@ -156,7 +156,7 @@
   ];
   function applyBars(t) { // 막대 → 배율
     const [b0, b1, b2, b3] = t.bars.map((b) => b - 3);
-    return Object.assign(t, { v: 1 + b0 * STEP.v, acc: 1 + b1 * (b1 < 0 ? STEP.accDown : STEP.acc), turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: Math.max(0.2, 1 + b3 * STEP.mass), sturdy: Math.min(STEP.sturdyMax, Math.max(STEP.sturdyMin, Math.pow(1 + b3 * STEP.mass, -STEP.sturdy))) });
+    return Object.assign(t, { v: (1 + b0 * STEP.v) * (1 + Math.max(0, b1) * STEP.accV + Math.max(0, b3) * STEP.massV), acc: 1 + b1 * (b1 < 0 ? STEP.accDown : STEP.acc), turn: 1 + b2 * STEP.turn, drift: 1 + b2 * STEP.drift, drag: 1 + b2 * STEP.drag, grip: 1 + b2 * STEP.grip, gauge: 1 + b2 * STEP.gauge, mass: Math.max(0.2, 1 + b3 * STEP.mass), sturdy: Math.min(STEP.sturdyMax, Math.max(STEP.sturdyMin, Math.pow(1 + b3 * STEP.mass, -STEP.sturdy))) });
   }
   TYPES.forEach(applyBars);
   const typeOf = (kt) => TYPES[kt | 0] || TYPES[0];
@@ -1462,9 +1462,10 @@
     ],
     brain: null, // botbrain.js가 불리면 { agent, drive }를 넣음. 없으면 규칙으로 짠 옛 운전(script)으로 달림
     // slot: 봇 번호 (0부터). 같은 실력이라도 봇마다 가는 길(갈림길 · 섬 사이)이 조금씩 다름
-    config(slot, level) {
-      const b = BOT.LEVELS[level] || BOT.LEVELS[1], cut = (slot * 0.618 + 0.3) % 1 < b.cut;
-      return { start: b.start, drive: { cut, fork: slot % 2, ai: BOT.brain ? BOT.brain.agent(Object.assign({ slot, cut }, b.ai)) : null } };
+    cutOf(slot, level) { return (slot * 0.618 + 0.3) % 1 < (BOT.LEVELS[level] || BOT.LEVELS[1]).cut; }, // 지름길로 가는 봇인지
+    config(slot, level, rnd) { // rnd: 봇의 어림이 어긋나는 난수 (시험 도구가 같은 판을 다시 달리게 할 때)
+      const b = BOT.LEVELS[level] || BOT.LEVELS[1], cut = BOT.cutOf(slot, level);
+      return { start: b.start, drive: { cut, fork: slot % 2, ai: BOT.brain ? BOT.brain.agent(Object.assign({ slot, cut }, rnd ? { rnd } : null, b.ai)) : null } };
     },
   };
 

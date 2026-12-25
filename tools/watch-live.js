@@ -17,10 +17,10 @@ const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m +
   await host.evaluate(() => { const s = window.__host.send; s({ t: 'track', id: 'blue' }); s({ t: 'laps', n: 1 }); s({ t: 'bots', n: 4 }); s({ t: 'botlevel', v: 1 }); }); await Promise.all(phones.map(still)); await host.waitForFunction(() => window.__cast.debug().stage.renderer); await hostDraw(false);
   await A.waitForFunction(() => window.__cast.debug().sight && window.__cast.debug().sight.done, null, { timeout: 60000 }); ok(true, '대기실에서 코스와 시야를 미리 지음');
   await host.evaluate(() => window.__host.send({ t: 'start' }));
-  const drive = (p, level) => p.evaluate(async (level) => { // 차를 봇처럼 몲
+  const drive = async (p, level) => { await p.addScriptTag({ url: '/botnet.js' }); await p.addScriptTag({ url: '/botbrain.js' }); return p.evaluate(async (level) => { // 차를 봇처럼 몲 (폰 화면에는 봇의 머리가 없어서 불러 옴)
     for (let k = 0; k < 200 && !(window.__game && window.__game.debug().running && window.__game.debug().me); k++) await new Promise((r) => setTimeout(r, 50));
     const cfg = Kart.BOT.config(6, Math.max(0, level)); let n = 0; window.__game.debug().api.auto = { before(c, inp, T) { if (inp.go) { Kart.autoDrive(c, inp, T, cfg.drive); if (level < 0) { inp.boost = false; if (Math.hypot(c.vx, c.vz) > 24) inp.brake = true; } } }, after() {} };
-  }, level);
+  }, level); };
   await Promise.all([drive(A, 6), drive(B, -1)]);
   const look = (p) => p.evaluate(() => { const d = window.__game.debug(), c = window.__cast.debug(), g = document.getElementById('game'), q = (s) => { const e = document.querySelector(s); return e ? e.textContent : ''; }; return { phase: d.phase, run: d.running, fin: d.finished, watch: g.classList.contains('watch'), res: document.querySelector('#game .result').classList.contains('on'), time: q('#game .time'), wait: q('#cast .wait'), rep: q('#cast .rep'), title: q('.result h3'), rows: [...document.querySelectorAll('.result .row')].map((r) => r.innerText.replace(/\n+/g, ' ')), n: c.rec ? c.rec.cars.size : 0, clip: c.reel ? c.reel.i : null, view: !!(d.camera.view && d.camera.view.enabled) }; });
   const until = async (p, f, ms) => { const t = Date.now(); let s; while (Date.now() - t < ms) { s = await look(p); if (f(s)) return s; await wait(80); } console.log('   (기다리다 그만둠)', JSON.stringify(s)); return null; };

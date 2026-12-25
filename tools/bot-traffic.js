@@ -7,7 +7,6 @@
 //       new   : 지금 서버 — 봇이 둘레의 차를 보고 비켜 가고(autoDrive의 cars), 봇끼리 부딪힘(Kart.collideCars) ('차끼리 충돌' 켬)
 //       ghost : '차끼리 충돌' 끔 — 비켜 가기만 하고 부딪히지는 않음
 //       solo  : 견줄 기준 — 봇마다 혼자 달린 것처럼 (서로 슬립스트림도 없음. 바나나만 같이 씀)
-//   TR='{"ttc":4}'  비켜 가기 숫자(kart.js의 TR)를 잠깐 바꿔서 돌려 보기
 //   FALLS=1  낭떠러지로 떨어질 때마다 자리를 찍음
 //   MIX=5,6,7  난이도끼리 붙이기: 한 판에 여러 실력을 섞어(자리는 판마다 무작위) 실력마다 평균 등수 · 1등 비율 · 완주 시간을 보여 줌 (LEVEL 대신)
 //   LEVEL=봇 실력(0 쉬움 ~ 7 종말, 기본 1, 쉼표로 여럿)  RACES=코스마다 판 수(기본 4)  BOTS=봇 수(기본 7)  LAPS=바퀴(기본: 코스 기본값)  JOBS=동시에 돌릴 수
@@ -24,7 +23,6 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const { Track, Kart, rng } = require('./sim.js');
 const P = Kart.P, H = P.H, F = Kart.F;
 
-if (process.env.TR) Object.assign(Kart.TRAFFIC, JSON.parse(process.env.TR)); // 비켜 가기 숫자를 잠깐 바꿔서 돌려 보기 (kart.js의 TR과 같은 모양, 바꿀 것만)
 const BOT = Kart.BOT; // 서버 · 혼자 연습과 같은 봇 설정 (줄 · 실력)
 const NT = Kart.TYPES.length;
 
@@ -36,7 +34,7 @@ function race(id, level, nBots, seed, mode) {
   if (mix) for (let i = nBots - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = mix[i]; mix[i] = mix[j]; mix[j] = t; }
   for (let k = 0; k < nBots; k++) {
     const g = Track.grid(T, k), kt = Math.floor(rnd() * NT), c = Kart.create(g.x, g.z, g.yaw, kt);
-    const lv = mix ? mix[k] : level, cfg = BOT.config(k, lv);
+    const lv = mix ? mix[k] : level, cfg = BOT.config(k, lv, rng(seed * 31 + k));
     cars.push({ k, lv, kt, c, cfg, inp: Kart.newInput(), ps: Track.newProgress(), started: false, fin: null, sx: g.x, sz: g.z, sAt: 0, ov: 0, deep: 0, near: 0, live: 0, hits: 0, hard: 0, walls: 0, hitT: -9, stuck: 0, falls: 0 });
   }
   const list = cars.map((q) => q.c), res = {}, touch = new Float64Array(nBots * nBots).fill(-9);

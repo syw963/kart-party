@@ -7,13 +7,13 @@
 'use strict';
 const os = require('os');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
-const { Track, Kart } = require('./sim.js');
+const { Track, Kart, rng } = require('./sim.js');
 const P = Kart.P, H = P.H, BOT = Kart.BOT, TOP = BOT.LEVELS.length - 1;
 if (process.env.P) Object.assign(P, JSON.parse(process.env.P));
 const LV = (process.env.LEVELS || [0, TOP >> 1, TOP].join(',')).split(',').map(Number);
 
 function run(id, lv, ex) {
-  const T = Track.build(id), laps = T.p2p ? 1 : T.laps, g = Track.grid(T, 0), cfg = BOT.config(0, lv), inp = Kart.newInput(), ps = Track.newProgress(), maxT = T.len * laps / 12 + 90;
+  const T = Track.build(id), laps = T.p2p ? 1 : T.laps, g = Track.grid(T, 0), cfg = BOT.config(0, lv, rng(77 + lv)), inp = Kart.newInput(), ps = Track.newProgress(), maxT = T.len * laps / 12 + 90;
   let c = Kart.create(g.x, g.z, g.yaw, 0, 0), uses = 0, on = 0, full = 0, falls = 0, stuck = 0, sx = c.x, sz = c.z, sAt = 0, started = false; const back = [];
   T.noEx = !ex; T.banGone.fill(0); T.t0 = 0; cfg.drive.cars = [];
   for (let i = 0; i * H < maxT; i++) {

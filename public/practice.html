@@ -184,6 +184,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#ff3d8b', '#2f8bff', '#3ddc5b', '#ffc21a', '#9b5cff', '#ff7a1a', '#19d3c5', '#f2f2f2'];
 const SKINS = ['기본', '레이서', '버기', '로켓', '박스카', '오리', '원숭이'], LEVELS = Kart.BOT.LEVELS.map((l, i) => l.name || '실력 ' + (i + 1)); // 봇 실력 이름 (kart.js)
 const COUNT_MS = 4500, GRACE_MS = 10000, HOLD_MS = 1500, RACE_MAX_MS = 10 * 60 * 1000, BAN_BACK_MS = 6000, SECTOR_MIN_MS = 2000, TOW_REC = 3;
+const botSlots = () => Array.from({ length: S.bots + 1 }, (_, k) => k); // 봇 번호들 (끝의 하나는 구경할 때 내 차를 모는 봇)
 const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kart.js의 Kart.BOT)
 
 // ---------- 설정 (이 기기에 기억) ----------
@@ -246,7 +247,7 @@ function prep() {
 let lineTimer = 0;
 function lineUp() {
   clearTimeout(lineTimer); if (!S.bots) return;
-  const go = (list) => { lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); if (!list) list = window.Brain.prepare(Track.build(S.track)); const f = list.shift(); if (f) { f(); go(list); } }, 120); }; go(null);
+  const go = (list) => { lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); if (!list) list = window.Brain.prepare(Track.build(S.track), botSlots(), S.level); const f = list.shift(); if (f) { f(); go(list); } }, 120); }; go(null);
 }
 // 카트 성능 (종류): 기본 · 코너링 · 가속 · 최고속도 · 몸싸움. 능력치 합은 모두 같고, 하나가 좋으면 다른 게 나쁨 (kart.js TYPES)
 function renderKts() {
@@ -297,7 +298,7 @@ const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
   clearTimeout(mapTimer); T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
-  T.routes; if (S.bots || watch) for (const f of window.Brain.prepare(T)) f(); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
+  T.routes; for (const f of window.Brain.prepare(T, botSlots(), S.level)) f(); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
   players = [];
   for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, kt: S.basic ? 0 : Math.floor(Math.random() * Kart.TYPES.length), pet: Math.floor(Math.random() * Kart.PETS.length), bot: true, slot: k }); // 봇 카트 종류 · 펫은 판마다 무작위
   players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, kt: myKt(), pet: S.pet | 0, bot: false }); // 나는 맨 뒤에서 출발

@@ -9,15 +9,15 @@ function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B7
 const REW = {
   move: 0.02,     // 길을 따라 나아간 1m마다
   wall: 0.012,    // 벽 · 지형지물에 박은 세기(m/s)마다
-  fall: 0.4,      // 낭떠러지에서 떨어짐 (1.5초 + 8m를 잃는 것 말고 더)
-  flat: 0.4,      // 기차 · 셔터 · 프레스에 깔림
+  fall: 0.7,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
+  flat: 1.2,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
   bump: 0.004,    // 다른 차에 부딪힌 세기마다
   steer: 0.003,   // 방향키를 바꿈 (손을 덜덜 떨지 않게)
   btn: 0.0015,    // 드리프트 · 브레이크를 바꿈
   stuck: 0.5,     // 4초 동안 못 나아가서 길로 되돌려짐
 };
-const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && !L.nobot) m |= 1 << k; }); return m; };
+const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L)) m |= 1 << k; }); return m; };
 
 class Race {
   constructor(n, rnd, opt) { this.n = n; this.rnd = rnd; this.opt = opt; this.cars = []; this.T = null; this.reset(); }
@@ -42,14 +42,14 @@ class Race {
     const kt = R() < 0.35 ? 0 : Math.floor(R() * Kart.TYPES.length), pet = Math.floor(R() * 4), p = Brain.pathOf(T, mask, A.iv); let x, z, y, yaw, v = 0;
     if (grid) { const g = Track.grid(T, k); x = g.x; z = g.z; yaw = g.yaw; y = T.ys[Math.round((T.len - 10) / T.ds) % T.N]; }
     else {
-      const ok = (n) => { for (let e = -3; e < 14; e++) { const j = pmod(n + e, p.N); if (p.gj[j] || j === p.brk) return false; } const s = p.pr[n]; if (T.p2p && s > T.fin - 80) return false; for (const b of [...(T.belts || []), ...(T.warp ? [T.warp] : [])]) if (s > b.s0 - 5 && s < b.s1 + 5) return false; return p.lk[n] < 0 || !T.links[p.lk[n]].gate; };
+      const ok = (n) => { for (let e = -3; e < 14; e++) { const j = pmod(n + e, p.N); if (p.gj[j] || j === p.brk) return false; } const s = p.pr[n]; if (T.p2p && s > T.fin - 80) return false; for (const b of [...(T.belts || []), ...(T.warp ? [T.warp] : [])]) if (s > b.s0 - 5 && s < b.s1 + 5) return false; return p.lk[n] < 0 || !(T.links[p.lk[n]].gate || T.links[p.lk[n]].rail || T.links[p.lk[n]].nobot); }; // (레일 위 · 뛰어넘을 곳 바로 앞에서는 시작하지 않음)
       let n = -1; if (this.at !== null && R() < 0.8) { n = p.im[Math.floor(pmod(this.at - R() * 45, T.len) / T.ds) % T.N]; if (n >= 0 && !ok(n)) n = -1; } for (let q = 0; n < 0 && q < 50; q++) { const e = Math.floor(R() * p.N); if (ok(e)) n = e; } if (n < 0) n = 0;
       if (this.at === null) this.at = p.pr[n];
       const a = p.lo[n] + 2, b = p.hi[n] - 2, d = R() < 0.7 ? Math.max(a, Math.min(b, p.d[n] + (R() - 0.5) * 6)) : a < b ? a + (b - a) * R() : (a + b) / 2;
       x = p.x[n] + p.nx[n] * d; z = p.z[n] + p.nz[n] * d; y = p.y[n]; yaw = p.yaw[n] + (R() - 0.5) * (R() < 0.15 ? 1.6 : 0.2); v = R() < 0.2 ? R() * 12 : 18 + R() * 18;
     }
     const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
-    if (!grid) { c.gauge = R(); c.ex = R(); c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
+    if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
     A.tick = Math.floor(R() * A.hold); A.nz = A.sloppy * (R() - 0.5);
     const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0 };
     q.inp.go = true; return q;
@@ -59,7 +59,7 @@ class Race {
   step(act, k0, rew, cut, use, stat) {
     const T = this.T, cars = this.cars, n = this.n, list = this.list || (this.list = []); this.enter(); list.length = 0;
     for (const q of cars) { list.push(q.c); q.u = q.A.P ? q.A.P.cs[q.A.i] + q.A.a : 0; q.pp = q.A.P; q.r = 0; }
-    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail || q.A.tick % q.A.hold ? 0 : 1; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]);
+    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : 1; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]);
       if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; }
     for (let s = 0; s < HOLD; s++) {
       T.now = this.t0 + this.t * 1000;
@@ -93,7 +93,7 @@ class Race {
   items() {
     const R = this.rnd, D = this.drops;
     for (const q of this.cars) {
-      const c = q.c; if (this.t > q.box) { q.box = this.t + 5 + R() * 9; if (c.boosters < 2) c.boosters++; if (R() < 0.3 && !c.air && c.fallT <= 0) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); D.push({ x: c.x - sy * 4, z: c.z - cy * 4, y: c.y, end: this.t + 45 }); } }
+      const c = q.c; if (this.t > q.box) { q.box = this.t + 5 + R() * 9; if (c.boosters < 2) c.boosters += R() < 0.3 ? 3 : 1; if (R() < 0.3 && !c.air && c.fallT <= 0) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); D.push({ x: c.x - sy * 4, z: c.z - cy * 4, y: c.y, end: this.t + 45 }); } }
       if (this.t > q.rk) { q.rk = this.t + 15 + R() * 40; if (!c.air && c.fallT <= 0 && c.flatT <= 0 && !c.rail) Kart.spinOut(c, 2); }
       if (c.banT <= 0 && !c.air) for (let i = 0; i < D.length; i++) { const b = D[i]; if (Math.hypot(b.x - c.x, b.z - c.z) < P.BAN_R && Math.abs(b.y - c.y) < 1.5) { D.splice(i, 1); Kart.spinOut(c, 2); q.r -= REW.ban; break; } }
     }

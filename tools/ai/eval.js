@@ -1,6 +1,6 @@
 // 봇 운전 시험: 봇마다 혼자(solo) 또는 여럿이(race) 출발선부터 완주까지 달려서 시간 · 벽 · 추락을 잼. 게임과 같은 계산(Brain.drive → Kart.step), 화면 없이 node만
-//   node tools/ai/eval.js [코스id...]       DRV=net,fair7,old7  견줄 운전 방식 (기본 net)
-//     net[:lag=2,hold=2,sloppy=1,noDrag=1,noIb=1,noSnake=1,mask=links|none]  신경망     lvN  게임의 봇 N단계(0 쉬움 ~ 7 종말)     rule  규칙으로 짠 옛 운전
+//   node tools/ai/eval.js [코스id...]       DRV=net,lv7,rule  견줄 운전 방식 (기본 net)
+//     net[:lag=2;hold=2;sloppy=1;noDrag=1;noIb=1;noSnake=1;rest=2;save=2;temp=0.3;mask=links|none]  신경망     lvN  게임의 봇 N단계(0 쉬움 ~ 7 종말)     rule  규칙으로 짠 옛 운전
 //   NET=파일  다른 신경망     LAPS=1  바퀴 수     KT=0..4  카트 종류     CARS=8  여럿이 같이 (DRV를 차례로 돌려 가며 태움)     RUNS=1  판 수     EACH=1  코스마다 보기
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
@@ -9,16 +9,16 @@ if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 const DRV = (process.env.DRV || 'net').split(/,(?=[a-z]+\d*(?::|,|$))/).map((t) => { const [name, o] = t.split(':'), opt = {}; if (o) for (const q of o.split(/[;+]/)) { const [k, v] = q.split('='); opt[k] = isNaN(v) ? v : Number(v); } return { t, name, opt }; });
 function race(id, drv, seed, laps, kts) {
   const T = Track.build(id), rnd = rng(seed), n = drv.length, L = laps || (T.p2p ? 1 : T.laps); T.banGone.fill(0); T.t0 = 0; T.item = 0; T.drops = null; const back = [], hit = {};
-  const cars = drv.map((d, k) => { const g = Track.grid(T, k), c = Kart.create(g.x, g.z, g.yaw, kts[k]), q = { c, d, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, wall: 0, fall: 0, stuck: 0, flat: 0, gain: 0, ib: 0, drag: 0, tap: 0, ban: 0, ex: 0, v: 0, s0: 0 }; const m = /^(fair|old|lv)(\d)$/.exec(d.name);
-    if (d.name === 'rule') q.cfg = { drive: { cut: true, fork: k % 2, ib: 1, drag: 1 } }; else if (m) { q.cfg = Kart.BOT.config(k, Number(m[2])); if (m[1] === 'fair') { q.cfg.speed = 1; q.cfg.gauge = 1; } if (m[1] === 'lv' && q.cfg.start) Kart.startBoost(c, q.cfg.start); } else { const o = Object.assign({}, d.opt); o.mask = o.mask === 'links' ? linkBits(T) : o.mask === 'none' || o.mask === undefined ? 0 : o.mask; o.rnd = rng(seed * 31 + k); q.A = Brain.agent(o); } return q; });
+  const cars = drv.map((d, k) => { const g = Track.grid(T, k), c = Kart.create(g.x, g.z, g.yaw, kts[k]), q = { c, d, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, wall: 0, fall: 0, stuck: 0, flat: 0, gain: 0, ib: 0, drag: 0, tap: 0, ban: 0, ex: 0, v: 0, s0: 0 }; const m = /^(lv)(\d)$/.exec(d.name);
+    if (d.name === 'rule') q.cfg = { drive: { cut: true, fork: k % 2, ib: 1, drag: 1 } }; else if (m) { q.cfg = Kart.BOT.config(n > 1 ? k : (seed / 131 | 0) % 8, Number(m[2]), rng(seed * 31 + k)); if (q.cfg.start) Kart.startBoost(c, q.cfg.start); } else { const o = Object.assign({}, d.opt); o.mask = o.mask === 'links' ? linkBits(T) : o.mask === 'none' || o.mask === undefined ? 0 : o.mask; o.rnd = rng(seed * 31 + k); q.A = Brain.agent(o); q.off = o.ban; } return q; });
   const all = [], maxT = T.len * L / 10 + 60; let done = 0, t = 0;
   for (let i = 0; i * H < maxT && done < n; i++) {
     t = i * H; T.now = t * 1000; while (back.length && back[0][0] <= t) T.banGone[back.shift()[1]] = 0; if (i % 2 === 0) { all.length = 0; for (const q of cars) if (q.fin === null) all.push(q.c); }
     for (const q of cars) {
       if (q.fin !== null) continue; const c = q.c, I = q.inp; I.go = true; if (i % 2 === 0) Kart.wake(c, all, 2 * H);
-      if (q.A) Brain.drive(q.A, c, I, T, all); else { q.cfg.drive.cars = all; Kart.autoDrive(c, I, T, q.cfg.drive); }
+      if (q.A) { Brain.drive(q.A, c, I, T, all); if (q.off) { if (q.off === 'flip') { if (c.drift && I.steer * c.drift < -0.5) I.drift = false; } else I[q.off] = false; } } else { q.cfg.drive.cars = all; Kart.autoDrive(c, I, T, q.cfg.drive); }
       if (Math.abs(I.steer - q.s0) > 0.5) q.tap++; q.s0 = I.steer; const h0 = c.hit; Kart.step(c, I, T); if (c.hit > h0 && c.hit > 1.5) q.wall++;
-      if (c.ev & 64) { q.ban++; T.banGone[c.ban] = 1; back.push([t + 6, c.ban]); } if (c.ev & 2048) q.fall++; if (c.ev & 512) q.flat++; if (c.ev & 4) q.gain++; if (c.ev & 4096) q.ib++; if (c.ev & 16384) q.drag++; if (c.ev & 65536) q.ex++; if (q.cfg && q.cfg.speed) Kart.botPace(c, I, q.cfg, true); c.ev = 0;
+      if (c.ev & 64) { q.ban++; T.banGone[c.ban] = 1; back.push([t + 6, c.ban]); } if (c.ev & 2048) q.fall++; if (c.ev & 512) q.flat++; if (c.ev & 4) q.gain++; if (c.ev & 4096) q.ib++; if (c.ev & 16384) q.drag++; if (c.ev & 65536) q.ex++; c.ev = 0;
       if (i % 2) continue;
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || I.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; } else if (t - q.sAt > 4) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; Kart.keepGauge(m, c); m.ghostT = 1.5; q.c = m; q.sAt = t; q.stuck++; }
       const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d); if (!Track.linkPass(T, q.ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, q.ps, s); if (Track.finished(T, q.ps, L)) { q.fin = t; done++; }
