@@ -522,10 +522,10 @@ public/updates.js  업데이트 소식 (연습 화면의 ver와 바뀐 내용. �
 | `watch-check.js` | 폰의 중계 · 명장면 · 투명한 결과: 혼자 연습 화면을 가짜 시계로 돌려 리타이어 10초 · 들어온 뒤 중계 · 결과에 안 덮이는지 · 다시 달릴 때 주행 화면으로 돌아오는지. `ME=5 LEVEL=1`은 먼저 들어온 경우, `ME=1 LEVEL=6`은 리타이어, `W=390 H=844`는 세로 폰, `COUNT=1`은 그리는 양, `PICS=폴더`는 사진 |
 | `watch-live.js` | 같은 것을 진짜 서버 · 메인 화면 1 · 폰 2로 한 판: 한 사람은 먼저 들어오고 한 사람은 리타이어, 결과에서 새로 고침, 준비 → 다음 판 |
 | `bot-traffic.js` | 봇 여럿이 같이 달릴 때 서로 겹치지 않는지: 서버와 같은 봇 7대로 코스마다 몇 판 달려서 몸이 겹친 시간 · 한 자리에 포개진 시간 · 1분에 부딪힌 횟수 · 벽 · 완주 시간 · 카트 종류별 차이를 셈. `MODE=old,new,ghost,solo`(예전처럼 서로 통과 · 지금 · 충돌 끔 · 혼자 달린 기준)를 나란히, `LEVEL=1,5 RACES=6`, 난이도끼리 한 판에 섞어 붙여 등수를 보려면 `MIX=5,6,7`, 비켜 가는 숫자는 `TR='{"ttc":4}'`, 낭떠러지로 떨어진 자리는 `FALLS=1` |
-| `updates-check.js` | 업데이트 소식(`public/updates.js`)의 모양과, 연습 화면에서 `ver`와 소식 창이 폰 크기마다 제대로 뜨는지 (10초쯤, `text`를 붙이면 모양만 바로) |
 | `record-check.js` | 진짜 서버에 로그인한 가짜 폰 1대를 일정한 속도로 달리게 해서: 저장된 코스 기록이 선에서 선까지(편도는 출발선에서 결승선까지) 진짜 시간과 같은지. 통신이 깨끗할 때, 출발선 앞뒤에서 1.2초 막혔다 풀릴 때, 편도 코스 |
 | `shots.js` · `plot.js` | 코스의 한 자리를 3D 화면 · 위에서 본 그림으로 저장 |
 | `hud-shot.js` | 주행 중인 폰 화면을 화면 위 표시(미니맵 등)까지 그대로 저장 |
+| `updates-check.js` | 업데이트 소식(`public/updates.js`)의 모양과, 연습 화면에서 `ver`와 소식 창이 폰 크기마다 제대로 뜨는지 (10초쯤, `text`를 붙이면 모양만 바로) |
 
 `perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `pass-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).
 
