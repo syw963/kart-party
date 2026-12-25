@@ -11,7 +11,7 @@ async function check(id) {
     const S = window.__practice.S, G = window.__game; Object.assign(S, { track: id, bots: E.bots, level: E.me, laps: E.laps, item: E.item }); window.__castForce = true; window.__count = E.count; if (E.net) window.__netCfg = { up: 8, upJ: 25, down: 8, downJ: 25, spikeP: 0.01, spikeMs: 150, sendMs: 50 };
     G.prepare(id, false); for (let k = 0; k < 30000 && G.preparing(); k++) window.__adv(4); window.__sight = window.__cast.debug().sight && window.__cast.debug().sight.done;
     window.__practice.watch(true); const r = G.debug().renderer; window.__render = r.render.bind(r); window.__draw = false; r.render = (s, c) => { if (window.__draw) window.__render(s, c); };
-    window.__practice.start(); S.level = E.level; if (E.me !== E.level) for (const p of window.__practice.state().players) if (p.bot) { const g = p.cfg.gauge; p.cfg = Kart.BOT.config(p.slot, E.level); p.cfg.gauge = g; }
+    window.__practice.start(); S.level = E.level; if (E.me !== E.level) for (const p of window.__practice.state().players) if (p.bot) p.cfg = Kart.BOT.config(p.slot, E.level);
   }, [id, { bots: +(E.BOTS || 7), level: +(E.LEVEL || 1), me: +(E.ME || E.LEVEL || 1), laps: +(E.LAPS || 1), item: E.ITEM === '1', net: E.NET === '1', count: E.COUNT === '1' }]);
   ok(await page.evaluate(() => window.__sight), '대기실에서 시야까지 준비');
   const step = (n) => page.evaluate((n) => {

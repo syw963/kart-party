@@ -19,7 +19,7 @@ const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m +
   await host.evaluate(() => window.__host.send({ t: 'start' }));
   const drive = (p, level) => p.evaluate(async (level) => { // 차를 봇처럼 몲
     for (let k = 0; k < 200 && !(window.__game && window.__game.debug().running && window.__game.debug().me); k++) await new Promise((r) => setTimeout(r, 50));
-    const cfg = Kart.BOT.config(6, Math.max(0, level)); let n = 0; window.__game.debug().api.auto = { before(c, inp, T) { if (inp.go) { Kart.autoDrive(c, inp, T, cfg.drive); if (level < 0) { inp.boost = false; if (Math.hypot(c.vx, c.vz) > 24) inp.brake = true; } } }, after(c, inp) { if (inp.go && level >= 0) Kart.botPace(c, inp, cfg, Kart.P.H); } };
+    const cfg = Kart.BOT.config(6, Math.max(0, level)); let n = 0; window.__game.debug().api.auto = { before(c, inp, T) { if (inp.go) { Kart.autoDrive(c, inp, T, cfg.drive); if (level < 0) { inp.boost = false; if (Math.hypot(c.vx, c.vz) > 24) inp.brake = true; } } }, after() {} };
   }, level);
   await Promise.all([drive(A, 6), drive(B, -1)]);
   const look = (p) => p.evaluate(() => { const d = window.__game.debug(), c = window.__cast.debug(), g = document.getElementById('game'), q = (s) => { const e = document.querySelector(s); return e ? e.textContent : ''; }; return { phase: d.phase, run: d.running, fin: d.finished, watch: g.classList.contains('watch'), res: document.querySelector('#game .result').classList.contains('on'), time: q('#game .time'), wait: q('#cast .wait'), rep: q('#cast .rep'), title: q('.result h3'), rows: [...document.querySelectorAll('.result .row')].map((r) => r.innerText.replace(/\n+/g, ' ')), n: c.rec ? c.rec.cars.size : 0, clip: c.reel ? c.reel.i : null, view: !!(d.camera.view && d.camera.view.enabled) }; });

@@ -1,7 +1,7 @@
 // 봇 여럿이 함께 달릴 때 서로 겹쳐 달리지 않는지 재기 (서버 · 혼자 연습의 봇과 같은 계산, 화면 없이 node만)
 //
 //   node tools/bot-traffic.js [코스id...]
-//     코스마다 봇 BOTS대(기본 7)가 서버처럼 달림: 실력별 빠르기 · 게이지 · 출발 부스터 · 연타 부스터 · 슬립스트림 · 바나나 · 4초 끼면 복귀.
+//     코스마다 봇 BOTS대(기본 7)가 서버처럼 달림: 출발 부스터 · 슬립스트림 · 바나나 · 4초 끼면 복귀.
 //     MODE=old,new,ghost 로 방식을 골라 나란히 비교 (기본 old,new)
 //       old   : 예전 서버 — 봇끼리 비키지도 부딪히지도 않음 (서로 뚫고 지나감)
 //       new   : 지금 서버 — 봇이 둘레의 차를 보고 비켜 가고(autoDrive의 cars), 봇끼리 부딪힘(Kart.collideCars) ('차끼리 충돌' 켬)
@@ -59,12 +59,11 @@ function race(id, level, nBots, seed, mode) {
         if (c.ev & 64) { T.banGone[c.ban] = 1; banBack.push({ i: c.ban, t: t + 6 }); }
         if (c.ev & 2048) { q.falls++; if (process.env.FALLS) console.error('추락 ' + id + ' ' + mode + ':' + level + ' 판' + seed + ' 봇' + q.k + ' ' + t.toFixed(1) + '초 s=' + c.s.toFixed(0) + ' d=' + c.d.toFixed(1) + (c.lk ? ' (지름길)' : '') + ' 마지막 부딪힘 ' + (t - (q.bumpT != null ? q.bumpT : -99)).toFixed(1) + '초 전'); }
         if (c.hit > 6 && !(q.hitT > t - 0.3)) { q.walls++; } if (c.hit > 6) q.hitT = t; // 벽에 세게 박음
-        Kart.botPace(c, q.inp, q.cfg, go);
         c.ev = 0;
       }
       if (go) {
         if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || q.inp.hold || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = t; }
-        else if (t - q.sAt > 4) { const g = Track.posAt(T, c.s, 0), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; m.gauge = c.gauge; m.boosters = c.boosters; m.ghostT = 1.5; q.c = c = m; q.sAt = t; q.stuck++; }
+        else if (t - q.sAt > 4) { const g = Track.posAt(T, c.s, 0), m = Kart.create(g.x, g.z, g.yaw, c.kt); m.hi = c.hi; Kart.keepGauge(m, c); m.ghostT = 1.5; q.c = c = m; q.sAt = t; q.stuck++; }
         const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);
         if (!Track.linkPass(T, q.ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, q.ps, s);
         if (Track.finished(T, q.ps, laps)) { q.fin = t; done++; }

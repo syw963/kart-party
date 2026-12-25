@@ -165,7 +165,7 @@ window.__fs = (function () {
 // 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
 // 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+document.write(['track.js', 'kart.js', 'botnet.js', 'botbrain.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
@@ -173,7 +173,7 @@ document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 
 const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }); // (cast.js: 들어온 뒤 보는 중계와 명장면)
 const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
-if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.behind || !Items || !window.ItemView || !window.PetView) {
+if (!['BOT', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.behind || !window.Brain || !Kart.BOT.brain || !Items || !window.ItemView || !window.PetView) {
   let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
   if (!tried) location.replace(location.pathname + '?t=' + Date.now());
   else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
@@ -242,11 +242,11 @@ function prep() {
     game.prepare(S.track, S.lite); lineUp();
   }, 350);
 }
-// 레이싱 라인을 타는 실력(초월 · 종말)이면 그 줄도 코스를 다 지은 뒤 여기서 미리 계산해 둠 (안 하면 카운트다운이 시작될 때 멈칫함)
+// 봇이 달릴 길도 코스를 다 지은 뒤 여기서 하나씩 미리 계산해 둠 (안 하면 카운트다운이 시작될 때 멈칫함)
 let lineTimer = 0;
 function lineUp() {
-  clearTimeout(lineTimer); if (!Kart.BOT.LEVELS[S.level].line) return;
-  lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); const T0 = Track.build(S.track); Kart.raceLine(T0, T0); }, 120);
+  clearTimeout(lineTimer); if (!S.bots) return;
+  const go = (list) => { lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); if (!list) list = window.Brain.prepare(Track.build(S.track)); const f = list.shift(); if (f) { f(); go(list); } }, 120); }; go(null);
 }
 // 카트 성능 (종류): 기본 · 코너링 · 가속 · 최고속도 · 몸싸움. 능력치 합은 모두 같고, 하나가 좋으면 다른 게 나쁨 (kart.js TYPES)
 function renderKts() {
@@ -297,7 +297,7 @@ const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
   clearTimeout(mapTimer); T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
-  T.routes; if ((S.bots || watch) && Kart.BOT.LEVELS[S.level].line) Kart.raceLine(T, T); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
+  T.routes; if (S.bots || watch) for (const f of window.Brain.prepare(T)) f(); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
   players = [];
   for (let k = 0; k < S.bots; k++) players.push({ id: k + 2, name: '봇' + (k + 1), color: COLORS[(k + 1) % COLORS.length], skin: (k * 5 + 1) % 7, kt: S.basic ? 0 : Math.floor(Math.random() * Kart.TYPES.length), pet: Math.floor(Math.random() * Kart.PETS.length), bot: true, slot: k }); // 봇 카트 종류 · 펫은 판마다 무작위
   players.push({ id: 1, name: watch ? '구경 중인 봇' : '나', color: COLORS[0], skin: S.skin, kt: myKt(), pet: S.pet | 0, bot: false }); // 나는 맨 뒤에서 출발
@@ -312,7 +312,7 @@ function startRace() {
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: g.y || 0, vy: 0, f: 0, T: now() };
     p.ps = Track.newProgress(); p.prev = null; p.secAt = 0; p.lapStart = goAt; p.best = null; p.finishT = null; p.place = null; p.towM = 0;
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt, p.pet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); if (IG) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt, p.pet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
     else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt, pet: p.pet, item: IG ? 1 : 0 };
   });
   phase = 'race';
@@ -320,10 +320,10 @@ function startRace() {
   if (on) game.stop();
   on = true; game.start(api);
   clearInterval(watchTimer);
-  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산: 출발 부스터 · 줄 잡기 · 지름길 · 실력별 빠르기 · 게이지). 조작은 먹지 않음
+  // 구경: 내 차가 '고른 실력의 봇' 그대로 달림 (runBots와 같은 계산). 조작은 먹지 않음
   api.auto = null;
   if (watch) {
-    const cfg = botConfig(S.bots, S.level); if (IG) cfg.gauge = 1; let started = false, sx = 0, sz = 0, sAt = 0;
+    const cfg = botConfig(S.bots, S.level); let started = false, sx = 0, sz = 0, sAt = 0;
     api.auto = {
       before(c, inp) {
         if (!inp.go) return;
@@ -333,7 +333,6 @@ function startRace() {
       after(c, inp) {
         if (!inp.go) return;
         const t = now();
-        Kart.botPace(c, inp, cfg, true); // (카트 종류의 최고 속도 배율 포함)
         if (Math.hypot(c.x - sx, c.z - sz) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0) { sx = c.x; sz = c.z; sAt = t; } else if (t - sAt > 4000) { sAt = t; game.reset(); } // 4초 동안 못 나아가면 복귀
       },
     };
@@ -381,7 +380,6 @@ function runBots(t) {
       T.now = t;
       Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);
-      Kart.botPace(c, p.inp, cfg, go);
       c.ev = 0;
     }
   }

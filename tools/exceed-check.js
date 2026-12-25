@@ -23,7 +23,7 @@ function run(id, lv, ex) {
     Kart.autoDrive(c, inp, T, cfg.drive); Kart.step(c, inp, T);
     if (c.ev & 64) { T.banGone[c.ban] = 1; back.push({ i: c.ban, t: t + 6 }); }
     if (c.ev & 2048) falls++; if (c.ev & 65536) uses++; if (c.exOn) on += H; else if (c.ex >= 1) full += H;
-    Kart.botPace(c, inp, cfg, true); c.ev = 0;
+    c.ev = 0;
     if (Math.hypot(c.x - sx, c.z - sz) > 5 || inp.hold || c.flatT > 0 || c.fallT > 0) { sx = c.x; sz = c.z; sAt = t; }
     else if (t - sAt > 4) { const b = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(b.x, b.z, b.yaw, c.kt, c.pet); n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; c = n; sAt = t; stuck++; }
     const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d);

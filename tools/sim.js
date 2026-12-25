@@ -3,6 +3,7 @@
 'use strict';
 const Track = require('../public/track.js');
 const Kart = require('../public/kart.js');
+require('../public/botbrain.js'); // 게임의 봇(Kart.BOT.config)이 신경망으로 운전하게. 아래 운전 방식들은 규칙으로 달림
 const P = Kart.P, H = P.H, wrap = Kart.wrap, clamp = Kart.clamp;
 
 // 난수 (같은 씨앗이면 같은 주행)

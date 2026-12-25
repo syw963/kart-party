@@ -1,0 +1,113 @@
+# 봇 학습 (PPO). 차들이 게임과 똑같은 물리(public/kart.js)로 달리면서, 많이 나아간 운전을 더 자주 하게 신경망을 고침
+#   python3 tools/ai/train.py 저장폴더 [--from 이어서.npz] [--steps 100e6] [--course blue] ...
+# 필요한 것: node, pip install jax optax numpy   (그래픽 카드 없이 CPU 4개로 1초에 2만 번쯤 배움)
+import argparse, json, os, shutil, subprocess, sys, time
+import numpy as np
+ap = argparse.ArgumentParser()
+ap.add_argument('out'); ap.add_argument('--init', '--from', dest='init'); ap.add_argument('--steps', type=float, default=100e6); ap.add_argument('--minutes', type=float, default=1e9)
+ap.add_argument('--workers', type=int, default=4); ap.add_argument('--layout', default='8*36,4*28,2*32,1*48'); ap.add_argument('--T', type=int, default=64)
+ap.add_argument('--lr', type=float, default=4e-4); ap.add_argument('--lr1', type=float, default=4e-5); ap.add_argument('--ent', type=float, default=0.006); ap.add_argument('--ent1', type=float, default=0.0008)
+ap.add_argument('--gamma', type=float, default=0.996); ap.add_argument('--lam', type=float, default=0.95); ap.add_argument('--epochs', type=int, default=3); ap.add_argument('--mb', type=int, default=16384); ap.add_argument('--clip', type=float, default=0.2)
+ap.add_argument('--hidden', default='192,128'); ap.add_argument('--vhidden', default='256,192'); ap.add_argument('--course', default=''); ap.add_argument('--opt', default='{}'); ap.add_argument('--seed', type=int, default=1); ap.add_argument('--early', type=int, default=0); ap.add_argument('--freeze-norm', type=float, default=30e6)
+a = ap.parse_args()
+import jax, jax.numpy as jnp, optax
+here = os.path.dirname(os.path.abspath(__file__)); os.makedirs(a.out, exist_ok=True)
+NOBS, NACT = json.loads(subprocess.check_output(['node', '-e', "const {Brain}=require('" + here + "/env.js');console.log(JSON.stringify([Brain.NOBS,Brain.NACT]))"]))
+layout = [int(k) for q in a.layout.split(',') for k in [q.split('*')[0]] * int(q.split('*')[1])]; n = sum(layout); W = a.workers; N = n * W; T = a.T
+opt = json.loads(a.opt);
+if a.course: opt['course'] = a.course
+shm = f'/dev/shm/kartai{os.getpid()}'; os.makedirs(shm); procs = []; mo, mr, ma = [], [], []
+for i in range(W):
+    for nm, b in (('obs', n * NOBS * 4), ('rew', n * 6), ('act', n)): open(f'{shm}/{nm}{i}', 'wb').write(bytes(b))
+    mo.append(np.memmap(f'{shm}/obs{i}', np.float32, 'r', shape=(n, NOBS))); mr.append(np.memmap(f'{shm}/rew{i}', np.uint8, 'r')); ma.append(np.memmap(f'{shm}/act{i}', np.uint8, 'r+'))
+    procs.append(subprocess.Popen(['node', here + '/worker.js', shm, str(i), str(a.seed * 100 + i), json.dumps(layout), json.dumps(opt)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0))
+def sync():
+    for p in procs:
+        if p.stdout.read(1) != b'k': raise SystemExit('일꾼이 멈춤')
+def mlp_init(key, sizes, last):
+    out = []
+    for i, (x, y) in enumerate(zip(sizes[:-1], sizes[1:])):
+        key, k = jax.random.split(key); g = last if i == len(sizes) - 2 else 2 ** 0.5
+        out.append({'w': jax.nn.initializers.orthogonal(g)(k, (x, y), jnp.float32), 'b': jnp.zeros(y, jnp.float32)})
+    return out
+def mlp(p, x):
+    for i, l in enumerate(p):
+        x = x @ l['w'] + l['b']
+        if i < len(p) - 1: x = jax.nn.relu(x)
+    return x
+hid = [int(q) for q in a.hidden.split(',')]; vh = [int(q) for q in a.vhidden.split(',')]; k1, k2 = jax.random.split(jax.random.PRNGKey(a.seed))
+params = {'pi': mlp_init(k1, [NOBS, *hid, NACT + 4], 0.01), 'v': mlp_init(k2, [NOBS, *vh, 1], 1.0)}
+norm = {'mean': np.zeros(NOBS), 'var': np.ones(NOBS), 'n': 1e-3, 'rm': 0.0, 'rs': 1.0}; done0 = 0
+def save(path, steps):
+    d = {f'{k}{i}{q}': np.asarray(l[q]) for k in ('pi', 'v') for i, l in enumerate(params[k]) for q in 'wb'}
+    np.savez(path + '.tmp.npz', steps=steps, **{'n_' + k: v for k, v in norm.items()}, **d); os.replace(path + '.tmp.npz', path)
+if a.init:
+    z = np.load(a.init)
+    for k in ('pi', 'v'): params[k] = [{'w': jnp.asarray(z[f'{k}{i}w']), 'b': jnp.asarray(z[f'{k}{i}b'])} for i in range(len(params[k]))]
+    norm = {k: (z['n_' + k] if k in ('mean', 'var') else float(z['n_' + k])) for k in norm}
+def nz(x, m, s): return jnp.clip((x - m) * s, -6, 6)
+def stats(): return jnp.asarray(norm['mean'], jnp.float32), jnp.asarray(1 / np.sqrt(np.maximum(norm['var'], 0.01)), jnp.float32)
+def split(y): return jax.nn.log_softmax(y[:, :NACT]), jax.nn.log_softmax(y[:, NACT:NACT + 2]), jax.nn.log_softmax(y[:, NACT + 2:]) # 방향 · 드리프트 · 브레이크 / 부스터 / 익시드
+@jax.jit
+def policy(p, m, s, o, key):
+    x = nz(o, m, s); y = mlp(p['pi'], x); la, lb, le = split(y); k1, k2, k3 = jax.random.split(key, 3)
+    A = jax.random.categorical(k1, la); B = jax.random.categorical(k2, lb); E = jax.random.categorical(k3, le); ix = jnp.arange(o.shape[0])
+    return (A + (B + 2 * E) * NACT).astype(jnp.uint8), la[ix, A] + lb[ix, B] + le[ix, E], mlp(p['v'], x)[:, 0]
+def loss(p, o, act, lp0, adv, ret, use, ent):
+    y = mlp(p['pi'], o); la, lb, le = split(y); ix = jnp.arange(o.shape[0]); A, B, E = act % NACT, act // NACT % 2, act // NACT // 2
+    lp = la[ix, A] + lb[ix, B] + le[ix, E]; r = jnp.exp(lp - lp0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - (jnp.exp(lb) * lb).sum(1) - (jnp.exp(le) * le).sum(1)
+    pg = -(w * jnp.minimum(r * adv, jnp.clip(r, 1 - a.clip, 1 + a.clip) * adv)).sum(); v = mlp(p['v'], o)[:, 0]; vl = optax.huber_loss(v, ret, delta=2.0).mean()
+    return pg + vl * 0.5 - ent * (w * H).sum(), (vl, (w * H).sum(), (w * ((r - 1) - (lp - lp0))).sum())
+tx = optax.chain(optax.clip_by_global_norm(1.0), optax.inject_hyperparams(optax.adam)(learning_rate=a.lr, eps=1e-5)); ost = tx.init(params)
+@jax.jit
+def epoch(p, ost, data, perm, ent):
+    def one(c, ix):
+        p, ost = c; g, aux = jax.grad(loss, has_aux=True)(p, *[d[ix] for d in data], ent); u, ost = tx.update(g, ost, p); return (optax.apply_updates(p, u), ost), jnp.stack(aux)
+    (p, ost), aux = jax.lax.scan(one, (p, ost), perm); return p, ost, aux.mean(0)
+@jax.jit
+def gae(rew, val, cut, last): # cut: 이 걸음 뒤에 다른 판으로 넘어감 → 그 걸음은 배우지 않고 앞 걸음은 여기까지의 어림으로 이어 줌
+    def f(c, x):
+        nv, na = c; r, v, d = x; delta = r + a.gamma * nv - v; ad = jnp.where(d, 0.0, delta + a.gamma * a.lam * na); return (v, ad), ad
+    _, adv = jax.lax.scan(f, (last, jnp.zeros_like(last)), (rew, val, cut), reverse=True); return adv, adv + val
+O = np.zeros((T, N, NOBS), np.float32); A = np.zeros((T, N), np.uint8); LP = np.zeros((T, N), np.float32); V = np.zeros((T, N), np.float32); R = np.zeros((T, N), np.float32); C = np.zeros((T, N), bool); U = np.zeros((T, N), np.float32)
+rs = np.random.default_rng(a.seed); key = jax.random.PRNGKey(a.seed + 7); sync(); steps = 0; it = 0; t0 = time.time(); total = int(a.steps); log = open(a.out + '/log.jsonl', 'a'); print(f'차 {N}대, 한 번에 {N * T}걸음, 입력 {NOBS}', flush=True)
+def look(t):
+    for i in range(W): O[t, i * n:(i + 1) * n] = mo[i]
+cur = np.zeros((N, NOBS), np.float32); tr = tl = 0.0
+try:
+    while steps < total and time.time() - t0 < a.minutes * 60:
+        f = max(steps / total, (time.time() - t0) / (a.minutes * 60)); lr = a.lr * (a.lr1 / a.lr) ** f; ent = a.ent * (a.ent1 / a.ent) ** f; t1 = time.time(); m, s = stats(); rm, rsd = norm['rm'], norm['rs']
+        for t in range(T):
+            look(t); key, k = jax.random.split(key); x, lp, v = policy(params, m, s, O[t], k); x = np.asarray(x); A[t] = x; LP[t] = lp; V[t] = v
+            for i in range(W): ma[i][:] = x[i * n:(i + 1) * n]; procs[i].stdin.write(b's')
+            sync()
+            for i in range(W): b = mr[i]; q = slice(i * n, (i + 1) * n); R[t, q] = np.frombuffer(b[:n * 4].tobytes(), np.float32); C[t, q] = b[n * 4:n * 5]; U[t, q] = b[n * 5:]
+        for i in range(W): cur[i * n:(i + 1) * n] = mo[i]
+        key, k = jax.random.split(key); _, _, last = policy(params, m, s, cur, k); t2 = time.time()
+        adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); u = U.reshape(-1) * (1 - C.reshape(-1)); w = u > 0
+        adv = (adv - adv[w].mean()) / (adv[w].std() + 1e-6); o = O.reshape(-1, NOBS); data = [jax.jit(nz)(o, m, s), jnp.asarray(A.reshape(-1).astype(np.int32)), jnp.asarray(LP.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u)]
+        ost[1].hyperparams['learning_rate'] = jnp.asarray(lr, jnp.float32); M = N * T // a.mb
+        for e in range(a.epochs):
+            params, ost, aux = epoch(params, ost, data, jnp.asarray(rs.permutation(N * T)[:M * a.mb].reshape(M, a.mb)), ent); aux = np.asarray(aux)
+            if aux[2] > 0.03: break
+        steps += N * T; it += 1; r0 = 0.05 if it > 5 else 0.5; norm['rm'] += r0 * (float(ret.mean()) - norm['rm']); norm['rs'] += r0 * (float(ret.std()) + 1e-3 - norm['rs'])
+        if steps < a.freeze_norm and not a.init: # 본 것의 평균 · 퍼짐
+            bm, bv, bn = o.mean(0, dtype=np.float64), o.var(0, dtype=np.float64), min(o.shape[0], 1e9); d = bm - norm['mean']; tot = norm['n'] + bn; norm['var'] = (norm['var'] * norm['n'] + bv * bn + d * d * norm['n'] * bn / tot) / tot; norm['mean'] = norm['mean'] + d * bn / tot; norm['n'] = min(tot, 40 * bn)
+        t3 = time.time(); tr += t2 - t1; tl += t3 - t2
+        if it % 10 == 0:
+            S = {}
+            for p in procs:
+                p.stdin.write(b't'); l = b''
+                while not l.endswith(b'\n'): l += p.stdout.read(4096)
+                for k, v in json.loads(l).items(): S[k] = S.get(k, 0) + v
+            h = S['n'] / 15 / 60; rec = dict(steps=steps, min=round((time.time() - t0) / 60, 1), spd=round(S['dist'] / S['n'] * 15, 2), **{k: round(S[k] / h, 2) for k in ('wall', 'fall', 'stuck', 'flat', 'ban', 'bump', 'gain', 'ib', 'drag', 'mini', 'ex')}, r=round(float(R.mean()), 4), vl=round(float(aux[0]), 3), H=round(float(aux[1]), 3), kl=round(float(aux[2]), 4), lr=round(lr, 6), sps=int(steps / (time.time() - t0)), roll=round(tr / 10, 2), learn=round(tl / 10, 2)); tr = tl = 0.0
+            log.write(json.dumps(rec) + '\n'); log.flush(); print(json.dumps(rec), flush=True)
+        if a.early and it <= a.early: save(f'{a.out}/e{steps}.npz', steps) # 배우는 모습을 보여 줄 때: 처음 몇 번을 다 남김
+        if it % 50 == 0: save(a.out + '/last.npz', steps)
+        if it % 400 == 0: save(f'{a.out}/s{steps // 1000000}.npz', steps)
+finally:
+    save(a.out + '/last.npz', steps)
+    for p in procs:
+        try: p.stdin.write(b'q')
+        except Exception: pass
+    shutil.rmtree(shm, ignore_errors=True)
