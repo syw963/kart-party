@@ -2161,7 +2161,8 @@ export function layoutInfo() { return { custom, editing, sel: editSel }; }
 //  신호에 딱 맞추면(-0.1초 ~ +0.3초) 출발 부스터, 조금 어긋나면(±0.55초 안) 약한 출발 가속, 너무 일찍 누르면 없음
 function boostPress() {
   const now = srvNow(), dt = now - goNow();
-  if (phase === 'race' && me && Number.isFinite(dt) && !finished && dt < 550 && (ps.lap < 1 || drillGo)) {
+  if (drill && !drill.starts()) { if (!inp.go) return; } // (다른 구역을 고르고 들어온 기술 연습장: 신호를 기다리는 동안 누른 것은 안 침)
+  else if (phase === 'race' && me && Number.isFinite(dt) && !finished && dt < 550 && (ps.lap < 1 || drillGo)) {
     if (startTap) return; // 첫 누름만 인정 (연타 방지)
     startTap = 1;
     startLevel = dt < -350 ? -1 : dt < -100 ? 1 : dt <= 300 ? 2 : 1;
@@ -2477,7 +2478,7 @@ function frame(v) {
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
   fxLeft = phase === 'race' ? goAt - srvNow() : NaN;
-  showKart(myKart, x, y, z, yaw, Kart.flagsOf(me), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
+  showKart(myKart, x, y, z, yaw, Kart.flagsOf(me) & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
@@ -2600,7 +2601,7 @@ function hud(t, now, sp) {
   } else els.time.classList.remove('hurry');
   if (attack && attack.watch) els.toast.classList.toggle('on', t < lapToastUntil);
   else if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요'); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
-  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
+  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil && (!drill || drill.starts())) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
   const lk = T.links.length ? Track.linkAt(T, me.x, me.z, gTmp, 0, me.ly) : -1, W = lk >= 0 ? T.links[lk] : T, k = lk >= 0 ? gTmp.i : me.hi >= 0 ? me.hi : 0, along = me.vx * W.tx[k] + me.vz * W.tz[k]; // (갈림길 위에서는 그 길이 가는 방향으로)

@@ -6,9 +6,10 @@ const Track = require('../public/track.js'), Kart = require('../public/kart.js')
 const T = Track.build('drill'), H = Kart.P.H; T.now = 0; T.t0 = 0;
 let bad = 0; const fail = (s) => { bad++; console.log('  ✗ ' + s); };
 // 한 구역을 달리고 판정을 받음. steer(c, inp, m): 버튼을 정하는 함수
-function run(st, kt, drv, set) {
+function run(st, kt, drv, set, got) {
   const c = Drill.spawn(T, st, kt), inp = Kart.newInput(), m = Drill.start(st), says = []; let res = null, wall = 0, near = 99, n = 0; inp.go = true; if (set) set(c);
   const co = new Drill.Coach(T, { say: (k, s) => says.push(k + ':' + s), done: (r) => { if (r.key === st.key) res = r; }, fill: (q, part) => { if (q.fill && !c.boosters) c.boosters = 1; if (q.near) { if (!part) c.boosters = 0; Drill.prime(q, c); } } });
+  if (got) got(co);
   if (st.stand) { co.stand(Drill.LIST.indexOf(st)); const go = drv.go || (drv === demo ? [2, 0] : null); if (go && go[0] > 0) Kart.startBoost(c, go[0]); if (go) co.launch(go[0], go[1]); }
   const o = {}, room = () => { const k = st.link != null ? Track.linkAt(T, c.x, c.z, o, 0) : -1; return k >= 0 ? Track.halfAt(T.links[k], o) - Math.abs(o.d) : st.link != null ? 9 : Math.min(T.hl[c.hi] - c.d, T.hr[c.hi] + c.d); };
   for (; n < 40 / H && !res; n++) { drv(c, inp, m); Kart.step(c, inp, T); wall = Math.max(wall, c.hit); near = Math.min(near, room()); co.step(c, inp); c.ev = 0; if (st.free && m.done) break; }
@@ -34,6 +35,20 @@ for (const st of Drill.LIST) {
   if (b.res && P0.res && b.res.t >= P0.res.t) fail('기술이 더 느림');
   if (b.res && !b.res.fair) fail('제대로 달렸는데 최고 기록에서 빠짐');
   if (!st.fill && !st.near && !st.stand) { const r = run(st, 0, demo, (c) => { c.boostT = 2.8; }); if (r.res && r.res.fair) fail('재는 자리 앞에서 켠 부스터를 최고 기록에서 안 뺌'); }
+}
+// 판정의 까다로운 경우
+const Z = (key) => Drill.LIST.find((q) => q.key === key), won = (r) => !!(r.res && r.res.ok);
+{ // 여럿이 하는 방에서 뒷줄에 선 차 (출발선에서 9 · 16 · 23m 뒤 …): 늦게 닿아도 출발 부스터를 판정함
+  const st = Z('start'); for (const back of [9, 23, 37]) for (const [lv, dt] of [[2, 0], [0, 0]]) { const r = run(st, 0, Object.assign((c, inp, m) => demo(c, inp, m), { go: [lv, dt] }), (c) => { const p = Track.posAt(T, T.len - back, 0); c.x = p.x; c.z = p.z; c.yaw = p.yaw; }); if (!r.res || won(r) !== (lv === 2)) fail('출발 부스터: ' + back + 'm 뒤에서 출발하면 판정이 틀림 ' + (r.res ? r.res.why : '판정 없음')); }
+}
+{ // '무한 부스터'를 켠 방: 게이지가 안 차도 누르면 성공
+  const at = [1754, 1890], r = run(Z('use'), 0, (c, inp, m) => { c.inf = 1; c.boosters = Kart.P.BOOSTERS_MAX; demo(c, inp, m); inp.boost = !!at.length && c.s >= at[0]; if (inp.boost) at.shift(); }); if (!won(r)) fail('무한 부스터: 부스터 바로 쓰기가 성공이 안 됨 ' + (r.res ? r.res.why : ''));
+}
+{ // 지름길에 들어갔다가 뒤로 나와서 다시 들어가도 판정함
+  let ph = 0; const r0 = {}, r = run(Z('cut'), 0, (c, inp, m) => { const v = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); demo(c, inp, m); if (!ph && r0.co && r0.co.a && r0.co.a.lin) ph = 1; if (ph === 1) { inp.steer = 0; inp.brake = true; if (c.s < 1035 && v < 0) ph = 2; } else inp.brake = false; }, null, (co) => { r0.co = co; }); if (!r.res) fail('지름길: 뒤로 나왔다 다시 들어가면 판정이 없음');
+}
+{ // 가까이 이어진 굽이에서 벽에 닿으면 그 굽이의 안쪽 · 바깥쪽을 말함 (오른쪽 굽이의 오른쪽 벽 = 안쪽)
+  for (const [s, side, word] of [[1756, -1, '안쪽'], [1777, 1, '바깥'], [1899, 1, '안쪽']]) { const says = [], co = new Drill.Coach(T, { say: (k, t) => says.push(t) }), p = Track.posAt(T, s, side * 9), c = Kart.create(p.x, p.z, p.yaw), st = Z('use'); co.begin(Drill.LIST.indexOf(st)); c.s = s; c.d = side * 9; c.hit = 9; co.watch(c, Kart.newInput(), st, co.a, 1); if (!says.some((t) => t.startsWith(word))) fail('벽 말이 틀림: ' + s + 'm에서 ' + says.join(' | ')); }
 }
 console.log(bad ? `\n문제 ${bad}개` : '\n모두 통과'); process.exit(bad ? 1 : 0);
 }

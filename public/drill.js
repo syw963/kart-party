@@ -165,8 +165,8 @@
       const q = a ? st.parts.findIndex((q) => s >= q[0] && s < q[1]) : -1; if (a && st.near && q > a.q) { a.q = q; if (this.on.fill) this.on.fill(st, q); }
       if (a && st.link != null) this.passing(a, st, c, s, onL, onF);
       this.watch(c, inp, st, a, q);
-      if (ds < -3 || ds > (a && st.link != null ? 40 : 6)) { this.a = null; return; } // 옮겨짐 (또는 출발선을 넘음). 지름길에 드나드는 곳에서는 자리가 조금 건너뜀
-      if (this.a) { const S = LIST[this.a.k]; if (s >= S.g1) this.finish(); else if (s < S.g0 - 12) this.a = null; }
+      const far = a && st.link != null ? 40 : 0; if (ds < -(far || 3) || ds > (far || 6)) { this.a = null; return; } // 옮겨짐 (또는 출발선을 넘음). 지름길에 드나드는 곳에서는 자리가 조금 건너뜀
+      if (this.a) { const S = LIST[this.a.k]; if (s >= S.g1) this.finish(); else if (!S.stand && s < S.g0 - 12) this.a = null; }
       if (!this.a) for (let j = 0; j < LIST.length; j++) if (!LIST[j].free && !LIST[j].stand && was < LIST[j].g0 && s >= LIST[j].g0) { this.begin(j); break; }
     }
     passing(a, st, c, s, k, f) { // 지름길: 입구로 들어가서 끝까지 지났는지
@@ -194,7 +194,7 @@
       if (this.hitT > 0) this.hitT -= H;
       if (c.hit > SLOW && this.hitT <= 0) {
         this.hitT = 0.8; this.chain = 0; if (a) { a.wall = true; if (q >= 0) a.hit[q] = true; }
-        const mv = st.moves.find((m) => m.dir && c.s < m.at + 110 && c.s > m.at - 25);
+        const mv = st.moves.filter((m) => m.dir && c.s < m.at + 110 && c.s > m.at - 25).pop(); // (굽이가 가까이 이어지는 구역에서는 뒤의 것)
         if (!st.free) this.say('bad', !mv || st.key === 'zig' ? '벽에 닿았어요' : c.d * mv.dir > 0 ? '바깥 벽! 조금 더 일찍 꺾어 보세요' : '안쪽 벽! 조금 더 늦게 꺾거나 빨리 떼 보세요'); // (오른쪽 굽이의 바깥은 왼쪽 = d가 +)
       }
       // 부스터 겹치기
@@ -202,6 +202,7 @@
       // 부스터 바로 쓰기: 게이지가 차서 부스터가 생긴 때부터 누를 때까지
       if (st.key === 'use' && a) {
         if (a.got >= 0) a.got += H;
+        if (c.inf && (c.ev & 1) && q >= 0 && !a.ok[q]) { a.ok[q] = true; this.say('ok', '좋아요! 바로 썼어요'); } // ('무한 부스터'를 켠 방: 게이지가 안 차므로 누른 것만 봄)
         if (c.ev & 4) { a.got = 0; a.gq = Math.max(0, q); a.late = false; }
         if (a.got >= 0) {
           if (c.ev & 4096) { a.got = 0; this.say('info', '순간 부스터가 먼저 나갔어요. 한 번 더!'); } // (드리프트를 뗀 직후에 누르면 순간 부스터부터 나감)
@@ -293,6 +294,7 @@
     let sel = 0, loop = false, demo = null, back = 0, sayT = 0, held = null, boostT = 0, exT = 0, dead = false, hold = 0, last = null, loopK = 0; // sel: 카드에 보이는 구역, back: 이만큼(초) 뒤 처음 자리로, held: 시범 전의 내 카트 종류, hold: 방금 끝낸 구역을 카드에 남겨 두는 시간 (결과를 보고 '다시'를 누르면 그 구역으로), last: 그 결과, loopK: '반복'이 되풀이하는 구역
     const text = (e, s) => { if (e.textContent !== s) e.textContent = s; };
     const say = (kind, s, t = 2.6) => { el.say.className = 'dsay ' + kind; text(el.say, s); sayT = t; };
+    let tried = null; // 바로 앞 판정 (시범이 달린 것도. 시험용)
     const rec = () => { const r = save[LIST[sel].key]; text(el.rec, LIST[sel].free ? '' : r ? '성공 ' + r.n + '번' + (r.t ? ' · 최고 ' + sec(r.t) : '') : '목표: ' + LIST[sel].goal); };
     const dots = () => { const a = hold > 0 ? last : coach.a && coach.a.k === sel ? coach.a : null, st = LIST[sel], n = st.need || st.parts.length, on = (j) => a && (st.need ? a.n > j : a.ok[j]); if (el.dots.childElementCount !== n) { el.dots.textContent = ''; for (let j = 0; j < n; j++) el.dots.appendChild(document.createElement('b')); } for (let j = 0; j < n; j++) el.dots.children[j].classList.toggle('on', !!on(j)); };
     const show = (k) => { sel = k; const st = LIST[k]; text(el.n, String(no(k))); text(el.name, st.name); text(el.how, st.how); rec(); dots(); };
@@ -301,14 +303,14 @@
       station: (k) => { if (LIST[loopK].free) loopK = k; if (!demo && !(back > 0) && !(hold > 0)) show(k); },
       // 부스터를 배우는 구역은 채워 두고, 게이지를 모으는 구역은 비워 둠 (두 개가 차면 더 안 모임). '반복'으로 곧 되돌아갈 때는 그대로 두고, 앞 구역의 결과가 떠 있으면 말은 안 함
       fill: (st, part) => {
-        const c = host.me(); if (!c || demo || back > 0) return; const tip = (s) => { if (!(hold > 0)) say('info', s); };
+        const c = host.me(); if (!c || back > 0) return; if (demo) { if (st.near && part) prime(st, c); return; } const tip = (s) => { if (!(hold > 0)) say('info', s); };
         if (st.near) { if (!part && !c.inf) c.boosters = 0; if (prime(st, c)) tip(part ? '한 번 더! 게이지를 채워 뒀어요' : '게이지를 채워 뒀어요. 드리프트로 마저 채우세요'); return; }
         if (st.empty) { if (c.boosters > 0 && !c.inf) { c.boosters = c.gauge = 0; tip('부스터를 비웠어요. 여기서 모아 보세요'); } return; }
         const ex = st.fill > 1 && !c.exOn && c.ex < 1; if (ex) c.ex = 1; if (!c.boosters) c.boosters = 1; else if (!ex) return;
         tip(ex ? '익시드와 부스터를 채워 뒀어요' : '부스터를 하나 채워 뒀어요');
       },
       done: (r) => {
-        if (demo) return;
+        tried = r; if (demo) return;
         const st = LIST[r.k], old = save[st.key];
         if (r.ok) {
           const best = r.fair && (!old || !old.t || r.t < old.t); save[st.key] = { n: (old ? old.n : 0) + 1, t: best ? Math.round(r.t * 1000) / 1000 : old && old.t }; keep(); host.sfx('gain');
@@ -323,7 +325,7 @@
     const unlit = () => { for (const k of Object.keys(keys)) press(k, false); };
     const go = (k) => { // k번 구역의 처음 자리에서 다시
       const c = host.me(); if (!c || !(host.inp.go || host.counting())) return false; first = -1;
-      const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5; n.boosters = Math.max(fill, c.boosters); if (LIST[k].empty || LIST[k].near) n.boosters = n.gauge = 0; prime(LIST[k], n); n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; if (LIST[k].stand) coach.stand(k); host.count(LIST[k].stand ? COUNT : 0); show(k); return true;
+      const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5 + (LIST[k].stand ? COUNT / 1000 : 0); n.boosters = Math.max(fill, c.boosters); if (LIST[k].empty || LIST[k].near) n.boosters = n.gauge = 0; prime(LIST[k], n); n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; if (LIST[k].stand) coach.stand(k); host.count(LIST[k].stand ? COUNT : 0); show(k); return true;
     };
     const stop = (again) => { if (!demo) return; demo = null; unlit(); const i = host.inp; i.steer = 0; i.drift = i.brake = i.boost = i.exceed = false; btn('show').classList.remove('on'); if (again) { go(sel); say('info', '이제 직접 해 보세요!', 3); } else { if (held != null) Kart.setType(host.me(), held); held = null; coach.drop(); say('', ''); } }; // (중간에 이어받은 구역은 시범이 달린 몫이라 안 침)
     const demoOn = () => { const c = host.me(); if (!c || !(host.inp.go || host.counting())) return; if (demo) { stop(true); return; } const kt = c.kt, k = sel; host.release(); if (!go(k)) return; held = kt; Kart.setType(host.me(), 0); demo = start(LIST[k]); btn('show').classList.add('on'); say('info', '시범이에요. 분홍색으로 켜지는 버튼을 보세요', 99); };
@@ -336,7 +338,7 @@
     };
     box.onpointerdown = (e) => { const b = e.target.closest('[data-d]'); e.preventDefault(); if (b) act(b.dataset.d); else if (e.target.closest('.dcard')) { box.classList.toggle('fold'); save.fold = box.classList.contains('fold') ? 1 : 0; keep(); } };
     box.classList.toggle('fold', !!save.fold); btn('loop').classList.remove('on'); btn('show').classList.remove('on'); box.hidden = false; root.classList.add('drilling');
-    let first = host.first ? idx(host.first) : -1; if (LIST[first] && LIST[first].stand) first = -1; show(first < 0 ? 0 : first); coach.stand(0); if (first >= 0) coach.k = first; say('', '');
+    let first = host.first ? idx(host.first) : -1; if (LIST[first] && LIST[first].stand) first = -1; show(first < 0 ? 0 : first); if (first >= 0) coach.k = first; else coach.stand(0); say('', '');
     return {
       before(c, inp) {
         if (!inp.go) return; if (first >= 0) { go(first); return; } // (기술집에서 '연습하기'로 들어옴: 출발하자마자 그 구역으로)
@@ -344,6 +346,7 @@
         if (!demo) return; if (LIST[sel].stand && coach.standK >= 0 && !coach.a) { Kart.startBoost(c, 2); coach.launch(2, 0); boostT = 0.6; }
         drive(T, demo, c, inp); press('L', inp.steer < -0.4); press('R', inp.steer > 0.4); press('drift', inp.drift); press('brake', inp.brake); if (inp.boost) boostT = 0.35; press('boost', boostT > 0); boostT -= H; if (inp.exceed) exT = 0.35; press('ex', exT > 0); exT -= H;
       },
+      starts: () => coach.standK >= 0, // 출발 부스터를 연습하는 중 (아니면 출발 신호 앞뒤로 눌러도 판정 안 함)
       launch(level, dt) { if (!demo) coach.launch(level, dt); }, // 출발 신호 앞뒤로 부스터를 처음 누름 (game.js)
       after(c, inp) {
         if (!inp.go) return; coach.step(c, inp);
@@ -361,7 +364,7 @@
       key(code) { const m = { KeyT: 'again', KeyG: 'show', KeyY: 'loop', BracketLeft: 'prev', BracketRight: 'next', PageUp: 'prev', PageDown: 'next' }[code], d = /^Digit(\d)$/.exec(code); if (m) act(m); else if (d) { stop(false); go((+d[1] + 9) % 10); } else if (code === 'Minus') { stop(false); go(FREE); } else return false; return true; },
       go: (key) => { const k = idx(key); if (k < 0) return false; stop(false); return go(k); },
       close() { host.count(0); stop(false); dead = true; box.hidden = true; root.classList.remove('drilling'); unlit(); },
-      state: () => ({ sel, loop, demo: !!demo, coach, say: el.say.textContent, save }), // (시험용)
+      state: () => ({ sel, loop, demo: !!demo, coach, say: el.say.textContent, save, tried }), // (시험용)
     };
   }
 
