@@ -103,7 +103,7 @@ async function open(o = {}) {
   const ctx = await browser.newContext({ viewport: { width: o.w || 844, height: o.h || 390 }, deviceScaleFactor: o.dsf || 1 });
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
-  await page.addInitScript(initScript);
+  await page.addInitScript(initScript); await page.addInitScript(() => { try { localStorage.setItem('kp-practice-ver', '99999'); } catch (e) { /* 무시 */ } }); // (업데이트 소식 창이 안 뜨게)
   await page.goto('http://127.0.0.1:' + srv.address().port + '/practice.html');
   // (페이지의 시계가 가짜라서 waitForFunction은 못 씀: 게임 파일을 다 받아 준비될 때까지 여기서 기다림)
   for (let k = 0; ; k++) { if (await page.evaluate(() => !!(window.__practice && window.__game))) break; if (k > 400) throw new Error('연습 화면이 안 뜸: ' + errors.join(' | ')); await new Promise((r) => setTimeout(r, 50)); }

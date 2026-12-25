@@ -107,7 +107,7 @@ const hit = {};
 class Fleet {
   // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주
   constructor(layout, seed, opt) {
-    const ids = Track.list().map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt);
+    const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
   clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }

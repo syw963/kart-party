@@ -1,0 +1,37 @@
+// 기술 연습장(track.js의 drill · public/drill.js) 검사: node tools/drill-check.js
+//  1) 구역마다 시범이 어느 카트 종류로 달려도 벽에 안 닿고 '성공'으로 판정되는지
+//  2) 틀린 운전(드리프트 없이 · 그냥 직진)은 성공으로 안 치는지   3) 사람처럼 누르는 때가 조금씩 어긋나도 성공할 만한지 (구역마다 몇 %)
+'use strict';
+const Track = require('../public/track.js'), Kart = require('../public/kart.js'), Drill = require('../public/drill.js');
+const T = Track.build('drill'), H = Kart.P.H; T.now = 0; T.t0 = 0;
+let bad = 0; const fail = (s) => { bad++; console.log('  ✗ ' + s); };
+// 한 구역을 달리고 판정을 받음. steer(c, inp, m): 버튼을 정하는 함수
+function run(st, kt, drv, set) {
+  const c = Drill.spawn(T, st, kt), inp = Kart.newInput(), m = Drill.start(st), says = []; let res = null, wall = 0, near = 99, n = 0; inp.go = true; if (set) set(c);
+  const co = new Drill.Coach(T, { say: (k, s) => says.push(k + ':' + s), done: (r) => { if (r.key === st.key) res = r; }, fill: (q) => { if (q.fill && !c.boosters) c.boosters = 1; } });
+  for (; n < 40 / H && !res; n++) { drv(c, inp, m); Kart.step(c, inp, T); wall = Math.max(wall, c.hit); near = Math.min(near, T.hl[c.hi] - c.d, T.hr[c.hi] + c.d); co.step(c, inp); c.ev = 0; if (st.free && m.done) break; }
+  return { res, wall, near, says, t: n * H, c, co };
+}
+const demo = (c, inp, m) => Drill.drive(T, m, c, inp);
+const plain = (c, inp) => { Kart.autoDrive(c, inp, T, { lane: 0, drift: false }); inp.drift = false; inp.boost = false; };
+module.exports = { run, demo, plain, T };
+if (require.main === module) main();
+function main() {
+// 사람 흉내: 시범의 버튼을 늦거나 이르게(구역마다 한 번 정한 만큼) 누르고, 떼는 때도 흔들림
+let seed = 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.0;
+const human = (slop) => { const at = gauss() * slop * 6, hold = gauss() * slop * 0.4; let mine = null; return (c, inp, m) => { if (!mine) { mine = m.moves.map((v) => { const o = Object.assign({}, v); if (o.k !== 'boost' && o.k !== 'zig') { o.at += at + gauss() * slop * 6; o.lead += hold + gauss() * slop * 0.4; } else if (o.k === 'boost') o.at += gauss() * slop * 30; else { o.ang += gauss() * slop * 0.4; o.gap += Math.abs(gauss()) * slop * 0.5; o.hold += gauss() * slop * 0.12; } return o; }); m.moves = mine; } Drill.drive(T, m, c, inp); }; };
+for (const st of Drill.LIST) {
+  const row = Kart.TYPES.map((_, kt) => run(st, kt, demo)), b = row[0], P0 = run(st, 0, plain);
+  if (st.free) { console.log(`${st.name}: 시범 ${b.t.toFixed(1)}초, 벽 ${Math.max(...row.map((r) => r.wall)).toFixed(1)}, 드리프트 가장 길게 ${b.co.long.toFixed(2)}초`); row.forEach((r, k) => { if (r.wall > 1.5) fail(Kart.TYPES[k].name + ' 카트 시범이 벽에 닿음 ' + r.wall.toFixed(1)); }); continue; }
+  const pct = [0.25, 0.5, 1].map((q) => { let ok = 0; for (let n = 0; n < 60; n++) { const r = run(st, 0, human(q)); if (r.res && r.res.ok) ok++; } return Math.round(ok / 0.6); });
+  console.log(`${st.name}: 시범 ${b.res ? b.res.t.toFixed(2) : '-'}초 (기술 없이 ${P0.res ? P0.res.t.toFixed(2) : '-'}초) 벽 여유 ${b.near.toFixed(1)}m · 카트마다 ${row.map((r) => (r.res && r.res.ok ? r.res.t.toFixed(2) : 'X')).join(' ')} · 어긋나게 눌러도 성공 ${pct.join('/')}%`);
+  if (process.env.VERBOSE) console.log('    ' + b.says.join(' | ') + '\n    기술 없이: ' + P0.says.concat(P0.res ? P0.res.why : '').join(' | '));
+  row.forEach((r, k) => { if (!r.res || !r.res.ok) fail(Kart.TYPES[k].name + ' 카트 시범이 성공이 아님: ' + (r.res ? r.res.why : '끝까지 못 감') + ' / ' + r.says.join(' | ')); else if (r.wall > 1.5) fail(Kart.TYPES[k].name + ' 카트 시범이 벽에 닿음'); });
+  if (P0.res && P0.res.ok && st.key !== 'ice') fail('기술을 안 썼는데 성공으로 침');
+  if (!P0.res) fail('기술 없이 달리면 끝까지 못 감');
+  if (b.res && P0.res && b.res.t >= P0.res.t) fail('기술이 더 느림');
+  if (b.res && !b.res.fair) fail('제대로 달렸는데 최고 기록에서 빠짐');
+  if (!st.fill) { const r = run(st, 0, demo, (c) => { c.boostT = 2.8; }); if (r.res && r.res.fair) fail('재는 자리 앞에서 켠 부스터를 최고 기록에서 안 뺌'); }
+}
+console.log(bad ? `\n문제 ${bad}개` : '\n모두 통과'); process.exit(bad ? 1 : 0);
+}

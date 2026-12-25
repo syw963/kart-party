@@ -112,7 +112,7 @@ if (!isMainThread) {
   return;
 }
 
-const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id);
+const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((x) => !x.drill).map((x) => x.id);
 const MODES = (process.env.MODE || (process.env.MIX ? 'new' : 'old,new')).split(','), MIX = process.env.MIX ? process.env.MIX.split(',').map(Number) : null, LEVELS = MIX ? [MIX] : (process.env.LEVEL || '1').split(',').map(Number);
 const RACES = Number(process.env.RACES) || 4, NB = Number(process.env.BOTS) || 7, JOBS = Number(process.env.JOBS) || os.cpus().length;
 const pad = (s, n) => { s = String(s); let w = 0; for (const ch of s) w += ch.charCodeAt(0) > 0x2e80 ? 2 : 1; return s + ' '.repeat(Math.max(0, n - w)); };

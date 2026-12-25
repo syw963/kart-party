@@ -35,9 +35,10 @@ const T_ = () => stage.T, mix = (a, b, k) => a + (b - a) * k, ease = (dt, k) => 
 const loc = {}, tmp = {}, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 
 // ========== 1. 적어 두기 ==========
+const KEEP = 1500; // 기술 연습장: 차마다 이만큼(30초 남짓)은 늘 남겨 둠
 const W = 10; // 한 칸: [시각(출발부터 ms), x, y, z, 방향, 속도x, 속도y, 속도z, 깃발, 달린 거리]
 function newRec(snap) {
-  return { go: snap.goAt, track: snap.track, laps: snap.laps, item: !!snap.settings.item, ban: !!snap.settings.ban, cars: new Map(), fin: new Map(), boxes: [], drops: [], hits: [], rockets: [], shots: [], bans: [], end: 0 };
+  return { go: snap.goAt, track: snap.track, laps: snap.laps, item: !!snap.settings.item && !snap.drill, ban: !!snap.settings.ban, cars: new Map(), fin: new Map(), boxes: [], drops: [], hits: [], rockets: [], shots: [], bans: [], end: 0 };
 }
 function push(c, t, a, T) {
   const n = c.n, o = (n - 1) * W; let d = c.d;
@@ -47,6 +48,7 @@ function push(c, t, a, T) {
     const vx = (d[o + 5] + a[4]) / 2, vz = (d[o + 7] + a[5]) / 2, v = Math.hypot(vx, vz);
     if (v > 8) { const tp = d[o] + ((a[1] - d[o + 1]) * vx + (a[2] - d[o + 3]) * vz) / (v * v) * 1000; if (Math.abs(tp - t) < 4) t = tp + (t - tp) * 0.15; }
   }
+  if (T.drill && n >= KEEP * 2) { d.copyWithin(0, KEEP * W, n * W); c.n = n - KEEP; c.at = Math.max(0, c.at - KEEP); return push(c, t, a, T); } // 기술 연습장은 한 시간도 달리고 다시 보기가 없으니 가까운 것만 남김
   if ((n + 1) * W > d.length) { const e = new Float32Array(d.length * 2); e.set(d); c.d = d = e; }
   const q = n * W; d[q] = t; d[q + 1] = a[1]; d[q + 2] = a[12] || 0; d[q + 3] = a[2]; d[q + 4] = a[3]; d[q + 5] = a[4]; d[q + 6] = a[13] || 0; d[q + 7] = a[5]; d[q + 8] = a[7]; d[q + 9] = Track.total(T, { lap: a[9], next: a[10] }, a[11]);
   c.n = n + 1;
@@ -332,7 +334,7 @@ function finishSpot() { // 결승선 너머 (코스마다 한 번만 고름)
 }
 
 // ========== 2. 감독: 경기 중에 무엇을 볼지 ==========
-const total = (id) => car(id).p.total, finishAt = () => (T_().p2p ? T_().fin : rec.laps * T_().len);
+const total = (id) => car(id).p.total, finishAt = () => (T_().drill ? Infinity : T_().p2p ? T_().fin : rec.laps * T_().len);
 const person = (id) => { const q = api.snap().players.find((p) => p.id === id); return !!q && !q.bot; };
 // 그 장면의 첫 화면에서 차가 안 가리는지 (그리지는 않고 카메라만 놓아 봄)
 const probe = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700);
@@ -350,6 +352,7 @@ class Director {
     }
   }
   tell(t, kind, a, b, place) { // 방금 일어난 일
+    if (T_().drill) return; // (기술 연습장: 순위도 추월도 없음)
     const s = this.shot, here = s && (s.a === a || s.b === a || s.a === b), text = car(a).name + ' ' + { pass: place + '등!', fall: '추락!', flat: '납작!', spin: '미끄덩!', rocket: '로켓 맞음!', block: '막음!', fin: this.order.indexOf(a) + 1 + '등 골인!' }[kind];
     // 추월은 자주 일어나니 1등이 바뀔 때와 사람이 3등 안에 들 때만, 같은 두 차가 엎치락뒤치락할 때는 6초에 한 번만 큰 글자로
     if (kind === 'pass') { const pair = Math.min(a, b) + ',' + Math.max(a, b), ago = t - (this.said.has(pair) ? this.said.get(pair) : -1e9); if (ago < 6000) return; if (here && (place === 1 || (place <= 3 && person(a))) && t - this.saidAt > 3000) { this.said.set(pair, this.saidAt = t); flash(text); } }
@@ -407,7 +410,7 @@ class Director {
   }
   caption(t, s) {
     const lead = this.order[0], T = T_(); ui.last.classList.toggle('on', !T.p2p && rec.laps > 1 && lead != null && !this.done(lead, t) && total(lead) >= (rec.laps - 1) * T.len);
-    if (s.type === 'grid' || s.type === 'launch') return caption(null); const i = this.order.indexOf(s.a), place = (k) => (k === 0 ? '선두' : k + 1 + '등');
+    if (s.type === 'grid' || s.type === 'launch') return caption(null); if (T.drill) return caption('연습 중', s.a); const i = this.order.indexOf(s.a), place = (k) => (k === 0 ? '선두' : k + 1 + '등');
     if (this.done(s.a, t)) return caption(i + 1 + '등 골인', s.a);
     const j = s.b == null ? -1 : this.order.indexOf(s.b); if (j < 0 || Math.abs(i - j) > 1 || !pack(s)) return caption(s.type === 'finish' ? '결승선 앞' : place(i), s.a);
     const up = Math.min(i, j), g = Math.abs(total(s.a) - total(s.b)), v = Math.max(12, car(s.a).p.sp); caption(up + 1 + '등 다툼', i < j ? s.a : s.b, i < j ? s.b : s.a, g / v < 0.1 ? '나란히' : (g / v).toFixed(1) + '초 차');

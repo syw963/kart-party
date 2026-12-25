@@ -65,6 +65,7 @@
   function info(T) {
     var lo = 1e9, hi = -1e9, i; for (i = 0; i < T.N; i++) { if (T.hide && i * T.ds > T.hide[0] && i * T.ds < T.hide[1]) continue; lo = Math.min(lo, T.ys[i]); hi = Math.max(hi, T.ys[i]); }
     var a = [(T.p2p ? Math.round(T.fin) + 'm 편도' : Math.round(T.len) + 'm')];
+    if (T.drill) return a.concat('기술 구역 10개', '자유 연습 마당').join(' · ');
     if (hi - lo > 1.5) a.push('높낮이 ' + Math.round(hi - lo) + 'm');
     var cut = T.links.filter(function (L) { return !L.dead && !L.rail && !L.long && !L.gate; }).length; if (cut) a.push('지름길 ' + cut);
     if (T.rails.length || T.links.some(function (L) { return L.rail; })) a.push('자동 이동 레일'); if (T.belts && T.belts.length) a.push('자동 이동 다리'); if (T.bridges.length) a.push('고가'); if (T.narrow.length) a.push('좁은 길'); if (T.plazas.length) a.push('둥근 광장'); if (T.areas && T.areas.some(function (A) { return !A.C; })) a.push('각진 광장'); if (T.islands && T.islands.length) a.push('섬 갈래'); if (T.hasCliff) a.push('낭떠러지');

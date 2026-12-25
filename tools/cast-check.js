@@ -93,7 +93,7 @@ function report(r) {
   if (r.errors.length) console.log('   오류: ', [...new Set(r.errors)].slice(0, 4));
 }
 if (require.main === module) (async () => {
-  const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id); fs.mkdirSync(REC, { recursive: true }); const files = new Map();
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((t) => !t.drill).map((t) => t.id); fs.mkdirSync(REC, { recursive: true }); const files = new Map();
   const todo = ids.slice(); let port = 4100; await Promise.all(Array.from({ length: Math.min(+(E.JOBS || 10), ids.length) }, async () => { while (todo.length) { const id = todo.shift(); try { files.set(id, await record(id, port++)); } catch (e) { console.log('✗ ' + e.message); } } }));
   if (E.ONLY === 'rec') process.exit(0);
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

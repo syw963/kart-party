@@ -25,7 +25,7 @@ function job(m) {
   const o = Object.assign({}, LVS[m.lv], S || {}); delete o.set; const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
 }
 if (!isMainThread) { if (workerData === 'balance') parentPort.on('message', (m) => { if (!m) process.exit(0); parentPort.postMessage({ m, r: job(m) }); }); return; }
-const args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();
+const args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().filter((x) => !x.drill).map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();
 for (const id of IDS) for (const lv of LV) for (let run = 0; run < RUNS; run++) { if (mode === 'karts') for (let kt = 0; kt < NT; kt++) todo.push({ mode, id, lv, run, kt }); else if (mode === 'skills') SKILLS.forEach((_, sk) => { if (!(lv === 1 && (sk === 1 || sk === 2 || sk === 3))) todo.push({ mode, id, lv, run, sk }); }); else todo.push({ mode, id, lv, run }); }
 todo.sort((a, b) => Track.build(a.id).len * (Track.build(a.id).laps || 1) - Track.build(b.id).len * (Track.build(b.id).laps || 1)); // 긴 것부터 (pop)
 const n = Math.min(Number(process.env.JOBS) || os.cpus().length, todo.length); let live = n;

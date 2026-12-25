@@ -61,7 +61,7 @@ if (!isMainThread) {
   for (let r = 0; r < RACES; r++) { const sd = seed + r * 7919; out[0].push(race(id, LV, sd, 0, 0, ITEM)); out[1].push(race(id, LV, sd, 1, 0, ITEM)); for (let k = 0; k < NP; k++) out[2].push(Object.assign(race(id, LV, sd, 2, k, ITEM), { set: r })); }
   parentPort.postMessage({ id, out }); return;
 }
-const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id);
+const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((x) => !x.drill).map((x) => x.id);
 const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), f1 = (v) => v.toFixed(1);
 (async () => {
   const t0 = Date.now(), todo = IDS.slice(), got = []; let live = 0;
