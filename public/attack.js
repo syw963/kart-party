@@ -47,6 +47,7 @@
     if (b & B.RESET && canReset(R)) { R.resetAt = R.n; Kart.markRoad(c, R.T, R.road); const n = Kart.comeback(c, R.T, R.road); n.ev = c.ev | 1024; Object.assign(c, n); }
     i.go = true; i.steer = (b & 3) - 1; i.drift = !!(b & B.DRIFT); i.brake = !!(b & B.BRAKE); i.boost = !!(b & B.BOOST); i.exceed = !!(b & B.EXCEED); i.hold = false;
     live(R);
+    if (R.seen & 2048 && c.ws >= 0) { R.road.k = c.wk; R.road.s = c.ws; } // (끊긴 길을 건넌 뒤 떨어졌으면 건너온 쪽에서)
     if (R.seen & 2048 && ahead(R) > 30) { const n = Kart.comeback(c, R.T, R.road); c.fx = n.x; c.fz = n.z; c.fy = n.y; c.fyaw = n.yaw; c.fl = R.road.k; } // (떨어져서 앞쪽 다른 길로 옮겨지는 것도 막음)
     if (R.n % ROAD === 0) Kart.markRoad(c, R.T, R.road);
   }
@@ -204,7 +205,7 @@
       for (let k = 1; k * CK <= D.n; k++) {
         const a = D.C[k - 1], b = D.C[k], bx = b[0] / QX, bz = b[1] / QX, dx = bx - a[0] / QX, dz = bz - a[1] / QX, far = Math.hypot(dx, dz), rail = (a[6] | b[6]) & F.RAIL, sp = Math.max(Math.hypot(a[2], a[3]), Math.hypot(b[2], b[3])) / QV;
         if (far > sp * dt * 1.6 + 2.5) { // 건너뛴 토막: 복귀 · 추락은 조금 전에 지나온 곳 가까이로만, 웜홀은 정해진 곳으로만
-          jump++; let d = w && off(a, W0.x, W0.z, W0.y) < 60 && off(b, W1.x, W1.z, W1.y) < 60 ? -1 : 1e9; for (let q = k - 1; q >= 0 && q >= k - AGO; q--) d = Math.min(d, off(D.C[q], bx, bz, b[5] / QY)); if (d < 40) { fine.set(k, d < 0 ? 1e9 : 120); if (d > 10) skip += d; }
+          jump++; let d = w && off(a, W0.x, W0.z, W0.y) < 60 && off(b, W1.x, W1.z, W1.y) < 60 ? -1 : 1e9; for (let q = k - 1; q >= 0 && q >= k - AGO; q--) d = Math.min(d, off(D.C[q], bx, bz, b[5] / QY)); if (d < 40) { fine.set(k, d < 0 ? 1e9 : 160); if (d > 10) skip += d; }
         } else if (sp > (rail ? 220 : 90)) return { ok: false, why: '너무 빠름' }; else if (!rail && Math.hypot(dx - (a[2] + b[2]) / QV / 2 * dt, dz - (a[3] + b[3]) / QV / 2 * dt) > 1) odd++;
       }
       if (odd > 5 + D.C.length * 0.06 || jump > 4 + D.C.length * 0.1 || skip > 120) return { ok: false, why: '움직임이 이상함', odd, jump, skip };
