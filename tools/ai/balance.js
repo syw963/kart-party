@@ -2,7 +2,7 @@
 //   node tools/ai/balance.js karts [코스id...]    카트 5종을 같은 솜씨로 몰 때 '기본' 대비 완주 시간 차(%), 코스마다 가장 빠른 카트
 //   node tools/ai/balance.js skills [코스id...]   기능 하나를 못 쓰게 했을 때 늦어지는 정도(%) = 그 기능의 이득
 //   node tools/ai/balance.js pack [코스id...]     종류를 섞은 8대가 부딪히며 달린 평균 등수
-//   RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에
+//   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P;
@@ -11,10 +11,11 @@ for (const q of (process.env.SET || '').split(';')) { const m = /^\s*(P|STEP)\.(
 if (process.env.BARS) JSON.parse(process.env.BARS).forEach((b, k) => { Kart.TYPES[k].bars = b; });
 Kart.TYPES.forEach(Kart.applyBars); if (process.env.TYPES) JSON.parse(process.env.TYPES).forEach((o, k) => Object.assign(Kart.TYPES[k], o));
 const RUNS = Number(process.env.RUNS) || 4, LAPS = Number(process.env.LAPS) || 0, NT = Kart.TYPES.length;
-const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'links' }, o) });
+const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
 // 못 쓰게 하는 것: ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
 const SKILLS = [
   ['다 씀', {}], ['직선 드리프트', { noSnake: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
+  ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 묵힘)', { save: 3 }], ['빠른 반응(0.13초 늦음)', { lag: 2 }],
   ['순간 가속(효과만)', { set: { MINI_T: 0.0001 } }], ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
 ];
 function job(m) {
@@ -37,5 +38,6 @@ function end() {
     for (const lv of LV) { const T = (id, k) => got.filter((q) => q.m.lv === lv && q.m.id === id && q.m[key] === k).map((q) => q.r), avg = (id, k) => mean(T(id, k).map((r) => r.t)); console.log(`\n[${lvn[lv]}]`);
       const rows = IDS.map((id) => lab.map((_, k) => (avg(id, k) / avg(id, 0) - 1) * 100)); if (process.env.EACH || mode === 'karts') IDS.forEach((id, i) => console.log(id.padEnd(11) + avg(id, 0).toFixed(1).padStart(7) + '초 ' + rows[i].slice(1).map((x) => pct(x).padStart(8)).join(' ') + (mode === 'karts' ? '  ← ' + names[rows[i].indexOf(Math.min(...rows[i]))] : '')));
       lab.forEach((nm, k) => { const all = IDS.flatMap((id) => T(id, k)); if (!all.length) return; const mins = all.reduce((x, r) => x + r.t, 0) / 60, per = (f) => (all.reduce((x, r) => x + r[f], 0) / mins).toFixed(1); const v = rows.map((r) => r[k]); console.log(`${nm.padEnd(12)} ${pct(mean(v))} (±${se(v).toFixed(2)})  코스마다 ${pct(Math.min(...v))} ~ ${pct(Math.max(...v))} | 1분에 벽 ${per('wall')} 게이지 ${per('gain')} 순부 ${per('ib')} 끌기 ${per('drag')} 익시드 ${per('ex')} 추락 ${per('fall')} 끼임 ${per('stuck')}`); }); } }
+  if (process.env.OUT) require('fs').writeFileSync(process.env.OUT, JSON.stringify(got.map((q) => ({ id: q.m.id, lv: q.m.lv, run: q.m.run, k: mode === 'skills' ? SKILLS[q.m.sk][0] : names[q.m.kt], t: q.r.t }))));
   console.log(((Date.now() - t0) / 1000).toFixed(0) + '초 걸림');
 }

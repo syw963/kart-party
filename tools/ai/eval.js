@@ -1,6 +1,6 @@
 // 봇 운전 시험: 봇마다 혼자(solo) 또는 여럿이(race) 출발선부터 완주까지 달려서 시간 · 벽 · 추락을 잼. 게임과 같은 계산(Brain.drive → Kart.step), 화면 없이 node만
 //   node tools/ai/eval.js [코스id...]       DRV=net,lv7,rule  견줄 운전 방식 (기본 net)
-//     net[:lag=2;hold=2;sloppy=1;noDrag=1;noIb=1;noSnake=1;rest=2;save=2;temp=0.3;mask=links|none]  신경망     lvN  게임의 봇 N단계(0 쉬움 ~ 7 종말)     rule  규칙으로 짠 옛 운전
+//     net[:lag=2;hold=2;sloppy=1;noDrag=1;noIb=1;noSnake=1;rest=2;save=2;temp=0.3;mask=links|none|best;start=2]  신경망     lvN  게임의 봇 N단계(0 쉬움 ~ 7 종말)     rule  규칙으로 짠 옛 운전
 //   NET=파일  다른 신경망     LAPS=1  바퀴 수     KT=0..4  카트 종류     CARS=8  여럿이 같이 (DRV를 차례로 돌려 가며 태움)     RUNS=1  판 수     EACH=1  코스마다 보기
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
@@ -10,7 +10,7 @@ const DRV = (process.env.DRV || 'net').split(/,(?=[a-z]+\d*(?::|,|$))/).map((t) 
 function race(id, drv, seed, laps, kts) {
   const T = Track.build(id), rnd = rng(seed), n = drv.length, L = laps || (T.p2p ? 1 : T.laps); T.banGone.fill(0); T.t0 = 0; T.item = 0; T.drops = null; const back = [], hit = {};
   const cars = drv.map((d, k) => { const g = Track.grid(T, k), c = Kart.create(g.x, g.z, g.yaw, kts[k]), q = { c, d, inp: Kart.newInput(), ps: Track.newProgress(), fin: null, sx: g.x, sz: g.z, sAt: 0, wall: 0, fall: 0, stuck: 0, flat: 0, gain: 0, ib: 0, drag: 0, tap: 0, ban: 0, ex: 0, v: 0, s0: 0 }; const m = /^(lv)(\d)$/.exec(d.name);
-    if (d.name === 'rule') q.cfg = { drive: { cut: true, fork: k % 2, ib: 1, drag: 1 } }; else if (m) { q.cfg = Kart.BOT.config(n > 1 ? k : (seed / 131 | 0) % 8, Number(m[2]), rng(seed * 31 + k)); if (q.cfg.start) Kart.startBoost(c, q.cfg.start); } else { const o = Object.assign({}, d.opt); o.mask = o.mask === 'links' ? linkBits(T) : o.mask === 'none' || o.mask === undefined ? 0 : o.mask; o.rnd = rng(seed * 31 + k); q.A = Brain.agent(o); q.off = o.ban; } return q; });
+    if (d.name === 'rule') q.cfg = { drive: { cut: true, fork: k % 2, ib: 1, drag: 1 } }; else if (m) { q.cfg = Kart.BOT.config(n > 1 ? k : (seed / 131 | 0) % 8, Number(m[2]), rng(seed * 31 + k)); if (q.cfg.start) Kart.startBoost(c, q.cfg.start); } else { const o = Object.assign({}, d.opt); if (o.start) Kart.startBoost(c, o.start); if (o.mask === 'best') { delete o.mask; o.slot = 0; o.cut = true; } else o.mask = o.mask === 'links' ? linkBits(T) : o.mask === 'none' || o.mask === undefined ? 0 : o.mask; o.rnd = rng(seed * 31 + k); q.A = Brain.agent(o); q.off = o.ban; } return q; });
   const all = [], maxT = T.len * L / 10 + 60; let done = 0, t = 0;
   for (let i = 0; i * H < maxT && done < n; i++) {
     t = i * H; T.now = t * 1000; while (back.length && back[0][0] <= t) T.banGone[back.shift()[1]] = 0; if (i % 2 === 0) { all.length = 0; for (const q of cars) if (q.fin === null) all.push(q.c); }

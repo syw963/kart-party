@@ -15,6 +15,7 @@ const REW = {
   bump: 0.004,    // 다른 차에 부딪힌 세기마다
   steer: 0.003,   // 방향키를 바꿈 (손을 덜덜 떨지 않게)
   btn: 0.0015,    // 드리프트 · 브레이크를 바꿈
+  miss: [0.3, 1.6], // 가려던 지름길 입구를 놓침: 그만큼 더 도는 거리(× move). 가장 작게 · 가장 크게
   stuck: 0.5,     // 4초 동안 못 나아가서 길로 되돌려짐
 };
 const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L)) m |= 1 << k; }); return m; };
@@ -51,7 +52,7 @@ class Race {
     const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
     if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
     A.tick = Math.floor(R() * A.hold); A.nz = A.sloppy * (R() - 0.5);
-    const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0 };
+    const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0, mk: 0 };
     q.inp.go = true; return q;
   }
   enter() { const T = this.T; T.t0 = this.t0; T.now = this.t0 + this.t * 1000; T.banGone = this.gone; T.item = this.item; T.drops = this.item ? this.drops : null; } // 코스 정보는 여러 판이 같이 쓰므로, 이 판의 시계 · 바나나를 걸어 놓고 씀
@@ -83,6 +84,7 @@ class Race {
       if (Math.hypot(c.x - q.sx, c.z - q.sz) > 5 || c.flatT > 0 || c.fallT > 0) { q.sx = c.x; q.sz = c.z; q.sAt = this.t; }
       else if (this.t - q.sAt > 4) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), m = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet); m.hi = c.hi; Kart.keepGauge(m, c); m.ghostT = 1.5; q.c = m; q.sx = g.x; q.sz = g.z; q.sAt = this.t; q.r -= REW.stuck; stat.stuck++; }
       Brain.follow(A, q.c, T); let du = 0; const p = A.P;
+      { const lost = q.mk & ~A.mask & A.want; q.mk = A.mask; if (lost && p.lk[A.i] < 0 && !(q.c.fallT > 0)) for (let e = 0; e < T.links.length; e++) if ((lost >> e) & 1) { const L = T.links[e]; q.r -= Math.min(REW.miss[1], Math.max(REW.miss[0], (pmod(L.sB - L.sA, T.len) - L.len) * REW.move)); stat.miss++; } }
       if (p === q.pp) { du = p.cs[A.i] + A.a - q.u; if (du < -p.len / 2) du += p.len; else if (du > p.len / 2) du -= p.len; if (Math.abs(du) > 25) du = du > 0 ? 0 : -8; } else { const e = p.yaw[A.i]; du = q.c.fallT > 0 ? 0 : (q.c.vx * Math.sin(e) + q.c.vz * Math.cos(e)) * HOLD * H; }
       q.tot += du; stat.dist += du; stat.n++; rew[k0 + k] = q.r + REW.move * du; let end = over; if (T.p2p) { const s = Brain.progress(A); if (s > T.fin && s < T.fin + 200) end = true; }
       cut[k0 + k] = end ? 1 : 0; if (end && !over) { this.at = null; cars[k] = this.spawn(k, false); }
@@ -108,7 +110,7 @@ class Fleet {
     const ids = Track.list().map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
-  clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'dist', 'n']) this.stat[k] = 0; }
+  clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }
   observe(obs) { let k = 0; for (const r of this.races) { r.observe(obs, k); k += r.n; } }
   step(act, obs, rew, cut, use) { let k = 0; for (const r of this.races) { r.step(act, k, rew, cut, use, this.stat); r.observe(obs, k); k += r.n; } }
 }
