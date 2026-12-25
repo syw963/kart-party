@@ -1447,16 +1447,17 @@
   // 봇의 차는 어느 실력이든 사람과 똑같음 (최고 속도 · 가속 · 게이지에 이득 없음). 운전은 학습한 신경망이 하고(botbrain.js), 실력은 '손과 기술'의 차이로만 나눔:
   //  lag: 본 것에 늦게 반응함 (1 = 1/15초)   hold: 이만큼에 한 번만 새로 정함 (1 = 1초에 15번)   sloppy: 어림이 어긋나는 정도 (m)
   //  rest: 드리프트를 하고 나서 다음 드리프트까지 쉬는 시간 (초)   save: 부스터를 묵혔다 쓰는 시간 (초)   care: 굽이 앞에서 미리 브레이크를 밟는 정도 (m/s)
+  //  risk: 건널목에서 기차가 걸리겠는데도 무리해서 지나가려는 비율 (1 = 기다리지 않고 스스로 어림해서 지나감. 가장 센 봇)
   //  noDrag: 끌기를 못 함   noIb: 순간 부스터를 못 함   noSnake: 곧은 길에서는 드리프트를 안 함   cut: 빠른 지름길로 가는 봇의 비율   start: 출발 부스터 (2 딱 맞춤, 1 조금 어긋남, 0 못 함)
   const BOT = {
     LEVELS: [
-      { name: '쉬움', start: 0, cut: 0, ai: { lag: 3, hold: 2, sloppy: 0.6, rest: 20, save: 99, care: 9, noDrag: 1, noIb: 1, noSnake: 1 } },
-      { name: '보통', start: 0, cut: 0.4, ai: { lag: 3, hold: 2, sloppy: 0.6, rest: 12, save: 30, care: 4, noDrag: 1, noIb: 1, noSnake: 1 } },
-      { name: '어려움', start: 1, cut: 0.7, ai: { lag: 2, hold: 2, sloppy: 0.6, rest: 7, save: 14, care: 1, noDrag: 1, noSnake: 1 } },
-      { name: '최강', start: 1, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 5, save: 8, noSnake: 1 } },
-      { name: '지옥', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 3, save: 4.5, noSnake: 1 } },
-      { name: '신', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 1.8, save: 2.5, noSnake: 1 } },
-      { name: '초월', start: 2, cut: 1, ai: { lag: 1, hold: 1, sloppy: 0.4, rest: 1.2, save: 1.8 } },
+      { name: '쉬움', start: 0, cut: 0, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 20, save: 99, care: 9, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '보통', start: 0, cut: 0.4, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 12, save: 30, care: 4, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '어려움', start: 1, cut: 0.7, ai: { risk: 0.3, lag: 2, hold: 2, sloppy: 0.6, rest: 7, save: 14, care: 1, noDrag: 1, noSnake: 1 } },
+      { name: '최강', start: 1, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 5, save: 8, noSnake: 1 } },
+      { name: '지옥', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 3, save: 4.5, noSnake: 1 } },
+      { name: '신', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 1.8, save: 2.5, noSnake: 1 } },
+      { name: '초월', start: 2, cut: 1, ai: { risk: 0.3, lag: 1, hold: 1, sloppy: 0.4, rest: 1.2, save: 1.8 } },
       { name: '종말', start: 2, cut: 1, ai: { } },
     ],
     brain: null, // botbrain.js가 불리면 { agent, drive }를 넣음. 없으면 규칙으로 짠 옛 운전(script)으로 달림
@@ -1499,5 +1500,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });

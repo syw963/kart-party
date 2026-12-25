@@ -173,9 +173,9 @@
   }
 
   // ---------- 봇 하나의 상태 ----------
-  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, rnd: 난수 }
+  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, risk: 건널목에서 무리하는 비율(1 = 스스로 어림), rnd: 난수 }
   function agent(o) {
-    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, temp: 0, mir: 1, rnd: Math.random,
+    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, risk: 1, temp: 0, mir: 1, rnd: Math.random,
       P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, back: 0, rec: 0, jam: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
@@ -368,8 +368,9 @@
   // ---------- 운전 (Kart.autoDrive 자리에서 1/120초마다 부름) ----------
   const ob = new Float32Array(NOBS);
   function drive(A, c, inp, T, cars) {
-    if (A.wait-- > 0) { inp.steer = A.is; inp.drift = A.id; inp.brake = A.ib; inp.hold = false; return; } // (누른 대로 있음. 구경 화면은 사람의 버튼이 그 사이에 섞일 수 있어서 다시 적음)
-    A.wait = HOLD - 1; drift0(A); decide(A, c, inp, T, cars); A.is = inp.steer; A.id = inp.drift; A.ib = inp.brake; inp.hold = false;
+    if (A.wait-- > 0) { inp.steer = A.is; inp.drift = A.id; inp.brake = A.ib; inp.hold = false; } // (누른 대로 있음. 구경 화면은 사람의 버튼이 그 사이에 섞일 수 있어서 다시 적음)
+    else { A.wait = HOLD - 1; drift0(A); decide(A, c, inp, T, cars); A.is = inp.steer; A.id = inp.drift; A.ib = inp.brake; inp.hold = false; }
+    if (A.risk < 1 && T.trains.length && inp.go && !c.air) { Kart.trainWait(c, inp, T, Math.hypot(c.vx, c.vz), A.dare || (A.dare = { risk: A.risk, lane: A.rnd() * 9 })); if (inp.hold) A.slo = 0; } // 건널목: 기차가 걸리겠으면 정지선에 섬
   }
   function decide(A, c, inp, T, cars) {
     if (!inp.go) { // 출발 전: 가만히. 완주한 뒤: 길을 따라가며 천천히 멈춤
