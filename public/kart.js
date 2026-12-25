@@ -226,7 +226,7 @@
   function create(x, z, yaw, kt, pet) {
     return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, fast: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, out: 0, outK: -1, outS: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, fast: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, out: 0, outK: -1, outS: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // fast: 부스터 · 발판으로 빨라졌고 그 빠르기가 아직 남아 있음 (드리프트를 놓으면 끌기로 이어지는 때. 익시드 · 슬립스트림이 끝난 직후처럼 부스터 없이 잠깐 빠른 것은 아님).
     // dragL: 이번 끌기의 힘(0~1. 드리프트를 너무 깊게 하다 놓았으면 작아서 금방 펴짐). pst: 지난 스텝의 방향키(누른 순간을 찾음).
@@ -592,7 +592,7 @@
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판 · 풀밭)
     if (zk === 1 && go) { if (c.zk !== 1) c.ev |= 32; c.padT = Math.max(c.padT, 0.25); } // 가속 지대: 밟고 있는 동안 발판 부스터
     c.zk = zk;
-    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip, icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = P.GRIP * ice * K.grip, icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; c.gk = Math.max(1, ice); // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
@@ -1089,6 +1089,7 @@
     if (s.vx * s.vx + s.vz * s.vz > 16) {
       const dir = Math.atan2(s.vx, s.vz), gap = s.t - p.sT;
       p.wv = p.sT >= 0 && gap > 5 && gap < 250 ? clamp(wrap(dir - p.sd) / (gap / 1000), -4.5, 4.5) : s.w;
+      if (Math.abs(p.wv) > Math.abs(s.w) + 2.5) p.wv = s.w; // 차 머리는 그만큼 안 도는데 가는 방향만 확 꺾임 = 부딪혀서 튕긴 것. 계속 도는 것으로 보면 다른 폰에서 그 차가 1~2m 휙 날아가 보이고, 안 닿은 차까지 침
       p.sd = dir; p.sT = s.t;
     } else { p.wv = s.w; p.sT = -1; }
     // 소식이 만들어진 때부터 지금(내 계산 시각)까지를 이어서 계산. 지연이 거의 없으면(같은 기기의 연습 · 좋은 와이파이) 소식이 내 계산 시각보다
@@ -1097,7 +1098,7 @@
     if (s.y != null) { p.y = s.y; p.vy = s.vy || 0; if (s.flags & (F.AIR | F.FALL)) { const G = P.G * p.gz; p.y += p.vy * age - 0.5 * G * age * age; p.vy -= G * age; } } // (p.gz: 코스의 중력 배율, proxyStep이 넣어 둠)
     // 방금 내 화면에서 부딪혔는데 이 소식이 그 전 것이면, 부딪혀서 바뀐 속도를 여기에도 반영
     if (p.bumpT >= 0) {
-      if (s.t < p.bumpT + 40) { p.vx += p.bvx; p.vz += p.bvz; const since = clamp((now - p.bumpT) / 1000, 0, 0.25); p.x += p.bvx * since; p.z += p.bvz * since; }
+      if (s.t < p.bumpT + 40) { p.vx += p.bvx; p.vz += p.bvz; const pre = clamp((s.t - p.bumpT) / 1000, -0.25, 0); p.x += p.bvx * pre; p.z += p.bvz * pre; } // (밀린 것은 부딪힌 때부터만: 바로 아래에서 소식이 만들어진 때부터 이어 계산하므로 그 전 몫을 뺌)
       else p.bumpT = -1;
     }
     coast(p, Math.min(age, GAP.ROAD));
@@ -1130,10 +1131,10 @@
     const hx = as + bs, hz = ac + bc, m = Math.hypot(hx, hz) || 1, side = (nx * hz - nz * hx) / m, q = Math.min(1, v / P.CAR_POP_V), pop = P.CAR_POP * k * q * q * side / m, J = (1 + P.CAR_E) * v;
     jv.x = J * nx + pop * hz; jv.z = J * nz - pop * hx;
   }
-  // 차 c가 충격 (jx, jz)를 받음 (속도 변화). 옆으로 받은 만큼 접지력이 잠깐 빠져서 미끄러져 나감. 상대 폰이 알려 준 충격('bump')도 이것으로 받음
+  // 차 c가 충격 (jx, jz)를 받음 (속도 변화). 옆으로 받은 만큼 접지력이 그 길의 평소 접지력(c.gk: 기울어진 굽이는 더 셈)에서 잠깐 빠져서 미끄러져 나감. 상대 폰이 알려 준 충격('bump')도 이것으로 받음
   function shove(c, jx, jz) {
     c.vx += jx; c.vz += jz;
-    const g = P.GRIP * (c.K || TYPES[0]).grip * (1 - P.CAR_SLIDE * Math.min(1, Math.abs(jx * Math.cos(c.yaw) - jz * Math.sin(c.yaw)) / (0.5 * P.CAR_POP + 1e-6)));
+    const g = P.GRIP * (c.gk || 1) * (c.K || TYPES[0]).grip * (1 - P.CAR_SLIDE * Math.min(1, Math.abs(jx * Math.cos(c.yaw) - jz * Math.sin(c.yaw)) / (0.5 * P.CAR_POP + 1e-6)));
     if (!c.air && c.grip > g) c.grip = g;
   }
   // a = 내 차, b = 다른 차(Proxy). 겹치면 서로 물러나고 튕기는데, 무게(카트 종류의 mass, Proxy는 b.m)에 따라 나눔:

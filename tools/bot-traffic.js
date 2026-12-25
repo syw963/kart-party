@@ -14,7 +14,7 @@
 //     겹침  : 다른 차와 몸이 겹쳐 있던 시간 비율 (앞뒤 원 둘씩, 반지름 P.R)
 //     포개짐 : 거의 같은 자리(가운데끼리 1.3m 안)에 있던 시간 비율 — 화면에서 '한 대처럼 포개져' 보이는 것
 //     붙음  : 바로 옆 · 앞뒤 2.2m 안에 다른 차가 있던 시간 비율 (줄지어 딱 붙어 다니는 느낌)
-//     닿음  : 1분에 새로 부딪힌 횟수 (부딪힘을 켠 방식에서만). 세게: 그중 두 차의 속도가 합쳐 8m/s 넘게 바뀐 것
+//     닿음  : 1분에 새로 부딪힌 횟수 (부딪힘을 켠 방식에서만). 세게: 그중 두 차의 속도가 합쳐 8m/s 넘게 바뀐 것 (옆으로 통 튕기는 몫 CAR_POP은 빼고: 옆으로 6m/s 넘게 다가가다 부딪힌 정도)
 //     벽    : 1분에 벽에 세게(6m/s 넘게) 박은 횟수
 //     시간  : 완주 시간 평균, 꼴찌 - 1등, 카트 종류마다 그 판 평균과의 차(%)
 'use strict';
@@ -73,7 +73,7 @@ function race(id, level, nBots, seed, mode) {
       const A = cars[i], B = cars[j];
       if (A.fin != null || B.fin != null) continue;
       Kart.collideCars(A.c, B.c, res);
-      if (res.hit) { if (t - touch[i * nBots + j] > 0.3) { A.hits++; B.hits++; if (Math.hypot(res.jx, res.jz) + Math.hypot(res.ox, res.oz) > 8) { A.hard++; B.hard++; } } touch[i * nBots + j] = t; A.bumpT = B.bumpT = t; }
+      if (res.hit) { if (t - touch[i * nBots + j] > 0.3) { A.hits++; B.hits++; if (Math.hypot(res.jx, res.jz) + Math.hypot(res.ox, res.oz) > 8 + P.CAR_POP) { A.hard++; B.hard++; } } touch[i * nBots + j] = t; A.bumpT = B.bumpT = t; }
     }
     // 재기: 아직 달리는 봇만 (출발 후 3초부터 — 출발 자리는 원래 다닥다닥 붙어 있음)
     if (t < 3) continue;

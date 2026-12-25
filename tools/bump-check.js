@@ -21,6 +21,26 @@ const side = (v, o, q) => hit(mk(0.78, 0, -v / 2, 25, o), mk(-0.78, 0, v / 2, 25
   const m = side(3, { kt: 4 }, { kt: 1 }), k = Math.hypot(m.r.ox, m.r.oz) / Math.hypot(m.r.jx, m.r.jz); ok(near(k, Kart.TYPES[4].mass / Kart.TYPES[1].mass, 1e-6), '무게대로 나뉨', '몸싸움 ' + Math.hypot(m.r.jx, m.r.jz).toFixed(1) + ' : 코너링 ' + Math.hypot(m.r.ox, m.r.oz).toFixed(1));
   ok(n.a.grip >= 0.6 * P.GRIP && n.a.grip < P.GRIP, '접지력이 잠깐 빠지지만 게이지가 찰 만큼은 아님', '10 → ' + n.a.grip.toFixed(1));
 }
+{ // 접지력이 센 길(신들의 탑의 기울어진 굽이): 뒤에서 살짝 닿아도 접지력이 안 빠지고, 옆으로 부딪혀도 드리프트 게이지가 찰 만큼은 안 빠짐
+  const C = Track.build('temple'), i = C.gp.indexOf(Math.max(...C.gp)), g = Track.posAt(C, i * C.ds, 0), k = C.gp[i];
+  const warm = (jx) => { const c = Kart.create(g.x, g.z, g.yaw, 0), I = Kart.newInput(); I.go = true; C.t0 = C.now = 0; c.vx = Math.sin(g.yaw) * 30; c.vz = Math.cos(g.yaw) * 30; for (let n = 0; n < 4; n++) Kart.step(c, I, C); c.grip = P.GRIP * k; Kart.shove(c, jx * Math.cos(c.yaw), -jx * Math.sin(c.yaw)); return c.grip / (P.GRIP * k); };
+  ok(near(warm(0), 1, 0.02) && warm(5) > 0.58 && warm(5) < 0.65, '접지력이 센 길에서도 같은 비율만 빠짐', '×' + k.toFixed(1) + ' 자리에서 그대로 ' + (warm(0) * 100).toFixed(0) + '% · 옆으로 ' + (warm(5) * 100).toFixed(0) + '%');
+}
+{ // 다른 폰에서 보는 모습: 30m/s로 달리던 차가 옆으로 5m/s 튕김(그 뒤 진짜 차처럼 잦아듦). 소식은 33ms마다, 늦게 닿음. 화면의 자리가 진짜 자리에서 얼마나 벗어나는지
+  const path = (t) => (t < 0 ? 0 : 5 * (1 - Math.exp(-8 * t)) / 8), vel = (t) => (t < 0 ? 0 : 5 * Math.exp(-8 * t));
+  const watch = (late, mine) => { // mine: 내가 부딪힌 차 (내 화면에서 0초에 바로 밀림). 아니면 구경만 하는 셋째 폰
+    const p = Kart.proxyNew(); let far = 0; const q = [];
+    for (let k = -60; k < 90; k++) {
+      const t = k / 120, now = 1e5 + t * 1000;
+      if (k % 4 === 0) q.push({ at: now + late, s: { x: path(t), z: 30 * t, yaw: 0, vx: vel(t), vz: 30, w: 0, flags: 0, t: now } });
+      while (q.length && q[0].at <= now) Kart.proxySample(p, q.shift().s, now);
+      if (mine && k === 0) { p.vx += 5; p.bumpT = now; p.bvx = 5; p.bvz = 0; }
+      if (p.t < 0) continue; if (k > -30) far = Math.max(far, Math.abs(p.dx - path(t))); Kart.proxyStep(p, H, now + H * 1000);
+    } return far;
+  }, a = watch(60, false), b = watch(110, false), c = watch(60, true);
+  ok(a < 0.45 && b < 0.7, '구경하는 폰에서 튕긴 차가 휙 날아가지 않음', '소식이 60ms 늦으면 ' + a.toFixed(2) + 'm, 110ms 늦으면 ' + b.toFixed(2) + 'm 벗어남');
+  ok(c < 0.6, '부딪힌 폰에서 상대가 두 배로 날아가지 않음', c.toFixed(2) + 'm 벗어남');
+}
 { // 폰(collide: 상대는 Proxy)과 서버(collideCars)가 같은 답을 내는지: 여러 각도 · 속도 · 무게
   let worst = 0, cnt = 0; const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   for (let k = 0; k < 4000; k++) {
