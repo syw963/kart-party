@@ -1496,7 +1496,7 @@
         [1328.7, 1335.7, 0.9], [1484.4, 1491.4, 0.9], [2446.8, 2458.8, 1.2, 34, 2, 42], [2693, 2704, 1.5, 48, 2, 114], [2840, 2850, 1.4, 44, 2, 78], [3502.2, 3514.2, 1.4, 36, 2, 42],
         [3629.2, 3638.2, 0.8, 32, 1, 42], [3908.4, 3918.4, 1.2, 32, 2, 34],
       ],
-      gaps: [[2460.8, 2486.8], [2706, 2788], [2852, 2910], [3517.2, 3540.2], [3640.2, 3665.2]],
+      gaps: [[2460.8, 2486.8], [2706, 2788], [2852, 2910, null, 2853.07], [3517.2, 3540.2], [3640.2, 3665.2]],
       pads: [[16, 0], [330, 0], [754.4, 0], [1154.7, 0], [1266.5, 0], [1460.1, 0], [2201.3, 0], [2261.3, 3], [2321.3, -3], [2608.7, 0], [3075.6, 0], [3327, 0], [3767, 0], [4026.2, 0]],
       areas: [
         { bare: 'in', edge: '-', pts: [[345.6, -225.3], [365.5, -293.7], [352.3, -297.8], [350.3, -292.2], [316.6, -301.6], [318.2, -308.1], [304.3, -312], [283.5, -243.2], [297.6, -238.9], [329.4, -228.9], [336.6, -226.9]] },
@@ -1950,7 +1950,7 @@
         [606.8, 617.8, 1.4, 36, 1, 38], [869.5, 887.5, 1.4, 48, 2, 60], [1463.2, 1472.2, 1.2, 46, 2, 101], [1954.9, 1962.9, 0, 34, 0, 25], [2002.9, 2010.9, 0, 34, 0, 25],
         [2050.9, 2058.9, 0, 34, 0, 28],
       ],
-      gaps: [[620.8, 642.8], [890.5, 920.3], [1474.2, 1551.2], [1964.5, 1972.5], [2012.5, 2020.5], [2060.5, 2068.5]],
+      gaps: [[620.8, 642.8], [890.5, 920.3], [1474.2, 1551.2, null, null, 1551.67], [1964.5, 1972.5, null, null, 1972.05], [2012.5, 2020.5, null, null, 2020.05], [2060.5, 2068.5, null, null, 2068.05]], // (다섯째 값: 원본 건물의 바닥 · 창틀이 길 그림보다 먼저 시작하는 자리)
       belts: [[1045.1, 1314.6, 40]],
       pads: [
         [156.2, 4], [172.2, -4], [375.4, 4], [399.4, -4], [431, 5], [803.7, 0], [1130.8, -5], [1170.8, 5], [1210.8, -5], [1361.6, 0], [1684, 0], [1765.7, 0], [2240.2, -5], [2405.3, 5], [2471.3, -5],
@@ -2085,7 +2085,7 @@
         [4715.3, 9, 9], [4735.3, 10, 10], [4938, 10, 10], [4971.4, 10, 10], [5030.5, 9, 9], [5080.1, 8.7, 8.7], [5105.2, 9, 9], [5247.8, 9, 9], [5295.7, 10, 10], [5872, 10, 10], [6010.1, 9, 9],
       ],
       jumps: [[922.7, 930.7, 1], [1905.3, 1913.3, 1.2], [4192.9, 4223.9, 1.4, 56, 2, 148]],
-      gaps: [[4225.9, 4361]],
+      gaps: [[4225.9, 4361, null, null, 4360.05]],
       belts: [[1927.3, 3589.2, 130, { pad: 155, acc: 60, side: 24 }], [3589.2, 3740.2, 50, { pad: 54, acc: 60, side: 14 }]],
       pads: [
         [229.5, 0], [430.4, 0], [790.7, 0], [840.7, 0], [1007.7, 0], [1318, 0], [1409.3, 0], [1532, 0], [1604.1, 0], [1704.6, 0], [1799.3, 0], [1897.3, 0], [2021.8, 0, 10], [2159.5, 7, 10],
@@ -2506,7 +2506,7 @@
     yield;
     cliffsOf(T, def.cliffs);
     T.links.forEach((L, k) => cliffsOf(L, def.links[k].cliffs));
-    // 끊긴 길(gaps): [[s0, s1, 다시 출발할 s]]. s0~s1에는 길이 없어서 뛰어서 건너야 함 (못 건너면 낭떠러지처럼 떨어짐).
+    // 끊긴 길(gaps): [[s0, s1, 다시 출발할 s, a, b]]. s0~s1에는 길이 없어서 뛰어서 건너야 함 (못 건너면 낭떠러지처럼 떨어짐).
     //  C.gap[i] = 1인 자리는 길 바닥 · 벽이 없음(C.cl도 양쪽 열림). 다시 출발할 자리(back)를 안 주면: 끊긴 곳 40m 앞 안에서 끝나는 점프대가 있으면
     //  그 점프대 25m 앞(달려서 다시 뛸 수 있게), 없으면 끊긴 곳 10m 앞
     const gapsOf = (C, list) => {
@@ -2517,7 +2517,7 @@
         if (!Number.isFinite(q[2])) for (const j of C.jumps) if (j[1] <= s0 + 1 && j[1] >= s0 - 40) back = Math.min(back, j[0] - 25);
         if (!C.gap) C.gap = new Uint8Array(C.N);
         if (!C.cl) C.cl = new Uint8Array(C.N);
-        C.gaps.push({ s0, s1, a: Math.ceil(s0 / C.ds) * C.ds, b: Math.ceil(s1 / C.ds) * C.ds, back: C.open ? Math.max(0, back) : back }); // a ~ b: 바닥이 실제로 안 그려지는 데 (길바닥은 점과 점 사이를 한 칸으로 그림). 떨어지는 선도 여기
+        C.gaps.push({ s0, s1, a: q[3] || Math.ceil(s0 / C.ds) * C.ds, b: q[4] || Math.ceil(s1 / C.ds) * C.ds, back: C.open ? Math.max(0, back) : back }); // a ~ b: 바닥이 실제로 안 그려지는 데 (길바닥은 점과 점 사이를 한 칸으로 그림). 떨어지는 선도 여기. 길 그림이 아닌 바닥(원본 캠퍼스)이 더 나와 있는 곳은 넷째 · 다섯째 값으로 적음 (tools/rim-check.js로 잼)
         for (let i = Math.ceil(s0 / C.ds); i * C.ds < s1; i++) { const k = C.open ? i : ((i % C.N) + C.N) % C.N; if (k >= 0 && k < C.N) { C.gap[k] = 1; C.cl[k] |= 3; } }
       }
     };
@@ -3135,6 +3135,12 @@
     else { const u = (f - up - PRESS_FALL - Pr.down) / PRESS_RISE; o.h = u; o.slam = false; o.solid = u < 0.25; o.next = Pr.period - f + up; }
     return o;
   }
+  // 길 C의 (점 번호 i, 자리 s)가 끊긴 곳(바닥이 없는 데)인지
+  function inGap(C, i, s) {
+    if (!C.gap || !C.gap[i]) return false;
+    for (const g of C.gaps) { const u = C.open ? s : s - C.len * Math.round((s - (g.a + g.b) / 2) / C.len); if (u > g.a && u < g.b) return true; }
+    return false;
+  }
   // 끊긴 길에서 떨어졌거나, 다시 출발할 자리가 끊긴 곳 안이면: 그 끊긴 곳의 다시 출발할 자리(s). 아니면 s 그대로
   function gapBack(C, s, fell) {
     if (!C.gaps || !C.gaps.length) return s;
@@ -3389,5 +3395,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, RIM, rimAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
+  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, RIM, rimAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, inGap, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });
