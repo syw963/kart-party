@@ -16,6 +16,7 @@
 | `eval.js` | 완주 시간 · 벽 · 추락을 재서 견줌 |
 | `laps.js` | 가장 센 봇의 완주 기록이 1분 30초가 넘으려면 코스마다 몇 바퀴여야 하는지 잼(기본 바퀴 수를 정할 때) |
 | `balance.js` | 배운 봇으로 카트 5종(`karts` · `pack`)과 기술(`skills`)의 균형을 잼. `SET`으로 숫자를 잠깐 바꿔 볼 수 있음 |
+| `book.js` · `film.js` | 카트 기술집(`public/book/`)을 지금 봇으로 다시 만듦: 기술마다 몇 초 빨라지는지 · 코스 공략 · 영상 |
 
 ## 다시 학습하기
 
@@ -28,6 +29,7 @@ python3 tools/ai/export.py /tmp/run1/last.npz                                   
 node tools/ai/links.js && python3 tools/ai/export.py /tmp/run1/last.npz                  # 지름길 다시 재서 같이 담기
 DRV=lv1,lv4,lv7 EACH=1 node tools/ai/eval.js                                             # 난이도마다 완주 시간
 node tools/ai/laps.js                                                                    # 기본 바퀴 수가 모자란 코스(▲) 찾기
+node tools/ai/book.js /tmp/book                                                          # 기술집의 초 · 공략 · 영상을 새 봇으로 (15분쯤, ffmpeg 필요)
 cp /tmp/run1/last.npz tools/ai/model.npz                                                 # 다음에 이어서 배울 수 있게 남겨 둠
 ```
 

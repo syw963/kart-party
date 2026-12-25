@@ -1,0 +1,143 @@
+// 카트 기술집(public/book/)을 지금 봇과 지금 주행으로 다시 만듦. 봇을 다시 가르치거나 차 숫자 · 코스를 고친 뒤에 돌리면 됨 (CPU 4개로 15분쯤, 영상에 ffmpeg 필요)
+//   node tools/ai/book.js 작업폴더               재기 → 영상 → 쓰기를 차례로
+//   node tools/ai/book.js 작업폴더 measure       기술마다 몇 초 빨라지는지(balance.js skills) · 코스마다 시간을 버는 자리 · 기술이 잘 보이는 자리를 재서 작업폴더에 적음
+//   node tools/ai/book.js 작업폴더 film          잘 보이는 자리마다 영상을 찍음. 마음에 안 드는 자리는 작업폴더/jobs.json을 고치고 ONLY=drag,flip으로 그 기술만 다시
+//   node tools/ai/book.js 작업폴더 write         public/book/book.json과 영상을 씀. WEB=폴더를 주면 웹페이지 기술집에 쓰는 tech.json · courses.json · clips도 적음
+//   NET=신경망 파일     RUNS=8  기술마다 달려 보는 판 수     LINKS=links.json  갈 지름길을 신경망 파일 대신 여기서
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
+const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P, H = P.H, NET = require(process.env.NET ? path.resolve(process.env.NET) : '../../public/botnet.js'); Brain.setNet(NET);
+if (process.env.LINKS) NET.cut = JSON.parse(fs.readFileSync(process.env.LINKS, 'utf8'));
+const KMH = 6.4, kmh = (v) => Math.round(v * KMH), wrap = Kart.wrap, mod = (a, n) => ((a % n) + n) % n, mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), r1 = (x) => Math.round(x * 10) / 10, IDS = Track.list().filter((x) => !x.drill).map((x) => x.id), cutOf = (id) => ((NET.cut && NET.cut[id]) || [0])[0];
+const BEST = { temp: 0.3 }, BASE = 1; // 견주는 두 봇: 배운 대로 다 쓰는 봇(종말), 보통 봇(BOT.LEVELS의 번호)
+
+// ---------- 기술: 이름 · 연습장 구역 · balance.js의 이름 · 따라 하는 차례 ----------
+// 끌기는 k가 비어 있음: 깊은 드리프트마다 저절로 이어지는 것이라, 억지로 못 하게 하면 봇이 벽에 부딪혀 몇 초 이득인지 공평하게 잴 수 없음. 대신 봇이 1분에 몇 번 쓰는지를 적음
+const f1 = (x) => x.toFixed(1), TECH = [
+  { id: 'start', name: '출발 부스터', zone: 'start', k: '출발 부스터', steps: ['출발 신호가 뜨기 직전부터 부스터 버튼에 손을 올려요.', 'GO가 뜨는 순간 한 번만 눌러요. 0.1초 전부터 0.3초 뒤까지 돼요.'], why: '너무 일찍 누르면 아예 안 걸려요. 여러 번 눌러도 처음 누른 것만 쳐요.' },
+  { id: 'stack', name: '발판과 부스터 겹치기', zone: 'stack', k: '겹치기(효과만)', steps: ['바닥의 부스터 발판을 밟으러 가요.', '밟기 직전이나 밟은 바로 뒤에 부스터를 켜요.', `${f1(P.PAD_T)}초 동안 가장 빠른 속도가 나와요.`], why: `부스터만 켜면 ${kmh(P.VBOOST)}km/h, 발판과 겹치면 ${kmh(P.VSTACK)}km/h까지 올라가요. 익시드까지 겹치면 더 빨라요.` },
+  { id: 'ex', name: '익시드', zone: 'exceed', k: '익시드', steps: ['익시드 버튼이 다 차면 곧은 길을 기다려요.', '부스터를 켜고 바로 이어서 익시드를 눌러요.', '두 개가 모였으면 이어서 한 번 더 눌러요.'], why: `${f1(P.EX_T)}초 동안 최고 속도가 ${kmh(P.EX_V)}km/h 올라가요. 두 개가 다 찬 채로 두면 더 안 모여요.` },
+  { id: 'use', name: '부스터 묵히지 않기', zone: 'use', k: '부스터 바로 쓰기(3초 더 묵힘)', steps: ['게이지가 가득 차면 차를 펴요. 펴지는 순간 부스터가 생겨요.', '생기자마자 바로 눌러요. 굽이 안이어도 괜찮아요.'], why: '부스터를 켠 동안에 드리프트하면 다음 게이지가 더 빨리 차요. 3초씩 아껴 두었다가 쓰는 봇과 견준 값이에요.' },
+  { id: 'ib', name: '순간 부스터', zone: 'corner', k: '순간 부스터', steps: [`굽이에서 ${f1(P.SLIDE_T)}초보다 길게 드리프트해요.`, '반대쪽 방향키를 톡 쳐서 차를 펴요.', `부스터 버튼이 순간!으로 반짝이면 ${P.IB_WIN}초 안에 눌러요.`], why: '드리프트로 잃은 속도를 바로 되찾아요. 모아 둔 부스터는 줄지 않아요. 부스터가 켜져 있는 동안에는 안 나와요.' },
+  { id: 'flip', name: '드리프트 뒤집기', zone: 'flip', k: '드리프트 뒤집기', steps: ['첫 굽이를 드리프트로 돌아요.', '드리프트를 놓지 말고 방향키만 반대로 눌러요.', '차가 다음 굽이 쪽으로 넘어가면서 드리프트가 이어져요.'], why: '놓았다 다시 누르면 차를 폈다가 처음부터 다시 눕혀야 해요. 뒤집으면 미끄러짐과 게이지가 끊기지 않아요.' },
+  { id: 'drag', name: '끌기', zone: 'drag', k: '', steps: ['방향키와 드리프트를 0.4초쯤 눌러 차를 깊게 눕혀요.', '두 손을 다 떼요. 누운 채로 쭉 미끄러져요.', '다 돌면 반대쪽 방향키를 톡 쳐서 펴요.'], why: '누르고 있을 때보다 덜 느려지고, 미끄러지는 동안 게이지가 계속 차요. 0.4초쯤 누르고 떼면 125도쯤 돌아서 긴 굽이와 U턴에 좋아요.' },
+  { id: 'zig', name: '부스터 켜고 좌우 드리프트', zone: 'zig', k: '직선 드리프트', steps: ['곧은 길에서 부스터를 켜요.', '부스터가 켜져 있는 동안 드리프트를 좌우로 짧게 이어요.', '게이지가 차면 차를 펴고 바로 다음 부스터를 켜요.'], why: '부스터 없이 곧은 길에서 흔들면 느려지기만 해요. 부스터가 켜져 있을 때만 게이지가 제대로 차요.' },
+  { id: 'brake', name: '브레이크 드리프트', zone: 'brake', k: '브레이크', steps: ['급한 굽이에 드리프트로 들어가요.', '덜 돌 것 같으면 브레이크를 아주 짧게 같이 눌러요.', '차 머리가 나갈 길을 보면 바로 떼요.'], why: `브레이크를 같이 누르는 동안 ${P.BRAKE_DRIFT}배 더 크게 돌아요. 길게 누르면 느려져서 손해예요.` },
+  { id: 'cut', name: '지름길', zone: 'cut', k: '지름길', steps: ['갈림길 앞에서 미리 지름길 쪽으로 붙어요.', '입구에서는 드리프트를 짧게 써서 똑바로 들어가요.', '좁은 길에서는 속도보다 벽에 안 닿는 게 먼저예요.'], why: '코스마다 달라요. 본길이 더 빠른 곳도 있어서 코스 공략에서 확인하세요.' },
+];
+
+// ---------- 재기 ----------
+function* run(id, mask, o, seed) { // 봇 혼자 달림. 편도는 한 번, 도는 코스는 두 바퀴 (앞 바퀴는 달리던 속도로 들어가려고)
+  const T = Track.build(id); T.t0 = 0; T.banGone.fill(0); T.item = 0; T.drops = null; const g = Track.grid(T, 0), c = Kart.create(g.x, g.z, g.yaw, 0), A = Brain.agent(Object.assign({ mask, rnd: rng(seed) }, o)), I = Kart.newInput(), ps = Track.newProgress(), back = []; I.go = true; Kart.startBoost(c, 2);
+  for (let i = 0; i * H < 400; i++) {
+    const t = i * H; T.now = t * 1000; while (back.length && back[0][0] <= t) T.banGone[back.shift()[1]] = 0; if (i % 2 === 0) Kart.wake(c, [], 2 * H); Brain.drive(A, c, I, T, []); Kart.step(c, I, T); const ev = c.ev; c.ev = 0; if (ev & 64) { T.banGone[c.ban] = 1; back.push([t + 6, c.ban]); }
+    const s = Track.progress(T, c.x, c.z, c.y, c.s, c.d), lap = ps.lap; if (!Track.linkPass(T, ps, c.x, c.z, c.ly, c.s, c.d)) Track.advance(T, ps, s); const over = Track.finished(T, ps, T.p2p ? 1 : 2); yield { T, c, A, I, t, s, ev, lap, next: ps.lap, over }; if (over) return;
+  }
+}
+function lap(id, mask, o, seed) {
+  let rec = [], t1 = 0, T = null, done = 0, end = 0;
+  for (const q of run(id, mask, o, seed)) { const c = q.c, p = q.A.P; T = q.T; if (!T.p2p && q.lap === 0 && q.next === 1) { t1 = q.t; rec = []; } rec.push({ t: q.t, u: p.cs[q.A.i] + q.A.a, v: Math.hypot(c.vx, c.vz) * KMH, dr: c.drift || c.dd, drag: c.drag ? 1 : 0, br: q.I.brake && (c.drift || c.dd) ? 1 : 0, b: c.boostT > 0 ? 1 : 0, pad: c.padT > 0 ? 1 : 0, ex: c.exOn ? 1 : 0, ib: q.ev & 4096 ? 1 : 0 }); if (q.over) { done = 1; end = q.t; } }
+  return done ? { T, time: end - t1, rec } : null;
+}
+const fastest = (id, mask, o, n) => { let b = null; for (let k = 1; k <= n; k++) { const r = lap(id, mask, o, k); if (r && (!b || r.time < b.time)) b = r; } return b; };
+function corners(p) { // 길의 굽이들: 30도 넘게 꺾이는 곳
+  const N = p.N, y = Array.from({ length: N }, (_, i) => { const a = mod(i - 2, N), b = mod(i + 2, N); return Math.atan2(p.x[b] - p.x[a], p.z[b] - p.z[a]); }), out = []; let c = null;
+  for (let i = 0; i < N + 30; i++) { const k = wrap(y[mod(i + 2, N)] - y[mod(i - 2, N)]) / 12, on = Math.abs(k) > 0.0125 ? Math.sign(k) : 0; if (!on) continue; if (c && c.g === on && i - c.b <= 4) c.b = i; else { if (c) out.push(c); c = { a: i, b: i, g: on }; } } if (c) out.push(c);
+  return out.filter((c) => c.a < N).map((c) => { let s = 0; for (let i = c.a - 2; i < c.b + 2; i++) s += wrap(y[mod(i + 1, N)] - y[mod(i, N)]); return { a: p.cs[mod(c.a, N)], b: p.cs[mod(c.b, N)], deg: Math.abs(s) * 57.3, left: s > 0 }; }).filter((c) => c.deg > 32).sort((a, b) => a.a - b.a);
+}
+const near = (x, L) => (x < -L / 2 ? x + L : x > L / 2 ? x - L : x);
+const when = (rec, L, u) => { for (let i = 1; i < rec.length; i++) { const a = near(rec[i - 1].u - u, L), b = near(rec[i].u - u, L); if (a <= 0 && b > 0 && b - a < 30) return rec[i - 1].t + (rec[i].t - rec[i - 1].t) * (-a / (b - a)); } return null; }; // 길의 거리 u를 지난 때
+function course(id) {
+  const m = cutOf(id), B = fastest(id, m, BEST, 8), R = fastest(id, m, Kart.BOT.LEVELS[BASE].ai, 6); if (!B || !R) return { id, bad: 1 };
+  const T = B.T, p = Brain.pathOf(T, m, 0), L = p.len, C = corners(p), Z = [];
+  C.forEach((c, i) => { const pv = C[mod(i - 1, C.length)], nx = C[(i + 1) % C.length], one = C.length === 1 ? L - mod(c.b - c.a, L) : 0, ga = one || mod(c.a - pv.b, L), gb = one || mod(nx.a - c.b, L); Z.push({ c, s: mod(c.a - Math.min(45, ga / 2), L), e: mod(c.b + Math.min(45, gb / 2), L) }); if (gb > 200) Z.push({ len: gb - 90, s: mod(c.b + 45, L), e: mod(nx.a - 45, L) }); });
+  for (const z of Z) {
+    const a = when(B.rec, L, z.s), b = when(B.rec, L, z.e), a2 = when(R.rec, L, z.s), b2 = when(R.rec, L, z.e); if (a === null || b === null || a2 === null || b2 === null || b < a || b2 < a2) { z.gain = 0; continue; }
+    const q = B.rec.filter((r) => r.t >= a && r.t <= b), sec = (f) => q.filter(f).length * H; z.gain = b2 - a2 - (b - a); let on = null, flip = 0;
+    if (z.c) { // on: 이 굽이를 도는 드리프트가 시작된 자리 (구간보다 앞일 수도 있음), flip: 굽이를 반 넘게 돈 뒤 반대쪽 다음 굽이로 바로 뒤집었는지
+      const dir = z.c.left ? -1 : 1, half = z.c.a + mod(z.c.b - z.c.a, L) / 2, nx = C[(C.indexOf(z.c) + 1) % C.length]; let k = B.rec.findIndex((r) => r.t >= a && r.dr === dir); if (k >= 0 && B.rec[k].t <= b) { while (k > 0 && B.rec[k - 1].dr === dir) k--; on = near(z.c.a - B.rec[k].u, L); }
+      flip = nx.left !== z.c.left && mod(nx.a - z.c.b, L) < 120 && q.some((r, i) => i && q[i - 1].dr === dir && r.dr === -dir && near(r.u - half, L) > 0);
+    }
+    Object.assign(z, { flip, on, drag: sec((r) => r.drag), br: sec((r) => r.br), stack: sec((r) => r.pad && r.b), boost: sec((r) => r.b) / Math.max(H, b - a), ib: q.some((r) => r.ib), ex: q.some((r) => r.ex), low: Math.min(...q.map((r) => r.v)) });
+  }
+  const line = []; const step = Math.max(1, Math.round(p.N / 260)); for (let i = 0; i < p.N; i += step) line.push([r1(-p.x[i]), r1(p.z[i])]); if (!T.p2p && p.brk < 0) line.push(line[0]);
+  const part = (s, e) => { const a = []; for (let u = 0; u <= mod(e - s, L); u += 6) { const c = mod(s + u, L); let lo = 0, hi = p.N; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p.cs[m] <= c) lo = m; else hi = m; } a.push([r1(-p.x[lo]), r1(p.z[lo])]); } return a; };
+  const link = linkOf(id, T, m);
+  const z = Z.filter((z) => z.gain >= 0.1).sort((a, b) => b.gain - a.gain).slice(0, 3).sort((a, b) => a.s - b.s).map((z) => ({ name: nameOf(z), tip: tipOf(z), gain: +z.gain.toFixed(2), p: part(z.s, z.e) }));
+  return { id, name: T.name, best: B.time, base: R.time, mask: m, p: line, z, link, drags: B.rec.filter((r, i) => i && r.drag && !B.rec[i - 1].drag).length };
+}
+function linkOf(id, T, m) { // 지름길 한 줄. 안 고른 지름길은 정말 느린지, 비슷한지, 봇이 입구를 놓쳐서 못 재는지 달려 보고 나눠 적음 (놓친 것을 '본길이 빨라요'로 적으면 틀린 말이 됨)
+  const us = T.links.map((l, k) => (Brain.usable(l) ? k : -1)).filter((k) => k >= 0), all = us.length, tk = us.filter((k) => (m >>> k) & 1).length, laps = T.p2p ? 1 : 2; if (!all) return '';
+  const go = (mask) => { let t = 0, n = 0, inn = 0; for (let r = 0; r < 6; r++) { const q = race(id, [{ t: 'x', name: 'net', opt: { mask, temp: 0.3, start: 2 } }], 70 + r, laps, [0])[0]; t += q.t / 6; for (const k of us) if (((mask ^ m) >>> k) & 1 && (mask >>> k) & 1) { n += laps; inn += Math.min(laps, q.took[k] || 0); } } return { t, ok: n ? inn / n : 1 }; };
+  const base = go(m).t, rest = us.filter((k) => !((m >>> k) & 1)).map((k) => { const real = Brain.pathOf(T, m | (1 << k), 0).mask; if (!((real >>> k) & 1)) return 'slow'; const q = go(real); return q.ok < 0.9 ? 'miss' : q.t < base * 1.004 ? 'same' : 'slow'; }), n = (x) => rest.filter((r) => r === x).length, miss = n('miss'), same = n('same');
+  if (!rest.length) return all > 1 ? `지름길 ${all}곳을 다 타는 게 빨라요.` : '지름길을 타는 게 빨라요.';
+  if (!tk && miss === all) return '지름길은 봇도 입구를 자주 놓쳐서 못 쟀어요. 지도와 기록은 본길이에요.'; if (!tk && same === all) return '지름길과 본길이 거의 똑같이 빨라요.';
+  return (!tk ? '지름길보다 본길이 빨라요.' : `지름길 ${all}곳 가운데 ${tk}곳만 타는 게 빨라요.`) + (same ? ` ${same}곳은 어느 쪽으로 가도 비슷해요.` : '') + (miss ? ` ${miss}곳은 봇도 입구를 자주 놓쳐서 못 쟀어요.` : '');
+}
+function nameOf(z) { if (!z.c) return `곧은 길 ${Math.round(z.len / 10) * 10}m`; const d = z.c.deg; return (z.c.left ? '왼쪽 ' : '오른쪽 ') + (d > 270 ? '고리 길' : d > 150 ? 'U턴' : d > 110 ? '급한 굽이' : d > 65 ? 'ㄱ자 굽이' : '완만한 굽이'); }
+function tipOf(z) {
+  const t = []; if (z.c && z.on !== null) t.push(z.on >= 3 ? `${Math.round(z.on)}m 앞에서 드리프트 시작` : '굽이에 들어서면서 드리프트'); if (z.flip) t.push('다음 굽이로 드리프트 뒤집기'); if (z.br > 0.3) t.push(`브레이크 드리프트 ${f1(z.br)}초`); if (z.c && z.drag > 0.5) t.push('손을 떼고 끌기로 이어 돌기');
+  if (z.stack > 0.3) t.push('발판 위에서 부스터 겹치기'); else if (z.boost > 0.75) t.push('부스터를 켠 채로 통과'); if (z.ib) t.push('나오면서 순간 부스터'); if (z.ex) t.push('익시드 쓰기');
+  return (t.length ? t.slice(0, 3).join(', ') + '. ' : '') + `가장 느릴 때 ${Math.round(z.low)}km/h`;
+}
+function spots(id) { // 기술마다 이 코스에서 가장 잘 보이는 자리 (장면 1초에 30개로 훑음)
+  const R = [], out = [], W = (s) => Math.round(s * 30); let T = null;
+  for (const q of run(id, cutOf(id), BEST, 3)) { const c = q.c, k = q.A.P.lk[q.A.i]; T = q.T; const n = Math.floor(q.t * 30); if (n >= R.length) R.push({ s: q.s, lap: q.lap, v: Math.hypot(c.vx, c.vz) * KMH, dr: c.drift || c.dd, held: c.drift, br: q.I.brake, b: c.boostT > 0, got: 0, ex: c.exOn, pad: c.padT > 0, ice: c.icy > 0, ib: 0, drag: c.drag, free: c.drag && !q.I.drift && Math.abs(q.I.steer) < 0.1, yaw: c.yaw, road: Math.atan2(q.A.P.x[(q.A.i + 1) % q.A.P.N] - q.A.P.x[q.A.i], q.A.P.z[(q.A.i + 1) % q.A.P.N] - q.A.P.z[q.A.i]), link: k >= 0 && !!((q.A.mask >>> k) & 1), air: c.air, off: c.fallT > 0 || c.flatT > 0 || c.spinT > 0, hit: 0, use: 0 }); const r = R[R.length - 1]; if (q.ev & 4096) r.ib = 1; if (q.ev & 4) r.got = 1; if (q.ev & 1) r.use = 1; r.hit = c.hit; }
+  const turn = (q) => { let s = 0, a = 0; for (let i = 1; i < q.length; i++) { const d = wrap(q[i].yaw - q[i - 1].yaw); s += d; a += Math.abs(d); } return [Math.abs(s), a]; }, sec = (q, f) => q.filter(f).length / 30, flips = (q) => { let n = 0; for (let i = 1; i < q.length; i++) if (q[i].dr && q[i - 1].dr && q[i].dr !== q[i - 1].dr) n++; return n; };
+  const find = (n, len, f) => { const w = W(len); let b = null; if (T.id === 'tunnel') return; // (어두워서 잘 안 보임)
+    for (let i = 0; i + w < R.length; i += 5) { const q = R.slice(i, i + w); if (q.some((r) => r.off) || q[w - 1].hit > q[0].hit + 2 || (n !== 'stack' && n !== 'hero' && q.some((r) => r.air || r.ice))) continue; const v = f(q); if (v !== null && (!b || v > b.score)) b = { n, id, s: Math.round(q[0].s), lap: q[0].lap, sec: len, mask: cutOf(id), score: +v.toFixed(2) }; } if (b) out.push(b); };
+  const first = (q, f, a, b) => { const h = q.findIndex(f); return h < W(a) || h > W(b) ? -1 : h; };
+  find('flip', 5, (q) => { const [n, a] = turn(q), k = flips(q); return k < 1 || k > 3 || a < 1.8 ? null : a - n - Math.abs(k - 2) * 0.3; });
+  find('stack', 5, (q) => sec(q, (r) => r.b && r.pad) + sec(q, (r) => r.b && r.pad && r.ex) * 1.5 - Math.abs(q.findIndex((r) => r.pad) - 45) / 60);
+  find('ex', 5, (q) => { const h = first(q, (r) => r.ex, 0.7, 1.4); return h < 0 ? null : (q[q.length - 30].v - q[h].v) / 30 + sec(q, (r) => r.ex && r.b); });
+  find('use', 6, (q) => { let n = 0; q.forEach((r, i) => { if (r.got && q.slice(i, i + 15).some((x) => x.use)) n++; }); return n ? n + sec(q, (r) => r.b && r.dr) / 3 : null; });
+  find('ib', 4, (q) => { const h = first(q, (r) => r.ib, 1.6, 2.6); return h < 0 ? null : turn(q.slice(0, h))[0] - sec(q.slice(0, h + 20), (r) => r.b || r.pad) * 4; }); // (다른 부스터가 안 켜진 자리)
+  find('drag', 5, (q) => { const h = first(q, (r) => r.free, 0.8, 2); return h < 0 || flips(q) ? null : sec(q, (r) => r.free) * 2 + sec(q, (r) => r.drag); });
+  find('zig', 6, (q) => { const k = flips(q); return k < 3 || q.some((r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) ? null : sec(q, (r) => r.b && r.dr) - sec(q, (r) => !r.b && r.dr) * 2 - Math.abs(k - 6) * 0.2; }); // (봇은 1초에 두 번 넘게도 뒤집지만, 따라 할 수 있는 빠르기인 곳으로)
+  find('brake', 5, (q) => { const [n] = turn(q); return n < 1.2 ? null : sec(q, (r) => r.br && r.dr) * 2 + n * 0.1; });
+  find('cut', 7, (q) => (first(q, (r) => r.link, 1.2, 2.2) < 0 ? null : sec(q, (r) => r.link)));
+  find('hero', 9, (q) => sec(q, (r) => r.b) / 3 + turn(q)[1] / 3 + sec(q, (r) => r.ex) / 2 + flips(q) / 4 + q.filter((r) => r.ib).length / 2);
+  out.push({ n: 'start', id, s: null, lap: 0, sec: 5, mask: cutOf(id), score: +(R[Math.min(R.length - 1, W(3))].v / 100).toFixed(2) });
+  return out;
+}
+if (!isMainThread) { if (workerData === 'book') { parentPort.on('message', (id) => { if (!id) process.exit(0); parentPort.postMessage({ c: course(id), s: spots(id) }); }); } return; }
+const [, , DIR, only] = process.argv; if (!DIR) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l, i, a) => i < 8 && a[i].startsWith('//')).join('\n')); process.exit(1); }
+const at = (f) => path.join(DIR, f), put = (f, d) => fs.writeFileSync(at(f), JSON.stringify(d)), get = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); fs.mkdirSync(DIR, { recursive: true });
+async function measure() {
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'balance.js'), 'skills'], { env: Object.assign({}, process.env, { LV: '0,2', LAPS: '1', RUNS: process.env.RUNS || '8', OUT: at('skills.json') }), stdio: ['ignore', 'pipe', 'inherit'] }); fs.writeFileSync(at('skills.txt'), r.stdout); if (r.status) throw new Error('balance.js가 멈춤');
+  const todo = IDS.slice().sort((a, b) => Track.build(b).len - Track.build(a).len), C = [], S = [];
+  await Promise.all(Array.from({ length: Math.min(os.cpus().length, todo.length) }, () => new Promise((res, rej) => { const w = new Worker(__filename, { workerData: 'book', env: process.env }), next = () => w.postMessage(todo.shift() || null); w.on('message', (m) => { C.push(m.c); S.push(...m.s); next(); }); w.on('error', rej); w.on('exit', res); next(); })));
+  const bad = C.filter((c) => c.bad); if (bad.length) throw new Error('못 달린 코스: ' + bad.map((c) => c.id)); C.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id)); put('courses.json', C); put('spots.json', S.sort((a, b) => b.score - a.score));
+  const used = new Set(), jobs = []; for (const n of ['cut', 'drag', 'flip', 'brake', 'ib', 'use', 'zig', 'stack', 'ex', 'start', 'hero']) { const L = S.filter((q) => q.n === n), q = L.find((q) => !used.has(q.id)) || L[0]; if (q) { used.add(q.id); jobs.push(q); } } fs.writeFileSync(at('jobs.json'), '[\n' + jobs.map((j) => JSON.stringify(j)).join(',\n') + '\n]\n'); // (되도록 서로 다른 코스에서)
+  for (const j of jobs) console.log(j.n.padEnd(6), S.filter((q) => q.n === j.n).slice(0, 5).map((q) => `${q.id} ${q.lap}:${q.s} ${q.score}`).join(' | '));
+}
+function skills() { // 기술마다 이득(초)과 난이도. 27개 코스 평균, se = 코스마다 다른 정도로 어림한 오차
+  const R = get('skills.json'), ids = [...new Set(R.map((r) => r.id))], avg = (lv, id, k) => mean(R.filter((r) => r.lv === lv && r.id === id && r.k === k).map((r) => r.t)), all = '다 씀';
+  const of = (lv, k) => { const d = ids.map((id) => avg(lv, id, k) - avg(lv, id, all)), m = mean(d); return { sec: m, se: Math.sqrt(mean(d.map((x) => (x - m) ** 2)) / (d.length - 1)) }; }, sec = (g) => (g < 0.995 ? g.toFixed(2) : f1(g)), out = [], no = [], last = [];
+  const press = (n) => { const K = get(`clips/${n}.json`); let c = 0; for (let i = 1; i < K.length; i++) for (let b = 0; b < 6; b++) if (K[i][b] && !K[i - 1][b]) c++; return c / (K.length / 30); }; // 영상에서 1초에 버튼을 새로 누른 횟수
+  for (const t of TECH) {
+    if (!t.k) { const C = get('courses.json'), n = C.reduce((s, c) => s + c.drags, 0) / C.reduce((s, c) => s + c.best, 0) * 60; console.log('○ ' + t.name + ' 1분에 ' + f1(n) + '번'); if (n > 2 && fs.existsSync(at(`clips/${t.id}.mp4`))) last.push({ id: t.id, name: t.name, zone: t.zone, gain: null, big: `봇이 1분에 ${Math.round(n)}번 써요`, meas: '깊은 드리프트마다 이어지는 기술이라 몇 초 빨라지는지는 따로 못 쟀어요.', steps: t.steps, why: t.why, hard: '쉬움', hardWhy: '드리프트를 조금 더 길게 눌렀다가 손만 떼면 돼요.' }); continue; }
+    const a = of(0, t.k), h = of(2, t.k), ok = a.sec > 0.05 && a.sec > 2 * a.se && fs.existsSync(at(`clips/${t.id}.mp4`)); console.log(`${ok ? '○' : '×'} ${t.name.padEnd(14)} 잘하는 봇 ${a.sec.toFixed(2)}±${a.se.toFixed(2)}초 | 손이 느린 봇 ${h.sec.toFixed(2)}±${h.se.toFixed(2)}초`); if (!ok) { no.push(t); continue; }
+    const p = press(t.id), k = h.sec / a.sec, hard = p >= 5 && k < 0.7 ? ['어려움', `버튼을 1초에 ${f1(p)}번쯤 바꿔 눌러요. 손이 빨라야 해요.`] : k >= 0.7 ? ['쉬움', '손이 조금 늦어도 이득이 대부분 남아요.'] : k >= 0.45 ? ['보통', '손이 늦으면 이득이 절반쯤으로 줄어요.'] : ['어려움', '누르는 때가 조금만 늦어도 이득이 많이 줄어요.'];
+    out.push({ id: t.id, name: t.name, zone: t.zone, gain: +a.sec.toFixed(3), big: `${t.id === 'start' ? '한 판에' : '한 바퀴에'} ${sec(a.sec)}초 빨라져요`, meas: h.sec > Math.max(0.05, h.se) ? `사람처럼 반응이 0.2초 늦은 봇으로 재면 ${sec(h.sec)}초 빨라요.` : '반응이 0.2초 늦은 봇에게는 이득이 거의 없었어요. 손에 익은 뒤에 써 보세요.', steps: t.steps, why: t.why, hard: hard[0], hardWhy: hard[1] });
+  }
+  const lap = mean(ids.map((id) => avg(0, id, all))); return { how: `${ids.length}개 코스에서 그 기술만 빼고 달렸을 때 한 바퀴에 늦어진 시간의 평균이에요. 한 바퀴는 평균 ${f1(lap)}초예요. 출발 부스터는 판마다 한 번만 이득이에요.`, none: no.length ? `${no.map((t) => t.name).join(' · ')}도 재 봤지만, 빨라진 시간이 잴 때마다 달라지는 폭보다 작아서 뺐어요.` : '', tech: out.sort((a, b) => b.gain - a.gain).concat(last) };
+}
+function write() {
+  const D = skills(), C = get('courses.json'), pub = path.join(__dirname, '../../public/book'), sh = (a) => { const r = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', ...a], { stdio: 'inherit' }); if (r.status) throw new Error('ffmpeg가 멈춤'); };
+  const keys = (n) => get(`clips/${n}.json`).map((k) => String.fromCharCode(48 + k.slice(0, 6).reduce((s, b, i) => s + (b ? 1 << i : 0), 0))).join(''), whole = (a) => a.map((q) => q.map(Math.round));
+  const names = { a: '종말 봇', b: Kart.BOT.LEVELS[BASE].name + ' 봇' }, note = `${names.a}과 ${names.b}이 기본 카트로 혼자 달린 한 바퀴 가운데 가장 빠른 기록이에요. 달리던 속도 그대로 시작하는 둘째 바퀴로 쟀고, 한 방향 코스는 출발부터 쟀어요. 번호 옆 시간은 그 구간에서 ${names.a}이 ${names.b}보다 빨랐던 시간이에요.`;
+  for (const f of fs.readdirSync(pub)) if (/\.(mp4|jpg)$/.test(f) && !D.tech.some((t) => f.startsWith(t.id + '.'))) fs.unlinkSync(path.join(pub, f)); // 이제 없는 기술의 영상
+  for (const t of D.tech) { sh(['-i', at(`clips/${t.id}.mp4`), '-vf', 'scale=854:480:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(pub, t.id + '.mp4')]); sh(['-i', at(`clips/${t.id}.jpg`), '-vf', 'scale=640:-2:flags=lanczos', '-q:v', '6', path.join(pub, t.id + '.jpg')]); }
+  fs.writeFileSync(path.join(pub, 'book.json'), JSON.stringify({ how: D.how, none: D.none, tech: D.tech.map((t) => Object.assign({}, t, { keys: keys(t.id) })), a: names.a, b: names.b, note, courses: C.map((c) => ({ id: c.id, best: +c.best.toFixed(2), base: +c.base.toFixed(2), p: whole(c.p), z: c.z.map((z) => ({ name: z.name, tip: z.tip, gain: z.gain, p: whole(z.p) })), link: c.link || undefined })) }));
+  console.log(D.tech.length + '가지 기술,', C.length + '개 코스,', (fs.readdirSync(pub).reduce((s, f) => s + fs.statSync(path.join(pub, f)).size, 0) / 1e6).toFixed(1) + 'MB →', pub);
+  const web = process.env.WEB; if (!web) return; fs.mkdirSync(path.join(web, 'clips'), { recursive: true });
+  for (const n of ['hero', ...D.tech.map((t) => t.id)]) for (const e of ['mp4', 'jpg', 'json']) fs.copyFileSync(at(`clips/${n}.${e}`), path.join(web, 'clips', `${n}.${e}`));
+  fs.writeFileSync(path.join(web, 'tech.json'), JSON.stringify({ hero: 'hero', heroName: '가장 빠른 봇의 달리기', how: D.how, none: D.none, tech: D.tech.map((t) => Object.assign({}, t, { clip: t.id, gainText: t.gain ? '−' + /([\d.]+초)/.exec(t.big)[1] : '', hard: '난이도 ' + t.hard })) })); fs.writeFileSync(path.join(web, 'courses.json'), JSON.stringify({ a: names.a, b: names.b, note, list: C }));
+}
+(async () => {
+  if (!only || only === 'measure') await measure();
+  if (!only || only === 'film') { const pick = process.env.ONLY && process.env.ONLY.split(','); await require('./film.js').run(get('jobs.json').filter((j) => !pick || pick.includes(j.n)), at('clips')); }
+  if (!only || only === 'write') write();
+  process.exit();
+})().catch((e) => { console.error(e); process.exit(1); });
