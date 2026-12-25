@@ -162,9 +162,9 @@
   }
 
   // ---------- 봇 하나의 상태 ----------
-  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), rnd: 난수 }
+  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, rnd: 난수 }
   function agent(o) {
-    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, temp: 0, mir: 1, rnd: Math.random,
+    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, temp: 0, mir: 1, rnd: Math.random,
       P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
@@ -293,6 +293,8 @@
     const p = A.P, y0 = p.yaw[A.i]; if (Math.abs(wrap(c.yaw - y0)) > 0.35) return true;
     for (let k = 1; k <= 13; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
   };
+  // 조심스러운 봇(care): 30m 앞까지 길이 꺾이는 만큼 미리 브레이크를 밟아 속도를 줄임 (90도 굽이 앞에서 care 1마다 약 7km/h씩 더)
+  const tooFast = (A, c) => { const p = A.P, y0 = p.yaw[A.i]; let m = 0; for (let k = 2; k <= 10; k++) m = Math.max(m, Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0))); return Math.hypot(c.vx, c.vz) > P.VMAX - A.care * Math.min(1.2, m); };
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
@@ -300,6 +302,7 @@
     if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15) dr = false;
+    if (A.care && !c.drift && !c.air && tooFast(A, c)) br = true;
     A.tb = c.boosters > 0 || c.inf ? A.tb + 1 : 0; if (!(c.ibT > 0) && (!(c.boosters > 0 || c.inf) || c.boostT > 0.12 || A.tb < A.save * 15)) boost = 0; // 쓸 것이 있을 때만, 쓰는 중이 아닐 때만 누름 (순간 부스터는 언제나)
     inp.steer = st; inp.drift = dr; inp.brake = br; inp.hold = false; if (boost) inp.boost = true; if (x & 2) inp.exceed = true;
   }

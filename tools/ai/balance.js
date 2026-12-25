@@ -2,7 +2,7 @@
 //   node tools/ai/balance.js karts [코스id...]    카트 5종을 같은 솜씨로 몰 때 '기본' 대비 완주 시간 차(%), 코스마다 가장 빠른 카트
 //   node tools/ai/balance.js skills [코스id...]   기능 하나를 못 쓰게 했을 때 늦어지는 정도(%) = 그 기능의 이득
 //   node tools/ai/balance.js pack [코스id...]     종류를 섞은 8대가 부딪히며 달린 평균 등수
-//   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에
+//   LV=0,1,2  솜씨(잘하는 봇 · 기술을 거의 안 쓰는 봇 · 기술은 다 쓰지만 손이 느린 봇)   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P;
@@ -11,7 +11,7 @@ for (const q of (process.env.SET || '').split(';')) { const m = /^\s*(P|STEP)\.(
 if (process.env.BARS) JSON.parse(process.env.BARS).forEach((b, k) => { Kart.TYPES[k].bars = b; });
 Kart.TYPES.forEach(Kart.applyBars); if (process.env.TYPES) JSON.parse(process.env.TYPES).forEach((o, k) => Object.assign(Kart.TYPES[k], o));
 const RUNS = Number(process.env.RUNS) || 4, LAPS = Number(process.env.LAPS) || 0, NT = Kart.TYPES.length;
-const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
+const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, HAND = { temp: 0.3, lag: 3, hold: 2, sloppy: 0.5 }, LVS = [TOP, MID, HAND], D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
 // 못 쓰게 하는 것: ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
 const SKILLS = [
   ['다 씀', {}], ['직선 드리프트', { noSnake: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
@@ -20,19 +20,19 @@ const SKILLS = [
 ];
 function job(m) {
   const T = Track.build(m.id), L = LAPS || (T.p2p ? 1 : T.laps), old = {};
-  if (m.mode === 'pack') { const lv = m.lv ? MID : TOP, k0 = m.run, kts = Array.from({ length: 8 }, (_, k) => (k * 2 + k0 + (k >= 5 ? k0 : 0)) % NT), r = race(m.id, kts.map(() => D(lv)), 900 + m.run * 37, L, kts); const o = r.map((q, k) => [q.t, kts[k]]).sort((a, b) => a[0] - b[0]); return o.map((q, k) => [q[1], k + 1, q[0] / o[0][0]]); }
+  if (m.mode === 'pack') { const lv = LVS[m.lv], k0 = m.run, kts = Array.from({ length: 8 }, (_, k) => (k * 2 + k0 + (k >= 5 ? k0 : 0)) % NT), r = race(m.id, kts.map(() => D(lv)), 900 + m.run * 37, L, kts); const o = r.map((q, k) => [q.t, kts[k]]).sort((a, b) => a[0] - b[0]); return o.map((q, k) => [q[1], k + 1, q[0] / o[0][0]]); }
   const S = m.sk === undefined ? null : SKILLS[m.sk][1]; if (S && S.set) for (const k in S.set) { old[k] = P[k]; P[k] = S.set[k]; }
-  const o = Object.assign({}, m.lv ? MID : TOP, S || {}); delete o.set; const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
+  const o = Object.assign({}, LVS[m.lv], S || {}); delete o.set; const r = race(m.id, [D(o)], 300 + m.run * 53, L, [m.kt || 0])[0]; for (const k in old) P[k] = old[k]; return r;
 }
 if (!isMainThread) { if (workerData === 'balance') parentPort.on('message', (m) => { if (!m) process.exit(0); parentPort.postMessage({ m, r: job(m) }); }); return; }
 const args = process.argv.slice(2), mode = args.shift() || 'karts', IDS = args.length ? args : Track.list().map((x) => x.id), LV = (process.env.LV || (mode === 'pack' ? '1' : '0,1')).split(',').map(Number), todo = [], got = [], t0 = Date.now();
-for (const id of IDS) for (const lv of LV) for (let run = 0; run < RUNS; run++) { if (mode === 'karts') for (let kt = 0; kt < NT; kt++) todo.push({ mode, id, lv, run, kt }); else if (mode === 'skills') SKILLS.forEach((_, sk) => { if (!(lv && (sk === 1 || sk === 2 || sk === 3))) todo.push({ mode, id, lv, run, sk }); }); else todo.push({ mode, id, lv, run }); }
+for (const id of IDS) for (const lv of LV) for (let run = 0; run < RUNS; run++) { if (mode === 'karts') for (let kt = 0; kt < NT; kt++) todo.push({ mode, id, lv, run, kt }); else if (mode === 'skills') SKILLS.forEach((_, sk) => { if (!(lv === 1 && (sk === 1 || sk === 2 || sk === 3))) todo.push({ mode, id, lv, run, sk }); }); else todo.push({ mode, id, lv, run }); }
 todo.sort((a, b) => Track.build(a.id).len * (Track.build(a.id).laps || 1) - Track.build(b.id).len * (Track.build(b.id).laps || 1)); // 긴 것부터 (pop)
 const n = Math.min(Number(process.env.JOBS) || os.cpus().length, todo.length); let live = n;
 for (let j = 0; j < n; j++) { const w = new Worker(__filename, { workerData: 'balance', env: process.env }), next = () => w.postMessage(todo.pop() || null); w.on('message', (q) => { got.push(q); next(); }); w.on('error', (e) => { console.error(e); process.exit(1); }); w.on('exit', () => { if (--live === 0) end(); }); next(); }
 const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), se = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1) / a.length); }, pct = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
 function end() {
-  const names = Kart.TYPES.map((t) => t.name), lvn = ['잘하는 봇', '보통 솜씨'];
+  const names = Kart.TYPES.map((t) => t.name), lvn = ['잘하는 봇', '보통 솜씨', '사람 손(0.2초 늦게, 1초에 7번까지)'];
   if (mode === 'pack') { for (const lv of LV) { const R = names.map(() => []), G = names.map(() => []); for (const q of got) if (q.m.lv === lv) for (const [kt, place, k] of q.r) { R[kt].push(place); G[kt].push(k); } console.log(lvn[lv] + ' 8대: ' + names.map((nm, k) => `${nm} ${mean(R[k]).toFixed(2)}등(±${se(R[k]).toFixed(2)})`).join('  ')); } }
   else { const key = mode === 'karts' ? 'kt' : 'sk', lab = mode === 'karts' ? names : SKILLS.map((s) => s[0]);
     for (const lv of LV) { const T = (id, k) => got.filter((q) => q.m.lv === lv && q.m.id === id && q.m[key] === k).map((q) => q.r), avg = (id, k) => mean(T(id, k).map((r) => r.t)); console.log(`\n[${lvn[lv]}]`);
