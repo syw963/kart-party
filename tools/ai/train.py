@@ -69,11 +69,11 @@ def judge(p, x, act): # 정말 한 행동(학습장이 고쳤을 수도 있음)�
 @jax.jit
 def value(p, m, s, o): return mlp(p['v'], nz(o, m, s))[:, 0]
 nzj = jax.jit(nz)
-def loss(p, o, act, lp0, adv, ret, use, ent):
+def loss(p, o, act, lp0, adv, ret, use, own, ent): # own: 신경망이 스스로 고른 행동 (0 = 학습장이 부스터를 빼서 고친 것)
     y = mlp(p['pi'], o); la, lb, le = split(y); ix = jnp.arange(o.shape[0]); A, B, E = act % NACT, act // NACT % 2, act // NACT // 2
-    lp = la[ix, A] + lb[ix, B] + le[ix, E]; r = jnp.exp(lp - lp0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - (jnp.exp(lb) * lb).sum(1) - (jnp.exp(le) * le).sum(1)
+    lp = la[ix, A] + lb[ix, B] + le[ix, E]; lr = lp - lp0; r = jnp.exp(jnp.minimum(lr, 1.1)); r = r + r * jnp.maximum(lr - 1.1, 0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - (jnp.exp(lb) * lb).sum(1) - (jnp.exp(le) * le).sum(1)
     pg = -(w * jnp.minimum(r * adv, jnp.clip(r, 1 - a.clip, 1 + a.clip) * adv)).sum(); v = mlp(p['v'], o)[:, 0]; vl = optax.huber_loss(v, ret, delta=2.0).mean()
-    return pg + vl * 0.5 - ent * (w * H).sum(), (vl, (w * H).sum(), (w * ((r - 1) - (lp - lp0))).sum())
+    return pg + vl * 0.5 - ent * (w * H).sum(), (vl, (w * H).sum(), (use * own * ((r - 1) - lr)).sum() / jnp.maximum(1, (use * own).sum()))
 tx = optax.chain(optax.clip_by_global_norm(1.0), optax.inject_hyperparams(optax.adam)(learning_rate=a.lr, eps=1e-5)); ost = tx.init(params)
 @jax.jit
 def epoch(p, ost, data, perm, ent):
@@ -106,9 +106,9 @@ try:
         if len(fresh): q = o[:, fresh]; norm['mean'][fresh] = q.mean(0, dtype=np.float64); v = q.var(0, dtype=np.float64); norm['var'][fresh] = np.where(v < 1e-4, 1, v); fresh = fresh[:0]; m, s = stats()
         X = nzj(o, m, s); act = jnp.asarray(A.reshape(-1).astype(np.int32))
         for t in range(0, T, 8): LP[t:t + 8], V[t:t + 8] = [np.asarray(q).reshape(8, N) for q in judge(params, X[t * N:(t + 8) * N], act[t * N:(t + 8) * N])]
-        adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm, gm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); u = U.reshape(-1) * (1 - C.reshape(-1)); w = u > 0
+        adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm, gm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); own = U.reshape(-1) < 2; u = (U.reshape(-1) > 0) * (1.0 - C.reshape(-1)); w = u > 0
         adv = (adv - adv[w].mean()) / (adv[w].std() + 1e-6)
-        data = [X, act, jnp.asarray(LP.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u)]
+        data = [X, act, jnp.asarray(LP.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u, jnp.float32), jnp.asarray(own, jnp.float32)]
         ost[1].hyperparams['learning_rate'] = jnp.asarray(lr, jnp.float32); M = N * T // a.mb
         for e in range(a.epochs):
             params, ost, aux = epoch(params, ost, data, jnp.asarray(rs.permutation(N * T)[:M * a.mb].reshape(M, a.mb)), ent); aux = np.asarray(aux)

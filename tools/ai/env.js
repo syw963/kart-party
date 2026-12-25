@@ -90,8 +90,8 @@ class Race {
     for (let k = 0; k < n; k++) { const q = cars[k]; if (!q.save) continue; const p = q.A.P;
       if (q.save === 1) { if (this.t < q.no && p) { const e = p.lk[q.A.i]; if (e >= 0 && e === (this.spot ? this.spot.k : -1) && q.A.i - p.il[e][0] > 14) q.no = 0; else if (q.lost) q.no = 0; } } // 지름길에 42m 들어가면(또는 놓치면) 풀어 줌
       else if (this.t > q.no) { if (q.on) { q.on = 0; q.no = this.t + 4 + this.rnd() * 12; } else { q.on = 1; q.no = this.t + 1 + this.rnd() * 4; } }
-      if ((q.save === 1 ? this.t < q.no : q.on) && !(q.c.ibT > 0)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) act[k0 + k] = v - NACT; } }
-    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : 1; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]);
+      if ((q.save === 1 ? this.t < q.no : q.on) && !(q.c.ibT > 0)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) { act[k0 + k] = v - NACT; q.mod = 1; } } }
+    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : q.mod ? 2 : 1; q.mod = 0; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]);
       if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; }
     for (let s = 0; s < HOLD; s++) {
       T.now = this.t0 + this.t * 1000;
