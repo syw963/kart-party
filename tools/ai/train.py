@@ -68,14 +68,14 @@ def policy(p, m, s, o, key):
     return (A + (B + 2 * E) * NACT).astype(jnp.uint8)
 @jax.jit
 def judge(p, x, act, eb, ee): # 정말 한 행동(학습장이 고쳤을 수도 있음)의 확률과 그 자리의 가치
-    la, lb, le = split(mlp(p['pi'], x)); ix = jnp.arange(x.shape[0]); b = lb[ix, act // NACT % 2]; return la[ix, act % NACT] + eb * b + ee * le[ix, act // NACT // 2], b, mlp(p['v'], x)[:, 0]
+    la, lb, le = split(mlp(p['pi'], x)); ix = jnp.arange(x.shape[0]); A, b = la[ix, act % NACT], lb[ix, act // NACT % 2]; return A + eb * b + ee * le[ix, act // NACT // 2], A, b, mlp(p['v'], x)[:, 0]
 @jax.jit
 def value(p, m, s, o): return mlp(p['v'], nz(o, m, s))[:, 0]
 nzj = jax.jit(nz)
-def loss(p, o, act, lp0, lb0, adv, ret, use, own, eb, ee, ent): # own: 신경망이 스스로 고른 행동 (0 = 학습장이 부스터를 빼서 고친 것). eb · ee: 부스터 · 익시드를 누르면 정말 나가는 때 (아닐 때의 누름은 아무 뜻이 없으니 안 배움)
+def loss(p, o, act, lp0, la0, lb0, adv, ret, use, own, eb, ee, ent): # own: 신경망이 스스로 고른 행동 (0 = 학습장이 부스터를 빼서 고친 것). eb · ee: 부스터 · 익시드를 누르면 정말 나가는 때 (아닐 때의 누름은 아무 뜻이 없으니 안 배움)
     y = mlp(p['pi'], o); la, lb, le = split(y); ix = jnp.arange(o.shape[0]); A, B, E = act % NACT, act // NACT % 2, act // NACT // 2
-    lp = la[ix, A] + eb * lb[ix, B] + ee * le[ix, E]; dead = (1 - own) * (adv < 0) * (lb0 < -4) # (거의 안 하던 '안 누름'을 시켜 봤더니 나빴던 것: 더 줄일 필요가 없음. 자꾸 줄이면 확률이 0으로 굳음)
-    lr = lp - lp0 - dead * eb * (lb[ix, B] - lb0); r = jnp.exp(jnp.minimum(lr, 1.1)); r = r + r * jnp.maximum(lr - 1.1, 0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - eb * (jnp.exp(lb) * lb).sum(1) - ee * (jnp.exp(le) * le).sum(1)
+    lp = la[ix, A] + eb * lb[ix, B] + ee * le[ix, E]; dead = (1 - own) * (adv < 0) * (lb0 < -4); deaA = (1 - own) * (adv < 0) * (la0 < -4) # (거의 안 하던 '안 누름'을 시켜 봤더니 나빴던 것: 더 줄일 필요가 없음. 자꾸 줄이면 확률이 0으로 굳음)
+    lr = lp - lp0 - dead * eb * (lb[ix, B] - lb0) - deaA * (la[ix, A] - la0); r = jnp.exp(jnp.minimum(lr, 1.1)); r = r + r * jnp.maximum(lr - 1.1, 0); w = use / jnp.maximum(1, use.sum()); H = -(jnp.exp(la) * la).sum(1) - eb * (jnp.exp(lb) * lb).sum(1) - ee * (jnp.exp(le) * le).sum(1)
     pg = -(w * jnp.minimum(r * adv, jnp.clip(r, 1 - a.clip, 1 + a.clip) * adv)).sum(); v = mlp(p['v'], o)[:, 0]; vl = optax.huber_loss(v, ret, delta=2.0).mean()
     return pg + vl * 0.5 - ent * (w * H).sum() + 1e-3 * gap(y).mean(), (vl, (w * H).sum(), (use * own * ((r - 1) - lr)).sum() / jnp.maximum(1, (use * own).sum()))
 tx = optax.chain(optax.multi_transform({'pi': optax.clip_by_global_norm(1.0), 'v': optax.clip_by_global_norm(1.0)}, {'pi': 'pi', 'v': 'v'}), optax.inject_hyperparams(optax.adam)(learning_rate=a.lr, eps=1e-5)); ost = tx.init(params)
@@ -89,7 +89,7 @@ def gae(rew, val, cut, last, gamma): # cut: 이 걸음 뒤에 다른 판으로 �
     def f(c, x):
         nv, na = c; r, v, d = x; delta = r + gamma * nv - v; ad = jnp.where(d, 0.0, delta + gamma * a.lam * na); return (v, ad), ad
     _, adv = jax.lax.scan(f, (last, jnp.zeros_like(last)), (rew, val, cut), reverse=True); return adv, adv + val
-O = np.zeros((T, N, NOBS), np.float32); A = np.zeros((T, N), np.uint8); LP = np.zeros((T, N), np.float32); LB = np.zeros((T, N), np.float32); V = np.zeros((T, N), np.float32); R = np.zeros((T, N), np.float32); C = np.zeros((T, N), bool); U = np.zeros((T, N), np.uint8)
+O = np.zeros((T, N, NOBS), np.float32); A = np.zeros((T, N), np.uint8); LP = np.zeros((T, N), np.float32); LA = np.zeros((T, N), np.float32); LB = np.zeros((T, N), np.float32); V = np.zeros((T, N), np.float32); R = np.zeros((T, N), np.float32); C = np.zeros((T, N), bool); U = np.zeros((T, N), np.uint8)
 rs = np.random.default_rng(a.seed + turn); key = jax.random.PRNGKey(a.seed + turn + 7); sync(); steps = 0; it = 0; t0 = time.time(); total = int(a.steps); kf = 1.0; log = open(a.out + '/log.jsonl', 'a'); print(f'차 {N}대, 한 번에 {N * T}걸음, 입력 {NOBS}', flush=True)
 def knob(now): # 도는 중에 자유도 올리기: 저장폴더/knob.json = {"at": 몇 분에, "len": 몇 분 동안, "ent": 배, "lr": 배}. 그때 크게 올렸다가 len분에 걸쳐 제자리로
     try: k = json.load(open(a.out + '/knob.json'))
@@ -113,10 +113,10 @@ try:
         t2 = time.time(); last = value(params, m, s, cur); o = O.reshape(-1, NOBS)
         if len(fresh): q = o[:, fresh]; norm['mean'][fresh] = q.mean(0, dtype=np.float64); v = q.var(0, dtype=np.float64); norm['var'][fresh] = np.where(v < 1e-4, 1, v); fresh = fresh[:0]; m, s = stats()
         X = nzj(o, m, s); act = jnp.asarray(A.reshape(-1).astype(np.int32)); eb, ee = [jnp.asarray((U.reshape(-1) & q) > 0, jnp.float32) for q in (4, 8)]
-        for t in range(0, T, 8): q = slice(t * N, (t + 8) * N); LP[t:t + 8], LB[t:t + 8], V[t:t + 8] = [np.asarray(v).reshape(8, N) for v in judge(params, X[q], act[q], eb[q], ee[q])]
+        for t in range(0, T, 8): q = slice(t * N, (t + 8) * N); LP[t:t + 8], LA[t:t + 8], LB[t:t + 8], V[t:t + 8] = [np.asarray(v).reshape(8, N) for v in judge(params, X[q], act[q], eb[q], ee[q])]
         adv, ret = gae(R, V * rsd + rm, C, np.asarray(last) * rsd + rm, gm); adv, ret = np.asarray(adv).reshape(-1), np.asarray(ret).reshape(-1); own = (U.reshape(-1) & 2) == 0; u = (U.reshape(-1) > 0) * (1.0 - C.reshape(-1)); w = u > 0
         adv = (adv - adv[w].mean()) / (adv[w].std() + 1e-6)
-        data = [X, act, jnp.asarray(LP.reshape(-1)), jnp.asarray(LB.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u, jnp.float32), jnp.asarray(own, jnp.float32), eb, ee]
+        data = [X, act, jnp.asarray(LP.reshape(-1)), jnp.asarray(LA.reshape(-1)), jnp.asarray(LB.reshape(-1)), jnp.asarray(np.clip(adv, -6, 6)), jnp.asarray((ret - rm) / rsd), jnp.asarray(u, jnp.float32), jnp.asarray(own, jnp.float32), eb, ee]
         ost[1].hyperparams['learning_rate'] = jnp.asarray(lr, jnp.float32); M = N * T // a.mb
         for e in range(a.epochs):
             params, ost, aux = epoch(params, ost, data, jnp.asarray(rs.permutation(N * T)[:M * a.mb].reshape(M, a.mb)), ent); aux = np.asarray(aux)
