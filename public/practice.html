@@ -19,6 +19,7 @@
   html, body { margin: 0; height: 100%; background: #14151c; color: #f4f5fa; font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; overscroll-behavior: none; touch-action: manipulation; } /* (버튼을 빨리 두 번 눌러도 화면이 확대되지 않게) */
   body { user-select: none; -webkit-user-select: none; }
   #lobby { max-width: 760px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); } /* (홈 화면 앱은 화면 맨 위 시계 줄 · 노치 밑까지 그려서 그만큼 비움) */
+  .top { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 4px; }
   h1 { margin: 0 0 2px; font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: .5px; }
   h1 b { color: #ff3d8b; }
   .sub { color: #a9adbd; font-size: 14px; margin: 0 0 14px; }
@@ -72,12 +73,32 @@
     #quit { left: calc(100% - 36px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
     #bar { left: calc(12px + env(safe-area-inset-left)); top: 27%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
   }
+  /* 업데이트 소식: 제목 옆의 ver 단추 + 새 판을 처음 열었을 때 뜨는 창 (내용은 updates.js) */
+  #ver { display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; background: #282b38; font-size: 13px; font-weight: 700; color: #c9cde0; white-space: nowrap; }
+  #ver b { color: #ff7fb2; font-weight: 900; }
+  #ver span { margin-left: 7px; }
+  @media (max-width: 359px) { #ver span { display: none; } } /* 아주 좁은 폰: 제목 옆 한 줄에 들어가게 번호만 */
+  #news { position: fixed; z-index: 50; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 13, .72); touch-action: none; padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); outline: 0; }
+  #news .box { display: flex; flex-direction: column; width: min(440px, 100%); max-height: 100%; background: #1d1f29; border-radius: 18px; box-shadow: 0 16px 60px rgba(0, 0, 0, .6); overflow: hidden; }
+  #newst { flex: none; margin: 0; padding: 16px 18px 4px; font-size: 18px; font-weight: 900; }
+  #newsl { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 18px 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent); mask-image: linear-gradient(#000 calc(100% - 14px), transparent); word-break: keep-all; overflow-wrap: anywhere; }
+  .nw { padding: 12px 0; }
+  .nw + .nw { border-top: 1px solid #2c2f3c; }
+  .nw .v { font-size: 12px; color: #a9adbd; }
+  .nw .v b { color: #ff7fb2; font-weight: 900; margin-right: 8px; }
+  .nw h3 { margin: 3px 0 0; font-size: 16px; line-height: 1.35; }
+  .nw p { position: relative; margin: 4px 0 0; padding-left: 13px; font-size: 14px; line-height: 1.45; color: #d9dbe6; }
+  .nw p::before { content: ''; position: absolute; left: 1px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: #a9adbd; }
+  #newsm { display: block; width: 100%; height: 44px; margin: 4px 0 0; border-radius: 12px; background: #282b38; font-size: 14px; font-weight: 700; color: #c9cde0; }
+  #newsok { flex: none; height: 50px; margin: 0 18px 16px; border-radius: 14px; background: #ff3d8b; font-size: 17px; font-weight: 900; }
+  @media (max-height: 430px) { #newst { padding-top: 12px; } #newsok { height: 44px; margin: 0 18px 12px; } .nw { padding: 9px 0; } } /* 가로로 든 폰 */
+  #lobby[hidden] ~ #news { display: none; } /* 달리는 동안에는 안 덮게 */
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="lobby">
-  <h1>KART <b>PARTY</b></h1>
+  <div class="top"><h1>KART <b>PARTY</b></h1><button id="ver" hidden></button></div>
   <p class="sub">혼자 연습 — 서버 없이 이 페이지에서 봇과 달려요</p>
   <div class="card" id="app" hidden>
     <img src="icons/icon-192.png" alt="">
@@ -108,6 +129,7 @@
   <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · V 익시드 · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>익시드</b>: 달리는 동안 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요).<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
+<div id="news" role="dialog" aria-modal="true" aria-labelledby="newst" tabindex="-1" hidden><div class="box"><h2 id="newst">업데이트 소식</h2><div id="newsl"></div><button id="newsok">확인</button></div></div>
 <button id="quit" hidden>나가기</button>
 <div id="bar" hidden><button id="again">다시 달리기</button><button id="back" class="alt">코스 고르기</button></div>
 
@@ -159,6 +181,39 @@ window.__fs = (function () {
   if ('serviceWorker' in navigator && window.isSecureContext && window.KartGate && !KartGate.isLocal()) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () { /* 못 하면 그냥 웹으로 */ }); });
   }
+})();
+</script>
+<script>
+// 업데이트 소식 (updates.js): 제목 옆에 ver를 보여 주고, 지난번에 본 뒤로 새로 올라온 것이 있으면 열 때 한 번 창으로 알려 줌. ver를 누르면 다시 볼 수 있음
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, news = $('news'), box = $('newsl'), chip = $('ver'), KEY = 'kp-practice-ver', L = [], N = 0, seen = 0;
+  var ver = function (i) { return 'ver 1.' + (N - i); }; // 줄 수가 곧 번호: 맨 위(i = 0)가 지금 판
+  function add(to, tag, text) { var e = document.createElement(tag); e.textContent = text; to.appendChild(e); return e; }
+  function item(i) {
+    var u = L[i], d = String(u[0]).split('-'), w = document.createElement('div'), v = add(w, 'div', ''); w.className = 'nw'; v.className = 'v';
+    add(v, 'b', ver(i)); add(v, 'span', +d[1] + '월 ' + +d[2] + '일'); add(w, 'h3', u[1]);
+    for (var k = 2; k < u.length; k++) add(w, 'p', u[k]);
+    box.appendChild(w);
+  }
+  function open(n) { // 새것부터 n개. 나머지는 '지난 소식'을 누르면
+    var i; box.textContent = ''; for (i = 0; i < n; i++) item(i);
+    if (n < N) { var m = add(box, 'button', '지난 소식 더 보기'); m.id = 'newsm'; m.onclick = function () { box.removeChild(m); for (i = n; i < N; i++) item(i); }; }
+    news.hidden = false; box.scrollTop = 0; $('lobby').inert = true; document.body.style.overflow = 'hidden'; news.focus({ preventScroll: true });
+  }
+  function close() {
+    news.hidden = true; $('lobby').inert = false; document.body.style.overflow = '';
+    try { localStorage.setItem(KEY, String(seen = Math.max(seen, N))); } catch (e) { /* 저장을 막아 둔 브라우저: 다음에 또 뜸 */ }
+  }
+  $('newsok').onclick = close; news.onclick = function (e) { if (e.target === news) close(); };
+  window.addEventListener('keydown', function (e) { if ($('lobby').hidden) return; if (news.hidden) { if (e.key === 'Enter' && (e.repeat || e.target === chip)) e.stopPropagation(); return; } e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); close(); } }, true); // 창이 떠 있을 때 Enter는 창만 닫음 (꾹 누르고 있어도 뒤의 '출발!'까지 안 감). ver 단추에서 누른 Enter는 창만 엶
+  var js = document.createElement('script'); js.src = 'updates.js?v=' + Math.floor(Date.now() / 60000); // (게임 파일처럼 들어올 때마다 새것을. 못 받으면 소식만 빼고 그대로 게임)
+  js.onload = function () {
+    L = window.KartUpdates; L = Array.isArray(L) ? L.filter(Array.isArray) : []; N = L.length; if (!N) return;
+    add(chip, 'b', ver(0)); add(chip, 'span', '업데이트 소식'); chip.hidden = false; chip.onclick = function () { open(Math.min(3, N)); };
+    try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
+    if (seen < N && !$('lobby').hidden) open(Math.min(seen ? N - seen : 3, 5, N)); // 처음 보는 기기는 최근 3개, 아니면 못 본 것만 (5개까지). 이미 출발했으면 다음에 열 때
+  };
+  document.head.appendChild(js);
 })();
 </script>
 <script>

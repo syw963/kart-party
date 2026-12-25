@@ -11,7 +11,7 @@ const FILES = [
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
   'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
-  'icons/apple-touch-icon.png', 'icons/favicon-64.png',
+  'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'updates.js',
 ];
 const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
