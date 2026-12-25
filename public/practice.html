@@ -205,10 +205,10 @@ window.__fs = (function () {
     try { localStorage.setItem(KEY, String(seen = Math.max(seen, N))); } catch (e) { /* 저장을 막아 둔 브라우저: 다음에 또 뜸 */ }
   }
   $('newsok').onclick = close; news.onclick = function (e) { if (e.target === news) close(); };
-  window.addEventListener('keydown', function (e) { if (news.hidden || $('lobby').hidden) return; e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); close(); } }, true); // 창이 떠 있을 때 Enter는 창만 닫음 (뒤의 '출발!'까지 안 감)
+  window.addEventListener('keydown', function (e) { if ($('lobby').hidden) return; if (news.hidden) { if (e.key === 'Enter' && (e.repeat || e.target === chip)) e.stopPropagation(); return; } e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); close(); } }, true); // 창이 떠 있을 때 Enter는 창만 닫음 (꾹 누르고 있어도 뒤의 '출발!'까지 안 감). ver 단추에서 누른 Enter는 창만 엶
   var js = document.createElement('script'); js.src = 'updates.js?v=' + Math.floor(Date.now() / 60000); // (게임 파일처럼 들어올 때마다 새것을. 못 받으면 소식만 빼고 그대로 게임)
   js.onload = function () {
-    L = window.KartUpdates; if (!Array.isArray(L) || !L.length) return; N = L.length;
+    L = window.KartUpdates; L = Array.isArray(L) ? L.filter(Array.isArray) : []; N = L.length; if (!N) return;
     add(chip, 'b', ver(0)); add(chip, 'span', '업데이트 소식'); chip.hidden = false; chip.onclick = function () { open(Math.min(3, N)); };
     try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
     if (seen < N && !$('lobby').hidden) open(Math.min(seen ? N - seen : 3, 5, N)); // 처음 보는 기기는 최근 3개, 아니면 못 본 것만 (5개까지). 이미 출발했으면 다음에 열 때
