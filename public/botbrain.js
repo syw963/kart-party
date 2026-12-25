@@ -252,6 +252,8 @@
   };
   let nd = 0, used = 0;
   // 봇 A(차 c)가 보는 것을 out[o...]에 적음. cars: 같은 경기의 차들 (나 자신은 건너뜀)
+  // 길의 점마다 굽이인지 (kart.js bend와 같은 기준: 20m 뒤 ~ 45m 앞의 길이 얼마나 벌어지는지)
+  function bends(p) { const N = p.N, B = new Float32Array(N); for (let i = 0; i < N; i++) { let m = 1; for (let k = -7; k <= 15; k++) { const j = i + k; if (p.brk >= 0 && (j < 0 || j >= N)) continue; m = Math.min(m, Math.cos(p.yaw[(j + N) % N] - p.yaw[i])); } B[i] = clamp((P.BEND0 - m) / (P.BEND0 - P.BEND1), 0, 1); } return B; }
   function observe(A, c, T, cars, out, o) {
     follow(A, c, T); A.tt = A.lag || A.rest ? tight(A) : 0;
     const p = A.P, N = p.N, m = A.mir, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), u = p.cs[A.i] + A.a, start = o, K = c.K || Kart.TYPES[0];
@@ -328,7 +330,7 @@
     { const e = c.drag ? c.slip * c.dd : 0, on = P.IB_V * K.v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON, go = c.dragOk ? 1 : c.drift && c.fast && c.driftT <= P.DRAG_TAP ? 0.5 : 0;
       out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = go; out[o++] = clamp((sp - on) / 4, -1.5, 1.5); out[o++] = c.fast ? 1 : 0; }
     // 드리프트 보상의 몫(굽이이거나 가는 방향을 많이 돌려야 붙음): 지금 몫 · 돈 각 · 순간 가속과 순간 부스터의 세기 · 아직 덜 받은 게이지 · 이 자리와 30m 앞이 굽이인지 (kart.js PAY_* · bend)
-    { const s = c.drift || c.dd, B = c.d > -T.hr[c.hi] - 2 && c.d < T.hl[c.hi] + 2 ? T.bend : null, j = c.hi + Math.round(30 / T.ds); out[o++] = s ? c.pay : 0; out[o++] = clamp(c.turn * (s || m) / P.PAY1, -2, 2); out[o++] = c.miniT > 0 ? c.mk : 0; out[o++] = c.ibs > 0 ? c.is : 0; out[o++] = s ? Math.min(2, (c.raw - c.low) * (1 - c.pay) * 4) : 0; out[o++] = B ? B[c.hi] : 0; out[o++] = B ? B[T.p2p ? Math.min(T.N - 1, j) : j % T.N] : 0; }
+    { const s = c.drift || c.dd, B = p.bend || (p.bend = bends(p)); out[o++] = s ? c.pay : 0; out[o++] = clamp((c.turn * (s || m) - (c.drift ? c.owe : 0)) / P.PAY1, -2, 2); out[o++] = c.miniT > 0 ? c.mk : 0; out[o++] = c.ibs > 0 ? c.is : 0; out[o++] = s ? Math.min(2, (c.raw - c.low) * (1 - c.pay) * 4) : 0; out[o++] = B[A.i]; out[o++] = B[(A.i + 10) % N]; }
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
