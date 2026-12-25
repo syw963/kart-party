@@ -114,7 +114,12 @@
     R: 0.8,              // 차 충돌 원 반지름 (앞뒤로 원 2개)
     L: 0.55,             // 원 중심이 차 중심에서 앞뒤로 떨어진 거리
     WALL_E: 0.15,        // 벽 튕김
-    CAR_E: 0.3,          // 차끼리 튕김
+    CAR_E: 0.3,          // 차끼리 튕김: 다가가던 빠르기의 이 비율로 도로 떨어짐
+    // 옆으로 부딪히면 여기에 '통' 하고 더 튕김 (2026-12-26 정우 "서로 부딪칠 때 살짝만 과하게 튕기게").
+    // 위의 튕김만으로는 접지력이 곧바로 붙잡아서 틈이 2cm만 벌어지고 두 차가 붙은 채 비비기만 했음
+    CAR_POP: 6,          // 옆으로 부딪혔을 때 더 벌어지는 빠르기 (두 차 합쳐서, m/s. 무게에 따라 나뉨). 0이면 예전처럼 거의 안 튕김
+    CAR_POP_V: 2,        // 이보다 빠르게 다가가다 부딪히면 다 튕기고, 살살 닿으면 조금만 (m/s)
+    CAR_SLIDE: 0.4,      // 튕긴 순간 접지력이 이 비율만큼 빠져서 옆으로 미끄러져 나감 (GRIP_BACK의 빠르기로 돌아옴). 0.4보다 크면 미끄러지는 동안 드리프트 게이지가 참
     OBS_E: 0.25,         // 지형지물 튕김
     TOP_BUMP: 6,         // 팽이에 닿으면 팽이에서 이 속도로 튕겨 나감 (m/s)
     RAIL_V: 40,          // 자동 이동 구간(레일)에서의 속도
@@ -1118,6 +1123,19 @@
   }
 
   // ---------- 차끼리 충돌 ----------
+  // 부딪힌 두 차가 주고받는 충격 → jv (둘 사이의 속도가 이만큼 바뀜. 무게에 따라 나눠 받음). v: 다가가던 빠르기, (nx, nz): 상대에게서 나를 보는 방향, (as, ac) · (bs, bc): 두 차 머리의 sin · cos
+  // 더 튕기는 것(CAR_POP)은 옆으로 부딪힌 만큼만, 옆으로만: 앞뒤 속도는 안 건드려서 앞차가 공짜로 빨라지거나 뒤차가 더 느려지지 않음. k: 그 정도 (공중 0, 미끄러운 길은 그 접지력만큼: 멀리 밀려나므로)
+  const jv = { x: 0, z: 0 };
+  function clash(v, nx, nz, as, ac, bs, bc, k) {
+    const hx = as + bs, hz = ac + bc, m = Math.hypot(hx, hz) || 1, side = (nx * hz - nz * hx) / m, q = Math.min(1, v / P.CAR_POP_V), pop = P.CAR_POP * k * q * q * side / m, J = (1 + P.CAR_E) * v;
+    jv.x = J * nx + pop * hz; jv.z = J * nz - pop * hx;
+  }
+  // 차 c가 충격 (jx, jz)를 받음 (속도 변화). 옆으로 받은 만큼 접지력이 잠깐 빠져서 미끄러져 나감. 상대 폰이 알려 준 충격('bump')도 이것으로 받음
+  function shove(c, jx, jz) {
+    c.vx += jx; c.vz += jz;
+    const g = P.GRIP * (c.K || TYPES[0]).grip * (1 - P.CAR_SLIDE * Math.min(1, Math.abs(jx * Math.cos(c.yaw) - jz * Math.sin(c.yaw)) / (0.5 * P.CAR_POP + 1e-6)));
+    if (!c.air && c.grip > g) c.grip = g;
+  }
   // a = 내 차, b = 다른 차(Proxy). 겹치면 서로 물러나고 튕기는데, 무게(카트 종류의 mass, Proxy는 b.m)에 따라 나눔:
   // 가벼운 쪽이 더 많이 물러나고 더 세게 튕김 (같은 무게면 반씩).
   // 내 차는 여기서 바로 바뀌고, 상대 Proxy도 상대가 받을 만큼 바꿔 둠(상대 폰도 같은 계산을 하므로 곧 실제 소식과 맞아떨어짐).
@@ -1130,6 +1148,7 @@
     if (dx0 * dx0 + dz0 * dz0 > far * far || b.ex * b.ex + b.ez * b.ez > 9) return res; // (뒤쪽: 소식이 끊겼다 이어져서 제자리로 미끄러져 가는 중. 지나가며 치지 않게)
     const asy = Math.sin(a.yaw), acy = Math.cos(a.yaw), bsy = Math.sin(b.dyaw), bcy = Math.cos(b.dyaw), D = 2 * P.R;
     const ma = (a.K || TYPES[0]).mass, mb = b.m || 1, wa = mb / (ma + mb), wb = ma / (ma + mb); // 내 몫 · 상대 몫 (같은 무게면 둘 다 0.5)
+    const pop = a.air || (b.flags & F.AIR) ? 0 : a.icy || 1;
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
       const ka = i ? -P.L : P.L, kb = j ? -P.L : P.L;
       const dx = a.x + asy * ka - (b.dx + bsy * kb), dz = a.z + acy * ka - (b.dz + bcy * kb), d2 = dx * dx + dz * dz;
@@ -1139,8 +1158,8 @@
       b.ex -= nx * pen * wb; b.ez -= nz * pen * wb; b.dx -= nx * pen * wb; b.dz -= nz * pen * wb;
       const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
       if (vn < 0) {
-        const J = -(1 + P.CAR_E) * vn, jx = J * wa * nx, jz = J * wa * nz, ox = -J * wb * nx, oz = -J * wb * nz;
-        a.vx += jx; a.vz += jz;
+        clash(-vn, nx, nz, asy, acy, bsy, bcy, pop); const jx = jv.x * wa, jz = jv.z * wa, ox = -jv.x * wb, oz = -jv.z * wb;
+        shove(a, jx, jz);
         b.vx += ox; b.vz += oz;
         if (b.bumpT < 0 || now - b.bumpT > 60) { b.bumpT = now; b.bvx = ox; b.bvz = oz; } else { b.bvx += ox; b.bvz += oz; }
         // 맞은 자리가 차 앞쪽인지 뒤쪽인지에 따라 차가 살짝 돎
@@ -1595,7 +1614,7 @@
     const dx0 = a.x - b.x, dz0 = a.z - b.z, far = 2 * (P.R + P.L);
     if (dx0 * dx0 + dz0 * dz0 > far * far) return res;
     const asy = Math.sin(a.yaw), acy = Math.cos(a.yaw), bsy = Math.sin(b.yaw), bcy = Math.cos(b.yaw), D = 2 * P.R;
-    const ma = (a.K || TYPES[0]).mass, mb = (b.K || TYPES[0]).mass, wa = mb / (ma + mb), wb = ma / (ma + mb);
+    const ma = (a.K || TYPES[0]).mass, mb = (b.K || TYPES[0]).mass, wa = mb / (ma + mb), wb = ma / (ma + mb), pop = a.air || b.air ? 0 : a.icy || 1;
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
       const ka = i ? -P.L : P.L, kb = j ? -P.L : P.L;
       const dx = a.x + asy * ka - (b.x + bsy * kb), dz = a.z + acy * ka - (b.z + bcy * kb), d2 = dx * dx + dz * dz;
@@ -1604,8 +1623,8 @@
       a.x += nx * pen * wa; a.z += nz * pen * wa; b.x -= nx * pen * wb; b.z -= nz * pen * wb;
       const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
       if (vn < 0) {
-        const J = -(1 + P.CAR_E) * vn, jx = J * wa * nx, jz = J * wa * nz, ox = -J * wb * nx, oz = -J * wb * nz;
-        a.vx += jx; a.vz += jz; b.vx += ox; b.vz += oz;
+        clash(-vn, nx, nz, asy, acy, bsy, bcy, pop); const jx = jv.x * wa, jz = jv.z * wa, ox = -jv.x * wb, oz = -jv.z * wb;
+        shove(a, jx, jz); shove(b, ox, oz);
         a.w += clamp(0.3 * (acy * ka * jx - asy * ka * jz), -1.2, 1.2);
         b.w += clamp(0.3 * (bcy * kb * ox - bsy * kb * oz), -1.2, 1.2);
         res.hit = true; res.jx += jx; res.jz += jz; res.ox += ox; res.oz += oz;
@@ -1614,5 +1633,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, shove, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });
