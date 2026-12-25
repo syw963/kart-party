@@ -2644,7 +2644,7 @@ function hud(t, now, sp) {
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
   // 끌기가 얇아져서 곧 끊길 때 드리프트 쪽 방향키가 '톡톡'으로 반짝임 (오른쪽 드리프트면 ▶). 켜진 것은 조금 더 깊어져야 꺼짐: 깜빡이지 않게
-  const tapOn = mine && me.drag && me.dragT > 0.25 && me.slip * me.dd < (tapShown ? 0.23 : 0.2) ? me.dd : 0;
+  const tapOn = mine && me.drag && me.dragT > 0.25 && me.steer * me.dd > -0.1 && me.slip * me.dd < (tapShown ? 0.33 : 0.3) ? me.dd : 0;
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분

@@ -34,7 +34,7 @@
       how: '갈림길 앞에서 미리 오른쪽으로 붙어 좁은 길로 들어가세요. 빠르기보다 벽에 안 닿는 게 먼저예요.', goal: '벽에 안 닿고 지름길로 지나가기',
       moves: [{ k: 'cut', link: 0, d: -6.4, out: 7 }] },
     { key: 'drag', name: '끌기', sp: 1400, g0: 1430, g1: 1612, parts: [[1440, 1612]], hold: [0.2, 0.65],
-      how: '발판으로 빨라졌을 때 짧게 드리프트하고 두 손을 떼면, 차가 미끄러지며 계속 돌아요. 끊기려 하면 같은 쪽 방향키를 톡!', goal: '끌기를 1.2초 넘게 이어서 긴 굽이 돌기',
+      how: '발판으로 빨라졌을 때 짧게 드리프트하고 두 손을 떼면, 차가 미끄러지며 계속 돌아요. 바깥으로 밀리면 같은 쪽 방향키를 톡톡!', goal: '끌기를 1.2초 넘게 이어서 긴 굽이 돌기',
       moves: [{ k: 'drag', at: 1458, d: -7.8, dir: 1, hold: 0.5, line: -5, look: 0.9, to: 1576, dlead: -0.2, out: 2 }] },
     { key: 'use', name: '부스터 바로 쓰기', sp: 1588, g0: 1622, g1: 1932, parts: [[1622, 1782], [1782, 1932]], near: [0.75, 0.58], hold: [0.35, 1.16],
       how: '게이지를 조금 남기고 채워 둬요. 드리프트로 마저 채우고, 부스터가 생기자마자 굽이 안에서도 바로 누르세요.', goal: '부스터가 생기고 0.6초 안에 쓰기 두 번',
@@ -188,7 +188,8 @@
       }
       if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; if (c.driftLock && this.dt > P.DRIFT_MAX_T - 0.02) this.max = 1; }
       // 끌기
-      if (c.drag) { this.dg = c.dragT; this.ds = c.dd; } else if (this.dg) { const t = this.dg; this.dg = 0; if (a) a.drag = Math.max(a.drag, t); if (st.key === 'drag') { const ok = t >= LONG; if (ok && a) a.ok[0] = true; this.say(ok ? 'ok' : 'bad', '끌기 ' + sec(t) + (ok ? '!' : this.ds * inp.steer < -0.3 ? '. 반대 방향키는 아주 살짝만 누르세요' : '. 끊기기 전에 같은 쪽 방향키를 톡!')); } else if (t > 0.3) this.say('info', '끌기 ' + sec(t)); }
+      if (c.drag) { this.dg = c.dragT; this.ds = c.dd; if (a) { a.drag = Math.max(a.drag, c.dragT); if (st.key === 'drag' && a.drag >= LONG) a.ok[0] = true; } } // (이어지는 중에 구역이 끝나도 침)
+      else if (this.dg) { const t = this.dg; this.dg = 0; if (st.key === 'drag') { const ok = t >= LONG; if (!(this.hitT > 0 || c.ct > 0)) this.say( /* (벽에 닿아 끊겼으면 벽 이야기가 먼저) */ ok ? 'ok' : 'bad', '끌기 ' + sec(t) + (ok ? '!' : this.ds * inp.steer < -0.3 ? '. 반대 방향키는 아주 살짝만 누르세요' : '. 버튼이 반짝이면 같은 쪽 방향키를 톡톡!')); } else if (t > 0.3) this.say('info', '끌기 ' + sec(t)); }
       // 순간 부스터
       if (c.ev & 4096) { this.ibT = 0; if (a && q >= 0) { a.ib = (a.ib || 0) + 1; if (st.key === 'corner') a.ok[q] = true; } this.say('ok', '순간 부스터 성공!'); }
       else if (c.ev & 32768) { this.ibT = 0; if (st.key === 'corner') this.say('bad', '조금 일렀어요. 버튼이 반짝일 때 누르세요'); }
@@ -223,7 +224,7 @@
       if (st.free) { this.say(mini ? 'ok' : 'info', text + (this.chain > 1 ? ' · ' + this.chain + '번 이음' : '')); return; }
       if (st.key === 'flip') { if (flip) { if (now) a.ok[q] = true; this.say('ok', '방향 바꾸기 성공!'); return; } if (now && !a.ok[q]) { this.say('bad', '떼지 말고 방향키만 반대로 바꿔 보세요'); return; } }
       else if (st.key === 'drag' && !flip) { // 끌기로 이어졌는지 · 안 이어졌으면 왜인지
-        if (!now) return; kind = c.drag ? 'ok' : 'bad'; text = c.drag ? '좋아요! 두 손을 떼고 미끄러지게 두세요' : c.air ? '땅에 닿아 있을 때 떼 보세요' : Math.hypot(c.vx, c.vz) <= Kart.dragV(c) ? '느려서 끌기가 안 됐어요. 발판을 밟고 바로 꺾어 보세요' : t > 0.5 ? sec(t) + '. 너무 깊어요. 더 짧게 누르고 떼 보세요' : '너무 짧아요. 조금만 더 눌러 보세요';
+        if (!now) return; kind = c.drag ? 'ok' : 'bad'; text = c.drag ? '좋아요! 두 손을 떼고, 바깥으로 밀리면 같은 쪽을 톡톡!' : c.air ? '땅에 닿아 있을 때 떼 보세요' : !c.fast ? '느려서 끌기가 안 됐어요. 발판을 밟고 바로 꺾어 보세요' : t > 0.5 ? sec(t) + '. 너무 깊어요. 더 짧게 누르고 떼 보세요' : '너무 짧아요. 조금만 더 눌러 보세요';
       }
       else if (!mini) text = sec(t) + '. ' + (P.MINI_MIN - t < 0.12 ? '아주 조금만 더 길게!' : '너무 짧아요. ' + P.MINI_MIN + '초 넘게 눌러야 빨라져요');
       else if (st.key === 'mini') { if (now) a.ok[q] = true; text = sec(t) + (t > h[1] ? '. 돌긴 했지만 조금 더 짧게' : '. 딱 좋아요!'); if (t > h[1]) kind = 'info'; }
@@ -242,7 +243,7 @@
       else if (K === 'cut') { a.ok[0] = a.lin && a.lout && !a.wall; why = !a.lin ? '갈림길 앞에서 오른쪽으로 붙어 보세요' : a.wall ? '벽에 닿았어요' : '지름길 끝까지 달려 보세요'; }
       else if (K === 'use') why = a.used ? '생기자마자 ' + QUICK + '초 안에 눌러 보세요' : '드리프트로 게이지를 채우고 부스터를 누르세요';
       else if (K === 'mini') why = '굽이마다 0.35초 넘게 눌러 보세요';
-      else if (K === 'corner') why = '떼고 나서 부스터 버튼이 반짝일 때 누르세요';
+      else if (K === 'corner') why = a.used ? '부스터가 켜진 동안에는 순간 부스터가 안 나와요. 부스터 없이 돌아 보세요' : '떼고 나서 부스터 버튼이 반짝일 때 누르세요';
       else if (K === 'flip') why = '드리프트를 누른 채 방향키만 바꿔 보세요';
       else if (K === 'drag') why = a.drag > 0 ? '끌기 ' + sec(a.drag) + '. ' + LONG + '초 넘게 이어 보세요' : a.dn[0] ? '발판을 밟은 뒤에 짧게 드리프트하고 두 손을 떼 보세요' : '짧게 드리프트하고 두 손을 떼 보세요';
       else if (K === 'zig') why = '순간 가속 ' + a.n + '번. ' + st.need + '번까지 이어 보세요';
