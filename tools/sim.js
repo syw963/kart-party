@@ -136,9 +136,9 @@ function simulate(id, drvKey, opt) {
     // 속도가 확 떨어짐 (0.25초에 8m/s 넘게) — 바나나 · 브레이크 제외
     hist.push(sp); if (hist.length > 30) hist.shift();
     if (hist.length === 30 && hist[0] - sp > 8 && !(c.spinT > 0) && !inp.brake) { ev.dip.push(Object.assign({ from: +hist[0].toFixed(0), to: +sp.toFixed(0) }, at)); hist.length = 0; }
-    // 코스 밖 (벽을 뚫음)
+    // 코스 밖 (벽을 뚫음). 벽 없는 가장자리에 걸쳐 있거나 거기서 날아가는 중(hang)은 뺌
     const side = (c.d > 0 ? T.hl : T.hr)[c.hi], flying = c.air && c.y > c.ly + Kart.P.WALL_CLEAR - 0.2;
-    if (Math.abs(c.d) > side + 0.6 && !onRail && !warped && !flying && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0 && !T.areas.some((A) => Track.nearPoly(A, c.x, c.z, 1) && Track.polyDist(A, c.x, c.z, tmp) < 0.1)) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - side).toFixed(2) }, at));
+    if (Math.abs(c.d) > side + 0.6 && !onRail && !warped && !flying && !c.hang && Track.linkAt(T, c.x, c.z, tmp) < 0 && Track.plazaAt(T, c.x, c.z) < 0 && !T.areas.some((A) => Track.nearPoly(A, c.x, c.z, 1) && Track.polyDist(A, c.x, c.z, tmp) < 0.1)) ev.off.push(Object.assign({ over: +(Math.abs(c.d) - side).toFixed(2) }, at));
     else if (T.islands.length && !warped && !c.air && Track.islandDist(T, c.x, c.z, c.y) < 0.2) ev.off.push(Object.assign({ island: 1 }, at)); // 섬 안으로 들어감
     // 끼임 (마구잡이 말고): 3초 동안 5m도 못 감 → 서버 봇처럼 길 가운데로 복귀
     if (drv.kind !== 'chaos') {
