@@ -128,7 +128,7 @@ function pushTest() {
 // 평지 직선에서의 가속은 kart.js step의 엔진 식 그대로 (부스터 · 슬립스트림 없이)
 function accelTime(K, v0, v1) {
   const vmax = P.VMAX * K.v; let v = v0, t = 0;
-  while (v < v1 && t < 30) { v += P.ACC * K.acc * Math.max(0, Math.min(1, (vmax - v) / (0.35 * vmax))) * H; t += H; }
+  while (v < v1 && t < 30) { v += Math.min(P.ACC + (P.ACC_HI - P.ACC) * Math.max(0, Math.min(1, (v - P.ACC_V0) / (P.ACC_V1 - P.ACC_V0))), P.ACC_K * (vmax - v)) * K.acc * H; t += H; }
   return t;
 }
 function feelRows() {

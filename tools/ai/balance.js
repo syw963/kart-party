@@ -16,7 +16,7 @@ const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDr
 const SKILLS = [
   ['다 씀', {}], ['직선 드리프트', { noSnake: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
   ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 더 묵힘)', { add: { save: 3 } }], ['빠른 반응(0.13초 더 늦음)', { add: { lag: 2 } }],
-  ['순간 가속(효과만)', { set: { MINI_T: 0.0001 } }], ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
+  ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
 ];
 function job(m) {
   const T = Track.build(m.id), L = LAPS || (T.p2p ? 1 : T.laps), old = {};
