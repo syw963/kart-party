@@ -179,7 +179,7 @@
   // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, risk: 건널목에서 무리하는 비율(1 = 스스로 어림), rnd: 난수 }
   function agent(o) {
     return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, risk: 1, temp: 0, mir: 1, rnd: Math.random,
-      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, tt: 0, back: 0, rec: 0, b0: 0, jam: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
+      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, tt: 0, back: 0, rec: 0, b0: 0, jam: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, lk: 0, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
   // 길 p의 점 i0 둘레(앞 f칸 · 뒤 b칸)에서 (x, z)에 가장 가까운 자리 → A.i · A.a(그 점에서 앞으로 간 거리) · A.d(옆 자리)
@@ -298,7 +298,7 @@
     const e = wrap(c.yaw - p.yaw[A.i]) * m, hi = m > 0 ? A.hi - A.d : A.d - A.lo, lo = m > 0 ? A.d - A.lo : A.hi - A.d;
     out[o++] = vf / 30; out[o++] = clamp(vl * m / 15, -3, 3); out[o++] = sp / 30; out[o++] = c.w * m / 3; out[o++] = c.steer * m; out[o++] = c.grip / 10; out[o++] = clamp(c.slip * m, -2, 2);
     out[o++] = Math.sin(e); out[o++] = Math.cos(e); out[o++] = clamp((hi - off * m) / 6, -1, 3); out[o++] = clamp((lo + off * m) / 6, -1, 3); out[o++] = Math.exp(-Math.max(0, hi - 0.8) / 1.5); out[o++] = Math.exp(-Math.max(0, lo - 0.8) / 1.5);
-    out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = c.drift && c.driftT >= P.MINI_MIN ? 1 : 0; out[o++] = c.driftLock;
+    out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = c.drift && c.driftT >= P.MINI_MIN ? 1 : 0; out[o++] = A.lk ? 1 : 0;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
     out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
     out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (0 넷: 예전 톡톡이의 것. 자리만 남김)

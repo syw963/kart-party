@@ -51,7 +51,7 @@ const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vec
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
 let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
-let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
+let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camK = 9, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
@@ -561,8 +561,9 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
   const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
-  if (drag && mh > 0.02 && mh < 6) k.lean = (k.lean || 0) + (-0.17 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.3, -1, 1) - (k.lean || 0)) * Math.min(1, (dt || 0.016) * 12); else if (!drag) k.lean = drift ? (flags & F.DRIFT_R ? -0.1 : 0.1) : 0; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로, 드리프트보다 더 눕는 모습
-  k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag ? k.lean : -steer * 0.03);
+  { const to = drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag && mh > 0.02 && mh < 6 ? -0.17 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.35, -1, 1) : drag ? k.lean || 0 : -steer * 0.03; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로, 드리프트보다 더 눕는 모습
+    k.lean = (k.lean || 0) + (to - (k.lean || 0)) * (1 - Math.exp(-(dt || 0.016) * 14)); } // (눕고 서는 것이 한 순간에 튀지 않게)
+  k.body.rotation.z = k.lean;
   k.flame.visible = !!boost;
   if (boost) { const s = (flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
   k.sparks[0].visible = k.sparks[1].visible = !!(drift || drag);
@@ -2576,7 +2577,8 @@ function frame(v) {
   // --- 카메라: 차 바로 뒤에서 낮게, 멀리 앞을 봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
-  camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * 9));
+  const sliding = me.drift || me.dd; camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 펴지면 조금씩 예전 빠르기로
+  camYaw += Kart.wrap(yaw + (sliding ? 0 : slipV * 0.3) - camYaw) * (1 - Math.exp(-dt * camK));
   const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
@@ -2659,8 +2661,8 @@ function hud(t, now, sp) {
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
-  // 끌기가 곧 끊길 때 드리프트 쪽 방향키가 '톡톡'으로 반짝임 (오른쪽 드리프트면 ▶). 켜진 것은 조금 더 깊어져야 꺼짐: 깜빡이지 않게
-  const tapOn = mine && me.drag && me.steer * me.dd > -0.1 && me.dragL < (tapShown ? 0.38 : 0.34) ? me.dd : 0;
+  // 손을 떼고 미끄러지는 동안(끌기) 반대쪽 방향키가 반짝임: 누르면 차가 펴짐 (오른쪽 드리프트면 ◀)
+  const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && me.sT > 0.8 ? -me.dd : 0;
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분

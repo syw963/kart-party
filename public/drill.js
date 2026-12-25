@@ -110,10 +110,8 @@
       if ((left(mv.to, mv.dir) >= mv.lead || (mv.k === 'turn' && c.driftT < 0.38)) && m.t < 1.14) return;
       if (mv.k === 'flip') { m.ph = 3; m.t = 0; inp.steer = -mv.dir; return; }
       inp.drift = false; inp.steer = 0; next(mv.ib);
-    } else if (m.ph === 2) { // 끌기: 두 손을 떼고 있다가, 덜 돌면 드리프트 쪽을 톡 (0.22초마다 한 번 봄). 다 돌았으면 반대쪽을 눌러 폄
-      if (left(mv.to, mv.dir) < mv.dlead || !c.drag) { if (c.drag) inp.steer = -mv.dir; else { m.d = mv.out; next(0); } return; }
-      const v = Math.hypot(c.vx, c.vz), q = Track.posAt(T, c.s + mv.look * v, mv.line), far = Math.hypot(q.x - c.x, q.z - c.z), e = -mv.dir * wrap(Math.atan2(q.x - c.x, q.z - c.z) - Math.atan2(c.vx, c.vz)), beat = (m.t - 0.12) % 0.22;
-      if (m.t > 0.12) { if (beat < H) m.n = 2 * v * Math.sin(e) / Math.max(8, far) / P.DRAG_GRIP > c.slip * mv.dir || (c.dragL < 0.27 && left(mv.to, mv.dir) > 0.4) ? 1 : 0; if (m.n && beat < 0.1) inp.steer = mv.dir; }
+    } else if (m.ph === 2) { // 끌기: 두 손을 떼고 미끄러지다가, 다 돌았으면 반대쪽 방향키로 폄
+      if (left(mv.to, mv.dir) < mv.dlead || !c.drag) { if (c.drag) inp.steer = -mv.dir; else if (m.t > P.SLIDE_T) { m.d = mv.out; next(0); } }
     } else { // 이어 드리프트: 누른 채 방향만 반대로
       inp.steer = -mv.dir; inp.drift = true; if ((c.drift === -mv.dir && left(mv.to2, -mv.dir) < mv.lead2) || m.t > 1.2) { inp.drift = false; inp.steer = 0; next(mv.ib); }
     }
@@ -186,7 +184,7 @@
         if (c.drift) { if (a && q >= 0 && !flip) a.dn[q]++; this.br = 0; }
         this.dr = c.drift; this.dt = 0;
       }
-      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; if (c.driftLock && this.dt > P.DRIFT_MAX_T - 0.02) this.max = 1; }
+      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; }
       // 끌기
       if ((c.ev & 16384) && st.key === 'drag') this.say('ok', DRAGGED);
       if ((c.ev & 16384) && st.key === 'zig') this.say('info', '두 손을 다 떼서 끌기가 됐어요. 방향키를 바로 반대로 눌러 보세요');
@@ -226,7 +224,7 @@
       if (st.free) { this.say(mini ? 'ok' : 'info', text + (this.chain > 1 ? ' · ' + this.chain + '번 이음' : '')); return; }
       if (st.key === 'flip') { if (flip) { if (now) a.ok[q] = true; this.say('ok', '방향 바꾸기 성공!'); return; } if (now && !a.ok[q]) { this.say('bad', '떼지 말고 방향키만 반대로 바꿔 보세요'); return; } }
       else if (st.key === 'drag' && !flip) { // 끌기로 이어졌는지 · 안 이어졌으면 왜인지
-        if (!now) return; kind = c.drag ? 'ok' : c.dragOk ? 'info' : 'bad'; text = c.drag ? DRAGGED : c.dragOk ? '이제 방향키도 바로 떼세요!' : c.air ? '땅에 닿아 있을 때 떼 보세요' : !c.fast ? '느려서 끌기가 안 됐어요. 발판을 밟고 바로 꺾어 보세요' : c.pst * this.dr < -0.2 ? '반대 방향키는 누르지 말고, 두 손을 그냥 떼 보세요' : t + H > P.DRAG_TAP ? sec(t) + '. 길게 눌러서 보통 드리프트가 됐어요. 더 짧게 톡!' : '너무 짧아요. 조금만 더 눌러 보세요';
+        if (!now) return; kind = 'info'; text = c.air ? '땅에 닿아 있을 때 떼 보세요' : t < 0.27 ? sec(t) + '. 너무 짧아서 금방 펴져요. 조금만 더 눌러 보세요' : '이제 두 손을 뗀 채로 미끄러져 보세요';
       }
       else if (st.key === 'zig') { kind = c.boostT > 0 || c.padT > 0 ? 'ok' : 'info'; text = c.boostT > 0 || c.padT > 0 ? '부스터 중 드리프트' + (now ? pct(a.gg) : '') : '부스터가 꺼졌어요. 이제 흔들지 말고 곧게 달리세요'; }
       else if (!mini) text = sec(t) + '. ' + (P.MINI_MIN - t < 0.12 ? '아주 조금만 더 길게!' : '너무 짧아요. ' + P.MINI_MIN + '초 넘게 눌러야 빨라져요');
