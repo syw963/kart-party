@@ -33,7 +33,10 @@
     DRIFT_W1: 1.75,      // 길게 누르면 여기까지 더 붙음 (깊은 드리프트)
     DRIFT_DEEP_T: 0.8,   // 이만큼 누르고 있으면 가장 깊어짐 (초)
     DRIFT_FREE: 0.3,     // 드리프트 중 방향키를 놓으면 회전이 이 비율로 줄어듦 (드리프트 버튼만으로 혼자 돌지 않게)
-    DRIFT_MAX_T: 1.15,   // 한 번의 드리프트는 이 시간까지만 (U턴이 1.1초). 넘으면 저절로 풀려서 뱅글 돌지 않음
+    DRIFT_MAX_T: 1.15,   // 이보다 오래 누르고 있으면 '감김': 저절로 풀리지 않고, 느려지면서 안쪽으로 점점 작게 감겨 돎 (2026-12-26 정우 "갑자기 풀리는 것도 어색해. 끝까지 속도 느려지면서 감기면 좋겠어"). 게이지는 더 안 참. (U턴이 1.1초. 봇은 이때 버튼을 놓음)
+    WIND_T: 0.6,         // 감김이 다 걸리는 데 걸리는 시간 (초)
+    WIND_V: 18,          // 감기는 동안 이보다 느려지면 도는 것도 그만큼 느려짐 (m/s, 화면의 115km/h)
+    WIND_MIN: 6,         // 감기며 느려지는 바닥: 이 속도로 작게 돌고 있음 (m/s, 화면의 40km/h)
     DRIFT_GRIP0: 5.5,    // 드리프트 시작 때 접지력 (3.4에서 올림: 차 머리만 돌고 가는 방향은 드리프트를 놓은 뒤에야 꺾이던 것을, 누르는 동안 더 꺾이게)
     DRIFT_GRIP1: 3.2,    // 깊은 드리프트의 접지력 (작을수록 많이 미끄러짐)
     DRIFT_KICK: 0.7,     // 드리프트 시작할 때 차 머리가 확 도는 정도
@@ -660,8 +663,8 @@
         if (c.driftT >= P.MINI_MIN) miniOn(c, P.MINI_T * 0.6);
         c.drift = -c.drift; c.driftT = 0; c.flipped = 1; c.w += -c.drift * P.DRIFT_KICK; payNew(c);
       }
-      if (c.driftT > P.DRIFT_MAX_T) c.driftLock = 1; // 너무 오래 누르면 저절로 풀림 (버튼을 뗐다가 다시 눌러야 함)
-      if (!wantDrift || c.driftLock || vf < P.DRIFT_MIN_V * 0.6) {
+      if (c.driftT > P.DRIFT_MAX_T && st * c.drift < 0.5 && Math.abs(c.slip) < P.IB_SLIP) c.driftLock = 1; // 오래 누르고 있으면 감김(아래). 방향키를 놓고 있으면 차가 다 펴졌을 때 풀림 (버튼을 뗐다가 다시 눌러야 함)
+      if (!wantDrift || c.driftLock || vf < (c.driftT > P.DRIFT_MAX_T ? 1 : P.DRIFT_MIN_V * 0.6)) {
         const long = c.driftT >= P.MINI_MIN && !air;
         if (long) miniOn(c, P.MINI_T);
         c.dd = c.drift; c.ddT = 0; c.dragT = 0; c.mT = long ? P.MINI_T : 0; c.ibArm = long ? 1 : 0; // 놓은 뒤 미끄러지는 동안: 끌기 · 순간 부스터
@@ -669,7 +672,7 @@
         c.drift = 0; c.driftT = 0;
       }
     }
-    const deep = c.drift ? clamp(c.driftT / P.DRIFT_DEEP_T, 0, 1) : 0;
+    const deep = c.drift ? clamp(c.driftT / P.DRIFT_DEEP_T, 0, 1) : 0, wind = c.drift ? clamp((c.driftT - P.DRIFT_MAX_T) / P.WIND_T, 0, 1) : 0; // wind: 오래 눌러 감기는 정도 (0~1)
     c.deep = deep;
 
     // --- 끌기: 빠를 때 드리프트를 톡 누르고 두 손을 놓으면 비스듬히 누운 채 계속 돎. 드리프트 쪽 방향키를 톡 누를 때마다 더 이어지고, 반대 방향키를 누르면 끝남.
@@ -700,7 +703,7 @@
     // --- 회전 (화면 오른쪽으로 꺾으면 yaw는 줄어듦)
     const speed = Math.hypot(c.vx, c.vz);
     let wT;
-    if (c.drift) wT = -c.drift * (P.DRIFT_W0 + P.DRIFT_W1 * deep) * K.drift * (P.DRIFT_FREE + (1 - P.DRIFT_FREE) * Math.max(0, c.steer * c.drift)) * (inp.brake ? P.BRAKE_DRIFT : 1); // 방향키를 누르고 있는 만큼만 돎 (브레이크를 같이 누르면 더 크게)
+    if (c.drift) wT = -c.drift * (P.DRIFT_W0 + P.DRIFT_W1 * deep) * K.drift * (P.DRIFT_FREE * (1 - wind) + (1 - P.DRIFT_FREE * (1 - wind)) * Math.max(0, c.steer * c.drift)) * (inp.brake ? P.BRAKE_DRIFT : 1) * (wind ? lerp(1, clamp(speed / P.WIND_V, 0.4, 1), wind) : 1); // 방향키를 누르고 있는 만큼만 돎 (브레이크를 같이 누르면 더 크게)
     else if (drag) wT = -c.dd * (dragG * depth + (c.dragL - depth) * P.DRAG_SPIN); // 끌기: 가는 방향이 도는 만큼 차 머리도 같이 돌아서 깊이가 그대로. 거기에 맞추려는 깊이(dragL)까지 모자란 만큼을 더함
     else if (c.ct > 0 && !inp.brake) wT = -c.steer * P.TURN * Math.max(1, K.turn) * Math.max(0.75, clamp(speed / P.TURN_LOW_V, 0, 1)); // 방금 벽 · 지형지물에 앞을 박음: 거의 멈춰 있어도(튕겨서 잠깐 뒤로 밀리는 중에도) 방향키를 누른 쪽으로 차가 돌아서 빠져나올 수 있음 (잘 안 도는 카트도 여기서는 기본만큼 돎: 끼지 않게)
     else wT = -c.steer * P.TURN * K.turn * clamp(speed / P.TURN_LOW_V, 0, 1) * (vf < -0.5 ? -1 : 1);
@@ -732,7 +735,7 @@
       else c.turn *= 1 - h / P.PAY_T;
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
       if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
-        const g = P.GAUGE_RATE * K.gauge * h * (drag ? P.DRAG_GAUGE * Math.min(1, Math.abs(Math.sin(sl)) / P.DRAG_GAUGE_A) * Math.min(1.2, sp * sp / (P.DRAG_GAUGE_V * P.DRAG_GAUGE_V)) : Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)));
+        const g = P.GAUGE_RATE * K.gauge * h * (1 - wind) * (drag ? P.DRAG_GAUGE * Math.min(1, Math.abs(Math.sin(sl)) / P.DRAG_GAUGE_A) * Math.min(1.2, sp * sp / (P.DRAG_GAUGE_V * P.DRAG_GAUGE_V)) : Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)));
         c.raw += g; c.low += g * (c.boostT > 0 || c.padT > 0 ? P.GAUGE_ZB : P.GAUGE_Z); const add = c.low + (c.raw - c.low) * c.pay - c.got; // (덜 준 몫은 충분히 돌면 채워 줌)
         if (add > 0) { c.gauge += add; c.got += add; }
         if (c.gauge >= 1) { c.gauge = 0; c.boosters++; c.ev |= 4; }
@@ -774,6 +777,7 @@
       a = (boosting ? P.ACC_BOOST : ib ? lerp(accN, P.ACC_BOOST * 0.85 * K.acc, c.is) : mini && c.mk ? lerp(accN, P.ACC_BOOST * 0.7 * K.acc, c.mk) : accN) * clamp((vmax - vref) / ((boosting ? 0.2 : ib || mini ? lerp(0.35, 0.2, ib ? c.is : c.mk) : 0.35) * vmax), 0, 1);
     } else a = -(zk === 2 ? P.SLOW_DEC : zk === 4 ? P.GRASS_DEC : 8) * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
     if (c.hang === 2 && a > 0) a *= P.TIP_GRIP;
+    if (wind && a > 0) a *= clamp(P.WIND_MIN + 1 - sp, 1 - wind, 1); // 감김: 엔진 힘이 안 전달되어 느려짐
     c.vx += sy * a * h; c.vz += cy * a * h;
     if (c.boostT > 0) c.boostT -= h;
     if (c.padT > 0) c.padT -= h;
@@ -1280,7 +1284,7 @@
         inp.steer = clamp(-e * gain, -1, 1); inp.brake = false;
         if (c.air) inp.drift = false; else if (!c.drift) inp.drift = sp > 14 && Math.abs(e) > K.on; else inp.drift = (c.driftT < K.hold || Math.abs(e) > K.off) && sp > 10;
         if (inp.drift) inp.steer = e > 0 ? -1 : 1; // 드리프트 중에는 방향키를 끝까지
-        afterDrift(c, inp, e, o, lk.d, L.half, K);
+        afterDrift(c, inp, e, o, K);
         if (T.icy) icePace(c, inp, T, L, lk.s, sp);
         if (nearJ) { inp.boost = false; if (sp > P.VBOOST * 1.02 && !c.air) { inp.brake = true; inp.drift = false; } } // 점프대 앞에서는 부스터를 안 쓰고 부스터 속도 넘게는 안 달림 (너무 멀리 날아가 굽이 밖으로 떨어지지 않게)
         dodge(c, inp, T, sp, o.dodge, lk.d, L.half);
@@ -1473,6 +1477,7 @@
   // 드리프트를 놓은 뒤: 끌기 · 순간 부스터. o.drag · o.ib: 드리프트마다 그것을 할 확률 (0 = 안 함, 1 = 늘). o.ibLag: 차가 펴진 뒤 누르기까지 걸리는 시간
   // 끌기: 앞의 굽이를 도는 데 알맞은 깊이가 되게 방향키를 누름 (모자라면 드리프트 쪽, 넘치면 반대쪽. 곧은 길이면 반대쪽을 눌러 폄).  e: 가려는 쪽 (+면 왼쪽)
   function afterDrift(c, inp, e, o, K) {
+    if (!inp.drift) o.lk = 0; else if (c.drift && c.driftT > P.DRIFT_MAX_T) o.lk = 1; if (o.lk) inp.drift = false; // 너무 오래 누르면 감기므로 놓았다가 다시 누름
     if (c.drift || inp.drift) { c.ibk = 0; return; }
     if (c.dd) {
       if (!c.dk) c.dk = (o.drag || 0) > rnd01(Math.round(c.x * 3.1 + c.z * 7.3)) ? 1 : -1;

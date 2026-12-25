@@ -186,7 +186,7 @@
         if (c.drift) { if (a && q >= 0 && !flip) a.dn[q]++; this.br = 0; }
         this.dr = c.drift; this.dt = 0;
       }
-      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; if (c.driftLock && this.dt > P.DRIFT_MAX_T - 0.02) this.max = 1; }
+      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; }
       // 끌기
       if ((c.ev & 16384) && st.key === 'drag') this.say('ok', DRAGGED);
       if ((c.ev & 16384) && st.key === 'zig') this.say('info', '두 손을 다 떼서 끌기가 됐어요. 방향키를 바로 반대로 눌러 보세요');
