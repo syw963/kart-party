@@ -559,15 +559,15 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
   if (k.flat > 0.004) k.group.scale.set(1 + 0.4 * k.flat, 1 - 0.87 * k.flat, 1 + 0.4 * k.flat); else if (k.flat) { k.flat = 0; k.group.scale.set(1, 1, 1); }
   k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
-  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기 (불꽃이 작게 튐)
+  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
-  if (drag && mh > 0.02 && mh < 6) k.lean = (k.lean || 0) + (-0.1 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.3, -1, 1) - (k.lean || 0)) * Math.min(1, (dt || 0.016) * 12); else if (!drag) k.lean = drift ? (flags & F.DRIFT_R ? -0.1 : 0.1) : 0; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로 기움
+  if (drag && mh > 0.02 && mh < 6) k.lean = (k.lean || 0) + (-0.17 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.3, -1, 1) - (k.lean || 0)) * Math.min(1, (dt || 0.016) * 12); else if (!drag) k.lean = drift ? (flags & F.DRIFT_R ? -0.1 : 0.1) : 0; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로, 드리프트보다 더 눕는 모습
   k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag ? k.lean : -steer * 0.03);
   k.flame.visible = !!boost;
   if (boost) { const s = (flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
   k.sparks[0].visible = k.sparks[1].visible = !!(drift || drag);
   if (drift) { const s = 0.7 + 0.6 * Math.abs(Math.sin(t * 0.045)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 1.3 - s * 0.5; }
-  else if (drag) { const s = 0.35 + 0.35 * Math.abs(Math.sin(t * 0.07)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 0.7 - s * 0.5; }
+  else if (drag) { const s = 1 + 0.5 * Math.abs(Math.sin(t * 0.07)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 1.9 - s * 0.6; }
   if (k.fx === 'rainbow') { const h = (t * 0.0004) % 1; k.fm.setHSL(h, 1, 0.6); k.sm.setHSL((h + 0.33) % 1, 1, 0.7); }
   if (k.ring) { // 상위 티어 꾸미기 (겉모습만)
     if (k.fx === 'rainbow') { const h = (t * 0.0004) % 1; k.ring.material.color.setHSL((h + 0.5) % 1, 1, 0.6); k.pillar.material.color.setHSL((h + 0.5) % 1, 1, 0.7); }
@@ -2519,6 +2519,7 @@ function frame(v) {
     if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail && me.railOn !== me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
     me.railOn = me.rail; // (컨베이어 위의 발판을 밟을 때는 다시 안 알림)
     if (me.ev & 128) { sfx('mini'); setText(els.toast, '슬립스트림!'); lapToastUntil = t + 1100; } // 앞차 뒤에 붙어서 가속이 걸림
+    if (me.ev & 16384) sfx('drag'); // 끌기가 걸림
     if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 부스터 버튼을 누르면 순간 부스터 (버튼이 '순간!'으로 반짝임)
     if (me.ev & 4096) { shake = Math.max(shake, 0.2); sfx('ib'); setText(els.toast, '순간 부스터!'); lapToastUntil = t + 900; }
     if (me.ev & 32768) { setText(els.toast, '조금 일찍! 차가 펴질 때 누르세요'); lapToastUntil = t + 1200; } // 아직 미끄러지는 중에 누름
@@ -2561,7 +2562,7 @@ function frame(v) {
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
   camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * 9));
-  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
+  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
   camFov += (70 + vk * 8 + camBoost * 14 + fly * Kart.clamp((sp - 50) / 80, 0, 1) * 9 - camFov) * (1 - Math.exp(-dt * 8));
@@ -2643,8 +2644,8 @@ function hud(t, now, sp) {
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
-  // 끌기가 얇아져서 곧 끊길 때 드리프트 쪽 방향키가 '톡톡'으로 반짝임 (오른쪽 드리프트면 ▶). 켜진 것은 조금 더 깊어져야 꺼짐: 깜빡이지 않게
-  const tapOn = mine && me.drag && me.dragT > 0.25 && me.steer * me.dd > -0.1 && me.slip * me.dd < (tapShown ? 0.33 : 0.3) ? me.dd : 0;
+  // 끌기가 곧 끊길 때 드리프트 쪽 방향키가 '톡톡'으로 반짝임 (오른쪽 드리프트면 ▶). 켜진 것은 조금 더 깊어져야 꺼짐: 깜빡이지 않게
+  const tapOn = mine && me.drag && me.steer * me.dd > -0.1 && me.dragL < (tapShown ? 0.38 : 0.34) ? me.dd : 0;
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
