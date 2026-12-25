@@ -382,7 +382,7 @@
   }
   function bend(T, c) {
     if (c.hi >= 0 && c.d > -T.hr[c.hi] - 2 && c.d < T.hl[c.hi] + 2 && !(T.layered && !Track.sameLevel(T, c.s, c.ly))) return (T.bend || bends(T, T.p2p))[c.hi];
-    const k = T.links.length ? Track.linkAt(T, c.x, c.z, lk, 2, c.ly) : -1; if (k < 0) return 0;
+    const k = T.links.length ? Track.linkAt(T, c.x, c.z, lk, 2, c.ly) : -1; if (k < 0) return T.drill ? 1 : 0; // (기술 연습장의 넓은 마당에서는 어디서 돌아도 굽이로 침)
     const L = T.links[k]; return (L.bend || bends(L, true))[lk.i];
   }
   // 드리프트를 새로 시작함: 돈 각을 처음부터 셈. 방금 반대쪽으로 돌았으면 그만큼(owe) 더 돌아야 함: 왔다 갔다 하기만 하면 0
@@ -1672,5 +1672,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, shove, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, leadOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, shove, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });

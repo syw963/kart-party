@@ -42,7 +42,7 @@ const Z = (key) => Drill.LIST.find((q) => q.key === key), won = (r) => !!(r.res 
   const st = Z('start'); for (const back of [9, 23, 37]) for (const [lv, dt] of [[2, 0], [0, 0]]) { const r = run(st, 0, Object.assign((c, inp, m) => demo(c, inp, m), { go: [lv, dt] }), (c) => { const p = Track.posAt(T, T.len - back, 0); c.x = p.x; c.z = p.z; c.yaw = p.yaw; }); if (!r.res || won(r) !== (lv === 2)) fail('출발 부스터: ' + back + 'm 뒤에서 출발하면 판정이 틀림 ' + (r.res ? r.res.why : '판정 없음')); }
 }
 { // '무한 부스터'를 켠 방: 게이지가 안 차도 누르면 성공
-  const at = [1754, 1890], r = run(Z('use'), 0, (c, inp, m) => { c.inf = 1; c.boosters = Kart.P.BOOSTERS_MAX; demo(c, inp, m); inp.boost = !!at.length && c.s >= at[0]; if (inp.boost) at.shift(); }); if (!won(r)) fail('무한 부스터: 부스터 바로 쓰기가 성공이 안 됨 ' + (r.res ? r.res.why : ''));
+  const at = [1745, 1870], r = run(Z('use'), 0, (c, inp, m) => { c.inf = 1; c.boosters = Kart.P.BOOSTERS_MAX; demo(c, inp, m); inp.boost = !!at.length && c.s >= at[0]; if (inp.boost) at.shift(); }); if (!won(r)) fail('무한 부스터: 부스터 바로 쓰기가 성공이 안 됨 ' + (r.res ? r.res.why : ''));
 }
 { // 지름길에 들어갔다가 뒤로 나와서 다시 들어가도 판정함
   let ph = 0; const r0 = {}, r = run(Z('cut'), 0, (c, inp, m) => { const v = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); demo(c, inp, m); if (!ph && r0.co && r0.co.a && r0.co.a.lin) ph = 1; if (ph === 1) { inp.steer = 0; inp.brake = true; if (c.s < 1035 && v < 0) ph = 2; } else inp.brake = false; }, null, (co) => { r0.co = co; }); if (!r.res) fail('지름길: 뒤로 나왔다 다시 들어가면 판정이 없음');

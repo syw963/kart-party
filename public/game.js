@@ -150,7 +150,7 @@ const CSS = `
 #game.edit .bBoost.ib::after { content: none; }
 #game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기가 얇아져서 곧 끊김: 드리프트 쪽 방향키를 톡 */
 #game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
-#game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
+#game .bL.tap::after, #game .bR.tap::after { content: '톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
 @keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
 /* 익시드: 버튼이 곧 게이지 (아래에서부터 차오름. 한 개가 다 차면 그 위로 둘째 것이 노랗게 차오르고, 아래 점 두 개가 모인 개수). 부스터 버튼 위. '순간!' 글자와 아이템전의 둘째 칸을 피한 자리 */
@@ -2578,7 +2578,7 @@ function frame(v) {
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
   const sliding = me.drift || me.dd; camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 펴지면 조금씩 예전 빠르기로
-  camYaw += Kart.wrap(yaw + (sliding ? 0 : slipV * 0.3) - camYaw) * (1 - Math.exp(-dt * camK));
+  camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * camK));
   const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
