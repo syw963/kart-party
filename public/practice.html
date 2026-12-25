@@ -184,16 +184,9 @@ window.__fs = (function () {
 })();
 </script>
 <script>
-// 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
-// 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
-window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['updates.js', 'track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
-</script>
-<script>
 // 업데이트 소식 (updates.js): 제목 옆에 ver를 보여 주고, 지난번에 본 뒤로 새로 올라온 것이 있으면 열 때 한 번 창으로 알려 줌. ver를 누르면 다시 볼 수 있음
 (function () {
-  var L = window.KartUpdates, KEY = 'kp-practice-ver'; if (!Array.isArray(L) || !L.length) return; // (못 받았으면 소식만 빼고 그대로 게임)
-  var $ = function (id) { return document.getElementById(id); }, news = $('news'), box = $('newsl'), chip = $('ver'), N = L.length, seen = 0;
+  var $ = function (id) { return document.getElementById(id); }, news = $('news'), box = $('newsl'), chip = $('ver'), KEY = 'kp-practice-ver', L = [], N = 0;
   var ver = function (i) { return 'ver 1.' + (N - i); }; // 줄 수가 곧 번호: 맨 위(i = 0)가 지금 판
   function add(to, tag, text) { var e = document.createElement(tag); e.textContent = text; to.appendChild(e); return e; }
   function item(i) {
@@ -211,12 +204,23 @@ document.write(['updates.js', 'track.js', 'kart.js', 'items.js', 'itemview.js', 
     news.hidden = true; $('lobby').inert = false; document.body.style.overflow = '';
     try { localStorage.setItem(KEY, String(N)); } catch (e) { /* 저장을 막아 둔 브라우저: 다음에 또 뜸 */ }
   }
-  add(chip, 'b', ver(0)); add(chip, 'span', '업데이트 소식'); chip.hidden = false; chip.onclick = function () { open(Math.min(3, N)); };
   $('newsok').onclick = close; news.onclick = function (e) { if (e.target === news) close(); };
   window.addEventListener('keydown', function (e) { if (news.hidden || $('lobby').hidden) return; e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); close(); } }, true); // 창이 떠 있을 때 Enter는 창만 닫음 (뒤의 '출발!'까지 안 감)
-  try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
-  if (seen < N) open(Math.min(seen ? N - seen : 3, 5, N)); // 처음 보는 기기는 최근 3개, 아니면 못 본 것만 (5개까지)
+  var js = document.createElement('script'); js.src = 'updates.js?v=' + Math.floor(Date.now() / 60000); // (게임 파일처럼 들어올 때마다 새것을. 못 받으면 소식만 빼고 그대로 게임)
+  js.onload = function () {
+    L = window.KartUpdates; if (!Array.isArray(L) || !L.length) return; N = L.length;
+    add(chip, 'b', ver(0)); add(chip, 'span', '업데이트 소식'); chip.hidden = false; chip.onclick = function () { open(Math.min(3, N)); };
+    var seen = 0; try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
+    if (seen < N && !$('lobby').hidden) open(Math.min(seen ? N - seen : 3, 5, N)); // 처음 보는 기기는 최근 3개, 아니면 못 본 것만 (5개까지). 이미 출발했으면 다음에 열 때
+  };
+  document.head.appendChild(js);
 })();
+</script>
+<script>
+// 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
+// 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
+window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
+document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
