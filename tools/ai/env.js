@@ -27,9 +27,9 @@ const REW = {
 const CELL = 40, BACK = [30, 320], ENT = 0.45, FARB = [230, 380]; // FARB: 지름길 입구 앞에서는 넷 가운데 셋을 이만큼 앞에서 (부스터를 쓸지 정하는 자리부터)
 const TABLE = (() => { try { return JSON.parse(require('fs').readFileSync(process.env.LINKS || path.join(__dirname, 'links.json'))); } catch (e) { return {}; } })();
 class Spots {
-  constructor(ids, w, more) { // more: { 코스: 배 } 그 코스의 자리를 더 자주
+  constructor(ids, w, more, skip) { // more: { 코스: 배 } 그 코스의 자리를 더 자주
     this.c = {}; this.more = more || {}; this.list = []; ids.forEach((id, q) => { const T = Track.build(id), parts = [[-1, T.len], ...T.links.map((L, k) => [k, L.len]).filter(([k]) => Brain.usable(T.links[k]) && Brain.pathOf(T, 1 << k, 0).mask)], M = this.c[id] = {};
-      for (const [k, len] of parts) { const n = Math.max(1, Math.ceil(len / CELL)); M[k] = { at: this.list.length, n }; for (let i = 0; i < n; i++) this.list.push({ id, k, s: (i + 0.5) * CELL, w: w[q], x: this.more[id] || 1, ent: k >= 0 && !i ? (pmod(T.links[k].sB - T.links[k].sA, T.len) - T.links[k].len < -50 ? 0.1 : 1) : 0, r: 0, n: 1 }); } });
+      for (const [k, len] of parts) { const n = Math.max(1, Math.ceil(len / CELL)); M[k] = { at: this.list.length, n }; for (let i = 0; i < n; i++) this.list.push({ id, k, s: (i + 0.5) * CELL, w: w[q], x: this.more[id] || 1, ent: k >= 0 && !i && !((skip && skip[id]) || []).includes(k) ? (pmod(T.links[k].sB - T.links[k].sA, T.len) - T.links[k].len < -50 ? 0.1 : 1) : 0, r: 0, n: 1 }); } });
     this.sum = new Float64Array(this.list.length); this.ent = this.list.filter((q) => q.ent); this.esum = new Float64Array(this.ent.length); this.t = 0;
   }
   note(id, k, s, r) { const g = this.c[id][k]; if (!g) return; const q = this.list[g.at + Math.min(g.n - 1, Math.max(0, Math.floor(s / CELL)))]; q.r = q.r * 0.9995 + r; q.n = q.n * 0.9995 + 1; } // (지나간 걸음마다의 벌. 오래된 것은 잊음)
@@ -53,7 +53,7 @@ class Race {
     const R = this.rnd, spot = this.spot = R() < (this.opt.focus || 0) ? this.opt.spots.pick(R) : null, T = this.T = Track.build(spot ? spot.id : this.pick());
     this.item = R() < 0.15 ? 1 : 0; this.inf = !this.item && R() < 0.06 ? 1 : 0; this.bump = R() < 0.92; this.tow = R() < 0.7; this.lead0 = R() < 0.35 ? R() * 350 : 0; // lead0: 이 판에 없는 앞차까지의 거리 (견인을 받으며 달리는 것도 배우게)
     this.gone = new Uint8Array(T.bananas.length); this.back = []; this.drops = [];
-    this.t0 = Math.floor(R() * 2e5); this.t = 0; this.left = 45 + R() * 60; this.links = linkBits(T); if (spot) { this.left = 14 + R() * 24; if (spot.ent) { this.left = 12 + R() * 10; this.bump = false; } } // (입구 앞 연습은 짧게, 서로 안 부딪히게: 잘 들어가는 법만 배우게)
+    this.t0 = Math.floor(R() * 2e5); this.t = 0; this.left = 45 + R() * 60; this.links = linkBits(T) & ~((this.opt.skip && this.opt.skip[T.id]) || []).reduce((a, k) => a | 1 << k, 0); if (spot) { this.left = 14 + R() * 24; if (spot.ent) { this.left = 12 + R() * 10; this.bump = false; } } // (입구 앞 연습은 짧게, 서로 안 부딪히게: 잘 들어가는 법만 배우게)
     this.grid = !spot && R() < 0.25; if (!this.grid) this.t = R() * 60; // (출발 자리에서 시작하지 않는 판은 경기 시계도 아무 때나)
     this.at = null; if (spot) { const s = spot.k < 0 ? spot.s : spot.ent ? T.links[spot.k].sA : T.links[spot.k].sA + pmod(T.links[spot.k].sB - T.links[spot.k].sA, T.len) * spot.s / T.links[spot.k].len; const B = spot.ent && R() < 0.75 ? FARB : BACK; this.at = s - B[0] - R() * (B[1] - B[0]) + 22; if (T.p2p) this.at = Math.max(30, this.at); this.at = pmod(this.at, T.len); }
     this.cars.length = 0; for (let k = 0; k < this.n; k++) this.cars.push(this.spawn(k, this.grid));
@@ -100,7 +100,7 @@ class Race {
       if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; }
     for (let s = 0; s < HOLD; s++) {
       T.now = this.t0 + this.t * 1000;
-      if (s % 4 === 0) for (const q of cars) Kart.wake(q.c, list, 4 * H);
+      if (s % 4 === 0) for (const q of cars) Kart.wake(q.c, this.spot && this.spot.ent ? [] : list, 4 * H); // (입구 앞 연습에서는 슬립스트림도 없음: 한데 모여 출발해서 모두 너무 빨라짐)
       for (const q of cars) {
         const c = q.c; c.inf = this.inf; const h0 = c.hit; Kart.step(c, q.inp, T);
         if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
@@ -146,9 +146,9 @@ class Race {
 }
 const hit = {};
 class Fleet {
-  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주, focus: 자주 틀리는 자리 앞에서 출발하는 판의 비율, table: { 코스: [갈림길 비트...] } links.json 대신 배울 때 탈 길, spot: { 코스: 배 } focus 가운데 그 코스를 더 자주, hold: { 코스: [갈림길] } 부스터를 아끼고 들어가야 하는 입구, pay: { 코스: 배 } 입구를 놓친 벌을 더 크게
+  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주, focus: 자주 틀리는 자리 앞에서 출발하는 판의 비율, table: { 코스: [갈림길 비트...] } links.json 대신 배울 때 탈 길, spot: { 코스: 배 } focus 가운데 그 코스를 더 자주, hold: { 코스: [갈림길] } 부스터를 아끼고 들어가야 하는 입구, pay: { 코스: 배 } 입구를 놓친 벌을 더 크게, skip: { 코스: [갈림길] } 들어가도 느려서 안 배울 갈림길
   constructor(layout, seed, opt) {
-    const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt); if (this.opt.course) { const only = this.opt.course.split(','); this.opt.ids = only; this.opt.w = only.map(() => 1); } if (this.opt.focus) this.opt.spots = new Spots(this.opt.ids, this.opt.w, this.opt.spot);
+    const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt); if (this.opt.course) { const only = this.opt.course.split(','); this.opt.ids = only; this.opt.w = only.map(() => 1); } if (this.opt.focus) this.opt.spots = new Spots(this.opt.ids, this.opt.w, this.opt.spot, this.opt.skip);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
   clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }
