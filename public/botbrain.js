@@ -325,7 +325,8 @@
     if (c.edge > -9) { const a = (c.edX * cy - c.edZ * sy) * m, b = c.edX * sy + c.edZ * cy; out[o++] = c.hang === 1 ? 1 : 0; out[o++] = c.hang === 2 ? 1 : 0; out[o++] = c.hang === 3 ? 1 : 0; out[o++] = clamp(c.edge + 1.2, 0, 3); out[o++] = a; out[o++] = b; out[o++] = c.tip / P.TIP_MAX; out[o++] = clamp((c.tvX * c.edX + c.tvZ * c.edZ) / 2, -2, 2); }
     else for (let e = 0; e < 8; e++) out[o++] = 0;
     // 끌기: 지금의 깊이 · 얇아서 최고 속도가 오르는 정도 · 지금 드리프트를 놓으면 끌기로 얼마나 잘 이어지는지 · 끌기가 되는 빠르기까지 (kart.js DRAG_*)
-    { const vf = c.vx * sy + c.vz * cy, e = c.drag ? c.slip * c.dd : 0; out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = c.drift && vf > P.DRAG_V0 && c.slip * c.drift > P.DRAG_CUT ? clamp((P.DRAG_MAX - c.slip * c.drift) / 0.4, 0, 1) : 0; out[o++] = clamp((vf - P.DRAG_V0) / 6, -1.5, 1.5); }
+    { const e = c.drag ? c.slip * c.dd : 0, on = P.IB_V * K.v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON, a = c.slip * c.drift;
+      out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = c.drift && sp > on && a > P.DRAG_CUT ? clamp((P.DRAG_MAX - a) / 0.4, 0, 1) : 0; out[o++] = clamp((sp - on) / 4, -1.5, 1.5); }
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
