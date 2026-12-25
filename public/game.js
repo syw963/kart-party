@@ -503,7 +503,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
     c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; c.strokeText(name, nx, 34); c.fillStyle = '#fff'; c.fillText(name, nx, 34);
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; g.add(label);
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; label.renderOrder = 5; /* (라인 연습의 화살표보다 위에) */ g.add(label);
   }
   return { group: g, body, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
 }
@@ -2037,8 +2037,10 @@ function initRenderer() {
   makeSpeedFx(); makeFleet();
   if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, watch: () => watching, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
     send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto });
+  if (window.LineView && !castEl) line = window.LineView.make({ THREE, Track, scene, camera, root, layer: LINE });
 }
 const itemOn = () => !!(items && items.on);
+const LINE = 1; let line = null; // 라인 연습 (lineview.js, 혼자 연습에만 있음): 가장 빠른 봇이 달린 길을 바닥 화살표로. LINE: 앞 화면 카메라만 보는 층(layers) 번호 (뒷거울에는 안 나오게)
 
 // ---------- 조작 ----------
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
@@ -2211,6 +2213,7 @@ function bindInput() {
     else if (c === 'Space' || c === 'KeyX' || c === 'ControlLeft') { if (down && !e.repeat) boostPress(); }
     else if (c === 'KeyV' || c === 'KeyE') { if (down && !e.repeat) exceedPress(); }
     else if (c === 'KeyC') { if (down && !e.repeat && itemOn()) items.press(1); }
+    else if (c === 'KeyL') { if (down && !e.repeat && line) line.toggle(); }
     else if (c === 'KeyR') { if (down && !e.repeat) doReset(); }
     else if (c === 'KeyF') { if (down && !e.repeat && window.__fs) window.__fs.toggle(); }
     else if (c === 'KeyM') { if (down && !e.repeat && Sfx) Sfx.setMuted(!Sfx.muted()); }
@@ -2502,6 +2505,7 @@ function frame(v) {
 
   hud(t, now, sp);
   if (itemOn()) items.frame(t, dt, camera);
+  if (line) line.frame(me, t, now - goAt);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
   if (brewing && goAt - now > 1200) return; // 막 짓고 출발한 코스: 미리 그려 보기가 끝날 때까지 하늘색 바탕에 숫자만 셈 (지금 그리면 셰이더 · 그림을 한 번에 다 보내느라 화면이 멈춤)
   drawFleet(); if (campus) campus.tick(camera);
@@ -2512,6 +2516,7 @@ function frame(v) {
 // 주행 화면 ↔ 중계 · 다시 보기 (그림은 아래 stage, 무엇을 볼지는 cast.js). 보는 동안에는 내 차도 다른 차들과 똑같이 받은 소식으로 그림
 function setWatch(v) {
   if (watching === v) return; watching = v; root.classList.toggle('watch', v);
+  if (line) line.cover(v);
   if (v) { releaseAll(); rearOn = false; rearUntil = 0; els.rear.classList.remove('on'); speedFx.obj.visible = false; if (Sfx) Sfx.engineStop(); }
   else {
     cast.leave(); camera.clearViewOffset(); camera.near = 0.3; camera.up.set(0, 1, 0); camera.fov = camFov; camera.updateProjectionMatrix();
@@ -2663,6 +2668,7 @@ function applyGrid(m) {
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   if (drill) { drill.close(); drill = null; } if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx }); // (구경 중에는 봇이 몰아서 카드가 없음)
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
+  if (line) line.start(T, !!(api.line && api.line()) && !m.item && !T.drill, lite);
   resultOn(false);
 }
 export function onMessage(m) {
@@ -2853,7 +2859,7 @@ export function start(a) {
 }
 export function stop() {
   running = false; setWatch(false); if (drill) { drill.close(); drill = null; } if (Sfx) Sfx.engineStop();
-  clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false;
+  clearTimeout(pingTimer); cancelAnimationFrame(raf); releaseAll(); fsTried = false; if (line) line.stop();
   if (job || late) { clearTimeout(jobTimer); jobTimer = setTimeout(pump, 0); } else if (T && T.theme && T.theme.campus && window.Campus && !campus) worldKey = warmed = ''; // 남은 준비는 대기실에서 마저. 캠퍼스를 끝내 못 받았으면 다음에 다시
   for (const [id, o] of others) { disposeKart(o.kart); others.delete(id); }
   me = null;
@@ -2888,6 +2894,7 @@ export const stage = {
   },
 };
 // 테스트용
+export function lineState() { return line && line.state(); }
 // 말린 길 어귀에서 얼마나 들어와 있는지(m). 카메라를 어귀에서 평평한 길의 것과 섞어서, 드나들 때 화면이 툭 꺾이지 않게 함
 function warpDepth(o) {
   let E = T.wpIn;

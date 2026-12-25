@@ -117,6 +117,7 @@
     <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
     <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
       <button class="opt" id="lv">보통</button></div>
+    <div class="row nota"><label>라인 연습</label><button class="opt" id="line">끔</button><span id="lineinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
     <div class="row"><label>카트 성능</label><div id="kts"></div></div>
     <div id="ktstat"></div><div id="ktdesc"></div>
     <div class="row"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
@@ -225,6 +226,7 @@ window.__fs = (function () {
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
 document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
+<script>document.write('<script src="lineview.js' + window.__kpV + '"><\/script>'); /* 라인 연습 (혼자 연습에만 있음) */</script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
@@ -275,12 +277,23 @@ function renderLobby() {
   $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('lite').textContent = S.lite ? '가볍게' : '보통'; $('lite').classList.toggle('sel', !!S.lite);
+  renderLine(T0, item);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban);
   clearTimeout(mapTimer); drawMap(Track.buildSteps(S.track));
   const bk = Kart.TYPES[bestK[S.track]];
   $('rec').textContent = T0.drill ? '순위도 끝도 없이 달려요. 왼쪽 카드에서 구역을 고르고, 시범을 보고 따라 해 보세요' : best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
   prep();
 }
+// 라인 연습: 가장 빠른 봇이 달린 길을 바닥 화살표로 보여 줌 (lineview.js). 스피드전에서만 (아이템전은 부스터를 쓰는 법이 다르고, 연습장에는 안내선이 따로 있음)
+const LV = window.LineView, lineOn = () => !!S.line && !!LV && !S.item && !S.ta && !Track.meta(S.track).drill;
+function renderLine(T0, item) {
+  const no = T0.drill ? '연습장에는 구역마다 안내선이 따로 있어요' : item ? '스피드전에서만 나와요' : '', on = lineOn(), ms = LV ? LV.timeOf(S.track) : 0;
+  $('line').textContent = on ? '켬' : '끔'; $('line').classList.toggle('sel', on); $('line').disabled = !!no || !LV;
+  $('lineinfo').innerHTML = no || '가장 빠른 봇이 달린 길을 바닥에 화살표로 보여 줘요. 달리는 중에는 왼쪽 위 단추나 L 키로 끄고 켜요. ' + (LV ? LV.LOOKS.map((q) => `<b style="color:${q.color};white-space:nowrap">${q.icon} ${q.name}</b>`).join(' · ') : '') + (on && ms ? ` <span style="white-space:nowrap">(봇은 ${T0.p2p ? '완주에' : '한 바퀴에'} ${LV.clock(ms)})</span>` : '');
+  if (on && !ms) LV.load().then(() => { if (phase === 'lobby' && lineOn() && LV.timeOf(S.track)) renderLine(Track.meta(S.track), false); }).catch(() => { /* 못 받으면 출발할 때 다시 */ });
+}
+$('line').onclick = () => { S.line = !S.line; save(); };
+document.addEventListener('keydown', (e) => { if (e.code === 'Enter' && phase === 'lobby' && e.target instanceof HTMLButtonElement) e.preventDefault(); }, true); // (대기실의 Enter는 '출발': 방금 누른 단추까지 같이 눌려서 설정이 도로 바뀌지 않게)
 // 고른 코스의 그림 · 바나나 단추: 코스 모양을 다 계산해야 나오므로, 단추를 누른 것이 바로 보이게 7ms씩 나눠서 계산한 뒤에 그림 (이미 계산한 코스는 바로)
 let mapTimer = 0;
 function drawMap(it) {
@@ -351,7 +364,7 @@ let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false, IG = null, itemEv = []; // IG: 아이템전이면 이번 판의 아이템 상태 (items.js), itemEv: 주행 화면에 아직 안 알려 준 아이템 소식
 const pub = (p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin | 0, pet: p.pet | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
 const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, drill: T.drill, laps, settings: { bump: S.bump, inf: false, ban: S.ban, tow: S.tow, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
-const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, lite: () => !!S.lite };
+const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] }), grid: () => lastGrid, send: onClient, lite: () => !!S.lite, line: lineOn };
 const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
