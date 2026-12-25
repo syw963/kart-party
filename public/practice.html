@@ -186,7 +186,7 @@ window.__fs = (function () {
 <script>
 // 업데이트 소식 (updates.js): 제목 옆에 ver를 보여 주고, 지난번에 본 뒤로 새로 올라온 것이 있으면 열 때 한 번 창으로 알려 줌. ver를 누르면 다시 볼 수 있음
 (function () {
-  var $ = function (id) { return document.getElementById(id); }, news = $('news'), box = $('newsl'), chip = $('ver'), KEY = 'kp-practice-ver', L = [], N = 0;
+  var $ = function (id) { return document.getElementById(id); }, news = $('news'), box = $('newsl'), chip = $('ver'), KEY = 'kp-practice-ver', L = [], N = 0, seen = 0;
   var ver = function (i) { return 'ver 1.' + (N - i); }; // 줄 수가 곧 번호: 맨 위(i = 0)가 지금 판
   function add(to, tag, text) { var e = document.createElement(tag); e.textContent = text; to.appendChild(e); return e; }
   function item(i) {
@@ -202,7 +202,7 @@ window.__fs = (function () {
   }
   function close() {
     news.hidden = true; $('lobby').inert = false; document.body.style.overflow = '';
-    try { localStorage.setItem(KEY, String(N)); } catch (e) { /* 저장을 막아 둔 브라우저: 다음에 또 뜸 */ }
+    try { localStorage.setItem(KEY, String(seen = Math.max(seen, N))); } catch (e) { /* 저장을 막아 둔 브라우저: 다음에 또 뜸 */ }
   }
   $('newsok').onclick = close; news.onclick = function (e) { if (e.target === news) close(); };
   window.addEventListener('keydown', function (e) { if (news.hidden || $('lobby').hidden) return; e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'BUTTON')) { e.preventDefault(); close(); } }, true); // 창이 떠 있을 때 Enter는 창만 닫음 (뒤의 '출발!'까지 안 감)
@@ -210,7 +210,7 @@ window.__fs = (function () {
   js.onload = function () {
     L = window.KartUpdates; if (!Array.isArray(L) || !L.length) return; N = L.length;
     add(chip, 'b', ver(0)); add(chip, 'span', '업데이트 소식'); chip.hidden = false; chip.onclick = function () { open(Math.min(3, N)); };
-    var seen = 0; try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
+    try { seen = +localStorage.getItem(KEY) || 0; } catch (e) { /* 위와 같음 */ }
     if (seen < N && !$('lobby').hidden) open(Math.min(seen ? N - seen : 3, 5, N)); // 처음 보는 기기는 최근 3개, 아니면 못 본 것만 (5개까지). 이미 출발했으면 다음에 열 때
   };
   document.head.appendChild(js);
