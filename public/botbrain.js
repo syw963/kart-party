@@ -241,7 +241,7 @@
   // ---------- 보는 것 ----------
   const LOOK = [2, 5, 9, 14, 20, 27, 35, 44, 54, 66, 80, 96, 115, 140], NL = LOOK.length, FLAG = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12], NF = FLAG.length, NC = 4, NH = 4;
   const FAR = [170, 205, 245, 290, 340]; // 더 먼 앞길: 부스터를 지금 쓸지 아낄지는 그것이 끝날 때쯤(2.8초, 120m 뒤)의 길이 정함
-  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16;
+  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16 + 6;
   const TRV = [0, 1, 2, 3, 4, 5, 0, 6, 0, 7, 0, 8, 0, 0], trv = new Float32Array(16); // TRV: LOOK 가운데 가는 방향에서도 볼 것 (5 · 9 · 14 · 20 · 27 · 44 · 66 · 96m)
   const cz = new Float64Array(NC * 7), hz = new Float64Array(NH * 7);
   function insert(B, n, w, key, a, b, c, d, e, f) { // 가까운 것 n개만 (w칸짜리 줄, 첫 칸 = 거리)
@@ -304,7 +304,7 @@
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = (c.drift || c.dd) && c.sT >= P.SLIDE_T ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
     out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
-    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (0 넷: 예전 톡톡이의 것. 자리만 남김)
+    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = c.drift || c.dd ? Math.min(1.5, c.mt) : 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (mt: 드리프트 버튼을 누른 뒤 지난 시간. 0 셋: 예전 톡톡이의 것. 자리만 남김)
     out[o++] = c.air ? 1 : 0; out[o++] = clamp((c.y - c.ly) / 4, -2, 3); out[o++] = clamp(c.vy / 10, -3, 3); out[o++] = Math.max(0, c.slipT); out[o++] = c.slipC; out[o++] = c.icy ? 1 - c.icy : 0; out[o++] = c.ct > 0 ? 1 : 0;
     out[o++] = c.spinT > 0 ? 1 : 0; out[o++] = Math.min(2, Math.max(0, c.banT)); out[o++] = c.ghostT > 0 ? 1 : 0; out[o++] = c.rail ? 1 : 0; out[o++] = T.item ? 1 : 0;
     out[o++] = (K.v - 1) * 30; out[o++] = (K.acc - 1) * 2; out[o++] = (K.turn - 1) * 5; out[o++] = (K.gauge - 1) * 5; out[o++] = (K.mass - 1); out[o++] = (c.tow || 0) / 2; out[o++] = (c.towA || 0);
@@ -329,12 +329,15 @@
     // 길 가장자리(벽 없는 쪽)에 걸친 정도: 바깥 바퀴가 나감 · 넘어가는 중 · 바퀴가 안 닿음, 무게중심이 나간 거리, 바깥 방향(차에서 본 옆 · 앞), 기운 각과 그 빠르기 (kart.js edgeStep)
     if (c.edge > -9) { const a = (c.edX * cy - c.edZ * sy) * m, b = c.edX * sy + c.edZ * cy; out[o++] = c.hang === 1 ? 1 : 0; out[o++] = c.hang === 2 ? 1 : 0; out[o++] = c.hang === 3 ? 1 : 0; out[o++] = clamp(c.edge + 1.2, 0, 3); out[o++] = a; out[o++] = b; out[o++] = c.tip / P.TIP_MAX; out[o++] = clamp((c.tvX * c.edX + c.tvZ * c.edZ) / 2, -2, 2); }
     else for (let e = 0; e < 8; e++) out[o++] = 0;
-    // 미끄러짐: 누운 각(미끄러지는 쪽이 +) · 눕는 빠르기 · 가는 방향이 도는 빠르기 · 손을 떼도 이어지는 각까지 · 저절로 펴지는 각까지 (kart.js LEAN_* · SLIDE_*)
+    // 미끄러짐: 누운 각(미끄러지는 쪽이 +) · 눕는 빠르기 · 가는 방향이 도는 빠르기 · 손을 떼도 이어지는 각까지 · 저절로 펴지는 각까지 (kart.js SLIDE_*)
     const sd = c.drift || c.dd, lean = sd ? c.slip * sd : 0;
-    out[o++] = clamp(lean, -1.5, 1.5); out[o++] = c.lw * m / 3; out[o++] = c.pw * m / 2; out[o++] = sd ? clamp((lean - P.SLIDE_ON) * 4, -1, 1) : 0; out[o++] = sd ? clamp((lean - P.SLIDE_END) * 4, -1, 1) : 0;
+    out[o++] = clamp(lean, -1.5, 1.5); out[o++] = sd ? (-c.w - c.pw) * m / 3 : 0; out[o++] = c.pw * m / 2; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_ON) * 4, -1, 1) : 0; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_OFF) * 4, -1, 1) : 0;
     // 드리프트 보상의 몫(굽이이거나 가는 방향을 많이 돌려야 붙음): 지금 몫 · 돈 각 · 순간 가속과 순간 부스터의 세기 · 아직 덜 받은 게이지 · 이 자리와 30m 앞이 굽이인지 (kart.js PAY_* · bend)
     { const s = c.drift || c.dd, B = p.bend || (p.bend = bends(p)); out[o++] = s ? c.pay : 0; out[o++] = clamp((c.turn * (s || m) - (s ? c.owe : 0)) / P.PAY1, -2, 2); out[o++] = c.miniT > 0 ? c.mk : 0; out[o++] = c.ibs > 0 ? c.is : 0; out[o++] = s ? Math.min(2, (c.raw - c.low) * (1 - c.pay) * 4) : 0; out[o++] = B[A.i]; out[o++] = B[(A.i + 10) % N]; }
-    out[o++] = sd ? Math.min(2, c.sT) : 0; out[o++] = c.gauge >= 1 ? 1 : 0; out[o++] = Math.sin(wrap(fr - p.yaw[A.i])) * m; out[o++] = Math.cos(fr - p.yaw[A.i]); out[o++] = 0; for (let k = 0; k < 16; k++) out[o++] = trv[k]; // 미끄러지기 시작한 지 · 찬 게이지가 차가 펴지기를 기다리는 중 · 가는 방향과 길의 방향
+    out[o++] = sd ? Math.min(2, c.sT) : 0; out[o++] = c.gauge >= 1 ? 1 : 0; out[o++] = Math.sin(wrap(fr - p.yaw[A.i])) * m; out[o++] = Math.cos(fr - p.yaw[A.i]); out[o++] = sd ? c.pk : 0; for (let k = 0; k < 16; k++) out[o++] = trv[k];
+    // 지금 두 손을 떼면 미끄러짐이 끝날 때 어디에 어느 쪽을 보고 있을지: 그때 차 머리와 길의 방향, 양쪽 벽까지, 달릴 줄에서 벗어난 정도, 그때까지 가는 거리 (kart.js leadOf)
+    { const L = Kart.leadOf(c, sp); let q = A.i, r = A.a + L.len; while (q !== p.brk && r > p.cs[q + 1] - p.cs[q]) { r -= p.cs[q + 1] - p.cs[q]; if (++q === N) q = 0; }
+      const d = (L.x - p.x[q]) * p.nx[q] + (L.z - p.z[q]) * p.nz[q], a = wrap(L.yaw - p.yaw[q]) * m; out[o++] = Math.sin(a); out[o++] = Math.cos(a); out[o++] = clamp((m > 0 ? p.hi[q] - d : d - p.lo[q]) / 6, -3, 3); out[o++] = clamp((m > 0 ? d - p.lo[q] : p.hi[q] - d) / 6, -3, 3); out[o++] = clamp((d - p.d[q]) * m / 6, -3, 3); out[o++] = L.len / 50; } // 미끄러지기 시작한 지 · 찬 게이지가 차가 펴지기를 기다리는 중 · 가는 방향과 길의 방향
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
