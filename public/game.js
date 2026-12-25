@@ -2505,7 +2505,7 @@ function frame(v) {
 
   hud(t, now, sp);
   if (itemOn()) items.frame(t, dt, camera);
-  if (line) line.frame(me, t, now - goAt);
+  if (line) line.frame(me, t, now - goAt, ps, lapsTotal);
   if (t - mapAt >= (lite ? 45 : 30)) { mapAt = t; drawMap(x, z, yaw); } // 미니맵은 초당 30번 (가벼운 그래픽 20번)
   if (brewing && goAt - now > 1200) return; // 막 짓고 출발한 코스: 미리 그려 보기가 끝날 때까지 하늘색 바탕에 숫자만 셈 (지금 그리면 셰이더 · 그림을 한 번에 다 보내느라 화면이 멈춤)
   drawFleet(); if (campus) campus.tick(camera);

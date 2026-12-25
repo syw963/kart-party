@@ -1,5 +1,5 @@
 // 라인 연습(가장 빠른 봇이 달린 길을 바닥 화살표로, public/lineview.js · public/lines.json) 검사 (15초쯤)
-//   node tools/line-check.js [사진 폴더]      코스마다 라인이 있고 길 위에 있는지 + 진짜 브라우저에서 켜고 끄기 · 겹침 · 따라가기 (사진 폴더를 적으면 사진도)
+//   node tools/line-check.js [사진 폴더]      코스마다 라인이 있고 길 위에 있는지 + 진짜 브라우저에서 켜고 끄기 · 겹침 · 따라가기 · 지금 바퀴의 라인만 보이는지 (사진 폴더를 적으면 사진도)
 //   node tools/line-check.js text             라인 파일만 (1초. 코스를 고친 뒤 '다시 뽑을 코스'를 볼 때)
 'use strict';
 const fs = require('fs'), path = require('path'), Track = require('../public/track.js'), LV = require('../public/lineview.js');
@@ -34,7 +34,7 @@ if (TEXT) { console.log(bad ? '틀림 ' + bad : '모두 맞음'); process.exit(b
 const B = require('./browser.js'), SIZES = [['가로 폰', 844, 390], ['작은 폰', 667, 375], ['세로로 든 폰', 390, 844], ['컴퓨터', 1280, 720]];
 async function check([name, w, h], full) {
   const page = await B.open({ w, h, dsf: DIR ? 2 : 1 }), say = (m, c, x) => ok(name + ': ' + m, c, x), adv = (ms) => page.evaluate((ms) => { for (let k = 0; k < ms; k += 16.7) window.__adv(16.7); }, ms);
-  const st = () => page.evaluate(() => { const d = window.__game.debug(), q = window.__game.lineState(); return { on: q.on, shown: q.shown, n: q.n, at: q.at, far: q.far, main: q.main, wing: q.wing, box: getComputedStyle(document.querySelector('#game .line')).display !== 'none', lgd: getComputedStyle(document.querySelector('#game .line .lgd')).display !== 'none', text: document.querySelector('#game .line .lon span').textContent, run: d.running }; });
+  const st = () => page.evaluate(() => { const d = window.__game.debug(), q = window.__game.lineState(); return { on: q.on, shown: q.shown, n: q.n, at: q.at, far: q.far, main: q.main, box: getComputedStyle(document.querySelector('#game .line')).display !== 'none', lgd: getComputedStyle(document.querySelector('#game .line .lgd')).display !== 'none', text: document.querySelector('#game .line .lon span').textContent, run: d.running }; });
   const race = (o) => page.evaluate((o) => { Object.assign(window.__practice.S, { track: 'blue', bots: 0, laps: 9, item: false, line: true, lite: false }, o); window.__practice.watch(!!o.watch); window.__practice.start(); const R = window.__game.debug().renderer; if (!window.__R) { window.__R = R.render.bind(R); R.render = () => {}; } }, o || {});
   const shot = async (n) => { if (DIR) { await page.evaluate(() => { const R = window.__game.debug().renderer, off = R.render; R.render = window.__R; window.__adv(16.7); R.render = off; }); await page.screenshot({ path: path.join(DIR, `line-${w}x${h}-${n}.png`) }); } };
   // 대기실: 단추로 켬
@@ -51,7 +51,7 @@ async function check([name, w, h], full) {
   const ride = (from, to) => page.evaluate(([from, to]) => { const g = window.__game, L = g.lineState().L, seen = []; for (let i = from; i < to; i++) { const k = (i + L.n) % L.n, j = (k + 1) % L.n, m = g.debug().me, yaw = Math.atan2(L.x[j] - L.x[k], L.z[j] - L.z[k]); m.x = L.x[k]; m.z = L.z[k]; m.y = L.y[k]; m.yaw = yaw; m.vx = m.vz = 0; window.__adv(16.7); seen.push(Math.abs(g.lineState().at - k) <= 1 || Math.abs(g.lineState().at - k) >= L.n - 1); } return { n: seen.length, ok: seen.filter(Boolean).length }; }, [from, to]);
   await adv(2600); const r = await ride(-3, full ? s.n + 5 : 40); say('라인을 따라가면 화살표도 따라옴', r.ok === r.n, r); await adv(9000); s = await st(); say('조금 달리면 색 설명은 접힘', !s.lgd && s.box && s.text === '라인 켬', s); await shot('drive');
   const tap = () => page.evaluate(() => document.querySelector('#game .line .lon').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))), key = (c) => page.evaluate((c) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: c, key: c })); }, c);
-  await tap(); await adv(50); s = await st(); say('단추를 누르면 라인이 꺼짐', !s.main && !s.wing && s.text === '라인 끔', s); await key('KeyL'); await adv(50); s = await st(); say('L 키로 다시 켜짐', s.main > 15 && s.text === '라인 켬', s);
+  await tap(); await adv(50); s = await st(); say('단추를 누르면 라인이 꺼짐', !s.main && s.text === '라인 끔', s); await key('KeyL'); await adv(50); s = await st(); say('L 키로 다시 켜짐', s.main > 15 && s.text === '라인 켬', s);
   if (full) {
     const lay = await page.evaluate(() => { const d = window.__game.debug(), m = d.scene.getObjectByName('line'), cam = d.camera; return { front: cam.layers.test(m.layers), plain: m.layers.mask & 1 }; }); say('뒷거울에는 안 나옴', lay.front && !lay.plain, lay);
     await page.evaluate(() => window.__practice.lobby()); await page.evaluate(() => { document.getElementById('btnedit').click(); for (const e of ['flip', 'done']) document.querySelector(`#game .editbar b[data-e="${e}"]`).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true })); });
@@ -63,7 +63,15 @@ async function check([name, w, h], full) {
     await race({ line: false }); await adv(3000); s = await st(); say('끄고 출발하면 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
     await race({ item: true }); await adv(3000); s = await st(); say('아이템전에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
     await race({ track: 'drill' }); await adv(3000); s = await st(); say('기술 연습장에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
-    await race({ watch: true, bots: 1 }); await adv(9000); s = await st(); say('봇 주행 구경에서도 보임', s.main > 15 && s.at >= 0, s); await page.evaluate(() => window.__practice.lobby());
+    await race({ watch: true, bots: 1, laps: 2 }); await adv(9000); s = await st(); say('봇 주행 구경에서도 보임', s.main > 15 && s.at >= 0, s);
+    // 봇이 2바퀴를 끝까지 달리는 동안 매 화면: 그려진 화살표가 모두 한 바퀴 안에서 이어지고(지난 · 다음 바퀴 것이 안 섞임), 내 차 앞에 끊기지 않고 있고, 다 달리면 사라짐
+    await page.evaluate(() => window.__practice.lobby()); await race({ watch: true, bots: 1, laps: 2 }); const lap = { mix: [], gone: [], laps: 0, end: null };
+    for (let q = 0; q < 30 && !lap.end; q++) { const r = await page.evaluate(() => { const g = window.__game, mix = [], gone = []; let laps = 0, end = null; for (let k = 0; k < 240 && !end; k++) { window.__adv(16.7); const s = g.lineState(), d = g.debug(), L = s.L, m = d.scene.getObjectByName('line'), e = m.instanceMatrix.array, lo = Math.max(0, s.from - 1), hi = Math.min(L.n - 1, s.from + 23), now = [d.ps.lap, d.ps.next, s.at, s.from, s.main]; laps = Math.max(laps, d.ps.lap);
+        if (d.ps.lap >= 2) { window.__adv(50); end = { left: g.lineState().main, finished: g.debug().finished }; break; }
+        if (s.main !== hi - lo + 1 || (d.ps.lap < 0 && s.from > 0) || (d.ps.next === 0 && d.ps.lap >= 0 && s.from < L.n / 2)) mix.push(now); if (!s.main) gone.push(now);
+        for (let i = 0; i < s.main; i++) if (Math.hypot(e[i * 16 + 12] - L.x[lo + i], e[i * 16 + 14] - L.z[lo + i]) > 1) { mix.push(now); break; }
+        const all = []; d.scene.traverse((q) => { if (/^line/.test(q.name) && q.isInstancedMesh && q.visible) all.push(q.count); }); if (all.length > 1 || (all[0] || 0) !== s.main) mix.push(['여러 줄', ...all]); } return { mix, gone, laps, end }; }); lap.mix.push(...r.mix); lap.gone.push(...r.gone); lap.laps = Math.max(lap.laps, r.laps); lap.end = r.end; }
+    say('지금 바퀴의 라인 한 줄만 보임 (결승선에서 끊기고, 선을 넘으면 다음 바퀴 것)', lap.end && lap.laps >= 1 && !lap.mix.length && !lap.gone.length, { ...lap, mix: lap.mix.slice(0, 3), gone: lap.gone.slice(0, 3) }); say('다 달리면 라인이 사라짐', lap.end && lap.end.finished && !lap.end.left, lap.end); await page.evaluate(() => window.__practice.lobby());
     await page.evaluate(() => { const T = window.Track.build('snow'); T.len += 1; }); await race({ track: 'snow' }); await adv(3000); s = await st(); say('코스 모양이 바뀌었으면 틀린 라인 대신 알려 줌', !s.main && s.box && /없어요/.test(s.text), s);
   }
   const errs = page.errors.filter((e) => !/GPU stall|라인을 뽑은 뒤에/.test(e)); say('오류 없음', !errs.length, errs.slice(0, 3)); await page.context().close();
