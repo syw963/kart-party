@@ -11,7 +11,7 @@ const FILES = [
   'lineview.js', 'lines.json', // 라인 연습 (lines.json은 켰을 때만 받지만, 인터넷이 없어도 되게 같이 넣어 둠)
   'practice.html', 'gate.html', 'gate.js', 'gate-config.js',
   'game.js', 'cast.js', 'kart.js', 'botnet.js', 'botbrain.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
-  'skillbook.js', 'book/book.json', ...['start', 'zig', 'flip', 'use', 'stack', 'brake', 'ex', 'cut'].map((k) => 'book/' + k + '.jpg'), // 카트 기술집 (영상 .mp4는 저장하지 않음: 인터넷이 될 때만)
+  'skillbook.js', 'book/book.json', ...['start', 'flip', 'use', 'stack', 'brake', 'ex', 'cut'].map((k) => 'book/' + k + '.jpg'), // 카트 기술집 (영상 .mp4는 저장하지 않음: 인터넷이 될 때만)
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'updates.js', 'attack.js', 'attackmode.js', 'records.js', 'record-config.js',
 ];

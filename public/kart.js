@@ -82,7 +82,9 @@
     DRAG_LOSS: 0.1,      // 얇은 끌기가 미끄러지며 잃는 속도 (드리프트의 이 비율)
     DRAG_DEEP_LOSS: 1.5, // 깊은 끌기가 잃는 속도 (드리프트의 이 비율)
     DRAG_VUP: 3,         // (m/s, 화면의 약 20km/h)
-    DRAG_GAUGE: 0.6,     // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율)
+    DRAG_GAUGE: 1,       // 끌기 중 게이지가 차는 빠르기 (드리프트의 이 비율). 카러플처럼 빠를수록 많이 차고(아래), 너무 얇으면 천천히 차고, 오래 끌어도 줄지 않음 → 부스터 하나가 켜져 있는 동안 끌기를 이으면 다음 부스터 하나가 참
+    DRAG_GAUGE_V: 44,    // 이만큼 빠르면(화면의 약 280km/h) 그대로, 느리면 그 비율의 제곱만큼 (190km/h면 절반이 안 됨), 더 빠르면 1.2배까지
+    DRAG_GAUGE_A: 0.45,  // 이만큼(sin. 약 27도) 벌어지면 다 차고, 얇으면 그 비율만큼 (10도면 0.4)
     IB_SLIP: 0.25,       // 순간 부스터: 드리프트를 놓은 뒤 미끄러지는 각이 이보다 작아지면(차가 펴지면) 누를 때가 열림 (rad). 끌기를 하면 끌기가 끝날 때
     IB_WIN: 0.45,        // 그때부터 이 시간 안에 부스터 버튼을 누르면 순간 부스터 (부스터 개수는 그대로). 차가 펴지기 전에 누르면 이번 것은 놓침 (초)
     IB_T: 0.6,           // 순간 부스터 지속 시간
@@ -721,7 +723,7 @@
       else c.turn = clamp(c.turn, -P.PAY_BACK, P.PAY_BACK) * (1 - h / P.PAY_T);
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
       if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
-        const g = P.GAUGE_RATE * K.gauge * (drag ? P.DRAG_GAUGE : 1) * Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)) * h;
+        const g = P.GAUGE_RATE * K.gauge * h * (drag ? P.DRAG_GAUGE * Math.min(1, Math.abs(Math.sin(sl)) / P.DRAG_GAUGE_A) * Math.min(1.2, sp * sp / (P.DRAG_GAUGE_V * P.DRAG_GAUGE_V)) : Math.min(1, Math.abs(Math.sin(sl)) / 0.3) * Math.min(1, sp / (0.7 * P.VMAX)));
         c.raw += g; c.low += g * (c.boostT > 0 || c.padT > 0 ? P.GAUGE_ZB : P.GAUGE_Z); const add = c.low + (c.raw - c.low) * c.pay - c.got; // (덜 준 몫은 충분히 돌면 채워 줌)
         if (add > 0) { c.gauge += add; c.got += add; }
         if (c.gauge >= 1) { c.gauge = 0; c.boosters++; c.ev |= 4; }
