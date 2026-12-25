@@ -8,8 +8,10 @@ let bad = 0; const fail = (s) => { bad++; console.log('  ✗ ' + s); };
 // 한 구역을 달리고 판정을 받음. steer(c, inp, m): 버튼을 정하는 함수
 function run(st, kt, drv, set) {
   const c = Drill.spawn(T, st, kt), inp = Kart.newInput(), m = Drill.start(st), says = []; let res = null, wall = 0, near = 99, n = 0; inp.go = true; if (set) set(c);
-  const co = new Drill.Coach(T, { say: (k, s) => says.push(k + ':' + s), done: (r) => { if (r.key === st.key) res = r; }, fill: (q) => { if (q.fill && !c.boosters) c.boosters = 1; } });
-  for (; n < 40 / H && !res; n++) { drv(c, inp, m); Kart.step(c, inp, T); wall = Math.max(wall, c.hit); near = Math.min(near, T.hl[c.hi] - c.d, T.hr[c.hi] + c.d); co.step(c, inp); c.ev = 0; if (st.free && m.done) break; }
+  const co = new Drill.Coach(T, { say: (k, s) => says.push(k + ':' + s), done: (r) => { if (r.key === st.key) res = r; }, fill: (q, part) => { if (q.fill && !c.boosters) c.boosters = 1; if (q.near) { if (!part) c.boosters = 0; Drill.prime(q, c); } } });
+  if (st.stand) { co.stand(Drill.LIST.indexOf(st)); const go = drv.go || (drv === demo ? [2, 0] : null); if (go && go[0] > 0) Kart.startBoost(c, go[0]); if (go) co.launch(go[0], go[1]); }
+  const o = {}, room = () => { const k = st.link != null ? Track.linkAt(T, c.x, c.z, o, 0) : -1; return k >= 0 ? Track.halfAt(T.links[k], o) - Math.abs(o.d) : st.link != null ? 9 : Math.min(T.hl[c.hi] - c.d, T.hr[c.hi] + c.d); };
+  for (; n < 40 / H && !res; n++) { drv(c, inp, m); Kart.step(c, inp, T); wall = Math.max(wall, c.hit); near = Math.min(near, room()); co.step(c, inp); c.ev = 0; if (st.free && m.done) break; }
   return { res, wall, near, says, t: n * H, c, co };
 }
 const demo = (c, inp, m) => Drill.drive(T, m, c, inp);
@@ -19,7 +21,7 @@ if (require.main === module) main();
 function main() {
 // 사람 흉내: 시범의 버튼을 늦거나 이르게(구역마다 한 번 정한 만큼) 누르고, 떼는 때도 흔들림
 let seed = 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.0;
-const human = (slop) => { const at = gauss() * slop * 6, hold = gauss() * slop * 0.4; let mine = null; return (c, inp, m) => { if (!mine) { mine = m.moves.map((v) => { const o = Object.assign({}, v); if (o.k !== 'boost' && o.k !== 'zig') { o.at += at + gauss() * slop * 6; o.lead += hold + gauss() * slop * 0.4; } else if (o.k === 'boost') o.at += gauss() * slop * 30; else { o.ang += gauss() * slop * 0.4; o.gap += Math.abs(gauss()) * slop * 0.5; o.hold += gauss() * slop * 0.12; } return o; }); m.moves = mine; } Drill.drive(T, m, c, inp); }; };
+const human = (slop) => { const tap = gauss() * slop * 0.4 + 0.05, go = [tap < -0.35 ? -1 : tap < -0.1 ? 1 : tap <= 0.3 ? 2 : 1, tap * 1000], at = gauss() * slop * 6, hold = gauss() * slop * 0.4; let mine = null; const f = (c, inp, m) => { if (!mine) { mine = m.moves.map((v) => { const o = Object.assign({}, v); if (o.k === 'cut') o.d += gauss() * slop * 3; else if (o.k !== 'boost' && o.k !== 'zig') { o.at += at + gauss() * slop * 6; o.lead += hold + gauss() * slop * 0.4; } else if (o.k === 'boost') o.at += gauss() * slop * 30; else { o.ang += gauss() * slop * 0.4; o.gap += Math.abs(gauss()) * slop * 0.5; o.hold += gauss() * slop * 0.12; } return o; }); m.moves = mine; } Drill.drive(T, m, c, inp); }; f.go = go; return f; };
 for (const st of Drill.LIST) {
   const row = Kart.TYPES.map((_, kt) => run(st, kt, demo)), b = row[0], P0 = run(st, 0, plain);
   if (st.free) { console.log(`${st.name}: 시범 ${b.t.toFixed(1)}초, 벽 ${Math.max(...row.map((r) => r.wall)).toFixed(1)}, 드리프트 가장 길게 ${b.co.long.toFixed(2)}초`); row.forEach((r, k) => { if (r.wall > 1.5) fail(Kart.TYPES[k].name + ' 카트 시범이 벽에 닿음 ' + r.wall.toFixed(1)); }); continue; }
@@ -31,7 +33,7 @@ for (const st of Drill.LIST) {
   if (!P0.res) fail('기술 없이 달리면 끝까지 못 감');
   if (b.res && P0.res && b.res.t >= P0.res.t) fail('기술이 더 느림');
   if (b.res && !b.res.fair) fail('제대로 달렸는데 최고 기록에서 빠짐');
-  if (!st.fill) { const r = run(st, 0, demo, (c) => { c.boostT = 2.8; }); if (r.res && r.res.fair) fail('재는 자리 앞에서 켠 부스터를 최고 기록에서 안 뺌'); }
+  if (!st.fill && !st.near && !st.stand) { const r = run(st, 0, demo, (c) => { c.boostT = 2.8; }); if (r.res && r.res.fair) fail('재는 자리 앞에서 켠 부스터를 최고 기록에서 안 뺌'); }
 }
 console.log(bad ? `\n문제 ${bad}개` : '\n모두 통과'); process.exit(bad ? 1 : 0);
 }

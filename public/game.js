@@ -69,7 +69,8 @@ let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibSh
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
 let attack = null; // 타임어택 (attackmode.js): 시계 · 한 스텝의 계산 · 반투명 상대 · 결과 화면을 그쪽이 맡음. 혼자 연습에만 있음
-let drill = null; // 기술 연습장의 연습 카드 · 시범 · 판정 (drill.js)
+let drill = null, drillGo = 0; // 기술 연습장의 연습 카드 · 시범 · 판정 (drill.js). drillGo: 출발 부스터를 연습할 때 내 화면에서만 다시 세는 출발 신호 (srvNow 기준 ms, 0 = 없음)
+const goNow = () => Math.max(goAt, drillGo), drillCount = (ms) => { drillGo = ms > 0 ? srvNow() + ms : 0; startTap = startLevel = 0; };
 let towOn = false, towMax = 0, towGone = 0, towTold = false; // 견인: 메인 화면 설정, 결승까지의 거리, 풀린 지(ms 시각), 이번 판에 알려 줬는지
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
 let cast = null, watching = false, castOn = false, finAt = 0, myMs = 0; // 폰의 중계 · 다시 보기(cast.js): 지금 그 화면인지 · 중계 그림을 그리는 중인지 · 내가 결승선을 넘은 때(화면 시계) · 내 기록
@@ -2159,11 +2160,12 @@ export function layoutInfo() { return { custom, editing, sel: editSel }; }
 // 부스터 버튼. 출발 신호 앞뒤로 누른 '첫 번째' 누름은 출발 부스터 판정에 씀:
 //  신호에 딱 맞추면(-0.1초 ~ +0.3초) 출발 부스터, 조금 어긋나면(±0.55초 안) 약한 출발 가속, 너무 일찍 누르면 없음
 function boostPress() {
-  const now = srvNow(), dt = now - goAt;
-  if (phase === 'race' && me && Number.isFinite(dt) && !finished && dt < 550 && ps.lap < 1) {
+  const now = srvNow(), dt = now - goNow();
+  if (phase === 'race' && me && Number.isFinite(dt) && !finished && dt < 550 && (ps.lap < 1 || drillGo)) {
     if (startTap) return; // 첫 누름만 인정 (연타 방지)
     startTap = 1;
     startLevel = dt < -350 ? -1 : dt < -100 ? 1 : dt <= 300 ? 2 : 1;
+    if (drill) drill.launch(startLevel, dt);
     if (startLevel < 0) { setText(els.toast, '너무 빨리 눌렀어요'); lapToastUntil = performance.now() + 1400; }
     return;
   }
@@ -2381,7 +2383,7 @@ function frame(v) {
   const now = srvNow(), synced = Number.isFinite(now);
   clockOff += dt * 0.3;
   if (job && worldKey !== job.key) { hud(t, now, 0); return; } // 아직 짓는 중: 출발 숫자만
-  inp.go = phase === 'race' && synced && now >= goAt && !finished;
+  inp.go = phase === 'race' && synced && now >= goNow() && !finished;
   if (watching && phase === 'result') { if (cast.frame(t, ms)) return; setWatch(false); } // 다시 보기: 주행 계산은 쉼
   if (inp.go && startLevel > 0) { // 출발 부스터 적용
     if (attack) attack.boost(startLevel); else Kart.startBoost(me, startLevel);
@@ -2564,7 +2566,7 @@ function myRank() {
 }
 function hud(t, now, sp) {
   // 출발 신호
-  const left = goAt - now;
+  const left = goNow() - now;
   let big = '';
   if (phase === 'race' && Number.isFinite(left)) { if (left > 0) big = left > 3000 ? '' : String(Math.ceil(left / 1000)); else if (left > -900) big = 'GO!'; }
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
@@ -2694,7 +2696,7 @@ function applyGrid(m) {
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
-  if (drill) { drill.close(); drill = null; } if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx }); // (구경 중에는 봇이 몰아서 카드가 없음)
+  if (drill) { drill.close(); drill = null; } drillGo = 0; if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx, first: api.drillAt && api.drillAt(), count: drillCount, counting: () => drillGo > srvNow(), late: () => srvNow() - goNow() > 1000 }); // (구경 중에는 봇이 몰아서 카드가 없음)
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
   if (line) line.start(T, !!(api.line && api.line()) && !m.item && !T.drill, lite);
   resultOn(false);

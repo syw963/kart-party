@@ -885,7 +885,7 @@ setInterval(tick, TICK_MS);
 // ---------- HTTP ----------
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 // 파일 보내기: 폰이 전에 받은 것이 그대로면(ETag: 크기 + 고친 때) '그대로'(304)라고만 답함. no-cache라 열 때마다 물어보므로 파일을 고치면 다음에 열 때 바로 새것이 감.
