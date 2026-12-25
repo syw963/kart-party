@@ -41,7 +41,7 @@ class Spots {
   }
 }
 // 지금 부스터를 누르면 정말 나가는지 (botbrain.js press와 같게. 반응이 늦은 봇은 누르는 때가 나중이라 모름)
-const canBoost = (q) => { const c = q.c, A = q.A; if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) return false; return c.ibT > 0 || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
+const canBoost = (q) => { const c = q.c, A = q.A; if (A.noIb && c.ibT > 0) return false; return c.ibT > 0 || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
 const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && Brain.pathOf(T, 1 << k, 0).mask) m |= 1 << k; }); return m; }; // (본 코스에서 들어갈 수 있는 갈림길 모두)
 
 class Race {

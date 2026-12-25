@@ -806,7 +806,7 @@ function* buildCliffs(T, th, sunk, P3, land) {
     for (let i = Math.ceil(q.s0 / C.ds); i <= Math.floor(q.s1 / C.ds) && i < C.N - 1; i++) {
       if (!(i & 31)) yield;
       if ((C.gap && C.gap[i]) || (C.shown && !C.shown[i])) continue;
-      const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + 0.3), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
+      const h = (k) => sg * ((sg > 0 ? C.hl : C.hr)[k] + Track.RIM), a = P3(C, i, h(i), 0), b = P3(C, i + 1, h(i + 1), 0), up = [C.nx[i] * sg, 0, C.nz[i] * sg], tc = B.top[(i >> 2) & 1];
       if (land) { const sk = land.bank(C, i * C.ds), thin = land.thin(C, i * C.ds); face(a, b, [a[0], thin ? a[1] - 0.9 : Math.min(a[1] - 0.9, land.foot(a)), a[2]], [b[0], thin ? b[1] - 0.9 : Math.min(b[1] - 0.9, land.foot(b)), b[2]], sk[0], sk[1], up); continue; }
       face(a, b, [a[0], a[1] - 0.9, a[2]], [b[0], b[1] - 0.9, b[2]], tc, dark, up);
     }
@@ -819,7 +819,7 @@ function* buildCliffs(T, th, sunk, P3, land) {
       const fy = sunk ? -DEEP : 0.02, my = sunk ? -MID : 0.02;
       const i0 = Math.ceil(q.s0 / C.ds), i1 = Math.floor(q.s1 / C.ds) + 1, idx = (i) => (C.open ? Math.max(0, Math.min(C.N - 1, i)) : ((i % C.N) + C.N) % C.N);
       if (C.open && i0 >= n) continue;
-      const hOf = (i) => ((sg > 0 ? C.hl : C.hr)[idx(i)]) + 0.3; // 길 끝(연석 바깥)
+      const hOf = (i) => ((sg > 0 ? C.hl : C.hr)[idx(i)]) + Track.RIM; // 길 끝(연석 바깥)
       const W = [];
       for (let i = i0; i <= i1; i++) { // 그 자리의 구덩이 폭: 1m씩 넓혀 보다가 다른 길에 닿기 1.5m 전까지 (오래 걸림: 진흙 요새는 통째로 하면 0.1초 가까이 멈춤)
         if (!(i & 3)) yield;
@@ -1110,7 +1110,7 @@ function* worldSteps(id) {
     } else if (!(hasX && midX(i) && midX(i + 1)) && !(!onRamp(T, s) && covered(i) && covered(i + 1))) { const c = onRamp(T, s) ? rampAt(T, s) : road[Math.floor(s / 6) % 2]; main.put('floor', i, c, (p, q) => quad(E3(T, p, 1, 1.2, 0.01), E3(T, p, -1, 1.2, 0.01), E3(T, q, 1, 1.2, 0.01), E3(T, q, -1, 1.2, 0.01), c)); } // (네거리 안은 아래에서 네모 한 장으로 그림)
     if (covered(i) && covered(i + 1)) continue;
     const kc = (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2];
-    for (const sg of [1, -1]) { const q = P3(T, i, sg * (sg > 0 ? T.hl : T.hr)[i], 0); if (inPl(q[0], q[2], 0.5, q[1]) || (hasX && inCross(i, q[0], q[2], 0.05))) continue; band('kerb', sg, -0.3, 1.2, 0.02, kc); band('line', sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안 · 네거리 안에서는 길 테두리를 안 그림)
+    for (const sg of [1, -1]) { const q = P3(T, i, sg * (sg > 0 ? T.hl : T.hr)[i], 0); if (inPl(q[0], q[2], 0.5, q[1]) || (hasX && inCross(i, q[0], q[2], 0.05))) continue; band('kerb', sg, -Track.RIM, 1.2, 0.02, kc); band('line', sg, 1.8, 2.05, 0.03, white); } // (둥근 마당 안 · 네거리 안에서는 길 테두리를 안 그림)
     if (!skin && Math.floor(s / 5) % 2 === 0 && !(hasX && inCross(i, T.xs[i], T.zs[i], -1.5))) main.put('dash', i, dash, (p, q) => strip(T, p, 0.18, -0.18, 0.03, dash, q));
   }
   main.end();
@@ -1233,7 +1233,7 @@ function* worldSteps(id) {
       let other = false; // 다른 갈림길 안에 들어가는 곳에도 연석을 안 그림 (길이 합쳐지는 곳)
       for (const M of T.links) if (M !== L) { Track.locate(M, kx, kz, null, 0, o); if (!o.end && Math.abs(o.d) < Track.halfAt(M, o) - 0.3) { other = true; break; } }
       if (other) continue;
-      edge('kerb', sg, -0.3, 1.0, 0.045, (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2]);
+      edge('kerb', sg, -Track.RIM, 1.0, 0.045, (skin ? skin.kerb : kerb)[Math.floor(s / 3) % 2]);
       edge('line', sg, 1.45, 1.65, 0.05, white);
     }
     }

@@ -8,7 +8,7 @@ ap.add_argument('out'); ap.add_argument('--init', '--from', dest='init'); ap.add
 ap.add_argument('--workers', type=int, default=4); ap.add_argument('--layout', default='8*36,4*28,2*32,1*48'); ap.add_argument('--T', type=int, default=64)
 ap.add_argument('--lr', type=float, default=4e-4); ap.add_argument('--lr1', type=float, default=4e-5); ap.add_argument('--ent', type=float, default=0.006); ap.add_argument('--ent1', type=float, default=0.0008)
 ap.add_argument('--gamma', type=float, default=0.996); ap.add_argument('--gamma1', type=float, default=0); ap.add_argument('--kl', type=float, default=0, help='0보다 크면 한 번에 이만큼 바뀌게 lr을 저절로 맞춤'); ap.add_argument('--resume', action='store_true', help='저장폴더의 last.npz에서 멈춘 곳부터 그대로'); ap.add_argument('--lam', type=float, default=0.95); ap.add_argument('--epochs', type=int, default=3); ap.add_argument('--mb', type=int, default=16384); ap.add_argument('--clip', type=float, default=0.2)
-ap.add_argument('--hidden', default='192,128'); ap.add_argument('--vhidden', default='256,192'); ap.add_argument('--course', default=''); ap.add_argument('--opt', default='{}'); ap.add_argument('--seed', type=int, default=1); ap.add_argument('--early', type=int, default=0); ap.add_argument('--soft', type=float, default=1, help='시작할 때 부스터 · 익시드의 치우침을 이만큼으로 줄임 (0.2: 굳은 버릇을 풀되 가장 좋은 것은 그대로)'); ap.add_argument('--freeze-norm', type=float, default=30e6)
+ap.add_argument('--hidden', default='192,128'); ap.add_argument('--vhidden', default='256,192'); ap.add_argument('--course', default=''); ap.add_argument('--opt', default='{}'); ap.add_argument('--seed', type=int, default=1); ap.add_argument('--early', type=int, default=0); ap.add_argument('--soft', type=float, default=1, help='시작할 때 부스터 · 익시드의 치우침을 이만큼으로 줄임 (0.2: 굳은 버릇을 풀되 가장 좋은 것은 그대로)'); ap.add_argument('--freeze-norm', type=float, default=30e6); ap.add_argument('--renew', default='', help='뜻이 바뀐 입력 번호들: 이어서 배울 때 안 쓰는 것(0)에서 다시 시작')
 a = ap.parse_args()
 import jax, jax.numpy as jnp, optax
 here = os.path.dirname(os.path.abspath(__file__)); os.makedirs(a.out, exist_ok=True)
@@ -55,7 +55,9 @@ if a.init:
         for i, l in enumerate(params[k]):
             w, b = np.array(l['w']), np.array(l['b']); n0, m0 = old[i][0].shape; w[:, :m0] = 0
             w[:n0, :m0], b[:m0] = old[i]; params[k][i] = {'w': jnp.asarray(w), 'b': jnp.asarray(b)}
-    norm = {k: (z['n_' + k] if k in ('mean', 'var') else float(z['n_' + k])) for k in norm}; n0 = len(norm['mean']); fresh = np.arange(n0, NOBS); norm['mean'] = np.r_[norm['mean'], np.zeros(NOBS - n0)]; norm['var'] = np.r_[norm['var'], np.ones(NOBS - n0)] # fresh: 새로 생긴 입력. 첫 판에서 본 것으로 평균 · 퍼짐을 정함
+    norm = {k: (z['n_' + k] if k in ('mean', 'var') else float(z['n_' + k])) for k in norm}; n0 = len(norm['mean']); fresh = np.r_[np.arange(n0, NOBS), [int(q) for q in a.renew.split(',') if q]].astype(int); norm['mean'] = np.r_[norm['mean'], np.zeros(NOBS - n0)]; norm['var'] = np.r_[norm['var'], np.ones(NOBS - n0)] # fresh: 새로 생긴 입력. 첫 판에서 본 것으로 평균 · 퍼짐을 정함
+if a.renew and not res:
+    for k in ('pi', 'v'): params[k][0]['w'] = params[k][0]['w'].at[fresh].set(0)
 if a.init and not res and a.soft != 1: l = params['pi'][-1]; params['pi'][-1] = {q: l[q].at[..., NACT:].multiply(a.soft) for q in 'wb'}
 def nz(x, m, s): return jnp.clip((x - m) * s, -6, 6)
 def stats(): return jnp.asarray(norm['mean'], jnp.float32), jnp.asarray(1 / np.sqrt(np.maximum(norm['var'], 0.01)), jnp.float32)
