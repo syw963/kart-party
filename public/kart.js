@@ -5,10 +5,11 @@
 //  - 각 폰은 '자기 차'만 직접 계산하고, 다른 차는 받은 위치·속도로 '지금 위치'를 이어 계산(Proxy)
 //  - 방향(yaw)이 0이면 +z를 봄. 앞 = (sin yaw, cos yaw). 조향 steer는 화면 기준 오른쪽이 +
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./track.js'));
-  else root.Kart = factory(root.Track);
+  const node = typeof module === 'object' && module.exports, K = factory(node ? require('./track.js') : root.Track); K.text = () => String(factory); // (text: track.js와 같음)
+  if (node) module.exports = K; else root.Kart = K;
 })(typeof self !== 'undefined' ? self : this, function (Track) {
   'use strict';
+  const Math = Track.Math; // 어느 폰에서나 끝자리까지 똑같은 수학 (설명은 track.js)
 
   // ---------- 조정 값 (주행감은 여기 숫자로 바꿈) ----------
   const P = {
@@ -206,6 +207,40 @@
   }
   // 복귀: 새로 만든 차 n에 앞의 차 c의 부스터 · 게이지를 옮김
   function keepGauge(n, c) { n.gauge = c.gauge; n.boosters = c.boosters; n.ex = c.ex; return n; }
+  // 복귀한 차: c가 있던 자리에서 가장 가까운 길 가운데 쪽에, 정면을 보고 멈춘 새 차 (버튼 '복귀'. 주행 화면과 타임어택의 다시 달리기가 같이 씀)
+  const cb = {};
+  // m(markRoad가 적어 둔 자리)을 주면 거기로: 지금 자리에서 가장 가까운 본 코스로 보내면, 지름길 안이나 벽을 넘는 중에 눌러서 앞쪽 길로 건너뛸 수 있음 (타임어택)
+  function comeback(c, T, m) {
+    let p, onLink, hi = c.hi;
+    if (m) {
+      const L = m.k >= 0 ? T.links[m.k] : null; hi = m.hi;
+      if (L) { const at = Track.gapBack(L, m.s); for (let b = 0; b <= 40; b += 2) { const k = Math.max(0, Math.min(L.N - 1, Math.round((at - b) / L.ds))); p = { x: L.xs[k], z: L.zs[k], yaw: Math.atan2(L.tx[k], L.tz[k]), y: L.ys[k] }; if (!T.islands.length || Track.islandDist(T, p.x, p.z, p.y) >= 2.2) break; } onLink = true; }
+      else { const rh = Math.max(0, T.hw[hi] - 2.5); p = Track.freeAt(T, Track.gapBack(T, m.s), clamp(m.d, -rh, rh) * 0.5); onLink = !!T.ledge; }
+    } else {
+      const rh = Math.max(0, T.hw[c.hi >= 0 ? c.hi : 0] - 2.5);
+      p = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d, clamp(c.d, -rh, rh) * 0.5); onLink = (!!p.link && T.layered) || !!T.ledge;
+      Track.progress(T, c.x, c.z, c.ly, c.s, c.d, cb);
+      if (cb.k >= 0) { // 위아래로 겹친 코스의 갈림길 위: 그 갈림길 가운데로 (가장 가까운 본 코스 자리는 다리 위 같은 엉뚱한 곳)
+        const L = T.links[cb.k], k = Math.min(L.N - 1, Math.round(cb.ls / L.ds));
+        p = { x: L.xs[k], z: L.zs[k], yaw: Math.atan2(L.tx[k], L.tz[k]), y: L.ys[k] }; onLink = true;
+      }
+    }
+    const n = keepGauge(create(p.x, p.z, p.yaw, c.kt, c.pet), c); n.hi = hi; n.ghostT = 1.5; n.y = p.y;
+    if (onLink) { n.snap = 0; n.ly = p.y; } // (층을 그대로 둠: 다리 밑에서 복귀해도 다리 위로 안 올라감)
+    if (m) { Track.locate(T, p.x, p.z, null, 0, cb, p.y); n.hi = cb.i; n.s = cb.s; n.d = cb.d; } // (적어 둔 자리에서 더 뒤로 옮겼을 수 있음: 다음 스텝이 발판 · 컨베이어를 새 자리에서 찾게)
+    return n;
+  }
+  // 바퀴가 길에 닿아 달리는 중이면 그 자리를 m에 적음 { k: 갈림길 번호(본 코스는 -1), s, d, hi }. 떠 있거나 · 떨어지거나 · 실려 가거나 · 길 밖 · 막다른 길이면 적어 둔 것을 그대로 둠
+  function markRoad(c, T, m) {
+    if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0 || (T.belt && T.belt[c.hi]) || (T.rail && T.rail[c.hi])) return;
+    if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; return; }
+    const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { if (!T.links[k].dead) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; } return; }
+    if (Track.roomAt(T, c.x, c.z, c.ly) > 0 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당: 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
+      const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (a < 30 && a > -60) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
+    }
+  }
+  // 갈림길 k의 s가 본 코스로 치면 어디쯤인지 (갈라진 곳 ~ 다시 만나는 곳을 비례로). k가 -1이면 그대로
+  function mainS(T, k, s) { const L = k < 0 ? null : T.links[k]; return L ? L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * s / L.len : s; }
   // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false, hold: false, exceed: false }; } // boost · exceed: 누른 순간 한 번 (step이 읽고 끔)
 
@@ -1500,5 +1535,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });
