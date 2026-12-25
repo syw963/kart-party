@@ -32,7 +32,7 @@ function initScript() {
   // 원본 캠퍼스를 얹는 코스(theme.campus): 묶음을 받아 붙일 때까지 (페이지 안에서 기다릴 때. fetch가 진짜 시간을 흘려 보냄)
   window.__settle = async () => { for (let k = 0; k < 4000; k++) { const d = window.__game.debug(); if (!d.T || !d.T.theme || !d.T.theme.campus || !window.Campus || d.scene.getObjectByName('campus')) return; if (window.__game.hurry) window.__game.hurry(); await (await fetch('/sw.js')).text(); } throw new Error('캠퍼스가 안 붙음'); };
   window.__real = performance.now.bind(performance); // (진짜 시계: tools/perfcheck.js가 계산 시간을 잴 때 씀)
-  performance.now = () => vt; Date.now = () => 1.7e12 + vt;
+  performance.now = () => vt; Date.now = () => (window.__date0 || 1.7e12) + vt;
   window.requestAnimationFrame = (cb) => { rafs.push({ id: tid, cb }); return tid++; };
   window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
   const add = (cb, ms, rep, args) => { ms = Math.max(rep ? 1 : 0, +ms || 0); timers.set(tid, { cb, ms, at: vt + ms, rep, args }); return tid++; };
@@ -101,7 +101,8 @@ async function open(o = {}) {
   if (!srv) srv = await serve();
   if (!browser) browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: o.w || 844, height: o.h || 390 }, deviceScaleFactor: o.dsf || 1 });
-  const page = await ctx.newPage(); const errors = [];
+  const page = await ctx.newPage(); const errors = []; for (const f in o.files || {}) await page.route('**/' + f + '*', (r) => r.fulfill({ contentType: 'text/javascript', body: o.files[f] })); // (files: 이 파일들은 다른 내용으로)
+  if (o.date) await page.addInitScript((d) => { window.__date0 = d; }, o.date);
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   await page.addInitScript(initScript); await page.addInitScript(() => { try { localStorage.setItem('kp-practice-ver', '99999'); } catch (e) { /* 무시 */ } }); // (업데이트 소식 창이 안 뜨게)
   await page.goto('http://127.0.0.1:' + srv.address().port + '/practice.html');

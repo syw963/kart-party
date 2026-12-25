@@ -9,6 +9,7 @@
   else root.Kart = factory(root.Track);
 })(typeof self !== 'undefined' ? self : this, function (Track) {
   'use strict';
+  const Math = Track.Math; // 어느 폰에서나 끝자리까지 똑같은 수학 (설명은 track.js)
 
   // ---------- 조정 값 (주행감은 여기 숫자로 바꿈) ----------
   const P = {
@@ -206,6 +207,20 @@
   }
   // 복귀: 새로 만든 차 n에 앞의 차 c의 부스터 · 게이지를 옮김
   function keepGauge(n, c) { n.gauge = c.gauge; n.boosters = c.boosters; n.ex = c.ex; return n; }
+  // 복귀한 차: c가 있던 자리에서 가장 가까운 길 가운데 쪽에, 정면을 보고 멈춘 새 차 (버튼 '복귀'. 주행 화면과 타임어택의 다시 달리기가 같이 씀)
+  const cb = {};
+  function comeback(c, T) {
+    const rh = Math.max(0, T.hw[c.hi >= 0 ? c.hi : 0] - 2.5);
+    let p = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d, clamp(c.d, -rh, rh) * 0.5), onLink = (!!p.link && T.layered) || !!T.ledge;
+    Track.progress(T, c.x, c.z, c.ly, c.s, c.d, cb);
+    if (cb.k >= 0) { // 위아래로 겹친 코스의 갈림길 위: 그 갈림길 가운데로 (가장 가까운 본 코스 자리는 다리 위 같은 엉뚱한 곳)
+      const L = T.links[cb.k], k = Math.min(L.N - 1, Math.round(cb.ls / L.ds));
+      p = { x: L.xs[k], z: L.zs[k], yaw: Math.atan2(L.tx[k], L.tz[k]), y: L.ys[k] }; onLink = true;
+    }
+    const n = keepGauge(create(p.x, p.z, p.yaw, c.kt, c.pet), c); n.hi = c.hi; n.ghostT = 1.5; n.y = p.y;
+    if (onLink) { n.snap = 0; n.ly = p.y; } // (층을 그대로 둠: 다리 밑에서 복귀해도 다리 위로 안 올라감)
+    return n;
+  }
   // hold: 그 자리에 섬 (브레이크와 달리, 서고 나서 뒤로 가지 않음). 봇이 건널목 · 닫힌 셔터 앞에서 기다릴 때 씀
   function newInput() { return { steer: 0, drift: false, boost: false, brake: false, go: false, hold: false, exceed: false }; } // boost · exceed: 누른 순간 한 번 (step이 읽고 끔)
 
@@ -1661,5 +1676,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });

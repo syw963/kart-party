@@ -15,6 +15,33 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // 어느 폰에서나 끝자리까지 똑같은 수학. 브라우저의 sin · cos · atan2 · exp · hypot은 크롬 · 사파리마다 마지막 자리가 조금씩 달라서,
+  // 같은 버튼으로 달려도 2분 뒤에는 몇 cm ~ 몇 m 어긋날 수 있음 → 이 파일과 kart.js는 더하기 · 곱하기 · 제곱근만으로 셈하는 이것을 씀 (타임어택 기록을 다른 폰에서 똑같이 다시 달리게 하려고)
+  // 식과 숫자는 fdlibm(Sun Microsystems의 공개 수학 라이브러리)과 같음. 확인: node tools/attack-check.js math
+  const Math = (() => {
+    const M = (typeof self !== 'undefined' ? self : globalThis).Math, { abs, floor, sqrt, PI } = M;
+    const kSin = (x, y) => { const z = x * x, v = z * x, r = 8.33333333332248946124e-3 + z * (-1.98412698298579493134e-4 + z * (2.75573137070700676789e-6 + z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10))); return x - ((z * (0.5 * y - v * r) - y) - v * -1.66666666666666324348e-1); };
+    const kCos = (x, y) => { const z = x * x, r = z * (4.16666666666666019037e-2 + z * (-1.38888888888741095749e-3 + z * (2.48015872894767294178e-5 + z * (-2.75573143513906633035e-7 + z * (2.08757232129817482790e-9 + z * -1.13596475577881948265e-11))))), h = 0.5 * z, w = 1 - h; return w + ((1 - w - h) + (z * r - x * y)); };
+    const trig = (x, q) => { // q: 0 = sin, 1 = cos
+      let y = 0; if (!(abs(x) <= PI / 4)) { const n = floor(x * (2 / PI) + 0.5), r = x - n * 1.57079632673412561417, w = n * 6.07710050650619224932e-11; x = r - w; y = r - x - w; q += n; }
+      q = q - 4 * floor(q / 4); return q === 0 ? kSin(x, y) : q === 1 ? kCos(x, y) : q === 2 ? -kSin(x, y) : -kCos(x, y);
+    };
+    const HI = [4.63647609000806093515e-1, 7.85398163397448278999e-1, 9.82793723247329054082e-1, 1.57079632679489655800], LO = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17];
+    const atan = (t) => { // t ≥ 0
+      let k = -1, x = t; if (x >= 0.4375) { if (x < 1.1875) { if (x < 0.6875) { k = 0; x = (2 * x - 1) / (2 + x); } else { k = 1; x = (x - 1) / (x + 1); } } else if (x < 2.4375) { k = 2; x = (x - 1.5) / (1 + 1.5 * x); } else { k = 3; x = -1 / x; } }
+      const z = x * x, w = z * z, a = z * (3.33333333333329318027e-1 + w * (1.42857142725034663711e-1 + w * (9.09088713343650656196e-2 + w * (6.66107313738753120669e-2 + w * (4.97687799461593236017e-2 + w * 1.62858201153657823623e-2))))), b = w * (-1.99999999998764832476e-1 + w * (-1.11111104054623557880e-1 + w * (-7.69187620504482999495e-2 + w * (-5.83357013379057348645e-2 + w * -3.65315727442169155270e-2))));
+      return k < 0 ? x - x * (a + b) : HI[k] - ((x * (a + b) - LO[k]) - x);
+    };
+    const atan2 = (y, x) => { if (x === 0 && y === 0) return x < 0 || 1 / x < 0 ? (1 / y < 0 ? -PI : PI) : y; const a = x === 0 ? PI / 2 : atan(abs(y / x)), r = x < 0 ? PI - (a - 1.2246467991473531772e-16) : a; return y < 0 || (y === 0 && 1 / y < 0) ? -r : r; };
+    const exp = (x) => {
+      if (!(x > -700)) return x === x ? 0 : x; if (x > 700) return Infinity;
+      const k = floor(x * 1.44269504088889606 + 0.5), hi = x - k * 6.93147180369123816490e-1, lo = k * 1.90821492927058770002e-10, r = hi - lo, t = r * r, c = r - t * (1.66666666666666019037e-1 + t * (-2.77777777770155933842e-3 + t * (6.61375632143793436117e-5 + t * (-1.65339022054652515390e-6 + t * 4.13813679705723846039e-8))));
+      let y = 1 - ((lo - r * c / (2 - c)) - hi); for (let i = k; i > 0; i--) y *= 2; for (let i = k; i < 0; i++) y *= 0.5; return y;
+    };
+    const { min, max, round, ceil, sign, trunc } = M;
+    return { PI, abs, floor, sqrt, min, max, round, ceil, sign, trunc, atan2, exp, sin: (x) => trig(x, 0), cos: (x) => trig(x, 1), tan: (x) => trig(x, 0) / trig(x, 1), pow: (a, b) => round(M.pow(a, b) * 1e9) / 1e9 /* (카트 능력치를 정할 때만 씀: 소수 아홉째 자리까지) */, hypot: (a, b, c) => sqrt(a * a + b * b + (c === undefined ? 0 : c * c)) };
+  })();
+
   // 코스 목록.
   //  corners: [x, z, 반지름] — 순서대로 달려요. 첫 점은 출발선(직선 위의 점이라 반지름 0)
   //  hills:   [s, 높이] — 그 사이는 완만하게 이어 줌 (처음과 끝은 높이 0)
@@ -3339,5 +3366,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
+  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });

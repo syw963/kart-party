@@ -65,16 +65,21 @@
   #install { flex: none; height: 44px; padding: 0 18px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 15px; white-space: nowrap; }
   @media (max-width: 560px) { #install { width: calc(100% + 24px); margin-right: -24px; } } /* 좁은 폰: 버튼은 글 밑에 한 줄 통째로 */
   #appx { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; background: transparent; color: #a9adbd; font-size: 20px; line-height: 32px; }
-  #bar { position: fixed; z-index: 60; left: 27%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
-  #bar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
-  #bar button.alt { background: #2b2e3b; }
+  #bar, #tabar { position: fixed; z-index: 60; left: 27%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; width: max-content; }
+  #bar button, #tabar button { height: 50px; padding: 0 22px; border-radius: 999px; background: #ff3d8b; font-weight: 900; font-size: 17px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+  #bar button.alt, #tabar button.alt { background: #2b2e3b; }
+  #tabar { left: calc(12px + env(safe-area-inset-left)); transform: none; } /* (단추가 셋이라 왼쪽 끝에 맞춤) */
+  @media (max-height: 440px), (max-width: 440px) { #tabar { gap: 7px; } #tabar button { height: 46px; padding: 0 15px; font-size: 15px; } }
   #quit { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; white-space: nowrap; }
+  #redo { position: fixed; z-index: 60; top: calc(42px + env(safe-area-inset-top)); left: 27%; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(20, 21, 28, .55); border: 1.5px solid rgba(255, 255, 255, .6); font-size: 12px; font-weight: 800; white-space: nowrap; } /* (타임어택: 나가기 밑의 '처음부터') */
   #quit.drill { left: calc(220px + env(safe-area-inset-left)); } /* (기술 연습장: 왼쪽 위의 연습 카드 옆) */
   @media (orientation: portrait) {
     /* 세로로 든 폰: 주행 화면(game.js)이 90도 돌아가 있으므로 그 위에 뜨는 버튼도 같이 돌림 (안 돌리면 방향 버튼을 덮고, 글자가 세로로 끊김) */
     #quit { left: calc(100% - 36px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+    #redo { left: calc(100% - 70px - env(safe-area-inset-right)); top: 27%; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
     #quit.drill { left: calc(100% - 36px - env(safe-area-inset-right)); top: calc(220px + env(safe-area-inset-top)); }
-    #bar { left: calc(12px + env(safe-area-inset-left)); top: 27%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
+    #bar, #tabar { left: calc(12px + env(safe-area-inset-left)); top: 27%; bottom: auto; transform-origin: 0 0; transform: rotate(90deg) translate(-50%, -100%); }
+    #tabar { top: calc(12px + env(safe-area-inset-top)); transform: rotate(90deg) translateY(-100%); }
   }
   /* 업데이트 소식: 제목 옆의 ver 단추 + 새 판을 처음 열었을 때 뜨는 창 (내용은 updates.js) */
   #ver { display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; background: #282b38; font-size: 13px; font-weight: 700; color: #c9cde0; white-space: nowrap; }
@@ -112,28 +117,30 @@
   <div class="card"><h2>코스</h2><div class="tracks" id="tracks"></div>
     <canvas id="map" style="width:100%;height:230px;display:block;margin-top:12px;background:#14151c;border-radius:12px"></canvas>
     <div id="mapinfo" style="font-size:13px;color:#c9cde0;margin-top:8px"></div><div id="rec"></div></div>
+  <div class="card" id="ta" hidden></div>
   <div class="card">
-    <div class="row"><label>경기 방식</label><button class="opt" id="mspeed">스피드전</button><button class="opt" id="mitem">아이템전</button><span id="modeinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
-    <div class="row"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
-    <div class="row"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
+    <div class="row"><label>경기 방식</label><button class="opt" id="mspeed">스피드전</button><button class="opt" id="mitem">아이템전</button><button class="opt" id="mta">타임어택</button><span id="modeinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
+    <div class="row nota"><label>바퀴 수</label><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></div>
+    <div class="row nota"><label>봇</label><div class="step"><button id="botm">−</button><span id="bots">3</span><button id="botp">+</button></div>
       <button class="opt" id="lv">보통</button></div>
     <div class="row"><label>카트 성능</label><div id="kts"></div></div>
     <div id="ktstat"></div><div id="ktdesc"></div>
-    <div class="row"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
+    <div class="row nota"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
     <div class="row"><label>플라잉펫</label><div id="pets"></div></div>
     <div id="petdesc"></div>
-    <div class="row"><label>견인</label><button class="opt" id="tow">켬</button><span style="font-size:12px;color:#8b90a3">1등과 멀어질수록 조금씩 빨라지고, 펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요</span></div>
+    <div class="row nota"><label>견인</label><button class="opt" id="tow">켬</button><span style="font-size:12px;color:#8b90a3">1등과 멀어질수록 조금씩 빨라지고, 펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요</span></div>
     <div class="row"><label>카트 모양</label><button class="opt" id="skin">기본</button>
-      <label style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt" id="bump">켬</button>
-      <span id="banwrap" class="row" style="margin:0" hidden><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
+      <label class="nota" style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt nota" id="bump">켬</button>
+      <span id="banwrap" class="row nota" style="margin:0" hidden><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
     <div class="row"><label>그래픽</label><button class="opt" id="lite">보통</button><span style="font-size:12px;color:#8b90a3">폰이 버벅이면 ‘가볍게’: 먼 배경과 자잘한 장식을 줄여요 (달리는 느낌은 똑같아요)</span></div>
     <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
   </div>
   <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · V 익시드 · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>익시드</b>: 달리는 동안 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요).<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
-  <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
+  <div id="gobar"><button id="watch" class="nota">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <div id="news" role="dialog" aria-modal="true" aria-labelledby="newst" tabindex="-1" hidden><div class="box"><h2 id="newst">업데이트 소식</h2><div id="newsl"></div><button id="newsok">확인</button></div></div>
-<button id="quit" hidden>나가기</button>
+<button id="quit" hidden>나가기</button><button id="redo" hidden>처음부터</button>
+<div id="tabar" hidden></div>
 <div id="bar" hidden><button id="again">다시 달리기</button><button id="back" class="alt">코스 고르기</button></div>
 
 <script>
@@ -223,15 +230,15 @@ window.__fs = (function () {
 // 웹(GitHub Pages)은 받은 파일을 10분쯤 기억해 둬서, 고친 것을 올려도 한동안 옛 게임이 뜸.
 // 게임 파일 주소 뒤에 '지금 시각(분)'을 붙여서 들어올 때마다 새 파일을 받게 함 (큰 three.js는 그대로 기억해 둠)
 window.__kpV = '?v=' + Math.floor(Date.now() / 60000);
-document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
+document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js', 'attack.js', 'record-config.js', 'records.js'].map(function (f) { return '<script src="' + f + window.__kpV + '"><\/script>'; }).join(''));
 </script>
 <script type="module">
 // 혼자 연습: 원래는 서버(server.js)가 하는 일 — 봇 운전, 바퀴 수 · 결승 판정, 바나나 — 을 이 페이지 안에서 대신함.
 // 주행 화면(game.js)은 원래 게임과 똑같은 것을 그대로 쓰고, 서버와 주고받던 소식만 여기서 만들어 줌.
-const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }); // (cast.js: 들어온 뒤 보는 중계와 명장면)
+const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }), attackMode = await import('./attackmode.js' + window.__kpV); // (cast.js: 들어온 뒤 보는 중계와 명장면, attackmode.js: 타임어택)
 const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
-if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.run || !Items || !window.ItemView || !window.PetView) {
+if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge', 'comeback'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.run || !Items || !window.ItemView || !window.PetView || !window.Attack || !window.Records) {
   let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
   if (!tried) location.replace(location.pathname + '?t=' + Date.now());
   else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
@@ -247,7 +254,7 @@ const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kar
 // ---------- 설정 (이 기기에 기억) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kp-practice-' + k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 진행 */ } } };
 const list = Track.list();
-const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, pet: 0, tow: true, basic: false, bump: true, ban: true, lite: false, item: false }, store.get('set', {}));
+const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, pet: 0, tow: true, basic: false, bump: true, ban: true, lite: false, item: false, ta: false }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 if (!Kart.PETS[S.pet | 0]) S.pet = 0;
@@ -255,7 +262,8 @@ if (!LEVELS[S.level]) S.level = 1;
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
 const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];
-const myKt = () => (S.basic ? 0 : S.kt | 0); // 이번 판에 내가 탈 카트 종류
+const taOn = () => !!S.ta && !Track.meta(S.track).drill; // 타임어택을 골랐는지 (연습장에는 없음)
+const myKt = () => (S.basic && !taOn() ? 0 : S.kt | 0); // 이번 판에 내가 탈 카트 종류
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 
 function renderLobby() {
@@ -263,7 +271,7 @@ function renderLobby() {
   for (const t of [...list].sort((a, b) => b.drill - a.drill)) { // (연습장이 맨 앞)
     const TT = Track.meta(t.id), b = document.createElement('button'); b.className = 'trk' + (t.id === S.track ? ' sel' : '');
     const n = document.createElement('b'); n.textContent = t.name; const d = document.createElement('span');
-    if (TT.drill) { b.classList.add('drill'); d.textContent = '드리프트 · 기술 10가지 연습'; } else d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (best[t.id] ? ' · ' + fmt(best[t.id]) : '');
+    if (TT.drill) { b.classList.add('drill'); d.textContent = '드리프트 · 기술 10가지 연습'; } else d.textContent = (TT.p2p ? Math.round(TT.fin) + 'm · 편도' : Math.round(TT.len) + 'm') + (taOn() ? (ta.best(t.id) ? ' · ' + fmt(ta.best(t.id)) : '') : best[t.id] ? ' · ' + fmt(best[t.id]) : '');
     b.append(n, d); b.onclick = () => { S.track = t.id; if (!TT.p2p) S.laps = TT.laps; save(); }; box.appendChild(b);
   }
   const T0 = Track.meta(S.track); // (목록은 meta만으로 만듦: 스물일곱 코스를 모두 짓느라 화면이 몇 초 늦게 뜨지 않게)
@@ -271,14 +279,14 @@ function renderLobby() {
   $('bots').textContent = T0.drill ? '없음' : S.bots; $('botm').disabled = $('botp').disabled = T0.drill; // (연습장: 혼자 여유 있게)
   $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
   renderKts(); renderPets();
-  const item = S.item && !T0.drill; $('mspeed').classList.toggle('sel', !item); $('mitem').classList.toggle('sel', !!item); $('mspeed').disabled = $('mitem').disabled = T0.drill;
-  $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
+  const tim = taOn(), item = S.item && !T0.drill && !tim; ta.lobby(tim); $('mta').classList.toggle('sel', tim); $('mta').disabled = T0.drill; $('mspeed').classList.toggle('sel', !item && !tim); $('mitem').classList.toggle('sel', !!item); $('mspeed').disabled = $('mitem').disabled = T0.drill;
+  $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : tim ? '혼자 달려서 시간을 겨뤄요. 여기서 낸 기록만 트랙 레코드가 돼요' : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
   $('lite').textContent = S.lite ? '가볍게' : '보통'; $('lite').classList.toggle('sel', !!S.lite);
   $('ban').textContent = S.ban ? '켬' : '끔'; $('ban').classList.toggle('sel', S.ban);
   clearTimeout(mapTimer); drawMap(Track.buildSteps(S.track));
   const bk = Kart.TYPES[bestK[S.track]];
-  $('rec').textContent = T0.drill ? '순위도 끝도 없이 달려요. 왼쪽 카드에서 구역을 고르고, 시범을 보고 따라 해 보세요' : best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
+  $('rec').hidden = tim; $('rec').textContent = T0.drill ? '순위도 끝도 없이 달려요. 왼쪽 카드에서 구역을 고르고, 시범을 보고 따라 해 보세요' : best[S.track] ? '이 코스의 내 최고 기록 (' + (T0.p2p ? '완주, 출발선부터' : '한 바퀴') + '): ' + fmt(best[S.track]) + (bk ? ' (' + bk.name + ' 카트)' : '') : '이 코스의 기록이 아직 없어요';
   prep();
 }
 // 고른 코스의 그림 · 바나나 단추: 코스 모양을 다 계산해야 나오므로, 단추를 누른 것이 바로 보이게 7ms씩 나눠서 계산한 뒤에 그림 (이미 계산한 코스는 바로)
@@ -310,9 +318,9 @@ function lineUp() {
 // 카트 성능 (종류): 기본 · 코너링 · 가속 · 최고속도 · 몸싸움. 능력치 합은 모두 같고, 하나가 좋으면 다른 게 나쁨 (kart.js TYPES)
 function renderKts() {
   const box = $('kts'), cur = myKt(), K = Kart.TYPES[cur];
-  if (!box.firstChild) Kart.TYPES.forEach((t, k) => { const b = document.createElement('button'); b.className = 'opt'; b.textContent = t.name; b.onclick = () => { if (S.basic) return; S.kt = k; save(); }; box.appendChild(b); });
-  box.classList.toggle('lock', S.basic);
-  [...box.children].forEach((b, i) => { const on = i === cur; b.style.borderColor = on ? Kart.TYPES[i].color : 'transparent'; b.style.color = on ? Kart.TYPES[i].color : ''; b.disabled = S.basic && !on; });
+  if (!box.firstChild) Kart.TYPES.forEach((t, k) => { const b = document.createElement('button'); b.className = 'opt'; b.textContent = t.name; b.onclick = () => { if (S.basic && !taOn()) return; S.kt = k; save(); }; box.appendChild(b); });
+  const lock = S.basic && !taOn(); box.classList.toggle('lock', lock);
+  [...box.children].forEach((b, i) => { const on = i === cur; b.style.borderColor = on ? Kart.TYPES[i].color : 'transparent'; b.style.color = on ? Kart.TYPES[i].color : ''; b.disabled = lock && !on; });
   $('basic').textContent = S.basic ? '켬' : '끔'; $('basic').classList.toggle('sel', S.basic);
   const st = $('ktstat');
   if (st.dataset.k !== String(cur)) {
@@ -339,11 +347,14 @@ $('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp
 $('botm').onclick = () => { S.bots = Math.max(0, S.bots - 1); save(); }; $('botp').onclick = () => { S.bots = Math.min(7, S.bots + 1); save(); };
 $('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
 $('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
-$('mspeed').onclick = () => { S.item = false; save(); }; $('mitem').onclick = () => { S.item = true; save(); };
+$('mspeed').onclick = () => { S.item = S.ta = false; save(); }; $('mitem').onclick = () => { S.item = true; S.ta = false; save(); }; $('mta').onclick = () => { S.ta = true; save(); };
 $('basic').onclick = () => { S.basic = !S.basic; save(); };
 $('tow').onclick = () => { S.tow = !S.tow; save(); };
 $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };
 $('lite').onclick = () => { S.lite = !S.lite; save(); };
+
+// ---------- 타임어택 (attackmode.js) ----------
+const ta = attackMode.open({ game, S, store, fmt, LEVELS, COLORS, toLobby: () => toLobby(), redraw: (keep) => { if (keep) store.set('set', S); if (phase === 'lobby' && !ta.active()) renderLobby(); } });
 
 // ---------- 경기 (서버 대신) ----------
 const now = () => performance.now(), loc = {}, loc2 = {};
@@ -355,6 +366,7 @@ const api = { snap: snapshot, me: () => ({ id: 1, name: '나', color: COLORS[0] 
 const tell = (m) => { if (on) game.onMessage(m); };
 
 function startRace() {
+  if (taOn() && !watch) { ta.start(); return; }
   clearTimeout(mapTimer); T = Track.build(S.track); laps = T.p2p ? 1 : S.laps;
   T.routes; if ((S.bots || watch) && Kart.BOT.LEVELS[S.level].line) Kart.raceLine(T, T); // 봇이 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 (대기실에서 이미 했으면 바로 끝남. T.routes는 읽기만 해도 계산됨)
   players = [];
@@ -400,7 +412,7 @@ function startRace() {
   clearInterval(timer); timer = setInterval(tick, 16);
 }
 function toLobby() {
-  clearInterval(timer); clearInterval(watchTimer); phase = 'lobby';
+  ta.stop(); clearInterval(timer); clearInterval(watchTimer); phase = 'lobby';
   if (on) { game.stop(); on = false; }
   $('bar').hidden = true; $('quit').hidden = true; $('lobby').hidden = false; renderLobby();
 }
@@ -545,12 +557,12 @@ function onClient(m) {
 $('btnedit').onclick = () => { game.editLayout(); };
 $('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; startRace(); };
 $('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); };
-$('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;
+$('redo').onclick = ta.again; $('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;
 if (Sfx && Sfx.supported) { document.addEventListener('pointerup', Sfx.unlock); document.addEventListener('keydown', Sfx.unlock); }
-document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && phase !== 'lobby') toLobby(); else if (e.code === 'Enter' && phase === 'lobby') startRace(); else if (e.code === 'Enter' && phase === 'result') startRace(); });
+document.addEventListener('keydown', (e) => { if (ta.active()) { if (e.code === 'Escape') toLobby(); else if (ta.phase() === 'result' && e.code === 'Enter' && !e.repeat) ta.again(); else if (ta.phase() === 'race' && e.code === 'Backspace') ta.again(); } else if (e.code === 'Escape' && phase !== 'lobby') toLobby(); else if (e.code === 'Enter' && phase === 'lobby') startRace(); else if (e.code === 'Enter' && phase === 'result') startRace(); });
 if (cast) game.useCast(cast);
-window.__game = game; window.__cast = cast; window.__practice = { S, watch: (v) => { watch = !!v; }, start: startRace, lobby: toLobby, state: () => ({ phase, players, results, laps, T }) }; // 테스트용
-window.addEventListener('resize', () => { if (phase === 'lobby') renderLobby(); });
+window.__game = game; window.__cast = cast; window.__practice = { ta, S, watch: (v) => { watch = !!v; }, start: startRace, lobby: toLobby, state: () => ({ phase, players, results, laps, T }) }; // 테스트용
+window.addEventListener('resize', () => { if (phase === 'lobby' && !ta.active()) renderLobby(); });
 renderLobby();
 </script>
 </body>
