@@ -224,7 +224,7 @@
   function miniV(c) { return P.VMAX + (c.ibs > 0 ? (P.IB_V - P.VMAX) * c.is : c.miniT > 0 ? (P.VMINI - P.VMAX) * c.mk : 0); }
 
   // 깃발 (다른 폰에 알려 주는 상태)
-  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024, FALL: 2048, DRAG: 4096, SHIELD: 8192, SAFE: 16384, EX: 32768 }; // DRAG: 끌기 중. SHIELD · SAFE: 아이템전에서 방패를 켠 동안 · 맞은 뒤 한동안 안 맞는 동안 (서버가 붙임). EX: 익시드 중
+  const F = { DRIFT_L: 1, DRIFT_R: 2, BOOST: 4, BRAKE: 8, GHOST: 16, DONE: 32, MINI: 64, AIR: 128, SPIN: 256, RAIL: 512, FLAT: 1024, FALL: 2048, DRAG: 4096, SHIELD: 8192, SAFE: 16384, EX: 32768 }; // DRAG: 드리프트 버튼을 놓고 미끄러지는 중. SHIELD · SAFE: 아이템전에서 방패를 켠 동안 · 맞은 뒤 한동안 안 맞는 동안 (서버가 붙임). EX: 익시드 중
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -239,8 +239,8 @@
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
       flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragOk: 0, fast: 0, dh: 0, mt: 0, pk: 0, sq: 0, pw: 0, sT: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, mk: 0, is: 0, mT: 0, flipped: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, out: 0, outK: -1, outS: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
-    // fast: 부스터 · 발판으로 빨라졌고 그 빠르기가 아직 남아 있음 (드리프트를 놓으면 끌기로 이어지는 때. 익시드 · 슬립스트림이 끝난 직후처럼 부스터 없이 잠깐 빠른 것은 아님).
-    // dragOk: 드리프트를 톡 누르고 놓았고 아직 방향키를 놓기를 기다리는 중 (놓으면 끌기). dragL: 끌기가 맞추려는 각(rad. 저절로 줄고 톡 치면 늘어남). pst: 지난 스텝의 방향키(누른 순간을 찾음).
+    // dh: 드리프트 버튼을 누르고 있음(0 · 1), mt: 버튼을 누른 뒤 지난 시간, sT: 이번 미끄러짐이 이어진 시간, pk: 이번에 가장 많이 누운 각(rad), sq: 누운 만큼(sin². 속도 손실과 엔진 힘에 씀), pw: 가는 방향이 도는 빠르기 (차 머리의 빠르기는 -w). slip: 누운 각(오른쪽 드리프트가 +)
+    // pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // turn: 이번 드리프트로 가는 방향이 돈 각, owe: 그중 보상에서 빼는 각(바로 앞에 반대쪽으로 돈 만큼), pay: 그래서 받는 보상의 몫(0~1), raw · low · got: 이번 드리프트로 모은 게이지(다 받을 때 · 가장 적게 받을 때 · 지금까지 준 것), mk · is: 지금 순간 가속 · 순간 부스터의 세기(0~1. 받은 때의 pay), mT: 방금 놓은 긴 드리프트의 순간 가속이 남은 시간(그 안에 pay가 오르면 더 세짐). flipped: 이번 드리프트가 누른 채 방향을 바꾼 것인지.
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
     // ex: 익시드 게이지(0~EX_MAX, 1이 한 개), exOn: 익시드를 쓰는 중, exU: 이번에 쓸 몫에서 남은 양, exW: 벽에 부딪혀 다시 찰 수 있을 때까지 남은 시간. (복귀로 차를 새로 만들 때는 keepGauge로 옮김)
@@ -1039,7 +1039,7 @@
   }
 
   function flagsOf(c, extra) {
-    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 && (c.mk || c.ibs > 0) ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (c.rail ? F.RAIL : 0) | (c.flatT > 0 ? F.FLAT : 0) | (c.fallT > 0 ? F.FALL : 0) | (c.drag ? F.DRAG : 0) | (c.exOn ? F.EX : 0) | (extra || 0);
+    return (c.drift < 0 ? F.DRIFT_L : 0) | (c.drift > 0 ? F.DRIFT_R : 0) | (c.boostT > 0 || c.padT > 0 ? F.BOOST : 0) | (c.miniT > 0 && (c.mk || c.ibs > 0) ? F.MINI : 0) | (c.ghostT > 0 ? F.GHOST : 0) | (c.air ? F.AIR : 0) | (c.spinT > 0 ? F.SPIN : 0) | (c.rail ? F.RAIL : 0) | (c.flatT > 0 ? F.FLAT : 0) | (c.fallT > 0 ? F.FALL : 0) | (c.dd ? F.DRAG : 0) | (c.exOn ? F.EX : 0) | (extra || 0);
   }
 
   // ---------- 다른 차 (Proxy) ----------

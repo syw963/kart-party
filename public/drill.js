@@ -41,7 +41,7 @@
       moves: [{ k: 'turn', at: 1629.56, d: 4.62, dir: -1, to: 1668, lead: 0.422 }, { k: 'turn', at: 1709.94, d: 5.27, dir: 1, to: 1740, lead: 1.15 }, { k: 'turn', at: 1802.92, d: -3.96, dir: 1, to: 1858, lead: -0.032 }, { k: 'turn', at: 1845.53, d: -2.02, dir: -1, to: 1890, lead: 1.01 }] },
     { key: 'zig', name: '직선 지그재그', sp: 1935, g0: 1980, g1: 2237, parts: [[1970, 2237]], fill: 1, gg: 0.35, hold: [0.1, 1],
       how: '부스터가 켜져 있는 동안 좌우로 드리프트하면 다음 부스터 게이지가 차요. 방향키는 쉬지 말고 바로 반대로! 부스터 없이 하면 느려지기만 해요.', goal: '부스터 하나로 다음 게이지 35% 넘게 모으기',
-      moves: [{ k: 'boost', at: 1980.6 }, { k: 'zig', at: 1984.6, end: 2170, d: -2.6, dir: 1, hold: 0.175, ang: -0.18, gap: 0.154 }] },
+      moves: [{ k: 'boost', at: 2006.7 }, { k: 'zig', at: 1976.8, end: 2170, d: -1.44, dir: 1, hold: 0.255, ang: -0.061, gap: 0.054 }] },
     { key: 'stack', name: '부스터 겹치기', sp: 2195, g0: 2241, g1: 2460, parts: [[2241, 2460]], fill: 1,
       how: '첫 발판 바로 앞에서 부스터를 켜세요. 발판과 겹치는 동안 가장 빨라요.', goal: '발판과 부스터를 1.6초 넘게 겹치기',
       moves: [{ k: 'boost', at: 2265 }] },
@@ -307,7 +307,7 @@
       station: (k) => { if (LIST[loopK].free) loopK = k; if (!demo && !(back > 0) && !(hold > 0)) show(k); },
       // 부스터를 배우는 구역은 채워 두고, 게이지를 모으는 구역은 비워 둠 (두 개가 차면 더 안 모임). '반복'으로 곧 되돌아갈 때는 그대로 두고, 앞 구역의 결과가 떠 있으면 말은 안 함
       fill: (st, part) => {
-        const c = host.me(); if (!c || back > 0) return; if (demo) { if (st.near && part) prime(st, c, part); return; } const tip = (s) => { if (!(hold > 0)) say('info', s); };
+        const c = host.me(); if (!c || back > 0) return; if (st.gg) c.gauge = 0; /* 빈 게이지에서 시작 (가득 차면 펴질 때까지 더 안 차므로) */ if (demo) { if (st.near && part) prime(st, c, part); return; } const tip = (s) => { if (!(hold > 0)) say('info', s); };
         if (st.near) { if (!part && !c.inf) c.boosters = 0; if (prime(st, c, part)) tip(part ? '한 번 더! 게이지를 채워 뒀어요' : '게이지를 채워 뒀어요. 드리프트로 마저 채우세요'); return; }
         const ex = st.fill > 1 && !c.exOn && c.ex < 1; if (ex) c.ex = 1; if (!c.boosters) c.boosters = 1; else if (!ex) return;
         tip(ex ? '익시드와 부스터를 채워 뒀어요' : '부스터를 하나 채워 뒀어요');
@@ -328,7 +328,7 @@
     const unlit = () => { for (const k of Object.keys(keys)) press(k, false); };
     const go = (k) => { // k번 구역의 처음 자리에서 다시
       const c = host.me(); if (!c || !(host.inp.go || host.counting())) return false; first = -1;
-      const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5 + (LIST[k].stand ? COUNT / 1000 : 0); n.boosters = Math.max(fill, c.boosters); if (LIST[k].near) n.boosters = n.gauge = 0; prime(LIST[k], n); n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; if (LIST[k].stand) coach.stand(k); host.count(LIST[k].stand ? COUNT : 0); show(k); return true;
+      const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5 + (LIST[k].stand ? COUNT / 1000 : 0); n.boosters = Math.max(fill, c.boosters); if (LIST[k].near) n.boosters = n.gauge = 0; if (LIST[k].gg) n.gauge = 0; prime(LIST[k], n); n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; if (LIST[k].stand) coach.stand(k); host.count(LIST[k].stand ? COUNT : 0); show(k); return true;
     };
     const stop = (again) => { if (!demo) return; demo = null; unlit(); const i = host.inp; i.steer = 0; i.drift = i.brake = i.boost = i.exceed = false; btn('show').classList.remove('on'); if (again) { go(sel); say('info', '이제 직접 해 보세요!', 3); } else { if (held != null) Kart.setType(host.me(), held); held = null; coach.drop(); say('', ''); } }; // (중간에 이어받은 구역은 시범이 달린 몫이라 안 침)
     const demoOn = () => { const c = host.me(); if (!c || !(host.inp.go || host.counting())) return; if (demo) { stop(true); return; } const kt = c.kt, k = sel; host.release(); if (!go(k)) return; held = kt; Kart.setType(host.me(), 0); demo = start(LIST[k]); btn('show').classList.add('on'); say('info', '시범이에요. 분홍색으로 켜지는 버튼을 보세요', 99); };
