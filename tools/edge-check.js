@@ -4,6 +4,7 @@
 //  그대로 두기: 무게중심이 나간 채 그대로 → 잠깐 버티다가 떨어짐. 바퀴가 다 나가면 더 빨리 떨어짐
 //  튀어 나가기: 빠르게 옆으로 → 떨어짐
 //  그동안 자리 · 높이가 툭 튀지 않는지, 같은 버튼이면 똑같이 달리는지(타임어택)도 봄
+//  다시 출발하는 자리: 모든 열린 가장자리(굽은 곳 · 끊긴 길 옆 포함)에서 여러 각으로 튀어 나가, 달리던 길의 가까운 뒤쪽에서 다시 출발하는지. 기운 채 뛰어도 뒤집혀 내려앉지 않는지
 //  다른 폰의 차: 소식과 소식 사이에도 길 높이를 그대로 따라가는지, 뛰는 동안 땅 높이(그림자 자리)는 길에 남는지 (낭떠러지가 없는 코스도 다 봄)
 // node tools/edge-check.js [코스id...]   (몇 초)     VERBOSE=1: 어긋난 자리마다 한 줄
 'use strict';
@@ -53,11 +54,33 @@ function others(T) {
   }
   return [road, sky];
 }
+// 모든 열린 가장자리에서 바깥으로 달려 나감: 떨어졌으면 길 위의 마지막 자리에서 다시 출발하는 자리까지의 거리(끊긴 길 앞에서는 점프대 뒤까지라 조금 멂), 길 위에 내려앉았으면 그때 기운 각
+function leave(T) {
+  const far = [], tilt = []; let n = 0, fell = 0; const o = {};
+  [T, ...T.links].forEach((C, k) => {
+    if (C.rail || !C.cl) return;
+    for (const sg of [1, -1]) for (let i = 2; i < C.N - 2; i += 8) {
+      if (!(C.cl[i] & (sg > 0 ? 1 : 2)) || (C.gap && C.gap[i]) || (C.belt && C.belt[i]) || (C.rail && C.rail[i])) continue;
+      for (const [a, v] of [[0.03, 36], [0.12, 30], [0.3, 30], [0.8, 20]]) {
+        const w = sg * ((sg > 0 ? C.hl : C.hr)[i] - 0.8), yaw = Math.atan2(C.tx[i], C.tz[i]) + sg * a, c = Kart.create(C.xs[i] + C.nx[i] * w, C.zs[i] + C.nz[i] * w, yaw), inp = Kart.newInput(); n++;
+        c.snap = 0; c.y = c.ly = C.ys[i]; Track.locate(T, c.x, c.z, null, 0, o, c.ly); c.hi = o.i; c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; let x = c.x, z = c.z, on = true;
+        for (let q = 0; q < 300; q++) {
+          inp.go = true; const air = c.air, off = c.off; Kart.step(c, inp, T); if (c.rail || c.flatT > 0 || (T.belt && c.hi >= 0 && T.belt[c.hi])) break;
+          if (c.fallT > 0) { fell++; if (c.ffl > -1e8 && !T.ledge && !c.out) break; const g = (k ? C : T).gaps, m = Math.hypot(c.fx - x, c.fz - z); if (m > (c.fl === k - 1 ? 75 : 45)) far.push([k - 1, Math.round(i * C.ds), a, Math.round(m), c.fl]); break; }
+          if (air && !c.air && c.tip > (off ? P.TIP_MAX : 0.35)) tilt.push([k - 1, Math.round(i * C.ds), a, +c.tip.toFixed(2)]);
+          if (!c.air && c.hang < 2) { x = c.x; z = c.z; }
+        }
+      }
+    }
+  });
+  return { n, fell, far, tilt };
+}
 for (const id of ids) {
   const T = Track.build(id); T.now = 0; T.t0 = 0; if (T.banGone) T.banGone.fill(1);
   const [road, sky] = others(T); if (road > 0.02 || sky > 0.02) { bad++; console.log(id.padEnd(11), `✗ 다른 폰의 차: 길에서 ${road.toFixed(2)}m, 뛰는 동안 땅 높이 ${sky.toFixed(2)}m 어긋남`); }
   if (!T.hasCliff) continue;
   T.obs = T.obs || []; const S = []; [T, ...T.links].forEach((C, k) => { for (const [i, sg] of spots(T, C)) S.push([C, i, sg, k - 1]); });
+  const L = leave(T); if (L.far.length || L.tilt.length) { bad += L.far.length + L.tilt.length; console.log(id.padEnd(11), `✗ 튀어 나가기 ${L.n}번 중 ${L.fell}번 떨어짐: 멀리서 다시 출발 ${L.far.length}, 기운 채 내려앉음 ${L.tilt.length}`); if (process.env.VERBOSE) { for (const q of L.far) console.log('   ✗ 멀리', JSON.stringify(q)); for (const q of L.tilt) console.log('   ✗ 기욺', JSON.stringify(q)); } }
   const cnt = { ride: 0, back: 0, stay: 0, off: 0 }, no = []; let tFall = 0, tOff = 0, tip = 0, slow = 0;
   for (const [C, i, sg, k] of S) {
     const at = (k < 0 ? '본 코스' : '갈림길 ' + k) + ' s ' + Math.round(i * C.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽'), want = (name, ok, r) => { if (ok && r.jump < 0.06 && r.drop < 0.12) cnt[name]++; else no.push([name, at, r]); };
