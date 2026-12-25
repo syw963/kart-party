@@ -3,7 +3,7 @@
 // 규칙과 판정은 items.js(서버)가 함. 여기는 보여 주고, 버튼을 누르면 '씀'을 알림.
 //  - 누르자마자 내 화면에서 먼저 처리하고(부스터는 바로 붙음) 서버에 알림. 서버가 돌려주는 칸 소식('it')은 내가 매긴 번호(u)까지 반영된 것만 믿음
 //  - 떨어뜨린 바나나를 밟았는지는 내 폰이 바로 알아내서 알림 (코스의 바나나와 같음)
-// K(game.js가 넘겨 줌): { THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, toast(글, ms), now() 서버 시각, me(), T(), myId(), myTotal(), finished(), send(소식), shake(세기), auto() 봇 주행 구경인지, lit(n) 봇이 누른 칸을 켬 (0 큰 버튼, 1 작은 버튼) }
+// K(game.js가 넘겨 줌): { THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, toast(글, ms), now() 서버 시각, me(), T(), myId(), myTotal(), finished(), send(소식), shake(세기), auto() 봇 주행 구경인지, lit(n, 아이템) 봇이 누른 칸을 켬 (0 큰 버튼, 1 작은 버튼) }
 (function () {
 'use strict';
 const ICON = {
@@ -80,12 +80,12 @@ function make(K) {
     return (k) => { const i = KINDS.indexOf(k); if (i === now) return; if (now >= 0) all[now].classList.remove('on'); if (i >= 0) all[i].classList.add('on'); now = i; };
   };
   const icoShow = icons(ico), twoShow = icons(two);
-  const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+  const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; }, keysText = els.keys.textContent; // keysText: 스피드전의 키보드 안내 (첫 판이 아이템전이어도 도로 돌려놓게)
   function start(use) {
     on = !!use; root.classList.toggle('item', on);
     boxes = on ? Items.boxes(K.T()) : []; gone = boxes.map(() => 0); // gone[i]: 이때(서버 시각)까지 사라져 있음
     drops = []; rockets.clear(); slots = []; seq = 0; evTm = -Infinity; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
-    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · V 익시드 · ↓ 브레이크 · R 복귀' : els.keys.dataset.t || (els.keys.dataset.t = els.keys.textContent));
+    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · V 익시드 · ↓ 브레이크 · R 복귀' : keysText);
     if (!on) for (const m of [giftM, dropM, rockM, bubM, boomM]) show(m, 0);
     aimS.visible = false;
   }
@@ -185,10 +185,10 @@ function make(K) {
     Kart.spinOut(me, Items.GUARD); safeUntil = t + Kart.P.SPIN_T * 1000 + Items.SAFE; K.shake(0.3); K.sfx('spin'); K.toast(q.by === K.myId() ? '내 바나나를 밟았어요!' : name(q.by) + '의 바나나! 미끄덩~', 1400);
   }
   function auto(t) { // 봇 주행 구경: 내 차의 아이템도 저절로 씀
-    const g = guardAt(), go = (i) => { const n = i === Math.max(0, g) ? 0 : 1; if (use(i)) K.lit(n); }; // (로켓이 오는 중이면 방패가 큰 버튼에 나옴)
+    const g = guardAt(), go = (i) => { const n = i === Math.max(0, g) ? 0 : 1, k = slots[i].k; if (use(i)) K.lit(n, k); }; // (로켓이 오는 중이면 방패가 큰 버튼에 나옴)
     if (g >= 0 && threat.left < 900) { go(g); return; }
-    if (t < autoAt) return; autoAt = t + 700; const me = K.me();
-    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 && !me.air && Math.abs(me.steer) < 0.5 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { go(i); return; } }
+    if (t < autoAt) return; autoAt = t + 700; const me = K.me(), T = K.T(), rail = T.trains.some((R) => R.xs.some((X) => (X.s - me.s + T.len) % T.len < 110)); // rail: 건널목 앞 (봇이 기차를 기다리느라 부스터를 참는 곳)
+    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 && !me.air && !rail && Math.abs(me.steer) < 0.5 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { go(i); return; } }
   }
   function frame(t, dt, cam) { // t: 화면 시각. 그리기 바로 앞에 부름
     if (!on) return;
