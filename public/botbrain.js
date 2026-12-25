@@ -295,7 +295,7 @@
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = c.drift && c.driftT >= P.MINI_MIN ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
     out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
-    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = Math.max(0, c.dragL) * 3; out[o++] = Math.min(1, c.dragH * 4); out[o++] = c.tw > 0 ? c.td * m : 0; out[o++] = Math.max(0, c.tw) * 1.6; out[o++] = c.tw > 0 ? Math.min(3, c.tn) / 2 : 0; out[o++] = c.pst * m;
+    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (0 넷: 예전 톡톡이의 것. 자리만 남김)
     out[o++] = c.air ? 1 : 0; out[o++] = clamp((c.y - c.ly) / 4, -2, 3); out[o++] = clamp(c.vy / 10, -3, 3); out[o++] = Math.max(0, c.slipT); out[o++] = c.slipC; out[o++] = c.icy ? 1 - c.icy : 0; out[o++] = c.ct > 0 ? 1 : 0;
     out[o++] = c.spinT > 0 ? 1 : 0; out[o++] = Math.min(2, Math.max(0, c.banT)); out[o++] = c.ghostT > 0 ? 1 : 0; out[o++] = c.rail ? 1 : 0; out[o++] = T.item ? 1 : 0;
     out[o++] = (K.v - 1) * 30; out[o++] = (K.acc - 1) * 2; out[o++] = (K.turn - 1) * 5; out[o++] = (K.gauge - 1) * 5; out[o++] = (K.mass - 1); out[o++] = (c.tow || 0) / 2; out[o++] = (c.towA || 0);
@@ -332,7 +332,7 @@
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
-    if (A.noDrag && c.tw > 0 && c.tn >= 1 && st * c.td > 0.5 && c.pst * c.td <= 0.2) st = 0;
+    if (A.noDrag && c.drag && st * c.dd > 0.5) st = 0;
     if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
