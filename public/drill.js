@@ -133,7 +133,7 @@
     play(T, st, 0, (c, inp) => {
       const kind = c.drift ? 1 : c.drag ? 2 : 0, yaw = Math.atan2(c.vx, c.vz), put = (k) => marks.push({ k, x: c.x, z: c.z, yaw, dir: c.drift || was });
       if (c.drift !== was) { put(!was ? 'on' : c.drift ? 'flip' : 'off'); was = c.drift; }
-      if (st.key === 'drag' && c.drag && !drag && inp.steer * c.dd > 0.5) { put('drag'); drag = 1; } // (처음 톡 치는 자리)
+      if (st.key === 'drag' && c.drag && !drag && inp.steer * c.dd < -0.5) { put('drag'); drag = 1; } // (다 돌고 반대쪽을 톡 치는 자리)
       if (c.ev & 4096) put('ib'); if (c.ev & 1) put('boost'); if (c.ev & 65536) put('ex');
       if (n++ % 6 === 0) path.push([c.x, c.z, kind]);
     });
@@ -178,7 +178,7 @@
     watch(c, inp, st, a, q) {
       this.idle += H;
       // 드리프트: 차가 펴지거나 방향이 바뀐 순간에 얼마나 미끄러졌는지 알려 줌 (버튼을 뗀 뒤에도 차가 펴질 때까지는 같은 드리프트)
-      if (c.drift !== this.dr && c.drift) { const flip = !!(this.dr || this.sl); if (flip) this.drifted(st, a, this.sq, this.st, true, this.br, c); else { if (a && q >= 0) a.dn[q]++; this.sq = q; } this.br = 0; this.dt = 0; }
+      if (c.drift !== this.dr && c.drift && c.drift !== this.sl) { const flip = !!this.sl; if (flip) this.drifted(st, a, this.sq, this.st, true, this.br, c); else { if (a && q >= 0) a.dn[q]++; this.sq = q; } this.br = 0; this.dt = 0; } // (미끄러지는 중에 같은 쪽을 다시 누른 것은 이어지는 같은 드리프트)
       if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; }
       const sl = c.drift || c.dd; if (sl) this.st = c.sT; else if (this.sl) this.drifted(st, a, this.sq, this.st, false, this.br, c);
       this.dr = c.drift; this.sl = sl;

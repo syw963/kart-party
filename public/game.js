@@ -2534,6 +2534,7 @@ function frame(v) {
     if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail && me.railOn !== me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
     me.railOn = me.rail; // (컨베이어 위의 발판을 밟을 때는 다시 안 알림)
     if (me.ev & 128) { sfx('mini'); setText(els.toast, '슬립스트림!'); lapToastUntil = t + 1100; } // 앞차 뒤에 붙어서 가속이 걸림
+    if (me.ev & 2) sfx('mini'); // (적어 둔 기록을 다시 볼 때만: 순간 부스터 · 예전 주행의 순간 가속)
     if (me.ev & 16384) sfx('drag'); // 끌기가 걸림
     if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 부스터 버튼을 누르면 순간 부스터 (버튼이 '순간!'으로 반짝임)
     if (me.ev & 4096) { shake = Math.max(shake, 0.2); sfx('ib'); setText(els.toast, '순간 부스터!'); lapToastUntil = t + 900; }
@@ -2546,7 +2547,7 @@ function frame(v) {
     me.ev = 0;
   }
   simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
-  if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0 || !!me.exOn, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
+  if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? (me.drift || me.dd ? Math.abs(Math.sin(me.slip)) : Math.max(0, Math.min(1, (Math.abs(me.slip) - 0.35) * 2.5))) : 0, me.boostT > 0 || me.padT > 0 || !!me.exOn, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음. 끼익 소리: 방향키만으로 돌 때도 차가 17도쯤 어긋나므로, 드리프트가 아니면 20도 넘게 미끄러질 때만)
 
   // 보낼 때를 미리 정해 둠: '지난번에 보낸 뒤 얼마'로 재면 초당 45 · 90장을 그리는 폰은 그림 박자에 밀려서 정한 것보다 덜 보냄 (밀렸어도 몰아서 보내지는 않음)
   if (t >= sendAt - 2 && synced && phase === 'race' && !attack) {
@@ -2589,7 +2590,7 @@ function frame(v) {
   if (!warpedNow) myKart.group.rotation.z = bankA;
   myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, Kart.flagsOf(me), me.hi, t, dt);
   if (me.hang && me.hang < 3 && !me.air && sp > 5 && me.tip > 0.07) { sfx('scrape'); shake = Math.max(shake, 0.05); } // 길 끝에 걸쳐 밑바닥이 긁힘
-  skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.drag || me.spinT > 0 || Math.abs(me.slip) > 0.22)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도
+  skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.dd || me.spinT > 0 || Math.abs(me.slip) > 0.4)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도. 얼음 · 부딪힘으로 크게 미끄러질 때도 (방향키만으로 도는 17도쯤은 뺌)
   skidFlush(t);
   shake *= Math.exp(-dt * 9);
   const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
