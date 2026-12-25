@@ -147,8 +147,8 @@ const CSS = `
 #game .bExceed i { position: absolute; inset: 0; background: linear-gradient(0deg, #8a3dff, #ff5edb); opacity: .55; transform-origin: center bottom; transform: scaleY(0); }
 #game .bExceed i.n2 { background: linear-gradient(0deg, #ff8a1f, #ffe14d); }
 #game .bExceed span { position: relative; }
-#game .bExceed u { position: absolute; left: 0; right: 0; bottom: 9px; display: flex; gap: 4px; justify-content: center; text-decoration: none; }
-#game .bExceed u b { width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; background: rgba(20,22,30,.55); border: 1.5px solid rgba(255,255,255,.75); }
+#game .bExceed u { position: absolute; left: 0; right: 0; bottom: .64em; display: flex; gap: .28em; justify-content: center; text-decoration: none; } /* (em: 버튼 크기를 바꾸면 같이 커지고 작아짐) */
+#game .bExceed u b { width: .64em; height: .64em; box-sizing: border-box; border-radius: 50%; background: rgba(20,22,30,.55); border: .1em solid rgba(255,255,255,.75); }
 #game .bExceed u b.on { background: #fff; border-color: #fff; box-shadow: 0 0 6px 1px #ff5edb; }
 #game .bExceed.ready { border-color: #ff8bea; }
 #game .bExceed.ready i { opacity: .85; }
@@ -2158,7 +2158,7 @@ function exceedPress() {
   if (!me || !inp.go) return;
   const now = performance.now(); if (me.exOn && (now - exAt < 400 || me.ex - me.exU < P.EX_MIN)) return; // 쓰는 중에 누르면 다음 것이 이어짐 (한 번 누르려다 두 번 눌린 것은 빼고)
   if (me.ex < P.EX_MIN) { setText(els.toast, '익시드가 아직 덜 찼어요'); lapToastUntil = now + 900; return; }
-  inp.exceed = true; exAt = now;
+  inp.exceed = true;
 }
 function press(k, down) {
   if (k === 'L') btnL = down; else if (k === 'R') btnR = down;
@@ -2403,7 +2403,7 @@ function frame(v) {
     }
     if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
-    if (me.ev & 65536) { shake = Math.max(shake, 0.16); sfx('exceed'); }
+    if (me.ev & 65536) { exAt = performance.now(); shake = Math.max(shake, 0.16); sfx('exceed'); }
     if (me.ev & (131072 | 262144)) sfx('exready'); // 이제 쓸 수 있음 · 한 개가 다 참
     if (me.ev & 2) sfx('mini');
     if (me.ev & 4) sfx('gain');

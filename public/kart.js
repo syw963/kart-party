@@ -595,9 +595,10 @@
         const kick = c.exOn ? 0 : clamp(topSpeed(c) + P.EX_V - vf, 0, P.EX_KICK); c.exOn = 1; if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; }
       }
       if (c.exOn) { const u = Math.min(c.exU, h / P.EX_T); c.exU -= u; c.ex = Math.max(0, c.ex - u); if (c.exU <= 1e-9) { c.exU = c.exOn = 0; const n = Math.round(c.ex); if (Math.abs(c.ex - n) < 1e-6) c.ex = n; } } // (남은 것이 0.9999…개로 보이지 않게)
-      else if (c.ex < P.EX_MAX) {
-        c.ex = Math.min(P.EX_MAX, c.ex + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
-        if (was < P.EX_MIN && c.ex >= P.EX_MIN) c.ev |= 131072; else if (Math.floor(c.ex) > Math.floor(was)) c.ev |= 262144;
+      else {
+        if (c.ex < P.EX_MAX) c.ex = Math.min(P.EX_MAX, c.ex + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
+        if (was < P.EX_MIN && c.ex >= P.EX_MIN) c.ev |= 131072; // (벽에 부딪혀 찬 것도 같이 봄)
+        else if (Math.floor(c.ex) > Math.floor(was)) c.ev |= 262144;
       }
     }
 
