@@ -756,7 +756,7 @@ function onBump(p, m) {
   const t = now(), last = p.bumpAt.get(to.id) || 0;
   if (t - last < BUMP_GAP_MS) return;
   p.bumpAt.set(to.id, t);
-  if (to.bot) { to.car.vx += j[0]; to.car.vz += j[1]; return; } // 봇은 서버가 직접 밀림을 적용
+  if (to.bot) { Kart.shove(to.car, j[0], j[1]); return; } // 봇은 서버가 직접 밀림을 적용
   send(to.ws, { t: 'bump', from: p.id, j: [Math.round(j[0] * 100) / 100, Math.round(j[1] * 100) / 100] });
 }
 

@@ -2797,7 +2797,7 @@ export function onMessage(m) {
   } else if (m.t === 'bump') {
     // 상대 폰만 느낀 충돌: 내가 방금 같은 상대와의 충돌을 처리하지 않았을 때만 적용
     const now = srvNow();
-    if (me && inp.go && now - (lastHit.get(m.from) || -1e9) > 250) { me.vx += m.j[0]; me.vz += m.j[1]; sfx('hit'); lastHit.set(m.from, now); shake = Math.min(0.5, Math.hypot(m.j[0], m.j[1]) * 0.03); }
+    if (me && inp.go && now - (lastHit.get(m.from) || -1e9) > 250) { Kart.shove(me, m.j[0], m.j[1]); sfx('hit'); lastHit.set(m.from, now); shake = Math.min(0.5, Math.hypot(m.j[0], m.j[1]) * 0.03); }
   } else if (m.t === 'ban') {
     if (T && Number.isInteger(m.i) && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1;
   } else if (m.t === 'banreset') {
