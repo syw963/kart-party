@@ -53,7 +53,7 @@
     const src = [], brk = [], rt = {}; // rt: 섬마다 고른 길 번호
     // src: [길, 점 번호, 본 코스로 친 거리, 갈림길 번호(-1 = 본 코스)]
     const G = T.routes || [];
-    const pick = (g) => { if (lane && G[lane[0]] === g) return g.list[lane[1]]; const L = g.list.map((R) => [routeTime(R), R]).sort((a, b) => a[0] - b[0]), ok = L.filter((q) => q[0] < L[0][0] * 1.12); const R = ok[iv % ok.length][1]; return R; };
+    const pick = (g) => { if (lane && G[lane[0]] === g) return g.list[lane[1]]; const L = g.list.map((R) => [routeTime(R), R]).sort((a, b) => a[0] - b[0]), ok = L.filter((q) => q[0] < L[0][0] * 1.12); return ok[iv % ok.length][1]; };
     const run = (C, k, a, b, prog) => { // 길 C의 a~b (m). 그 안의 섬 사이 길은 바꿔 끼움
       const gs = G.filter((g) => g.k === k && g.sB > a && g.sA < b).sort((p, q) => p.sA - q.sA); let u = a;
       const plain = (e) => { for (let i = Math.ceil(u / C.ds); i * C.ds < e; i++) { const j = C.open ? Math.min(C.N - 1, i) : pmod(i, C.N); src.push([C, j, prog(i * C.ds), k]); } u = e; };
@@ -176,7 +176,7 @@
   // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, rnd: 난수 }
   function agent(o) {
     return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, temp: 0, mir: 1, rnd: Math.random,
-      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
+      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, back: 0, rec: 0, jam: 0, q: [], nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
   // 길 p의 점 i0 둘레(앞 f칸 · 뒤 b칸)에서 (x, z)에 가장 가까운 자리 → A.i · A.a(그 점에서 앞으로 간 거리) · A.d(옆 자리)
@@ -305,13 +305,18 @@
 
   // ---------- 누르는 것 ----------
   // 행동 번호 v = a + 12 × (부스터 + 2 × 익시드). a = 방향(3) × 드리프트(2) × 브레이크(2) = 12가지, a % 3 - 1 = 방향(+ 오른쪽)
-  const NACT = 12;
+  const NACT = 12, OFF = 6; // OFF: 길 가장자리에서 이만큼(m) 넘게 벗어나면 길로 돌아가기부터 함
   const bentAhead = (A, c) => { // 곧 굽이가 있거나 차가 길에서 많이 돌아가 있는지 (noSnake: 곧은 길에서는 드리프트를 안 함)
     const p = A.P, y0 = p.yaw[A.i]; if (Math.abs(wrap(c.yaw - y0)) > 0.35) return true;
     for (let k = 1; k <= 13; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
   };
   // 조심스러운 봇(care): 30m 앞까지 길이 꺾이는 만큼 미리 브레이크를 밟아 속도를 줄임 (90도 굽이 앞에서 care 1마다 약 7km/h씩 더)
   const tooFast = (A, c) => { const p = A.P, y0 = p.yaw[A.i]; let m = 0; for (let k = 2; k <= 10; k++) m = Math.max(m, Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0))); return m > 0.3 && Math.hypot(c.vx, c.vz) > P.VMAX - A.care * Math.min(1.2, m); };
+  // 길을 벗어난 차가 향할 곳: 그 차의 옆 자리가 길 폭 안에 드는 가장 가까운 뒤쪽 점(섬 모서리를 돌아 들어갈 수 있는 곳)의 조금 앞. 없으면 멀리 벗어난 만큼 뒤쪽
+  const back = (A, p, c, off) => {
+    if (off > 0) for (let k = 0; k < 14; k++) { const n = (A.i - k + p.N) % p.N, e = (c.x - p.x[n]) * p.nx[n] + (c.z - p.z[n]) * p.nz[n]; if (e < p.hi[n] - 1 && e > p.lo[n] + 1) return (n + 1) % p.N; }
+    return (A.i + 4 - Math.round(clamp(off, 0, 40) * 0.35) + p.N) % p.N;
+  };
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
@@ -320,7 +325,16 @@
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15) dr = false;
     if (A.care && !c.drift && !c.air && tooFast(A, c)) br = true;
+    if (br && !dr && !c.drift && !c.air && Math.hypot(c.vx, c.vz) < 12 && !A.T.timed) br = false; // 느린데 또 브레이크를 밟아서 제자리에서 앞뒤로만 왔다 갔다 하지 않게 (앞으로 돌고 뒤로 도로 돎)
     A.tb = c.boosters > 0 || c.inf ? A.tb + 1 : 0; if (!(c.ibT > 0) && (!(c.boosters > 0 || c.inf) || c.boostT > 0.12 || A.tb < A.save * 15)) boost = 0; // 쓸 것이 있을 때만, 쓰는 중이 아닐 때만 누름 (순간 부스터는 언제나)
+    // 길에서 멀리 벗어났거나(넓은 광장) 벽에 코를 박고 거의 못 움직이면 신경망 대신: 길 쪽으로 몰고, 막혔으면 잠깐(0.8초, 또 막히면 더 길게) 뒤로 빼면서 돌림
+    const v2 = c.vx * c.vx + c.vz * c.vz, off = Math.max(A.d - A.hi, A.lo - A.d); A.slo = (v2 < 16 || (v2 < 144 && Math.abs(wrap(c.yaw - A.P.yaw[A.i])) > 1.9)) && !c.air && !c.rail ? A.slo + 1 : Math.min(A.slo, 0); if (v2 > 200) A.jam = 0;
+    if (A.back > 0 || A.rec > 0 || A.slo > 9 || (off > OFF && !c.air && !c.rail)) {
+      const p = A.P, n = back(A, p, c, off), e = wrap(Math.atan2(p.lx[n] - c.x, p.lz[n] - c.z) - c.yaw); // 멀수록 조금 뒤쪽의 길로 (바로 옆으로 가면 사이에 벽이 있을 수 있음)
+      if (!A.back && A.slo > (Math.abs(e) > 0.4 ? 9 : 40)) A.back = Math.min(30, 12 + 6 * A.jam++);
+      if (A.back > 0) { A.back = Math.abs(e) < 0.2 && A.slo <= 0 ? 0 : A.back - 1; if (!A.back) { A.slo = -8; A.rec = 22; } st = Math.sign(e); dr = false; br = true; boost = 0; }
+      else if (off > OFF || A.rec > 0) { A.rec = off < -1 && Math.abs(e) < 0.12 ? 0 : A.rec - 1; st = Math.abs(e) < 0.08 ? 0 : -Math.sign(e); dr = false; br = Math.abs(e) > (A.rec > 0 ? 0.7 : 1.2) && v2 > (A.rec > 0 ? 80 : 200); boost = 0; } // (뺀 뒤 1.5초도)
+    }
     inp.steer = st; inp.drift = dr; inp.brake = br; inp.hold = false; if (boost) inp.boost = true; if (x & 2) inp.exceed = true;
   }
   // 행동 하나를 정한 뒤 (1초에 15번): 손이 느린 봇(hold)은 몇 번에 한 번만 새로 정하고, 반응이 늦은 봇(lag)은 줄에 세웠다가 lag번 뒤에 누름
