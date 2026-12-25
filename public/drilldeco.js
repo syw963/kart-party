@@ -43,7 +43,7 @@
   // 길가 안내판 (512 × 170씩, 1024 × 1280): 누르는 차례를 알약 모양으로
   const HOW = {
     start: [['3 · 2 · 1', WHITE], ['GO!에 맞춰', YEL], ['부스터!', ORANGE]], cut: [['오른쪽 줄로', YEL], ['좁은 길로', WHITE], ['벽 조심', PINK]], use: [['드리프트로 채우고', YEL], ['생기면 바로', WHITE], ['부스터!', ORANGE]],
-    mini: [['방향 + 드리프트', YEL], ['0.2초', WHITE], ['떼기', BLUE]], corner: [['드리프트 0.6초', YEL], ['반대로 펴기', PINK], ['부스터!', ORANGE]], uturn: [['길게 1초', YEL], ['반대로 펴기', PINK], ['부스터!', ORANGE]],
+    mini: [['드리프트 0.2초', YEL], ['떼기', BLUE], ['반대로 펴기', PINK]], corner: [['드리프트 0.6초', YEL], ['반대로 펴기', PINK], ['부스터!', ORANGE]], uturn: [['길게 1초', YEL], ['반대로 펴기', PINK], ['부스터!', ORANGE]],
     brake: [['드리프트', YEL], ['+ 브레이크', '#ff6a5c'], ['떼기', BLUE]], flip: [['드리프트', YEL], ['누른 채 반대로', PINK], ['떼기', BLUE]], drag: [['드리프트 0.4초', YEL], ['두 손 떼기', BLUE], ['다 돌면 반대로 톡!', CYAN]],
     zig: [['부스터 켜고', ORANGE], ['오른쪽 짧게', YEL], ['왼쪽 짧게', YEL]], stack: [['부스터 켜고', ORANGE], ['발판 밟기', CYAN], ['또 발판', CYAN]], ice: [['바깥쪽 줄', WHITE], ['미리 꺾기', YEL], ['떼기', BLUE]], exceed: [['익시드', '#d58bff'], ['+ 부스터', ORANGE], ['최고 속도!', WHITE]], free: [['기둥 돌아 8자', YEL], ['마음껏 이어 보기', CYAN]] };
   const boardArt = (list) => (c) => { c.textBaseline = 'middle'; c.textAlign = 'center';

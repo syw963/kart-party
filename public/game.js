@@ -2335,6 +2335,8 @@ function tryFullscreen() { // 폰: 처음 버튼을 누를 때 저절로 전체�
 }
 function syncFullBtn() { if (els.full) setText(els.full, window.__fs && window.__fs.now() ? '창' : '전체'); }
 // 내 진행 거리 (위아래로 겹친 코스의 갈림길 위에서는 본 코스로 친 거리)
+// 내가 달리는 길(본 코스나 갈림길)이 m미터 앞에서 가는 방향
+const roadYaw = (m) => { const k = T.links.length ? Track.linkAt(T, me.x, me.z, gTmp, 0, me.ly) : -1, C = k >= 0 ? T.links[k] : T, n = Math.round(((k >= 0 ? gTmp.s : me.s) + m) / C.ds), i = C.open ? Math.max(0, Math.min(C.N - 1, n)) : ((n % C.N) + C.N) % C.N; return Math.atan2(C.tx[i], C.tz[i]); };
 const myS = () => Track.progress(T, me.x, me.z, me.ly, me.s, me.d);
 
 // 복귀: 코스 가운데 쪽으로 돌아가 정면을 보고 다시 출발 (벽에 끼었을 때). 1.5초 동안은 다른 차와 부딪히지 않음.
@@ -2662,7 +2664,7 @@ function hud(t, now, sp) {
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
   // 손을 떼고 미끄러지는 동안(끌기) 반대쪽 방향키가 반짝임: 누르면 차가 펴짐 (오른쪽 드리프트면 ◀)
-  const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && me.dragT > 1 ? -me.dd : 0;
+  const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && (tapShown === -me.dd || (drill && drill.yard() ? me.dragT > 1 : me.dd * Kart.wrap(me.yaw - roadYaw(45)) <= 0)) ? -me.dd : 0; // 차 머리가 45m 앞의 길 쪽까지 다 돌았으면 (그보다 일찍 펴면 바깥 벽, 늦으면 안쪽 벽)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
