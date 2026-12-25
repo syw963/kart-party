@@ -51,7 +51,7 @@ const wS0 = {}, wS = {}, wLoc = {}, wM = new THREE.Matrix4(), wA = new THREE.Vec
 const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, held = new Map(); // held: 손가락 번호 → 누르고 있는 버튼
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
 let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
-let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camK = 9, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
+let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camK = 9, camFov = 72, camY = 0, camBoost = 0, camRoll = 0, rearA = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
@@ -2623,7 +2623,7 @@ function frame(v) {
   if (brewing && goAt - now > 1200) return; // 막 짓고 출발한 코스: 미리 그려 보기가 끝날 때까지 하늘색 바탕에 숫자만 셈 (지금 그리면 셰이더 · 그림을 한 번에 다 보내느라 화면이 멈춤)
   drawFleet(); if (campus) campus.tick(camera);
   renderer.render(scene, camera);
-  drawRear(x, y, z, yaw, t);
+  rearA += (slipV - rearA) * (1 - Math.exp(-dt * 12)); drawRear(x, y, z, yaw + rearA, t); // (드리프트 중에는 차 머리가 아니라 달려온 길 쪽을 비춤: 깊게 누우면 거울에 벽만 보였음)
 }
 
 // 주행 화면 ↔ 중계 · 다시 보기 (그림은 아래 stage, 무엇을 볼지는 cast.js). 보는 동안에는 내 차도 다른 차들과 똑같이 받은 소식으로 그림
@@ -2662,7 +2662,7 @@ function hud(t, now, sp) {
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
   // 손을 떼고 미끄러지는 동안(끌기) 반대쪽 방향키가 반짝임: 누르면 차가 펴짐 (오른쪽 드리프트면 ◀)
-  const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && me.sT > 0.8 ? -me.dd : 0;
+  const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && me.dragT > 1 ? -me.dd : 0;
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
