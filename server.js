@@ -414,7 +414,7 @@ function towAll(t) {
   const dt = Math.min(0.1, Math.max(0, (t - towAt) / 1000)); towAt = t;
   if (t < goAt) return;
   let lead = -Infinity;
-  for (const p of players.values()) if (p.racing && p.ps.lap >= 0) lead = Math.max(lead, Track.total(T, p.ps, p.s));
+  for (const p of players.values()) if (p.racing && p.ps.lap >= 0) lead = Math.max(lead, Track.run(T, p.ps, p.s));
   for (const p of players.values()) {
     if (!p.racing || p.finishT != null) continue;
     const gap = settings.tow ? Track.behind(T, laps, lead, p.ps, p.s) : 0;
@@ -721,7 +721,7 @@ function finish(p, cross, t, exact) {
   if (T.p2p && exact) onRecord(p, cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지 (두 순간을 모두 정확히 알 때만)
   p.place = racers().filter((q) => q.finishT != null).length;
   console.log(`  ${p.place}등 ${p.name} ${(p.finishT / 1000).toFixed(2)}초`);
-  sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
+  sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT), tow: T.p2p && p.towM > TOW_REC ? 1 : undefined }); // tow: 편도 코스에서 견인을 받아 기록으로 안 침 (다른 코스는 lap 소식이 알림)
   if (!endAt) endAt = t + FINISH_GRACE_MS; // 이 안에 못 들어오면 리타이어 (편도 코스도 같음)
   broadcast();
 }

@@ -173,7 +173,7 @@ document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 
 const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }); // (cast.js: 들어온 뒤 보는 중계와 명장면)
 const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
-if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.behind || !Items || !window.ItemView || !window.PetView) {
+if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.run || !Items || !window.ItemView || !window.PetView) {
   let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
   if (!tried) location.replace(location.pathname + '?t=' + Date.now());
   else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
@@ -358,7 +358,7 @@ function endRace() {
 let towAt = 0;
 function towAll(t) {
   const dt = Math.min(0.1, Math.max(0, (t - towAt) / 1000)); towAt = t; if (t < goAt) return;
-  let lead = -Infinity; for (const p of players) if (p.ps.lap >= 0) lead = Math.max(lead, Track.total(T, p.ps, p.s));
+  let lead = -Infinity; for (const p of players) if (p.ps.lap >= 0) lead = Math.max(lead, Track.run(T, p.ps, p.s));
   for (const p of players) { if (p.finishT != null) continue; const gap = S.tow ? Track.behind(T, laps, lead, p.ps, p.s) : 0; if (p.bot) Kart.tow(p.car, gap, dt); else if (gap > 0) p.towM += Kart.towV(p.pet, gap) * dt; }
 }
 const wakeAll = [], traffic = [], botCars = [], bots = [], hitRes = {}; let botErr = false;
@@ -442,7 +442,7 @@ function finish(p, cross, t) {
   p.finishT = cross - goAt; // 완주 시간은 출발 신호부터
   if (T.p2p && !p.bot) record(cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지
   p.place = players.filter((q) => q.finishT != null).length;
-  tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
+  tell({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT), tow: T.p2p && p.towM > TOW_REC ? 1 : undefined });
   if (!endAt) endAt = t + GRACE_MS; // 이 안에 못 들어오면 리타이어
   if (!p.bot) { $('quit').hidden = true; $('bar').hidden = false; } // 내가 들어왔으면 봇들을 기다리지 않고 바로 다시 달릴 수 있게
 }

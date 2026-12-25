@@ -82,7 +82,7 @@ function simulate(id, drvKey, opt) {
     Kart.step(c, inp, T);
     // 서버의 '실력' 보정 (빠른 봇)
     if (drv.speed) {
-      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * drv.speed;
+      const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * drv.speed + (c.exOn ? P.EX_V : 0);
       if (c.rail || (c.air && c.toss < 0)) { /* 그대로 (kart.js의 botPace처럼: 발사대에서 날아가는 동안 늦추면 건너편에 못 닿음) */ } else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * H); c.vx *= k; c.vz *= k; }
       else if (drv.speed > 1 && !c.air && sp > 8 && !inp.hold && c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw) > 0) { const k = 1 + 14 * H / sp; c.vx *= k; c.vz *= k; }
       if (drv.gauge > 1 && c.drift && c.boosters < P.BOOSTERS_MAX) { c.gauge += P.GAUGE_RATE * (drv.gauge - 1) * H; if (c.gauge >= 1) { c.gauge = 0; c.boosters++; } }
