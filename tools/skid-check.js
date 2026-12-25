@@ -1,4 +1,4 @@
-// 드리프트 자국이 제때 사라지는지: 연습 화면을 가짜 시계로 돌려 (1분 안쪽)
+// 드리프트 자국이 제때 사라지는지: 연습 화면을 가짜 시계로 돌려 (1분쯤)
 //
 //   node tools/skid-check.js [코스id...]      (안 적으면 모든 코스)
 //     1) 그림: 봇이 혼자 달리다 남긴 자국 바로 위에서 내려다보며, 자국을 켠 그림과 끈 그림의 차이가 처음에는 그대로 → 옅어짐 → 0이 되는지
@@ -38,12 +38,17 @@ async function picture() { // 1) · 2)
   ok('자국이 그려짐', full > 1e4); ok('4초까지는 그대로', d[1] > full * 0.9 && d[2] > full * 0.9); ok('그 뒤로 옅어짐', d[3] < d[2] * 0.75 && d[3] > d[2] * 0.25 && d[4] < d[3] * 0.6); ok('6초 뒤에는 없음', d[5] === 0 && d[6] === 0);
   const again = await p.evaluate(() => { let n = 0; for (let k = 0; k < 7200 && !(window.__skid().live > 20); k++) window.__frames(1, { kind: 'fixed', ms: 1000 / 60 }); n = window.__skid().live; window.__practice.start(); window.__draw(false); window.__frames(2, { kind: 'fixed', ms: 1000 / 60 }); const s = window.__skid(); return { n, live: s.live, on: s.on }; });
   ok('다시 시작하면 깨끗함', again.n > 20 && !again.live && !again.on, '(' + again.n + '조각 → ' + again.live + ')');
-  const reel = await p.evaluate(() => { // 봇 3대와 한 바퀴 → 결과의 다시 보기 25초
+  const reel = await p.evaluate(() => { // 봇 3대와 한 바퀴 → 결과의 다시 보기를 끝까지(2분)
     window.__go('blue', 3, 1); window.__draw(false); let max = 0, back = 0, dirty = 0, drew = 0, was = NaN; for (let k = 0; k < 9000 && window.__game.debug().phase === 'race'; k++) { window.__adv(1000 / 60); max = Math.max(max, window.__skid().old); }
-    for (let k = 0; k < 1500; k++) { window.__adv(1000 / 60); const s = window.__skid(), now = window.__game.debug().srvNow(), c = window.__game.stage.at; max = Math.max(max, s.old); if (s.live) drew++; if (c < was - 200 || c > was + 1500) { back++; if (s.live > 8) dirty++; } was = c; }
-    return { phase: window.__game.debug().phase, max, back, dirty, drew };
+    for (let k = 0; k < 7200; k++) { window.__adv(1000 / 60); const s = window.__skid(), now = window.__game.debug().srvNow(), c = window.__game.stage.at; max = Math.max(max, s.old); if (s.live) drew++; if (c < was || c > was + 150) { back++; if (s.live > 8) dirty++; } was = c; }
+    const phase = window.__game.debug().phase, end = window.__skid().live; // end: 다 보여 주고 멈춘 그림에 남은 것
+    // 큰 화면: 결과가 나오자마자 다음 판을 시작하면 보는 시각은 이어지고 출발 시각(go)만 바뀜 → 그때도 지우는지
+    window.__go('blue', 3, 1); window.__draw(false); const st = window.__game.stage, more = () => { for (let k = 0; k < 3600 && window.__skid().live < 60; k++) window.__adv(1000 / 60); }, draw = (now, go) => { st.draw({ now, go, dt: 0, t: window.__vt(), eye: null, aim: () => null }); return window.__skid().live; };
+    more(); const G = window.__game.debug().goAt; draw(0, G); more(); const same = draw(17, G), next = draw(34, G + 60000);
+    return { phase, max, back, dirty, drew, end, same, next };
   });
   ok('중계 · 다시 보기', reel.phase === 'result' && reel.back > 1 && !reel.dirty && reel.drew > 60 && reel.max < LIFE, '(장면이 건너뛴 것 ' + reel.back + '번, 그때 남아 있던 것 ' + reel.dirty + '번, 가장 오래된 자국 ' + reel.max.toFixed(1) + '초)');
+  ok('다시 보기가 끝나 멈춘 그림에 자국이 안 남음', !reel.end, '(' + reel.end + '조각)'); ok('큰 화면에서 바로 다음 판을 시작해도 깨끗함', reel.same >= 60 && !reel.next, '(' + reel.same + '조각 → ' + reel.next + ')');
   const e = p.errors.filter((x) => !/ReadPixels/.test(x)); ok('오류 없음', !e.length, e.slice(0, 3).join(' | ')); await p.context().close();
 }
 

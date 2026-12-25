@@ -650,7 +650,7 @@ public/updates.js  업데이트 소식 (연습 화면의 ver와 바뀐 내용. �
 | `record-store-check.js` | 기록 저장소 규칙(`firestore.rules`): 올리기 · 순위 · 지우기가 되고, 남의 이름 · 지난주 · 느린 기록은 막히는지 (Firebase 흉내 저장소가 켜져 있어야 함. 준비는 파일 맨 위) |
 | `shots.js` · `plot.js` | 코스의 한 자리를 3D 화면 · 위에서 본 그림으로 저장 |
 | `hud-shot.js` | 주행 중인 폰 화면을 화면 위 표시(미니맵 등)까지 그대로 저장 |
-| `skid-check.js` | 드리프트 자국: 찍힌 뒤 4초는 그대로 · 6초 뒤에는 없는지(진짜로 그린 그림의 색으로), 다시 시작 · 다시 보기의 장면이 바뀔 때 지워지는지, 코스마다 봇 8대가 남기는 자국이 칸(`game.js`의 `SKID_N`) 안에 드는지(25초쯤). 코스를 적으면 3)은 그 코스만, `PICS=폴더`는 사진도 저장 |
+| `skid-check.js` | 드리프트 자국: 찍힌 뒤 4초는 그대로 · 6초 뒤에는 없는지(진짜로 그린 그림의 색으로), 다시 시작 · 다시 보기의 장면이 바뀔 때 지워지는지, 코스마다 봇 8대가 남기는 자국이 칸(`game.js`의 `SKID_N`) 안에 드는지(1분쯤). 코스를 적으면 3)은 그 코스만, `PICS=폴더`는 사진도 저장 |
 | `updates-check.js` | 업데이트 소식(`public/updates.js`)의 모양과, 연습 화면에서 `ver`와 소식 창이 폰 크기마다 제대로 뜨는지 (10초쯤, `text`를 붙이면 모양만 바로) |
 
 `perfcheck` · `fps-check` · `camera-check` · `view-check` · `cover-check` · `net-check` · `wall-check` · `pass-check` · `shots` · `hud-shot` · `item-live` · `pick-live` · `cast-check` · `cast-live` · `watch-check` · `watch-live` · `drill-live` · `drill-server` · `skid-check` 는 헤드리스 크로미움(Playwright)에서 연습 화면을 띄워 **실제 게임 루프**를 가짜 시계로 한 장씩 돌려요(`tools/browser.js`). Playwright는 이 저장소의 의존성이 아니라서, 쓰려면 따로 깔아야 해요(`npm i -D playwright`).

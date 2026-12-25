@@ -2995,9 +2995,9 @@ export const stage = {
   items(on) { T.item = on ? 1 : 0; items.start(on); return items; },
   resize(w, h) { if (gw === w && gh === h) return; gw = w; gh = h; applyQuality(); camera.aspect = w / h; camera.updateProjectionMatrix(); },
   slow: tuneQuality, // (지난 장면부터 걸린 ms, 지금): 느리면 선명도를 낮춤
-  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌
-  draw({ now, go, dt, t, eye, aim }) {
-    castOn = true; if (!(now > castAt - 200 && now < castAt + 1500)) skidClear(); castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
+  // 한 장 그리기. now: 보는 시각(서버 시계), go: 그 판의 출발 시각, dt: 지난 장면부터 흐른 '경기' 시간(초), t: 화면 시계, eye: 보고 있는 차({ hi }), aim(camera): 차를 다 놓은 뒤 카메라를 놓고, 지금 보는 차의 자리를 돌려줌, cut: 다시 보기의 새 장면 (자국을 지움. 다음 판이거나 시각이 건너뛰었으면 저절로)
+  draw({ now, go, dt, t, eye, aim, cut }) {
+    castOn = true; if (cut || go !== goAt || !(now > castAt - 200 && now < castAt + 1500)) skidClear(); castAt = now; camera.userData.rear = false; goAt = go; castEye = eye; fxLeft = go - now;
     if (bananas) drawBananas();
     moveDevices(dt, t); moveScenery(t);
     for (const o of others.values()) {
