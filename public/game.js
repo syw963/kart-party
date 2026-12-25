@@ -148,7 +148,7 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
-#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기: 드리프트를 놓은 뒤 이 방향키를 톡톡 */
+#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기가 얇아져서 곧 끊김: 드리프트 쪽 방향키를 톡 */
 #game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
 #game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
@@ -561,7 +561,8 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
   const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기 (불꽃이 작게 튐)
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
-  k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag ? steer * 0.06 : -steer * 0.03);
+  if (drag && mh > 0.02 && mh < 6) k.lean = (k.lean || 0) + (-0.1 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.3, -1, 1) - (k.lean || 0)) * Math.min(1, (dt || 0.016) * 12); else if (!drag) k.lean = drift ? (flags & F.DRIFT_R ? -0.1 : 0.1) : 0; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로 기움
+  k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag ? k.lean : -steer * 0.03);
   k.flame.visible = !!boost;
   if (boost) { const s = (flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
   k.sparks[0].visible = k.sparks[1].visible = !!(drift || drag);
@@ -2642,7 +2643,8 @@ function hud(t, now, sp) {
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
-  const tapOn = !mine ? 0 : me.drag ? me.dd : me.tw > 0 ? me.td : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
+  // 끌기가 얇아져서 곧 끊길 때 드리프트 쪽 방향키가 '톡톡'으로 반짝임 (오른쪽 드리프트면 ▶). 켜진 것은 조금 더 깊어져야 꺼짐: 깜빡이지 않게
+  const tapOn = mine && me.drag && me.dragT > 0.25 && me.steer * me.dd > -0.1 && me.slip * me.dd < (tapShown ? 0.33 : 0.3) ? me.dd : 0;
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분

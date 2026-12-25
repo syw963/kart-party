@@ -1,5 +1,5 @@
 // 기술 연습장(track.js의 drill)의 바닥 그림 · 바닥 안내선 · 구역 문과 안내판 · 길가 꾸미기. towndeco.js의 도구 상자(kit)를 받아 같은 방식으로 지음
-//  바닥 안내선: drill.js의 시범을 미리 달려 보고 그 자취를 그대로 그림 (노랑 = 드리프트 누르는 동안, 파랑 = 톡톡이 끌기, 흰 점선 = 그냥 달림). 시범을 고치면 선도 저절로 맞음
+//  바닥 안내선: drill.js의 시범을 미리 달려 보고 그 자취를 그대로 그림 (노랑 = 드리프트 누르는 동안, 하늘색 = 끌기, 흰 점선 = 그냥 달림). 시범을 고치면 선도 저절로 맞음
 //  코스 데이터는 theme.town.drill (아래 '짓기'의 주석). 여기 있는 것은 모두 그림이라 차와 부딪히지 않음 (부딪히는 것은 track.js의 벽 · 섬뿐)
 (function () {
   const TD = window.TownDeco; if (!TD) return;
@@ -32,7 +32,7 @@
   const fit = (c, text, x, y, w, px, weight = 900) => { do { c.font = `${weight} ${px}px ${FONT}`; px -= 2; } while (c.measureText(text).width > w && px > 14); c.fillText(text, x, y); };
   const round = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
   // 바닥 글자 (1024 × 512, 바탕은 투명): 위 두 줄은 낱말 열(204 × 110), 아래 두 줄은 구역 숫자(146 × 128)
-  const WORDS = [['드리프트', YEL], ['떼기', '#8fd0ff'], ['부스터!', '#ffa35c'], ['반대로', '#ff9cc4'], ['톡톡톡', '#8cecff'], ['브레이크', '#ff8a7d'], ['짧게', YEL], ['길게', YEL], ['익시드!', '#e3a6ff'], ['지름길', '#d6f06a']], WORD = { ex: 8, cut: 9, on: 0, off: 1, ib: 2, boost: 2, flip: 3, drag: 4, brake: 5, short: 6, long: 7 };
+  const WORDS = [['드리프트', YEL], ['떼기', '#8fd0ff'], ['부스터!', '#ffa35c'], ['반대로', '#ff9cc4'], ['톡! 톡!', '#8cecff'], ['브레이크', '#ff8a7d'], ['짧게', YEL], ['길게', YEL], ['익시드!', '#e3a6ff'], ['지름길', '#d6f06a']], WORD = { ex: 8, cut: 9, on: 0, off: 1, ib: 2, boost: 2, flip: 3, drag: 4, brake: 5, short: 6, long: 7 };
   const floorArt = (list) => (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     WORDS.forEach(([t, q], i) => { const x = (i % 5) * 204 + 102, y = Math.floor(i / 5) * 110 + 57; let px = 80; do { c.font = `900 ${px}px ${FONT}`; px -= 2; } while (c.measureText(t).width > 184); c.strokeStyle = 'rgba(26,28,38,.9)'; c.lineWidth = 12; c.strokeText(t, x, y); c.fillStyle = q; c.fillText(t, x, y); });
     list.forEach((st, i) => { const x = (i % 7) * 146 + 73, y = 256 + Math.floor(i / 7) * 128 + 64; c.fillStyle = WHITE; round(c, x - 69, y - 58, 138, 116, 34); c.fill(); c.fillStyle = tone(st); round(c, x - 61, y - 50, 122, 100, 28); c.fill(); c.fillStyle = WHITE; fit(c, st.free ? '자유' : String(i + 1), x, y + 5, 112, 92); }); };
@@ -44,7 +44,7 @@
   const HOW = {
     start: [['3 · 2 · 1', WHITE], ['GO!에 맞춰', YEL], ['부스터!', ORANGE]], cut: [['오른쪽 줄로', YEL], ['좁은 길로', WHITE], ['벽 조심', PINK]], use: [['드리프트로 채우고', YEL], ['생기면 바로', WHITE], ['부스터!', ORANGE]],
     mini: [['방향 + 드리프트', YEL], ['0.4초', WHITE], ['떼기', BLUE]], corner: [['드리프트 0.6초', YEL], ['떼기', BLUE], ['부스터!', ORANGE]], uturn: [['길게 1초', YEL], ['떼기', BLUE], ['부스터!', ORANGE]],
-    brake: [['드리프트', YEL], ['+ 브레이크', '#ff6a5c'], ['떼기', BLUE]], flip: [['드리프트', YEL], ['누른 채 반대로', PINK], ['떼기', BLUE]], drag: [['짧게 드리프트', YEL], ['떼기', BLUE], ['톡톡톡', CYAN]],
+    brake: [['드리프트', YEL], ['+ 브레이크', '#ff6a5c'], ['떼기', BLUE]], flip: [['드리프트', YEL], ['누른 채 반대로', PINK], ['떼기', BLUE]], drag: [['짧게 드리프트', YEL], ['두 손 떼기', BLUE], ['밀리면 톡톡!', CYAN]],
     zig: [['오른쪽 짧게', YEL], ['왼쪽 짧게', YEL], ['계속!', WHITE]], stack: [['부스터 켜고', ORANGE], ['발판 밟기', CYAN], ['또 발판', CYAN]], ice: [['바깥쪽 줄', WHITE], ['미리 꺾기', YEL], ['떼기', BLUE]], exceed: [['익시드', '#d58bff'], ['+ 부스터', ORANGE], ['최고 속도!', WHITE]], free: [['기둥 돌아 8자', YEL], ['마음껏 이어 보기', CYAN]] };
   const boardArt = (list) => (c) => { c.textBaseline = 'middle'; c.textAlign = 'center';
     list.forEach((st, i) => { const row = HOW[st.key] || [[st.name, YEL]], x = (i % 2) * 512, y = Math.floor(i / 2) * 170; c.fillStyle = '#20242f'; c.fillRect(x, y, 512, 170); c.fillStyle = tone(st); c.fillRect(x, y, 512, 68); c.fillStyle = WHITE; fit(c, num(st, i) + (st.free ? ' ' : '. ') + st.name, x + 256, y + 37, 470, 50);
