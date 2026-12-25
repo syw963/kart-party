@@ -14,7 +14,7 @@ function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B7
 const REW = {
   move: 0.02,     // 길을 따라 나아간 1m마다
   wall: 0.012,    // 벽 · 지형지물에 박은 세기(m/s)마다
-  fall: 0.7,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
+  fall: 0.5,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
   flat: 1.2,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
   bump: 0.0025,   // 다른 차에 부딪힌 세기마다 (옆으로 닿으면 세게 튕김: kart.js CAR_POP)
@@ -41,7 +41,7 @@ class Spots {
   }
 }
 // 지금 부스터를 누르면 정말 나가는지 (botbrain.js press와 같게. 반응이 늦은 봇은 누르는 때가 나중이라 모름)
-const canBoost = (q) => { const c = q.c, A = q.A; if (A.noIb && c.ibT > 0) return false; return c.ibT > 0 || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
+const canBoost = (q) => { const c = q.c, A = q.A; if ((A.noIb && c.ibT > 0) || c.rail || c.spinT > HOLD * H) return false; return c.ibT > 0 || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
 const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && Brain.pathOf(T, 1 << k, 0).mask) m |= 1 << k; }); return m; }; // (본 코스에서 들어갈 수 있는 갈림길 모두)
 
 class Race {
@@ -79,7 +79,7 @@ class Race {
       const a = p.lo[n] + 2, b = p.hi[n] - 2, d = R() < 0.7 ? Math.max(a, Math.min(b, p.d[n] + (R() - 0.5) * 6)) : a < b ? a + (b - a) * R() : (a + b) / 2;
       x = p.x[n] + p.nx[n] * d; z = p.z[n] + p.nz[n] * d; y = p.y[n]; yaw = p.yaw[n] + (R() - 0.5) * (R() < 0.15 ? 1.6 : 0.2); v = R() < 0.15 ? R() * 12 : R() < 0.4 ? 36 + R() * 8 : 18 + R() * 18;
     }
-    const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
+    const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; if (T.layered) c.snap = 0; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
     if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; if (v > 36 && save !== 1) c.boostT = R() * P.BOOST_T; if (save === 1 && !c.boosters && R() < 0.7) c.boosters = 1; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
     A.tick = Math.floor(R() * A.hold); A.nz = A.sloppy * (R() - 0.5);
     const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, run: this.cars.length ? this.cars.reduce((a, q) => a + q.run, 0) / this.cars.length : 0, pr: null, s1: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0, mk: 0, save, far: 180 + R() * 60, no: save === 1 ? 1e9 : save ? this.t + R() * 3 : 0, on: 0 };
@@ -96,7 +96,7 @@ class Race {
       else if (this.t > q.no) { if (q.on) { q.on = 0; q.no = this.t + 4 + this.rnd() * 12; } else { q.on = 1; q.no = this.t + 1 + this.rnd() * 4; } }
       if ((q.save === 1 ? q.no && p && this.spot && pmod(T.links[this.spot.k].sA - q.s1 + 60, T.len) < q.far + 60 : q.on) && canBoost(q) && !(q.c.ibT > 0)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) { act[k0 + k] = v - NACT; q.mod = 1; } } }
     // use: 1 배움, 2 학습장이 고친 행동, 4 · 8 부스터 · 익시드를 누르면 정말 나감
-    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : (q.mod ? 3 : 1) + (q.A.lag || canBoost(q) ? 4 : 0) + (q.A.lag || (!q.c.air && q.c.ex - q.c.exU >= P.EX_MIN) ? 8 : 0); q.mod = 0; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]);
+    for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : (q.mod ? 3 : 1) + (q.A.lag || canBoost(q) ? 4 : 0) + (q.A.lag || (!q.c.air && q.c.ex - q.c.exU >= P.EX_MIN) ? 8 : 0); q.mod = 0; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]); if (!q.A.lag && (q.A.ovr || q.c.spinT > HOLD * H)) use[k0 + k] = 0; // (낀 차를 대신 빼 주는 동안 · 바나나를 밟고 도는 동안은 누른 것이 아무 일도 안 하니 안 배움)
       if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; }
     for (let s = 0; s < HOLD; s++) {
       T.now = this.t0 + this.t * 1000;
@@ -104,7 +104,7 @@ class Race {
       for (const q of cars) {
         const c = q.c; c.inf = this.inf; const h0 = c.hit; Kart.step(c, q.inp, T);
         if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
-        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2) stat.mini++; if (c.ev & 65536) stat.ex++;
+        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2) stat.mini++; if (c.ev & 65536) stat.ex++;
         c.ev = 0;
       }
       if (this.bump && s % 2 === 1) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { Kart.collideCars(cars[a].c, cars[b].c, hit); if (hit.hit) { const j = Math.min(12, Math.hypot(hit.jx, hit.jz)); cars[a].r -= REW.bump * j; cars[b].r -= REW.bump * j; stat.bump++; } }
@@ -125,9 +125,10 @@ class Race {
           const L = T.links[e], w = pmod(L.sB - L.sA, T.len), left = pmod(L.sB - s, T.len), was = pmod(q.s1 - L.sA + 200, T.len) - 200, rest = was > 0 ? L.len * Math.max(0, 1 - was / w) : L.len - was; if (left > w + 120 || rest < 4 || (left - rest < 8 && rest < L.len * 0.8)) continue; // (벌써 다 지나온 갈림길 · 만나는 곳 조금 앞에서 본 코스로 나온 것은 놓친 것이 아님)
           const pay = (this.opt.pay && this.opt.pay[T.id]) || 1; q.r -= Math.min(REW.miss[1], pay * Math.max(REW.miss[0], (left - rest) * REW.move)); q.lost |= 1 << e; stat.miss++; }
         q.s1 = s; }
-      if (p === q.pp) { du = p.cs[A.i] + A.a - q.u; if (du < -p.len / 2) du += p.len; else if (du > p.len / 2) du -= p.len; if (Math.abs(du) > 25) du = du > 0 ? 0 : -8; } else { const e = p.yaw[A.i]; du = q.c.fallT > 0 ? 0 : (q.c.vx * Math.sin(e) + q.c.vz * Math.cos(e)) * HOLD * H; }
+      if (p === q.pp) { du = p.cs[A.i] + A.a - q.u; if (du < -p.len / 2) du += p.len; else if (du > p.len / 2) du -= p.len; if (Math.abs(du) > 25) du = du > 0 ? 0 : q.fb && du > -300 ? du : -8; } else { const e = p.yaw[A.i]; du = q.c.fallT > 0 ? 0 : (q.c.vx * Math.sin(e) + q.c.vz * Math.cos(e)) * HOLD * H; }
       { const s = Brain.progress(A), e = q.pr === null ? 0 : pmod(s - q.pr + T.len / 2, T.len) - T.len / 2; q.pr = s; if (Math.abs(e) < 60) q.run += e; }
-      q.tot += du; stat.dist += du; stat.n++; { const sp = this.opt.spots; if (sp && !A.lag && !A.sloppy && !A.rest && !A.save) { const k = p.lk[A.i], s = p.pr[A.i], L = k >= 0 ? T.links[k] : null; sp.note(T.id, k, L ? pmod(s - L.sA, T.len) / pmod(L.sB - L.sA, T.len) * L.len : s, Math.max(0, -q.r - 0.006)); if (q.lost) for (let e = 0; e < T.links.length; e++) if ((q.lost >> e) & 1) { const g = sp.list[sp.c[T.id][e].at]; g.r += -q.r; g.n += 14; } } } rew[k0 + k] = q.r + REW.move * du; let end = over; if (T.p2p) { const s = Brain.progress(A); if (s > T.fin && s < T.fin + 200) end = true; }
+      // (fb: 떨어졌다가 뒤쪽 길에 다시 섬. 다시 달려야 하는 만큼 그대로 갚음)
+      q.fb = 0; q.tot += du; stat.dist += du; stat.n++; { const sp = this.opt.spots; if (sp && !A.lag && !A.sloppy && !A.rest && !A.save) { const k = p.lk[A.i], s = p.pr[A.i], L = k >= 0 ? T.links[k] : null; sp.note(T.id, k, L ? pmod(s - L.sA, T.len) / pmod(L.sB - L.sA, T.len) * L.len : s, Math.max(0, -q.r - 0.006)); if (q.lost) for (let e = 0; e < T.links.length; e++) if ((q.lost >> e) & 1) { const g = sp.list[sp.c[T.id][e].at]; g.r += -q.r; g.n += 14; } } } rew[k0 + k] = q.r + REW.move * du; let end = over; if (T.p2p) { const s = Brain.progress(A); if (s > T.fin && s < T.fin + 200) end = true; }
       cut[k0 + k] = end ? 1 : 0; if (end && !over) { this.at = null; cars[k] = this.spawn(k, false); }
     }
     if (over) this.reset();

@@ -61,8 +61,8 @@
     PAD_KICK: 6,         // 발판을 밟는 순간 붙는 속도
     // 드리프트의 보상(게이지 · 순간 가속 · 순간 부스터)은 굽이에서 하거나, 굽이가 아니면 '차가 실제로 방향을 바꾼 만큼' 붙음 (몫 c.pay 0~1). 곧은 길에서 좌우로 흔들기만 하면 조금만 붙어서 그냥 달리는 것보다 느림
     //   (카러플: 짧은 드리프트를 자꾸 하면 크게 느려지고, 좌우로 게이지를 채우는 것은 부스터가 켜져 있을 때만)
-    PAY0: 0.35,          // 한 번의 드리프트로 가는 방향이 이만큼(rad, 약 20도) 돌 때까지는 0,
-    PAY1: 0.8,           // 이만큼(약 46도) 돌면 다 붙음. 게이지는 그동안 덜 준 몫까지 한꺼번에 채워 줌
+    PAY0: 0.8,          // 한 번의 드리프트로 가는 방향이 이만큼(rad, 약 20도) 돌 때까지는 0,
+    PAY1: 1.25,           // 이만큼(약 46도) 돌면 다 붙음. 게이지는 그동안 덜 준 몫까지 한꺼번에 채워 줌
     PAY_BACK: 1,         // 바로 앞에 반대쪽으로 돈 각은 이만큼(rad, 약 57도)까지 빼고 셈: 넓은 길에서 크게 왔다 갔다 해도 보상이 없게
     PAY_T: 1,            // 드리프트가 아닐 때 앞서 돈 각을 잊는 시간 (초)
     GAUGE_Z: 0.12,       // 방향을 안 바꿔도 차는 게이지의 몫,
@@ -682,7 +682,7 @@
 
     // --- 미끄러짐(드리프트 · 끌기). side: 어느 쪽으로 눕는지(1 오른쪽), lean: 그 쪽으로 누운 각. c.lw · c.pw: 눕는 빠르기 · 가는 방향이 도는 빠르기 (오른쪽이 +)
     if (!inp.drift) c.driftLock = 0;
-    const sv = Math.hypot(c.vx, c.vz), wantDrift = go && inp.drift && !air && !c.driftLock, was = c.drift || c.dd;
+    const sv = Math.hypot(c.vx, c.vz), wantDrift = go && inp.drift && !air && !c.driftLock && vf >= 0, was = c.drift || c.dd; // (vf < 0: 차 머리와 거꾸로 가는 중에는 안 됨. 엔진이 가는 쪽으로 밀어서 뒤로 끝없이 빨라지므로)
     if (wantDrift && (c.drift ? c.steer * c.drift < -0.5 && st * c.drift < 0 : Math.abs(c.steer) > 0.25 && st * c.steer >= 0) && sv > P.DRIFT_MIN_V) { // 새 드리프트. 미끄러지는 중에 반대로 누르면 차가 펴지며 그쪽으로 이어서 누움 (S자)
       const sd = c.steer > 0 ? 1 : -1;
       if (!was) { c.lw = 0; c.pw = -c.w; c.sT = 0; }
@@ -692,7 +692,7 @@
     if (c.drift || c.dd) {
       const side = c.drift || c.dd, lean = c.slip * side, st1 = st * side, hold = c.drift && wantDrift ? Math.max(0, c.steer * side) : 0;
       c.sT += h; if (c.drift) c.driftT += h; else { c.ddT += h; c.dragT += h; }
-      let end = !go || air || c.ct > 0 || sv < P.DRIFT_MIN_V * 0.6;
+      let end = !go || air || c.ct > 0 || vf < 0 || sv < P.DRIFT_MIN_V * 0.6;
       if (c.drift && !wantDrift) { if (lean < 0) end = true; c.dd = c.drift; c.ddT = 0; c.dragT = 0; c.drift = 0; } // 드리프트 버튼을 놓음 (아직 반대쪽으로 누워 있으면 그대로 펴짐)
       if (hold < 0.5) {
         if (st1 < -0.2 && lean < 0.05) end = true; // 반대 방향키로 다 폈음
@@ -727,6 +727,7 @@
     if (c.ct > 0) c.ct -= h;
     if (air) wT *= P.AIR_TURN;
     if (side) c.w = wT; else c.w += (wT - c.w) * (1 - Math.exp(-14 * h));
+    if (air) { const q = wrap(Math.atan2(c.vx, c.vz) - c.yaw); if (Math.abs(q) > P.LEAN_MAX - 0.1 && Math.abs(q) < 2 && q * c.w < 0) c.w = 0; } // 깊이 누운 채 살짝 떴을 때 더 돌아서 거꾸로 내려앉지 않게
     c.yaw += c.w * h;
     sy = Math.sin(c.yaw); cy = Math.cos(c.yaw);
 
