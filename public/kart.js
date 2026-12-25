@@ -84,6 +84,12 @@
     SLIP_KEEP: 0.9,      // 바람길에서 벗어난 뒤에도 이만큼 이어짐
     SLIP_V: 5,           // 걸려 있는 동안 최고 속도가 이만큼 올라감 (부스터와도 겹침)
     SLIP_ACC: 1.7,       // 걸려 있는 동안 가속 배수 (부스터 중이 아닐 때)
+    // 견인: 1등과 멀어질수록 조금씩 빨라짐 (슬립스트림과 달리 앞차 뒤에 붙지 않아도 됨). 가까워지면 저절로 풀리므로 견인만으로는 1등을 못 앞지름. 펫(PETS)이 이 효과를 더 키움
+    TOW_NEAR: 30,        // 1등과 이만큼(m) 벌어지면 걸리기 시작
+    TOW_FAR: 250,        // 이만큼 벌어지면 가장 셈
+    TOW_V: 2,            // 가장 셀 때 최고 속도가 이만큼(m/s) 올라감 (부스터와도 겹침)
+    TOW_ACC: 0.12,       // 가장 셀 때 가속이 이 비율만큼 더 붙음 (부스터 중이 아닐 때)
+    TOW_EASE: 1.2,       // 세지고 약해지는 빠르기 (1초에 남은 차이의 약 70%)
     BLEND: 14,           // 다른 차: 새 소식과 내 화면의 위치가 어긋났을 때 따라잡는 빠르기 (1/초). 크면 빨리 맞지만 툭툭 튐
     R: 0.8,              // 차 충돌 원 반지름 (앞뒤로 원 2개)
     L: 0.55,             // 원 중심이 차 중심에서 앞뒤로 떨어진 거리
@@ -145,7 +151,26 @@
   const typeOf = (kt) => TYPES[kt | 0] || TYPES[0];
   // 차의 카트 종류를 바꿈 (없는 번호면 기본)
   function setType(c, kt) { c.kt = TYPES[kt | 0] ? kt | 0 : 0; c.K = TYPES[c.kt]; return c; }
-  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림은 뺌). 서버 봇의 '실력' 보정이 씀
+  // 플라잉펫: 견인을 받는 동안에만 힘을 더해 줌 (1등으로 달릴 때는 아무 효과 없음). 겉모습은 petview.js
+  //  near · far: 1등과 이만큼(m) 벌어지면 펫의 힘이 걸리기 시작 · 가장 셈. v: 더해 주는 최고 속도(m/s), acc: 더해 주는 가속(비율)
+  //  sub: 이름 뒤에 붙는 '이/가'. 넷을 섞어 봇 경기를 많이 돌렸을 때 평균 시간이 비슷하게 맞춘 숫자 (tools/tow-check.js)
+  const PETS = [
+    { name: '부엉이', sub: '가', icon: '🦉', color: '#c9a27a', near: 30, far: 250, v: 1.1, acc: 0.1, desc: '1등과 벌어진 만큼 고르게 끌어 줌' },
+    { name: '꿀벌', sub: '이', icon: '🐝', color: '#ffd23a', near: 20, far: 90, v: 0.8, acc: 0.1, desc: '조금만 뒤처져도 바로 끌어 줌. 2 · 3등 다툼에 좋음' },
+    { name: '고래', sub: '가', icon: '🐳', color: '#6cc4ff', near: 110, far: 420, v: 1.7, acc: 0.1, desc: '많이 뒤처졌을 때 가장 세게 끌어 줌' },
+    { name: '아기 용', sub: '이', icon: '🐲', color: '#7ee08a', near: 30, far: 250, v: 0.8, acc: 1, desc: '견인 중에 느려져도 금방 다시 빨라짐' },
+  ];
+  const petOf = (n) => PETS[n | 0] || PETS[0];
+  // 1등과 gap(m)만큼 벌어졌을 때 펫 n과 함께 받는 견인: 최고 속도에 더할 m/s. (0 이하 = 1등이거나 견인을 끔)
+  function towV(n, gap) { const q = petOf(n); return clamp((gap - P.TOW_NEAR) / (P.TOW_FAR - P.TOW_NEAR), 0, 1) * P.TOW_V + clamp((gap - q.near) / (q.far - q.near), 0, 1) * q.v; }
+  function towAcc(n, gap) { const q = petOf(n); return clamp((gap - P.TOW_NEAR) / (P.TOW_FAR - P.TOW_NEAR), 0, 1) * P.TOW_ACC + clamp((gap - q.near) / (q.far - q.near), 0, 1) * q.acc; }
+  // 차 c의 견인을 dt초만큼 바꿈 (화면마다 · 틱마다 한 번). 갑자기 바뀌지 않게 서서히. gap: 1등이 달린 거리 - 내가 달린 거리 (Track.total)
+  function tow(c, gap, dt) {
+    const k = 1 - Math.exp(-dt * P.TOW_EASE), v = towV(c.pet, gap);
+    if (v <= 0 && c.tow < 0.02) { c.tow = 0; c.towA = 0; return; }
+    c.tow += (v - c.tow) * k; c.towA += (towAcc(c.pet, gap) - c.towA) * k;
+  }
+  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 서버 봇의 '실력' 보정이 씀
   function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.ibs > 0 ? P.IB_V : c.miniT > 0 ? P.VMINI : P.VMAX) * K.v; }
 
   // 깃발 (다른 폰에 알려 주는 상태)
@@ -158,10 +183,10 @@
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림,
   //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가(떨어졌다가) 다시 출발하는 자리로 옮겨짐, 2048 낭떠러지에서 떨어지기 시작함,
   //     4096 순간 부스터, 8192 순간 부스터를 누를 때가 열림(차가 펴짐), 16384 끌기 시작, 32768 순간 부스터를 너무 일찍 누름(이번 것은 놓침)
-  function create(x, z, yaw, kt) {
-    return setType({ x, z, yaw, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
+  function create(x, z, yaw, kt, pet) {
+    return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0 }, kt); // kt: 카트 종류 (없으면 기본). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dragL: 끌기가 이어지는 남은 시간(톡 누를 때마다 다시 참), dragH: 방향키를 지금까지 누르고 있은 시간. tw: 끌기를 시작할 수 있는 남은 시간, td: 그 방향, tn: 그동안 톡 누른 횟수. pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
@@ -548,7 +573,7 @@
     // --- 엔진 / 브레이크 (공중에서는 아무것도 못 함)
     vf = c.vx * sy + c.vz * cy;
     const stacked = c.boostT > 0 && c.padT > 0, boosting = c.boostT > 0 || c.padT > 0, mini = c.miniT > 0, ib = c.ibs > 0; // 부스터와 발판이 겹치면 더 빠름. ib: 순간 부스터
-    const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : ib ? P.IB_V : mini ? P.VMINI : P.VMAX) * K.v + (slip ? P.SLIP_V : 0)) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
+    const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : ib ? P.IB_V : mini ? P.VMINI : P.VMAX) * K.v + (slip ? P.SLIP_V : 0) + c.tow) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림 · 견인: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
     const vref = vf > 0 ? Math.max(vf, sp) : vf; // 미끄러지는 중에도 '전체 속도'가 한계를 넘지 않게
     let a;
     if (!go) { // 출발 전 · 결승 후: 서서히 멈춤
@@ -560,7 +585,7 @@
     } else if (inp.brake) {
       a = vf > 0.5 ? -(c.drift ? P.BRAKE_DRIFT_DEC : P.BRAKE) * icy(P.ICE_BRAKE) : (vf > -P.VREV ? -P.ACC * 0.6 : 0); // (드리프트 중 브레이크는 약하게: 브레이크 드리프트)
     } else if (vref < vmax) {
-      a = (boosting ? P.ACC_BOOST : ib ? P.ACC_BOOST * 0.85 * K.acc : mini ? P.ACC_BOOST * 0.7 * K.acc : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : c.drag ? P.DRAG_ACC : 1) * (slip ? P.SLIP_ACC : 1)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
+      a = (boosting ? P.ACC_BOOST : ib ? P.ACC_BOOST * 0.85 * K.acc : mini ? P.ACC_BOOST * 0.7 * K.acc : P.ACC * K.acc * (c.drift ? P.DRIFT_ACC : c.drag ? P.DRAG_ACC : 1) * (slip ? P.SLIP_ACC : 1) * (1 + c.towA)) * clamp((vmax - vref) / ((boosting || mini ? 0.2 : 0.35) * vmax), 0, 1);
     } else a = -(zk === 2 ? P.SLOW_DEC : zk === 4 ? P.GRASS_DEC : 8) * clamp((vref - vmax) / 3, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
     c.vx += sy * a * h; c.vz += cy * a * h;
     if (c.boostT > 0) c.boostT -= h;
@@ -1562,7 +1587,7 @@
   };
   // 봇의 실력만큼 빠르기 · 게이지 맞추기 (step 바로 뒤에 부름). go: 경기 중(출발 뒤 · 완주 전)
   function botPace(c, inp, cfg, go) {
-    const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0); // (카트 종류의 최고 속도 × 실력)
+    const sp = Math.hypot(c.vx, c.vz), top = topSpeed(c) * cfg.speed + (c.slipT > 0 ? P.SLIP_V : 0) + c.tow; // (카트 종류의 최고 속도 × 실력)
     if (c.rail || (c.air && c.toss < 0)) { /* 자동 이동 레일 위 · 발사대에서 날아가는 동안은 실력과 상관없이 그대로 (늦추면 건너편에 못 닿음) */ }
     else if (c.cap > 0 && sp > c.cap && go) { const k = Math.max(c.cap / sp, 1 - (c.boostT > 0 || c.padT > 0 ? 2 : 0.8) * P.H); c.vx *= k; c.vz *= k; } // 바로 앞차에 막혀 있음: 들이받지 않게 발을 뗌 (autoDrive가 정함. 부스터 · 발판으로 빨라지는 중이면 브레이크까지)
     else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * P.H); c.vx *= k; c.vz *= k; } // 실력만큼 느리게
@@ -1600,5 +1625,5 @@
     return res;
   }
 
-  return { P, F, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
+  return { P, F, PETS, petOf, tow, towV, GAP, AUTO, AUTO_LINE, ICE, LINE, raceLine, lineAt, TRAFFIC: TR, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, newInput, step, startBoost, wake, spinOut, flagsOf, coast, proxyNew, proxySample, proxyStep, collide, collideCars, autoDrive, botPace, tapBoost, wrap, clamp };
 });
