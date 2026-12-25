@@ -85,7 +85,7 @@ function make(K) {
     on = !!use; root.classList.toggle('item', on);
     boxes = on ? Items.boxes(K.T()) : []; gone = boxes.map(() => 0); // gone[i]: 이때(서버 시각)까지 사라져 있음
     drops = []; rockets.clear(); slots = []; seq = 0; evTm = -Infinity; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
-    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · ↓ 브레이크 · R 복귀' : els.keys.dataset.t || (els.keys.dataset.t = els.keys.textContent));
+    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · V 익시드 · ↓ 브레이크 · R 복귀' : els.keys.dataset.t || (els.keys.dataset.t = els.keys.textContent));
     if (!on) for (const m of [giftM, dropM, rockM, bubM, boomM]) show(m, 0);
     aimS.visible = false;
   }

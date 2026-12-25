@@ -11,7 +11,7 @@ const { spawn } = require('child_process'), fs = require('fs'), os = require('os
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0;
 const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m + (c || x == null ? '' : ' — ' + JSON.stringify(x))); };
 const L1 = { bL: { x: 0.3, y: 0.5, s: 1.2 }, bR: { x: 0.5, y: 0.5, s: 1.2 }, bDrift: { x: 0.7, y: 0.4, s: 0.8 }, bBoost: { x: 0.8, y: 0.8, s: 1 } }, L2 = { bL: { x: 0.2, y: 0.3, s: 1 }, bDrift: { x: 0.6, y: 0.7, s: 1.1 } };
-const KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake'];
+const KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed'];
 // 버튼이 실제로 그려진 가운데 자리 (화면 비율). 안 보이면 null
 const seen = (p) => p.evaluate((KEYS) => { const g = document.getElementById('game'), W = g.offsetWidth, H = g.offsetHeight, o = {}; for (const k of KEYS) { const e = g.querySelector('.' + k), c = getComputedStyle(e); o[k] = e.offsetWidth && c.visibility === 'visible' ? { x: (e.offsetLeft + e.offsetWidth / 2) / W, y: (e.offsetTop + e.offsetHeight / 2) / H } : null; } return o; }, KEYS);
 const near = (o, L) => Object.keys(L).every((k) => o[k] && Math.abs(o[k].x - L[k].x) < 0.004 && Math.abs(o[k].y - L[k].y) < 0.004), blank = (o) => KEYS.every((k) => !o[k]);

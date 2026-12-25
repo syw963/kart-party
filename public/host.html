@@ -133,7 +133,8 @@
       <div class="card"><h3>코스</h3><button class="opt" id="cveto" title="모두 준비하면 후보 맵 10개에서 한 사람이 하나씩 빼고, 남은 맵 중에서 뽑아요">맵 밴</button><button class="opt" id="crandom" title="시작하면 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요">랜덤</button><button class="opt" id="cone">직접 고르기</button><span class="note" id="cnote" style="flex:1 1 0;min-width:0"></span><div id="recs" style="flex:1 1 0;min-width:0;font-size:calc(.95 * var(--u));line-height:1.35;font-weight:700;color:#c9cde0"></div><div id="cands"></div>
         <div id="onecourse"><div id="tracks"></div><div style="flex:none;width:calc(12.4 * var(--u));text-align:center"><canvas id="prev" style="width:calc(12.4 * var(--u));height:calc(7 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div></div></div>
       <div class="card"><h3>경기 방식</h3><button class="opt" id="mspeed" title="드리프트로 부스터를 모아서 달려요">스피드전</button><button class="opt" id="mitem" title="선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 티어 점수와 코스 기록은 안 바뀌어요">아이템전</button>
-        <h3 class="in">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
+        <h3 class="in" style="margin-left:calc(.7 * var(--u))">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
+        <h3 class="in" style="margin-left:0">견인</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
         <span id="infwrap" style="display:contents"><h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button></span>
         <h3 class="in">기본 카트만</h3><button class="opt" id="basic">끔</button>
@@ -164,6 +165,7 @@
 <script src="/kart.js"></script>
 <script src="/items.js"></script>
 <script src="/itemview.js"></script>
+<script src="/petview.js"></script>
 <script src="/mapview.js"></script>
 <script src="/pickview.js"></script>
 <script src="/sfx.js"></script>
@@ -246,7 +248,7 @@
       d.className = 'slot' + (p ? ' on' : '') + (p && !p.connected ? ' off' : '');
       var dot = document.createElement('i'), nm = document.createElement('span');
       if (p) {
-        dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.connected ? '' : ' (끊김)');
+        dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.pet != null ? ' ' + Kart.petOf(p.pet).icon : '') + (p.connected ? '' : ' (끊김)');
         if (p.tier) { var tg = tierTag(p.tier, p.tierC); tg.className = 'tier'; nm.appendChild(tg); }
       } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
@@ -267,6 +269,7 @@
     $('laps').textContent = rnd ? '코스 기본' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'contents'; // (무한 부스터는 스피드전에서만)
+    $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫은 모습만
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
     $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
     $('basic').textContent = (snap.settings.basic ? '켬' : '끔') + (snap.basicLock ? ' (서버 설정)' : ''); $('basic').classList.toggle('sel', !!snap.settings.basic); $('basic').disabled = !!snap.basicLock; // 켜면 폰에서 고른 카트 종류와 상관없이 모두 기본 카트
@@ -317,6 +320,7 @@
   $('lapp').onclick = function () { if (snap && snap.laps < 9) send({ t: 'laps', n: snap.laps + 1 }); };
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
   $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
+  $('tow').onclick = function () { if (snap) send({ t: 'set', k: 'tow', v: !snap.settings.tow }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
   $('mspeed').onclick = function () { send({ t: 'set', k: 'item', v: false }); };
   $('mitem').onclick = function () { send({ t: 'set', k: 'item', v: true }); };
@@ -581,7 +585,7 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
       ctx.globalAlpha = info.connected ? 1 : 0.4;
       if (p.flags & 8192) { ctx.save(); ctx.fillStyle = 'rgba(127,224,255,.45)'; ctx.strokeStyle = '#7fe0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, L * 0.85, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore(); } // 방패
-      if (p.flags & 68) { ctx.fillStyle = tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃
+      if (p.flags & 32836) { ctx.fillStyle = p.flags & 32768 ? '#ff4fe0' : tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃 (익시드는 분홍)
       ctx.fillStyle = info.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(L / 2, 0); ctx.lineTo(L * 0.2, -W / 2); ctx.lineTo(-L / 2, -W / 2); ctx.lineTo(-L / 2, W / 2); ctx.lineTo(L * 0.2, W / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore(); if (mini) continue; // (작은 지도에는 이름을 안 씀)

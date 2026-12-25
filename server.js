@@ -125,7 +125,7 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → (맵 밴이면 pick) → race → result → (모두 준비하면) pick · race …
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, tow: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). tow: 견인 (1등과 벌어지면 조금씩 빨라짐, 펫이 더 키워 줌. 끄면 펫은 모습만). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
 // veto: 맵 밴 (후보 10개에서 하나씩 빼고 남은 맵에서 추첨) · random: 코스 랜덤 (시작할 때 서버가 고름). 둘 다 끄면 메인 화면에서 고른 코스 · bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
@@ -160,7 +160,7 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, m: massOf(p), bot: !!p.bot, ready: p.bot ? undefined : !!p.ready, veto: phase === 'pick' && p.veto != null ? p.veto : undefined, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, pet: petIdOf(p), m: massOf(p), bot: !!p.bot, ready: p.bot ? undefined : !!p.ready, veto: phase === 'pick' && p.veto != null ? p.veto : undefined, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
 // 상대 카트 종류는 숨김: 다른 사람(봇 포함)이 어떤 카트인지는 메인 화면에도, 다른 폰에도 보내지 않음.
 // 폰은 자기 카트 종류만 받음 (아래 mine). 차끼리 부딪힐 때 계산에 필요한 무게(m)만 경기 중 · 충돌 켬일 때 보냄 (화면에는 안 나옴)
@@ -170,6 +170,8 @@ function ktOf(p) {
   if (p.bot) return null;
   return settings.basic ? 0 : p.kt | 0;
 }
+// 플라잉펫: 차 옆에서 날아서 누구에게나 보임 (카트 종류와 달리 안 숨김). 경기 중에는 그 판에 데리고 나온 것
+const petIdOf = (p) => (phase !== 'lobby' && p.racing && p.rpet != null ? p.rpet : p.bot ? undefined : p.pet | 0);
 function massOf(p) { return phase === 'race' && p.racing && settings.bump && p.rkt != null ? Kart.typeOf(p.rkt).mass : undefined; }
 // 그 폰에게만 가는 내 정보: 내 카트 종류(kt)와 이 코스 내 최고 기록을 낸 카트(pbK)
 function mine(p) {
@@ -288,7 +290,7 @@ function onRecord(p, ms) {
 
 // 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠. { v: 배치, at: 저장한 때, ct: 바꾼 때(그 폰의 시계) }
 // 로그인 안 하고 들어와도 돌아오게 '기기 + 닉네임'으로도 data/layouts.json에 기억함 (이 컴퓨터의 주소가 바뀌면 폰 브라우저에 저장한 것도 로그인도 안 보이므로). by: 바꾼 계정
-const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], LAYOUT_DEVICES = 8;
+const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed'], LAYOUT_DEVICES = 8;
 const devOk = (d) => typeof d === 'string' && /^[a-z0-9]{4,24}$/.test(d);
 function cleanLayout(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -404,6 +406,21 @@ function syncBots() {
 }
 // 봇 실력 · 줄 · 설정은 kart.js의 Kart.BOT (혼자 연습 · 검사 도구와 같이 씀)
 const BOT_LEVELS = Kart.BOT.LEVELS, botConfig = Kart.BOT.config;
+// 견인: 1등과 벌어진 차는 조금씩 빨라짐 (kart.js의 tow). 사람 차는 폰이 스스로 계산하고(위치 소식에 모두의 진행이 들어 있어서 따로 보낼 것이 없음), 서버는 봇에게 걸어 주고
+// 사람이 이번 바퀴에 견인으로 얼마나 더 갔는지(towM, m)만 셈: 견인을 받은 바퀴는 혼자 달린 바퀴보다 빨라서 코스 기록으로 안 침
+const TOW_REC = 3; // 이만큼(m, 약 0.1초)까지는 봐줌
+let towAt = 0;
+function towAll(t) {
+  const dt = Math.min(0.1, Math.max(0, (t - towAt) / 1000)); towAt = t;
+  if (t < goAt) return;
+  let lead = -Infinity;
+  for (const p of players.values()) if (p.racing && p.ps.lap >= 0) lead = Math.max(lead, Track.run(T, p.ps, p.s));
+  for (const p of players.values()) {
+    if (!p.racing || p.finishT != null) continue;
+    const gap = settings.tow ? Track.behind(T, laps, lead, p.ps, p.s) : 0;
+    if (p.bot) Kart.tow(p.car, gap, dt); else if (gap > 0) p.towM += Kart.towV(p.rpet, gap) * dt;
+  }
+}
 const wakeAll = [], traffic = [], botList = [], hitRes = {};
 function runBots(t) {
   const P = Kart.P;
@@ -440,8 +457,8 @@ function runBots(t) {
     if (t >= goAt && p.finishT == null) { // 어딘가에 끼어서 4초 동안 못 나아가면 길 가운데로 복귀 (사람의 '복귀' 버튼과 같음)
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
-        const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt);
-        n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
+        const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet);
+        n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
     const k = p.car;
@@ -596,12 +613,13 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
     const g = Track.grid(T, k);
     p.racing = true; p.grid = k;
     p.rkt = settings.basic ? 0 : p.bot ? Math.floor(Math.random() * Kart.TYPES.length) : p.kt | 0; // 이번 판에 탈 카트 종류 (봇은 판마다 무작위, '기본 카트만'이면 모두 기본)
+    p.rpet = p.bot ? Math.floor(Math.random() * Kart.PETS.length) : p.pet | 0; p.towM = 0; // 이번 판에 데리고 나올 펫
     p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() }; // (T: 이 자리가 만들어진 때. 이보다 먼저 만들어진 소식은 안 받으므로, 지난 판에서 늦게 온 것이 출발 자리를 못 건드림)
     p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.cut = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
     p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
-    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); if (settings.item) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, item: settings.item ? 1 : 0 });
+    if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt, p.rpet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); if (settings.item) p.cfg.gauge = 1; p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
+    send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, pet: p.rpet, item: settings.item ? 1 : 0 });
   });
   startItems(list);
   phase = 'race';
@@ -640,7 +658,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-200, Math.min(200, a[3])); st.vz = Math.max(-200, Math.min(200, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 8159; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 40927; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (40927: 깃발(끌기 4096까지 · 익시드 32768) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   const prev = p.prev, near = !!prev && ts - prev.t <= 400; // near: 지난 소식에서 바로 이어짐. (사이가 비었으면 선을 넘은 순간을 어림할 수밖에 없어서 기록으로는 안 침)
@@ -677,24 +695,24 @@ function onCarState(p, m) {
   let cross = ts, exact = false;
   if (line && prev && prev.s > T.len / 2 && s < T.len / 2) { const before = T.len - prev.s; cross = prev.t + (ts - prev.t) * (before / Math.max(1e-6, before + s)); exact = near && !hazy && !prev.hazy && before + s < 60; }
   if (T.p2p) { // 편도 코스: 출발선을 지난 뒤 결승선(마지막 구간)에 들어서면 끝. 결승선을 넘은 순간도 지난 두 위치 사이에서 계산
-    if (line) { p.lapStart = cross; p.lapExact = exact; } // 기록은 출발선을 넘은 순간부터 잼
+    if (line) { p.lapStart = cross; p.lapExact = exact; p.towM = 0; } // 기록은 출발선을 넘은 순간부터 잼
     if (!Track.finished(T, p.ps, laps)) { if (line) broadcast(LAP_GAP_MS); return; }
     let at = ts, ok = false;
     if (prev && prev.s < T.fin && s >= T.fin && s - prev.s < 60) { at = prev.t + (ts - prev.t) * ((T.fin - prev.s) / Math.max(1e-6, s - prev.s)); ok = near && !hazy && !prev.hazy; }
-    finish(p, at, t, ok && p.lapExact);
+    finish(p, at, t, ok && p.lapExact && !(p.towM > TOW_REC));
     return;
   }
   if (!line) return;
 
   const lap = p.ps.lap; // 0 = 첫 통과(1바퀴째 시작)
   if (lap >= 1) {
-    const lapMs = cross - p.lapStart, sure = p.lapExact && exact; // sure: 이 바퀴의 시작과 끝 시각을 둘 다 정확히 앎
+    const lapMs = cross - p.lapStart, sure = p.lapExact && exact, towed = p.towM > TOW_REC; // sure: 이 바퀴의 시작과 끝 시각을 둘 다 정확히 앎. towed: 견인을 받은 바퀴
     p.lapTimes.push(lapMs); if (sure) p.best = p.best == null ? lapMs : Math.min(p.best, lapMs);
-    send(p.ws, { t: 'lap', lap, ms: Math.round(lapMs), best: p.best == null ? null : Math.round(p.best), nr: sure ? 0 : 1 }); // nr: 통신이 밀려서 기록으로 안 치는 바퀴
-    if (sure) onRecord(p, lapMs); else if (!p.bot) console.log(`  ${p.name} ${lap}바퀴 ${(lapMs / 1000).toFixed(2)}초: 통신이 밀려 선을 넘은 순간이 불확실 → 기록으로 안 침`);
+    send(p.ws, { t: 'lap', lap, ms: Math.round(lapMs), best: p.best == null ? null : Math.round(p.best), nr: sure ? 0 : 1, tow: towed ? 1 : undefined }); // nr: 통신이 밀려서 기록으로 안 치는 바퀴
+    if (sure) { if (!towed) onRecord(p, lapMs); } else if (!p.bot) console.log(`  ${p.name} ${lap}바퀴 ${(lapMs / 1000).toFixed(2)}초: 통신이 밀려 선을 넘은 순간이 불확실 → 기록으로 안 침`);
   }
   // 바퀴 시간은 언제나 선을 넘은 순간부터 다음에 넘는 순간까지. 첫 바퀴도 같음: 출발 신호부터 재면 출발 자리가 뒤일수록(선까지 9 ~ 33m) 길게 나와서 기록이 자리에 따라 달라짐
-  p.lapStart = cross; p.lapExact = exact;
+  p.lapStart = cross; p.lapExact = exact; p.towM = 0;
   if (lap >= laps) return finish(p, cross, t);
   broadcast(LAP_GAP_MS);
 }
@@ -703,7 +721,7 @@ function finish(p, cross, t, exact) {
   if (T.p2p && exact) onRecord(p, cross - p.lapStart); // 편도 코스의 기록: 출발선을 넘은 순간부터 결승선까지 (두 순간을 모두 정확히 알 때만)
   p.place = racers().filter((q) => q.finishT != null).length;
   console.log(`  ${p.place}등 ${p.name} ${(p.finishT / 1000).toFixed(2)}초`);
-  sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT) });
+  sendAll({ t: 'fin', id: p.id, place: p.place, ms: Math.round(p.finishT), tow: T.p2p && p.towM > TOW_REC ? 1 : undefined }); // tow: 편도 코스에서 견인을 받아 기록으로 안 침 (다른 코스는 lap 소식이 알림)
   if (!endAt) endAt = t + FINISH_GRACE_MS; // 이 안에 못 들어오면 리타이어 (편도 코스도 같음)
   broadcast();
 }
@@ -731,7 +749,7 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', tm: Math.round(now()), item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
+  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', tm: Math.round(now()), item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, pet: p.rpet | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
 }
 
 function onPlayerMessage(ws, m) {
@@ -745,6 +763,7 @@ function onPlayerMessage(ws, m) {
   if (m.t === 'touch') { if (p && IG && phase === 'race' && p.racing && p.finishT == null) Items.touch(IG, p.id, m.id, m.b, now()); return; } // 떨어뜨린 바나나를 밟음
   if (m.t === 'ready') { if (p && phase !== 'race' && phase !== 'pick' && typeof m.v === 'boolean' && !!p.ready !== m.v) { p.ready = m.v; broadcast(); } return; } // 준비 (대기실 · 결과 화면)
   if (m.t === 'veto') { if (p) onVeto(p, m); return; } // 맵 밴
+  if (m.t === 'pet') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < Kart.PETS.length && p.pet !== m.v) { p.pet = m.v; broadcast(); } return; } // 플라잉펫 (경기 중에 바꾸면 다음 판부터)
   if (m.t === 'kt') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < Kart.TYPES.length && p.kt !== m.v) { p.kt = m.v; broadcast(); } return; } // 카트 종류 (경기 중에 바꾸면 다음 판부터)
   if (m.t === 'skin') { if (p && Number.isInteger(m.v) && m.v >= 0 && m.v < 32 && p.skin !== m.v) { p.skin = m.v; broadcast(); } return; } // 카트 모양 (경기 중에 바꾸면 다음 판부터 보임)
   if (m.t === 'signup' || m.t === 'login' || m.t === 'auth' || m.t === 'logout') return onAccountMessage(ws, m);
@@ -806,7 +825,7 @@ function tick() {
   if (phase === 'pick') return pickTick(now());
   if (phase !== 'race') return readyTick(now());
   const t = now(), tm = Math.round(t), list = [];
-  runBots(t);
+  towAll(t); runBots(t);
   if (T.bananas.length) banTick(t);
   if (IG) itemTick(t);
   const r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;

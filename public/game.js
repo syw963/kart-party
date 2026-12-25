@@ -65,9 +65,10 @@ let fpsShown = 0, frames = 0, fpsAt = 0, pingMs = null, pingBuf = [], pingTimer 
 let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
-let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
+let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, exShown = 0, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
+let towOn = false, towMax = 0, towGone = 0, towTold = false; // 견인: 메인 화면 설정, 결승까지의 거리, 풀린 지(ms 시각), 이번 판에 알려 줬는지
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
 let cast = null, watching = false, castOn = false, finAt = 0, myMs = 0; // 폰의 중계 · 다시 보기(cast.js): 지금 그 화면인지 · 중계 그림을 그리는 중인지 · 내가 결승선을 넘은 때(화면 시계) · 내 기록
 const WATCH_MS = 1700; // 내가 들어온 뒤 이만큼은 '2등!'을 보여 주고, 그다음 아직 달리는 사람들의 중계로 넘어감
@@ -100,6 +101,7 @@ const CSS = `
 #game .gauge { width: 150px; height: 9px; border-radius: 6px; background: rgba(20,22,30,.5); overflow: hidden; margin: 2px auto 0; }
 #game .gauge.drag { box-shadow: 0 0 9px 2px rgba(255,194,26,.9); } /* 끌기 중: 게이지가 참 */
 #game .gauge i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffc21a, #ff7a1a); transform-origin: left center; transform: scaleX(0); }
+#game .speed .tow { position: absolute; left: 50%; bottom: calc(100% - 3px); transform: translateX(-50%); font-size: 14px; font-weight: 900; color: #a8ffb4; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.7); } /* 견인: 펫과 올라간 최고 속도 */
 #game .pips { display: flex; gap: 5px; justify-content: center; margin-top: 4px; }
 #game .pips span { width: 22px; height: 9px; border-radius: 5px; background: rgba(20,22,30,.5); }
 #game .pips span.on { background: #3fd0ff; box-shadow: 0 0 8px #3fd0ff; }
@@ -113,7 +115,8 @@ const CSS = `
 #game .rear.on { display: block; }
 #game .rear span { position: absolute; left: 6px; top: 3px; font-size: 11px; font-weight: 900; text-shadow: 0 1px 2px #000; }
 #game.edit .rear { display: none !important; }
-#game .editbar { display: none; position: absolute; top: calc(54px + var(--st)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100% - 24px - var(--sl) - var(--sr))); flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px; background: rgba(15,17,25,.88); font-size: 12px; white-space: nowrap; pointer-events: auto; z-index: 9; }
+/* (왼쪽 위: 오른쪽에 있는 전체 · 복귀 · 익시드 버튼을 가리지 않게) */
+#game .editbar { display: none; position: absolute; top: calc(8px + var(--st)); left: calc(12px + var(--sl)); width: max-content; max-width: min(440px, calc(100% - 300px - var(--sl) - var(--sr))); flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px; background: rgba(15,17,25,.88); font-size: 12px; white-space: nowrap; pointer-events: auto; z-index: 9; }
 #game .editbar span { flex-basis: 100%; text-align: center; }
 #game .editbar b { padding: 9px 13px; border-radius: 10px; background: #2c3144; font-size: 13px; touch-action: none; }
 #game .editbar b[data-e="done"] { background: #ff3d8b; }
@@ -139,6 +142,14 @@ const CSS = `
 #game .bL.tap::after, #game .bR.tap::after { content: '톡톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
 @keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
+/* 익시드: 버튼이 곧 게이지 (아래에서부터 차오름). 부스터 버튼 위. '순간!' 글자와 아이템전의 둘째 칸을 피한 자리 */
+#game .bExceed { width: 68px; height: 68px; right: calc(158px + var(--sr)); bottom: calc(174px + var(--sb)); font-size: 14px; border-radius: 50%; overflow: hidden; }
+#game .bExceed i { position: absolute; inset: 0; background: linear-gradient(0deg, #8a3dff, #ff5edb); opacity: .55; transform-origin: center bottom; transform: scaleY(0); }
+#game .bExceed span { position: relative; }
+#game .bExceed.ready { border-color: #ff8bea; }
+#game .bExceed.ready i { opacity: .85; }
+#game .bExceed.full { box-shadow: 0 0 12px 3px rgba(255,94,219,.8); }
+#game .bExceed.use { border-color: #fff; box-shadow: 0 0 0 4px rgba(255,94,219,.7), 0 0 22px 7px rgba(190,80,255,.8); }
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -191,19 +202,20 @@ function buildDom() {
     '<div class="ui place"><span class="pn">-</span><small class="pt"></small></div>' +
     '<div class="ui lap">1 / 3 바퀴</div><div class="ui time">0:00.0</div><div class="ui toast"></div>' +
     '<canvas class="ui map" width="' + MAP_W + '" height="' + MAP_H + '"></canvas><div class="ui perf"></div>' +
-    '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
+    '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><span class="tow"></span><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
     '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div>' +
-    '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · ↓ 브레이크 · R 복귀</div>' +
+    '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · V 익시드 · ↓ 브레이크 · R 복귀</div>' +
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
     '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost"><span class="lb">부스터</span><div class="ic"></div><b class="cnt"></b><small class="sub"></small><div class="btn bItem2" data-k="item2"></div></div>' +
+    '<div class="btn bExceed" data-k="exceed"><i></i><span>익시드</span></div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
     '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div><div class="rdy" hidden></div><div class="rinfo" hidden></div></div></div>' +
     '<div class="ui rear"><span>뒤</span></div><div class="safe"></div>' +
     '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="flip">좌우 바꾸기</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
-  Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'),
+  Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), tow: q('.tow'), ktag: q('.ktag'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: q('.bExceed i'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rInfo: q('.result .rinfo'), safe: q('.safe') });
   els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
   if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
@@ -509,6 +521,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   // 바나나를 밟으면 두 바퀴 뱅글 (보이는 모습만 돌고, 실제 차 방향은 그대로)
   if (flags & F.SPIN) k.spin = Math.min(1, (k.spin || 0) + (dt || 0.016) / P.SPIN_T); else k.spin = 0;
   const sa = k.spin ? (1 - (1 - k.spin) * (1 - k.spin)) * Math.PI * 4 : 0;
+  k.turn = sa;
   k.fallA = flags & F.FALL ? (k.fallA || 0) + (dt || 0.016) : 0; // 떨어지는 동안 앞으로 고꾸라지며 굴러감 (보이는 모습만)
   const fa = k.fallA ? Math.min(1, k.fallA / 1.2) : 0;
   if (k.fallA && T && T.theme.pit) y = Math.max(y, 0.5 - T.theme.pit.deep); // 얕은 구덩이(발굴장): 바닥에 내려앉아 있다가 다시 출발
@@ -517,11 +530,11 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
   if (k.flat > 0.004) k.group.scale.set(1 + 0.4 * k.flat, 1 - 0.87 * k.flat, 1 + 0.4 * k.flat); else if (k.flat) { k.flat = 0; k.group.scale.set(1, 1, 1); }
   k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
-  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI); // drag: 끌기 (불꽃이 작게 튐)
+  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기 (불꽃이 작게 튐)
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
   k.body.rotation.z = (drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag ? steer * 0.06 : -steer * 0.03);
   k.flame.visible = !!boost;
-  if (boost) { const s = (flags & F.BOOST ? 1 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
+  if (boost) { const s = (flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1); k.flame.scale.set(s, s, s); }
   k.sparks[0].visible = k.sparks[1].visible = !!(drift || drag);
   if (drift) { const s = 0.7 + 0.6 * Math.abs(Math.sin(t * 0.045)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 1.3 - s * 0.5; }
   else if (drag) { const s = 0.35 + 0.35 * Math.abs(Math.sin(t * 0.07)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 0.7 - s * 0.5; }
@@ -543,12 +556,42 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
 }
 
 // ---------- 모든 차의 바퀴 · 그림자 · 불꽃을 한꺼번에 그림 ----------
+const EX_FIRE = new THREE.Color(0xff4fe0); // 익시드 불꽃: 분홍 보라 (다른 사람이 써도 보임)
 const FLEET = 16; // 한 번에 그릴 수 있는 차의 수
 let fleet = null; const flM = new THREE.Matrix4();
 function makeFleet() {
   const im = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n); if (tint) m.setColorAt(0, mat.color); m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
   fleet = { list: [im(wheelGeo, wheelMat, FLEET * 4), im(shadowGeo, shadowMat, FLEET), im(flameGeo, flameMat, FLEET, true), im(sparkGeo, sparkMat, FLEET * 2, true)], n: [0, 0, 0, 0], back: [0, 0, 0, 0] };
-  fleet.list.push(im(wingGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), FLEET)); fleet.n.push(0); fleet.back.push(0); // 글라이더 날개
+  fleet.list.push(im(wingGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), FLEET)); // 글라이더 날개
+  if (window.PetView) { // 플라잉펫 (petview.js): 줄, 날개, 그리고 펫 종류마다 몸 하나씩. 아무도 안 데리고 나온 펫은 안 그림
+    const G = window.PetView.shapes({ THREE, merge, mat4 });
+    fleet.list.push(im(G.rope, new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), FLEET), im(G.wing, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), FLEET * 2, true)); for (const g of G.body) fleet.list.push(im(g, instMat, FLEET));
+    petW = window.PetView.WING.map((w) => new THREE.Color(w.color));
+  }
+  fleet.n = fleet.list.map(() => 0); fleet.back = fleet.list.map(() => 0);
+}
+// ---------- 플라잉펫 ----------
+// 차마다 k.pet(종류), k.pull(0 = 옆에서 나는 중 ~ 1 = 앞에서 끄는 중), k.tug(그쪽으로 가는 목표). 자리는 petview.js의 place
+const petO = {}, petQ = [new THREE.Object3D(), new THREE.Object3D()], petUp = new THREE.Vector3(0, 1, 0), petHook = new THREE.Vector3(0, 0.55, 1.15), petM = new THREE.Matrix4(), petM2 = new THREE.Matrix4(), petM3 = new THREE.Vector3(); let petW = [], petAt = 0;
+function petPut(k) {
+  if (!petW.length || k.pet == null || k.flat > 0.3) return; const id = k.pet, V = window.PetView, q = V.place(petO, id, k.pull || 0, petAt, k.seed || (k.seed = 1 + Math.random() * 9)), [a, b] = petQ;
+  a.position.set(q.x, q.y, q.z); a.rotation.set(q.pitch, q.yaw, q.roll, 'YXZ'); a.scale.setScalar(V.SIZE);
+  if (k.turn) { a.position.applyAxisAngle(petUp, -k.turn); a.rotation.y -= k.turn; } // 바나나로 차가 뱅글 도는 동안 펫은 같이 안 돎
+  a.updateMatrix(); petAdd(7 + id, k, a.matrix);
+  const w = V.WING[id]; for (const s of [-1, 1]) { b.position.set(s * w.x, w.y, w.z); b.rotation.set(0, 0, s * q.flap); b.scale.set(s * w.s, w.s, w.s); b.updateMatrix(); petAdd(6, k, petM2.multiplyMatrices(a.matrix, b.matrix), petW[id]); }
+  if (q.rope > 0 && !k.turn) { b.position.copy(petHook); b.rotation.set(0, 0, 0); b.lookAt(q.x, q.y - 0.12, q.z - 0.1); b.scale.set(1, 1, petHook.distanceTo(petM3.set(q.x, q.y - 0.12, q.z - 0.1)) * q.rope); b.updateMatrix(); petAdd(5, k, b.matrix); }
+}
+function petAdd(j, k, m, color) { const L = fleet.list[j], i = fleet.n[j]; if (i >= L.instanceMatrix.count) return; L.setMatrixAt(i, petM.multiplyMatrices(k.group.matrix, m)); if (color) L.setColorAt(i, color); fleet.n[j]++; }
+// 견인: 누가 얼마나 끌리고 있는지. 다른 차의 것은 이미 받은 진행(바퀴 · 거리)으로 여기서 스스로 셈 (따로 오는 소식이 없음). far(o): 그 차가 달린 거리 (모르면 음수), mine: 내 차가 달린 거리
+// 중계 · 다시 보기의 차: 지름길에서 거리가 잠깐 뒤로 튀어도 앞의 값을 씀 (3초까지. 장면이 바뀌거나 되감기면 새로)
+function castRun(o) { const v = o.p.total > 0 ? o.p.total : -1, d = castAt - o.runT; if (!(d >= 0 && d < 3000) || !(v < o.run)) { o.run = v; o.runT = castAt; } return o.run; }
+function towPets(dt, far, mine) {
+  let lead = mine; for (const o of others.values()) { o.far = o.p.t < 0 ? -1 : far(o); if (o.far > lead) lead = o.far; }
+  lead = Math.min(lead, towMax);
+  const e = 1 - Math.exp(-dt * 3.5), pull = (k, v) => { k.tug = v > 0.4 ? 1 : v < 0.15 ? 0 : k.tug || 0; k.pull = (k.pull || 0) + (k.tug - (k.pull || 0)) * e; };
+  for (const o of others.values()) pull(o.kart, towOn && o.far > 0 && !(o.p.flags & (F.DONE | F.FALL | F.FLAT | F.SPIN)) ? Kart.towV(o.kart.pet, lead - o.far) : 0);
+  if (myKart) pull(myKart, me && !finished && !(me.fallT > 0 || me.flatT > 0 || me.spinT > 0) ? me.tow : 0);
+  return lead;
 }
 let glide = null; // 글라이더 (theme.glide = 내려앉는 자리 s): belts[0]의 처음부터 거기까지 나는 차 위에 날개를 폄. 코스가 바뀌면 다시 잼
 const glideOf = () => { if (glide && glide.T === T) return glide.P ? glide : null; const B = T && T.theme.glide && T.belts[0]; glide = { T, P: null }; if (!B) return null;
@@ -569,10 +612,10 @@ function wingPut(k) { // 활공 구간 위에 떠 있는 차만. 펴고 접는 �
 function fleetPut(j, k, part, color) { const m = fleet.list[j], i = fleet.n[j]; if (i >= m.instanceMatrix.count) return; part.updateMatrix(); m.setMatrixAt(i, flM.multiplyMatrices(k.group.matrix, part.matrix)); if (color) m.setColorAt(i, color); fleet.n[j]++; }
 function fleetAdd(k) {
   if (!k.group.visible) return; k.group.updateMatrix();
-  for (const w of k.wheels) fleetPut(0, k, w); fleetPut(1, k, k.shadow); if (k.flame.visible) fleetPut(2, k, k.flame, k.fm); if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm); if (glideOf()) wingPut(k);
+  for (const w of k.wheels) fleetPut(0, k, w); fleetPut(1, k, k.shadow); if (k.flame.visible) fleetPut(2, k, k.flame, k.exF ? EX_FIRE : k.fm); if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm); if (glideOf()) wingPut(k); petPut(k);
 }
 function drawFleet() { // 내 차는 맨 뒤에 담음 → 뒤를 비추는 화면에서는 그 앞(back)까지만 그림
-  fleet.n.fill(0); for (const o of others.values()) fleetAdd(o.kart);
+  petAt = performance.now(); fleet.n.fill(0); for (const o of others.values()) fleetAdd(o.kart);
   for (let j = 0; j < fleet.n.length; j++) fleet.back[j] = fleet.n[j]; if (myKart) fleetAdd(myKart);
   fleet.list.forEach((m, j) => { m.count = fleet.n[j]; m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } });
 }
@@ -1890,8 +1933,9 @@ function makeSpeedFx() {
 }
 function updateSpeedFx(sp, boostK, dt) {
   const slipK = me.slipT > 0 ? 1 : me.slipC / P.SLIP_CHARGE * 0.5; // 슬립스트림: 걸리는 중에는 옅게, 걸리면 진한 하늘색 줄
-  const k = Kart.clamp((sp - P.VMAX * 0.8) / (P.VBOOST - P.VMAX * 0.8), 0, 1) * 0.45 + boostK * 0.25 + slipK * 0.3, f = speedFx;
-  f.obj.material.color.setRGB(1 - 0.55 * slipK, 1 - 0.12 * slipK, 1);
+  const towK = Math.min(1, me.tow / 3) * (1 - slipK); // 견인: 옅은 연두색 줄
+  const k = Kart.clamp((sp - P.VMAX * 0.8) / (P.VBOOST - P.VMAX * 0.8), 0, 1) * 0.45 + boostK * 0.25 + slipK * 0.3 + towK * 0.18, f = speedFx;
+  if (me.exOn) f.obj.material.color.setRGB(1, 0.62, 1); else f.obj.material.color.setRGB(1 - 0.55 * slipK - 0.35 * towK, 1 - 0.12 * slipK, 1 - 0.35 * towK); // 익시드: 분홍
   f.obj.visible = k > 0.03;
   if (!f.obj.visible) return;
   f.obj.material.opacity = k;
@@ -1993,7 +2037,7 @@ const itemOn = () => !!(items && items.on);
 // ---------- 조작 ----------
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
 // 버튼마다 { x, y, s }: 가운데 위치(게임 화면 가로 · 세로에 대한 비율)와 크기 배율. 없는 버튼은 기본 자리.
-const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake'];
+const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed'];
 let custom = {}, savedAs = '{}', savedAt = 0, editing = false, editSel = null, editDrag = null, editDone = null; // savedAs · savedAt: 마지막으로 저장한 내용과 바꾼 때
 try { const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); if (v && typeof v === 'object') { custom = v; savedAs = JSON.stringify(v); } savedAt = Number(localStorage.getItem(LAYOUT_KEY + '_at')) || 0; } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
 function saveCustom() { // 버튼을 옮기거나 크기를 바꿨을 때. 바꾼 때도 같이 적어 둠 (서버에 있는 것과 어느 쪽이 나중 것인지 견줄 때 씀)
@@ -2021,6 +2065,29 @@ function applyLayout() {
     const x = Kart.clamp(c.x * gw, sl + w / 2, Math.max(sl + w / 2, gw - sr - w / 2)), y = Kart.clamp(c.y * gh, st + h / 2, Math.max(st + h / 2, gh - sb - h / 2)); // 화면 밖 · 노치 · 홈바 자리로 나가지 않게
     Object.assign(el.style, { width: w + 'px', height: h + 'px', left: (x - w / 2) + 'px', top: (y - h / 2) + 'px', right: 'auto', bottom: 'auto', fontSize: (fs * k) + 'px' });
   }
+  if (!custom.bExceed && Object.keys(custom).length) placeExceed(sl, sr, st, sb);
+}
+// 익시드가 생기기 전에 버튼을 옮겨 둔 폰: 부스터를 옮겼거나(왼손 배치 등) 기본 자리가 다른 버튼과 겹치면 부스터 버튼 둘레의 빈자리로 (위쪽부터 돌아가며 찾음)
+function placeExceed(sl, sr, st, sb) {
+  const el = els.ex, w = el.offsetWidth, h = el.offsetHeight; if (!w) return;
+  const box = (e, m) => ({ x: e.offsetLeft - m, y: e.offsetTop - m, r: e.offsetLeft + e.offsetWidth + m, b: e.offsetTop + e.offsetHeight + m });
+  const busy = EDITABLE.filter((c) => c !== 'bExceed').map((c) => box(root.querySelector('.' + c), 5)); busy.push({ x: gw - sr - 146, y: 0, r: gw, b: st + 168 }, { x: gw / 2 - 80, y: gh - sb - 92, r: gw / 2 + 80, b: gh }); // 지도 · 속도계 자리도
+  const free = (x, y) => x >= sl && y >= st && x + w <= gw - sr && y + h <= gh - sb && !busy.some((q) => x < q.r && x + w > q.x && y < q.b && y + h > q.y);
+  if (!custom.bBoost && free(el.offsetLeft, el.offsetTop)) return;
+  { const Q = els.boost, w2 = Q.offsetWidth, h2 = Q.offsetHeight; busy.push({ x: Q.offsetLeft - 0.4 * w2 - 5, y: Q.offsetTop - 0.28 * h2 - 5, r: Q.offsetLeft + 0.2 * w2 + 5, b: Q.offsetTop + 0.32 * h2 + 5 }); } // 아이템전의 둘째 칸 (부스터 버튼 왼쪽 위, itemview.js의 .bItem2)
+  const B = els.boost, cx = B.offsetLeft + B.offsetWidth / 2, cy = B.offsetTop + B.offsetHeight / 2, side = cx > gw / 2 ? -1 : 1;
+  for (let d = (B.offsetWidth + w) / 2 + 28; d < gw * 0.6; d += 24) for (const a of [0, 0.5, -0.5, 1, -1, 1.57, -1.57, 2.2, -2.2, 3.14]) {
+    const x = cx + side * Math.sin(a) * d - w / 2, y = cy - Math.cos(a) * d - h / 2;
+    if (free(x, y)) { Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); return; }
+  }
+}
+// 편집 줄(작게 · 크게 …)이 버튼을 덮으면 그 버튼을 못 잡으므로, 가장 덜 덮는 자리로 옮김 (지금 자리가 괜찮으면 그대로)
+function placeBar() {
+  const el = root.querySelector('.editbar'), w = el.offsetWidth, h = el.offsetHeight, B = EDITABLE.map((c) => root.querySelector('.' + c)); if (!w) return;
+  const cover = (x, y) => B.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.offsetLeft + b.offsetWidth) - Math.max(x, b.offsetLeft)) * Math.max(0, Math.min(y + h, b.offsetTop + b.offsetHeight) - Math.max(y, b.offsetTop)), 0);
+  const x0 = el.offsetLeft, y0 = el.offsetTop, L = 12, R = gw - w - 12, C = (gw - w) / 2; let best = cover(x0, y0), at = null;
+  for (const y of [8, 54, (gh - h) / 2, gh - h - 8]) for (const x of [x0, C, L, R, (L + C) / 2, (C + R) / 2]) { const v = cover(x, y); if (v < best - 1) { best = v; at = [x, y]; } }
+  if (at) { el.style.left = at[0] + 'px'; el.style.top = at[1] + 'px'; }
 }
 const toLocal = (e) => (rotated ? { x: e.clientY, y: window.innerWidth - e.clientX } : { x: e.clientX, y: e.clientY }); // 세로로 든 폰은 화면이 돌아가 있음
 function centerOf(cls) { const el = root.querySelector('.' + cls); return { x: (el.offsetLeft + el.offsetWidth / 2) / gw, y: (el.offsetTop + el.offsetHeight / 2) / gh, s: (custom[cls] && +custom[cls].s) || 1 }; }
@@ -2050,10 +2117,10 @@ function bindEdit() {
       Object.assign(custom, c);
     }
     else if (editSel) { const c = centerOf(editSel); c.s = Kart.clamp(Math.round((c.s + (what === 'plus' ? 0.1 : -0.1)) * 10) / 10, 0.5, 2.2); custom[editSel] = c; }
-    applyLayout(); saveCustom();
+    applyLayout(); placeBar(); saveCustom();
   });
 }
-function editUp(e) { if (editDrag && e.pointerId === editDrag.id) { editDrag = null; saveCustom(); } }
+function editUp(e) { if (editDrag && e.pointerId === editDrag.id) { editDrag = null; placeBar(); saveCustom(); } }
 function endEdit() {
   editing = false; editDrag = null; saveCustom();
   if (root) { selectBtn(null); root.classList.remove('edit'); if (!running) root.hidden = true; }
@@ -2063,7 +2130,7 @@ function endEdit() {
 export function editLayout(done) {
   if (running) return false;
   if (!root) buildDom();
-  editing = true; editDone = done || null; root.hidden = false; root.classList.add('edit'); selectBtn(null); layout();
+  editing = true; editDone = done || null; root.hidden = false; root.classList.add('edit'); selectBtn(null); layout(); placeBar();
   return true;
 }
 export function layoutInfo() { return { custom, editing, sel: editSel }; }
@@ -2082,11 +2149,17 @@ function boostPress() {
   if (itemOn()) { items.press(0); return; }
   inp.boost = true;
 }
+function exceedPress() {
+  if (!me || !inp.go || me.exOn) return;
+  if (me.ex < P.EX_MIN) { setText(els.toast, '익시드가 아직 덜 찼어요'); lapToastUntil = performance.now() + 900; return; }
+  inp.exceed = true;
+}
 function press(k, down) {
   if (k === 'L') btnL = down; else if (k === 'R') btnR = down;
   else if (k === 'drift') inp.drift = down;
   else if (k === 'brake') inp.brake = down;
   else if (k === 'boost') { if (down) boostPress(); }
+  else if (k === 'exceed') { if (down) exceedPress(); }
   else if (k === 'item2') { if (down && itemOn()) items.press(1); }
   else if (k === 'reset') { if (down) doReset(); }
   inp.steer = ((btnR || keyR) ? 1 : 0) - ((btnL || keyL) ? 1 : 0);
@@ -2127,6 +2200,7 @@ function bindInput() {
     else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyZ') inp.drift = down;
     else if (c === 'ArrowDown' || c === 'KeyS') inp.brake = down;
     else if (c === 'Space' || c === 'KeyX' || c === 'ControlLeft') { if (down && !e.repeat) boostPress(); }
+    else if (c === 'KeyV' || c === 'KeyE') { if (down && !e.repeat) exceedPress(); }
     else if (c === 'KeyC') { if (down && !e.repeat && itemOn()) items.press(1); }
     else if (c === 'KeyR') { if (down && !e.repeat) doReset(); }
     else if (c === 'KeyF') { if (down && !e.repeat && window.__fs) window.__fs.toggle(); }
@@ -2178,8 +2252,8 @@ function doReset() {
     const L = T.links[gTmp.k], k = Math.min(L.N - 1, Math.round(gTmp.ls / L.ds));
     p = { x: L.xs[k], z: L.zs[k], yaw: Math.atan2(L.tx[k], L.tz[k]), y: L.ys[k] }; onLink = true;
   }
-  const hi = me.hi, g = me.gauge, b = me.boosters;
-  me = Kart.create(p.x, p.z, p.yaw, me.kt); me.hi = hi; me.gauge = g; me.boosters = b; me.ghostT = 1.5; me.y = p.y;
+  const hi = me.hi;
+  me = Kart.keepGauge(Kart.create(p.x, p.z, p.yaw, me.kt, me.pet), me); me.hi = hi; me.ghostT = 1.5; me.y = p.y;
   if (onLink) { me.snap = 0; me.ly = p.y; } // (층을 그대로 둠: 다리 밑에서 복귀해도 다리 위로 안 올라감)
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
 }
@@ -2279,6 +2353,11 @@ function frame(v) {
   wakeList.length = 0;
   if (inp.go) for (const o of others.values()) { if (o.p.t < 0 || (o.p.flags & F.DONE)) continue; const q = o.wake || (o.wake = { x: 0, z: 0, vx: 0, vz: 0, y: 0 }); q.x = o.p.dx; q.z = o.p.dz; q.vx = o.p.vx; q.vz = o.p.vz; q.y = o.p.y; wakeList.push(q); }
   Kart.wake(me, wakeList, dt);
+  if (!watching) { // 견인: 1등과 벌어진 만큼 (중계를 보는 동안은 stage.draw가)
+    const lead = towPets(dt, (o) => Track.run(T, o, o.s), inp.go ? Track.run(T, ps, myS()) : -1), was = me.tow > 0.4;
+    Kart.tow(me, inp.go && towOn ? Track.behind(T, lapsTotal, lead, ps, myS()) : 0, dt);
+    if (me.tow > 0.4) { if (!was && (!towTold || t - towGone > 20000)) { towTold = true; const q = Kart.petOf(me.pet); setText(els.toast, '견인! ' + q.name + q.sub + ' 끌어 줘요'); lapToastUntil = t + 1600; sfx('mini'); } towGone = t; }
+  }
   acc += dt;
   let steps = 0;
   while (acc >= P.H && steps < 30) {
@@ -2318,6 +2397,8 @@ function frame(v) {
     }
     if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
+    if (me.ev & 65536) { shake = Math.max(shake, 0.16); sfx('exceed'); }
+    if (me.ev & 131072) sfx('exready'); // 이제 쓸 수 있음
     if (me.ev & 2) sfx('mini');
     if (me.ev & 4) sfx('gain');
     if (me.ev & 8) { shake = Math.max(shake, 0.3); sfx('land'); }
@@ -2336,7 +2417,7 @@ function frame(v) {
     me.ev = 0;
   }
   simT = now - acc * 1000; // 방금 계산한 상태가 가리키는 시각 (남은 acc만큼 실제 시각보다 뒤)
-  if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
+  if (Sfx && !watching && t - engineAt >= 45) { engineAt = t; const v = Math.hypot(me.vx, me.vz); Sfx.engineSet(inp.go ? v / P.VMAX : 0.08, v > 6 ? Math.abs(Math.sin(me.slip)) : 0, me.boostT > 0 || me.padT > 0 || !!me.exOn, !!me.air); } // (엔진 소리는 초당 20번이면 충분: 소리 쪽이 부드럽게 이음)
 
   // 보낼 때를 미리 정해 둠: '지난번에 보낸 뒤 얼마'로 재면 초당 45 · 90장을 그리는 폰은 그림 박자에 밀려서 정한 것보다 덜 보냄 (밀렸어도 몰아서 보내지는 않음)
   if (t >= sendAt - 2 && synced && phase === 'race') {
@@ -2367,7 +2448,7 @@ function frame(v) {
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
   camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * 9));
-  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : me.miniT > 0 ? 0.45 : 0, vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
+  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
   camFov += (70 + vk * 8 + camBoost * 14 + fly * Kart.clamp((sp - 50) / 80, 0, 1) * 9 - camFov) * (1 - Math.exp(-dt * 8));
@@ -2446,11 +2527,14 @@ function hud(t, now, sp) {
   const ibOn = me.ibT > 0 && inp.go; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
   const tapOn = !inp.go ? 0 : me.drag ? me.dd : me.tw > 0 ? me.td : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
+  const exNow = me.exOn ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('use', exNow === 3); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
   lastHud = t;
   setText(els.kmh, String(Math.round(sp * KMH)));
+  setText(els.tow, me.tow > 0.3 ? Kart.petOf(me.pet).icon + ' +' + Math.round(me.tow * KMH) : ''); // 견인으로 올라간 최고 속도
   const gs = 'scaleX(' + (me.boosters >= P.BOOSTERS_MAX ? 1 : Math.round(me.gauge * 50) / 50) + ')';
   if (els.gauge.style.transform !== gs) els.gauge.style.transform = gs;
+  const xs = 'scaleY(' + Math.round(me.ex * 50) / 50 + ')'; if (els.exFill.style.transform !== xs) els.exFill.style.transform = xs;
   for (let i = 0; i < els.pips.length; i++) els.pips[i].classList.toggle('on', me.boosters > i);
   els.boost.classList.toggle('ready', me.boosters > 0 && !itemOn());
   els.gauge.parentNode.classList.toggle('drag', !!me.drag && me.boosters < P.BOOSTERS_MAX);
@@ -2535,21 +2619,21 @@ const sendFast = (m) => (api.fast || api.send)(m);
 const massOf = (pl) => (Number.isFinite(pl.m) && pl.m > 0 ? pl.m : 1);
 function newProxy(m) { const p = Kart.proxyNew(); p.m = m || 1; return p; }
 function syncOthers(snap) {
-  const my = api.me(), keep = new Set();
+  const my = api.me(), keep = new Set(); towOn = !!snap.settings.tow; towMax = T ? (T.p2p ? T.fin : snap.laps * T.len) : 0;
   for (const pl of snap.players) {
     if (!pl.racing || (my && pl.id === my.id && !watching)) continue; // (중계 · 다시 보기에는 내 차도 나옴)
     keep.add(pl.id);
     const old = others.get(pl.id);
     const m = massOf(pl);
     if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl))) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); } // 스킨 · 티어가 바뀌었으면 다시 만듦
-    if (old) { old.m = m; old.p.m = m; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
-    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, name: pl.name, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
+    if (old) { old.m = m; old.p.m = m; old.kart.pet = pl.pet; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
+    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); kart.pet = pl.pet; others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, name: pl.name, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
   }
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
 function applyGrid(m) {
   setWatch(false);
-  me = Kart.create(m.x, m.z, m.yaw, m.kt); ps = { lap: m.lap, next: m.next }; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
+  me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = me.pet; myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
@@ -2594,13 +2678,13 @@ export function onMessage(m) {
     const was = bestLap; bestLap = m.best; sfx(m.lap === lapsTotal - 1 ? 'last' : 'lap'); // 마지막 바퀴에 들어가면 다른 소리
     // 이번 경기의 앞선 바퀴보다 빨랐을 때만 표시 (첫 바퀴는 비교할 바퀴가 없음. 코스 기록을 고쳤으면 바로 뒤에 pb 소식이 따로 옴)
     // nr: 통신이 밀려서 선을 넘은 순간을 서버가 정확히 못 잰 바퀴 → 시간이 실제와 다를 수 있어서 기록으로 안 침
-    setText(els.toast, m.lap + '바퀴 ' + fmt(m.ms) + (m.nr ? ' · 통신 지연(기록 제외)' : was != null && m.ms < was ? ' · 이번 경기 최고!' : ''));
+    setText(els.toast, m.lap + '바퀴 ' + fmt(m.ms) + (m.nr ? ' · 통신 지연(기록 제외)' : m.tow ? ' · 견인 받음(기록 제외)' : was != null && m.ms < was ? ' · 이번 경기 최고!' : ''));
     lapToastUntil = performance.now() + 2600;
   } else if (m.t === 'pb') { // 이 코스의 내 최고 기록을 고침 (로그인했을 때만 옴). rec면 코스 신기록
     setText(els.toast, (m.rec ? '코스 신기록! ' : '개인 최고 기록! ') + fmt(m.ms) + (m.prev ? ' (' + ((m.ms - m.prev) / 1000).toFixed(2) + '초)' : ''));
     lapToastUntil = performance.now() + 3400; sfx('gain');
   } else if (m.t === 'fin') {
-    if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); }
+    if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); if (m.tow) { setText(els.toast, '견인 받음(기록 제외)'); lapToastUntil = performance.now() + 2600; } }
   } else if (m.t === 'state') {
     applyState(m);
   } else if (m.t === 'pong') {
@@ -2776,6 +2860,7 @@ export const stage = {
       o.rolled = showOther(o, 0, t, dt) ? Object.assign(o.rolled || {}, wS0) : null;
       if (!o.rolled && T.bk && o.p.hi >= 0 && o.p.y - o.p.gy < 0.3) o.kart.group.rotation.z += Math.atan(Track.bankAt(T, o.p.hi * T.ds)); // 기울어진 굽이: 차도 길을 따라 기울어짐
     }
+    towPets(dt, castRun, -1);
     const who = aim(camera); camera.updateMatrixWorld();
     if (townView) townView(camera, who);
     skidFlush(); if (itemOn()) items.frame(t, dt, camera);

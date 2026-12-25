@@ -3205,6 +3205,15 @@
     return lap * T.len + s;
   }
 
+  // 견인용: 이 차가 이번 판에서 가장 멀리 간 거리 (q = { lap, next, run }: 차마다 하나, 판마다 새로).
+  // 지름길 가운데나 점프 중에는 가장 가까운 본 코스가 엉뚱한 곳(수백 m 뒤)으로 잡혀 total이 잠깐 뒤로 튐 → 그때 1등이 뒤처진 것으로 보이지 않게 앞의 값을 그대로 씀
+  function run(T, q, s) {
+    if (q.lap < 0) { q.run = null; return -1; }
+    const v = total(T, q, s); return (q.run = q.run == null || v > q.run ? v : q.run);
+  }
+  // 견인: 1등이 달린 거리 - 이 차가 달린 거리 (m). lead: 달리는 차들의 run 중 가장 큰 것. 먼저 들어온 차는 결승선까지 달린 것으로 침. 아직 출발선을 안 넘었으면 0
+  function behind(T, laps, lead, ps, s) { return ps.lap < 0 ? 0 : Math.min(T.p2p ? T.fin : laps * T.len, lead) - run(T, ps, s); }
+
   // 낭떠러지 가장자리의 선 (지도에 그릴 때): 길 C(본 코스 · 갈림길)의 벽 없는 쪽마다 점 목록 [[x, z], ...]. off: 길 끝에서 바깥으로 더 뗄 거리 (m)
   function cliffEdges(C, off) {
     const out = []; if (!C.cl || C.rail) return out;
@@ -3273,5 +3282,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, list };
+  return { DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });
