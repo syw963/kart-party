@@ -299,7 +299,7 @@
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = c.drift && c.driftT >= P.MINI_MIN ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
     out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
-    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = Math.max(0, c.dragL) * 3; out[o++] = Math.min(1, c.dragH * 4); out[o++] = c.tw > 0 ? c.td * m : 0; out[o++] = Math.max(0, c.tw) * 1.6; out[o++] = c.tw > 0 ? Math.min(3, c.tn) / 2 : 0; out[o++] = c.pst * m;
+    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (0 넷: 예전 톡톡이의 것. 자리만 남김)
     out[o++] = c.air ? 1 : 0; out[o++] = clamp((c.y - c.ly) / 4, -2, 3); out[o++] = clamp(c.vy / 10, -3, 3); out[o++] = Math.max(0, c.slipT); out[o++] = c.slipC; out[o++] = c.icy ? 1 - c.icy : 0; out[o++] = c.ct > 0 ? 1 : 0;
     out[o++] = c.spinT > 0 ? 1 : 0; out[o++] = Math.min(2, Math.max(0, c.banT)); out[o++] = c.ghostT > 0 ? 1 : 0; out[o++] = c.rail ? 1 : 0; out[o++] = T.item ? 1 : 0;
     out[o++] = (K.v - 1) * 30; out[o++] = (K.acc - 1) * 2; out[o++] = (K.turn - 1) * 5; out[o++] = (K.gauge - 1) * 5; out[o++] = (K.mass - 1); out[o++] = (c.tow || 0) / 2; out[o++] = (c.towA || 0);
@@ -323,7 +323,10 @@
       out[o++] = a ? Math.exp(-da / 80) : 0; out[o++] = a ? da / 150 : 0; out[o++] = a ? clamp((a.d - A.d) * m / 6, -3, 3) : 0; out[o++] = b ? Math.exp(-db / 80) : 0; out[o++] = b ? db / 150 : 0; out[o++] = b && a ? clamp((b.d - a.d) * m / 6, -3, 3) : 0; }
     // 길 가장자리(벽 없는 쪽)에 걸친 정도: 바깥 바퀴가 나감 · 넘어가는 중 · 바퀴가 안 닿음, 무게중심이 나간 거리, 바깥 방향(차에서 본 옆 · 앞), 기운 각과 그 빠르기 (kart.js edgeStep)
     if (c.edge > -9) { const a = (c.edX * cy - c.edZ * sy) * m, b = c.edX * sy + c.edZ * cy; out[o++] = c.hang === 1 ? 1 : 0; out[o++] = c.hang === 2 ? 1 : 0; out[o++] = c.hang === 3 ? 1 : 0; out[o++] = clamp(c.edge + 1.2, 0, 3); out[o++] = a; out[o++] = b; out[o++] = c.tip / P.TIP_MAX; out[o++] = clamp((c.tvX * c.edX + c.tvZ * c.edZ) / 2, -2, 2); }
-    used = o - start + (c.edge > -9 ? 0 : 8); while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
+    else for (let e = 0; e < 8; e++) out[o++] = 0;
+    // 끌기: 지금의 깊이 · 얇아서 최고 속도가 오르는 정도 · 지금 드리프트를 놓으면 끌기로 얼마나 잘 이어지는지 · 끌기가 되는 빠르기까지 (kart.js DRAG_*)
+    { const vf = c.vx * sy + c.vz * cy, e = c.drag ? c.slip * c.dd : 0; out[o++] = e * 2.5; out[o++] = c.drag ? clamp(2 - e / P.DRAG_THIN, 0, 1) : 0; out[o++] = c.drift && vf > P.DRAG_V0 && c.slip * c.drift > P.DRAG_CUT ? clamp((P.DRAG_MAX - c.slip * c.drift) / 0.4, 0, 1) : 0; out[o++] = clamp((vf - P.DRAG_V0) / 6, -1.5, 1.5); }
+    used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
 
@@ -351,7 +354,7 @@
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
-    if (A.noDrag && c.tw > 0 && c.tn >= 1 && st * c.td > 0.5 && c.pst * c.td <= 0.2) st = 0;
+    if (A.noDrag && c.drag && st * c.dd > 0.5) st = 0;
     if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
