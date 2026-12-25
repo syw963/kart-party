@@ -113,7 +113,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   }
 
   // ---------- 달리기 ----------
-  let on = false, phase = '', T = null, id = '', laps = 1, epoch = 0, lost = 0, R = null, rec = null, G = null, fin = null, film = null, ghosts = [], ref = null, want = 0, level = 0, held = Attack.NONE, pulse = 0, timer = 0, before = null, state = null;
+  let on = false, phase = '', T = null, id = '', laps = 1, epoch = 0, lost = 0, R = null, rec = null, G = null, fin = null, film = null, ghosts = [], ref = null, met = 0, want = 0, level = 0, held = Attack.NONE, pulse = 0, timer = 0, before = null, state = null;
   const idle = Kart.newInput(), tell = (m) => { if (on) game.onMessage(m); };
   const A = {
     now: () => performance.now() - epoch, going: () => !!R, ps: () => R && R.ps, gap: null, place: 0, ban: null, ghosts: new Map(), watch: null, // place: 완주했을 때 반투명 상대들 사이에서 몇 번째였는지
@@ -125,7 +125,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
       if (!R) { if (film) { G = Attack.follow(T, film.run, film.same, S.pet | 0, c); R = G.R; } else { rec = Attack.recorder(T, c.kt, laps, S.pet | 0, c); R = rec.R; } A.ban = R.ban; }
       for (const g of ghosts) g.step();
       if (fin) { idle.go = false; Kart.step(c, idle, T); return; }
-      const line = R.lap.length, k = R.sp.length;
+      const line = R.lap.length;
       if (G) {
         if (!G.step()) { ended({ ms: film.run.ms }); return; } held = G.b & ~(B.BOOST | B.EXCEED); pulse |= G.b & (B.BOOST | B.EXCEED);
         Attack.judge(R, c.x, c.z, c.y);
@@ -134,7 +134,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
         if (want & B.RESET && Attack.canReset(R)) b |= B.RESET; want = 0; if (level > 0) { b |= B.LEVEL * Math.min(2, level); level = 0; }
         rec.step(b);
       }
-      if (R.sp.length > k && ref && ref.sp[k] != null) { const d = R.sp[k] - ref.sp[k]; A.gap = { ms: d, text: ref.name + ' ' + sec(d) }; }
+      const m = ref ? Math.min(R.sp.length, ref.sp.length) : 0; if (m > met) { met = m; const d = R.sp[m - 1] - ref.sp[m - 1]; A.gap = { ms: d, text: ref.name + ' ' + sec(d) }; } // 둘 다 지난 마지막 구간에서 견줌 (봇은 같이 달리는 중이라, 내가 앞서면 봇이 그 자리를 지날 때 바뀜)
       if (R.lap.length > line) tell({ t: 'lap', lap: R.lap.length, ms: Math.round(R.lap[line]), best: Math.round(Math.min(...R.lap)) });
       if (rec && R.fin != null) ended(rec.done(lost)); else if (R.n * MS > 20 * 60 * 1000) setTimeout(toLobby, 0);
     },
@@ -178,7 +178,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
     pend = ''; clearTimeout(timer); closeBox();
     if (on) { on = false; game.stop(); }
     id = tid; T = Track.build(id); T.routes; laps = lapsOf(id); film = o.film || null; phase = 'race'; R = rec = G = fin = null; lost = 0; want = level = pulse = 0; held = Attack.NONE; A.gap = null; A.place = 0; A.ban = null; A.watch = film; state = null;
-    ghosts = []; ref = null; A.ghosts.clear(); const k = keyOf(id), pb = mine(k), PB = pb && { run: pb, same: pb.phys === Attack.phys(id), skin: S.skin }; before = { id, wk: weekNow(), week: W, all: V, mine: pb };
+    ghosts = []; ref = null; met = 0; A.ghosts.clear(); const k = keyOf(id), pb = mine(k), PB = pb && { run: pb, same: pb.phys === Attack.phys(id), skin: S.skin }; before = { id, wk: weekNow(), week: W, all: V, mine: pb };
     if (!film) {
       if (S.gh.bot) { for (const f of window.Brain ? window.Brain.prepare(T, [0], S.level) : Kart.BOT.LEVELS[S.level].line ? [() => Kart.raceLine(T, T)] : []) f(); }
       const add = (g) => { ghosts.push(g); return g; }, same = (a, b) => a && b && a.uid === b.uid && a.ms === b.ms; let gw = null, ga = null, gm = null, gb = null; const me = Rec.user();
@@ -188,9 +188,9 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
         if (S.gh.mine && PB && !((gw && me && W.uid === me.uid && W.ms === pb.ms) || (ga && me && V.uid === me.uid && V.ms === pb.ms))) gm = add(ghostRun('내 최고', COLORS[6], PB));
         if (S.gh.bot) gb = add(ghostBot(S.level, S.kt | 0));
       } catch (e) { console.warn('반투명 상대를 못 세움', e); }
-      // 구간마다 견줄 기록: 이번 주 1등 → 역대 1등 → 내 최고 → 봇 (반투명으로 안 세웠어도 받아 둔 것이 있으면)
+      // 위쪽 '몇 초 차이'의 기준: 화면에 띄운 상대. 여럿이면 이번 주 1등 → 역대 1등 → 내 최고 → 봇 가운데 앞의 것, 아무도 안 띄웠으면 받아 둔 기록 가운데 앞의 것
       const spOf = (h) => { if (h.sp) return h.sp; try { return Attack.decode(h.run.d).sp; } catch (e) { return []; } };
-      ref = W ? { name: '1등보다', sp: spOf(W) } : V ? { name: '역대 1등보다', sp: spOf(V) } : PB ? { name: '내 최고보다', sp: spOf(PB) } : gb ? { name: '봇보다', sp: gb.sp } : null;
+      const vs = [[W, '1등보다', gw], [V, '역대 1등보다', ga], [PB, '내 최고보다', gm], [gb, '봇보다', gb]].filter((q) => q[0]), q = vs.find((q) => q[2]) || vs[0]; ref = q ? { name: q[1], sp: spOf(q[0]) } : null;
     }
     ghosts.forEach((g, i) => A.ghosts.set(i + 2, g));
     epoch = performance.now() - (o.quick ? GO - 3300 : 0); on = true; owner = Rec.user() ? Rec.user().name : '';
