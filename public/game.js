@@ -118,7 +118,7 @@ const CSS = `
 #game.atk .toast, #game.atk .rear { top: calc(76px + var(--st)); }
 #game.slim.atk.atk .result .row small.d { display: inline; }
 #game.atk .place.word { font-size: 24px; top: calc(16px + var(--st)); }
-#game.replay .btn { pointer-events: none; } #game.replay .bFull { pointer-events: auto; } #game.replay .bReset, #game.atk.replay .keys { display: none; } /* 1위 영상: 버튼은 그 사람이 누른 대로 켜지기만 함 */
+#game.atk.replay .bReset, #game.atk.replay .keys { display: none; }
 #game .btn { position: absolute; display: grid; place-items: center; font-weight: 900; border: 3px solid rgba(255,255,255,.65); background: rgba(20,22,30,.3); border-radius: 24px; text-shadow: 0 1px 2px rgba(0,0,0,.5); pointer-events: auto; touch-action: none; }
 #game .btn.on { background: rgba(255,255,255,.4); border-color: #fff; }
 #game .rear { display: none; left: 50%; top: calc(48px + var(--st)); transform: translateX(-50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
@@ -169,8 +169,14 @@ const CSS = `
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game.pc .btn { opacity: .5; }
+/* 1위 영상 · 봇 주행 구경: 버튼은 그 사람 · 봇이 누른 대로 분홍색으로 켜지기만 함 (연습장의 시범과 같은 색) */
+#game.replay .btn { pointer-events: none; opacity: 1; } #game.replay .bFull { pointer-events: auto; }
+#game.replay .btn.on { background: rgba(255,61,139,.75) !important; border-color: #fff !important; box-shadow: 0 0 0 4px rgba(255,61,139,.5) !important; color: #fff; }
+#game.replay .bExceed.on i { opacity: 0; } #game.replay .bItem2.on { opacity: 1 !important; } /* (차오른 게이지가 분홍을 가리거나, 방금 쓴 아이템 칸이 비어서 옅어지지 않게) */
 #game .keys { left: 50%; bottom: calc(86px + var(--sb)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
 #game.pc .keys { display: block; }
+#game .keys kbd { display: inline-block; min-width: 1em; margin: 0 2px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.18); font: inherit; text-align: center; }
+#game .keys kbd.on { background: #ff3d8b; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 #game .time.hurry { top: calc(8px + var(--st)); font-size: 23px; background: rgba(255,61,60,.92); } /* 1등이 들어온 뒤: 이 안에 못 들어오면 리타이어 */
 /* 중계 · 다시 보기 · 결과가 나오는 동안에는 주행 화면의 버튼과 계기를 치움 */
 #game.watch .ui:not(.result), #game.res .ui:not(.result) { display: none !important; }
@@ -230,7 +236,7 @@ function buildDom() {
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), gap: q('.gap'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), tow: q('.tow'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: root.querySelectorAll('.bExceed i'), exPips: root.querySelectorAll('.bExceed u b'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: root.querySelectorAll('.bExceed i'), exPips: root.querySelectorAll('.bExceed u b'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), item2: q('.bItem2'), reset: q('.bReset'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rInfo: q('.result .rinfo'), safe: q('.safe') });
   els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
   if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
@@ -2049,7 +2055,7 @@ function initRenderer() {
   sharedMats();
   makeSpeedFx(); makeFleet();
   if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, watch: () => watching, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
-    send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto });
+    send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto, lit: (n) => { keyAt[n ? 2 : 0] = performance.now(); } });
   if (window.LineView && !castEl) line = window.LineView.make({ THREE, Track, scene, camera, root, layer: LINE });
 }
 const itemOn = () => !!(items && items.on);
@@ -2177,7 +2183,7 @@ function exceedPress() {
   inp.exceed = true;
 }
 function press(k, down) {
-  if (attack && attack.watch) return; // (1위 영상을 보는 중)
+  if (hands()) return; // (1위 영상 · 봇 주행 구경: 내가 누르는 것은 먹지 않음)
   if (drill && down && k !== 'reset') drill.user(); // (시범을 보던 중에 버튼을 누르면 그때부터 내가 운전)
   if (k === 'L') btnL = down; else if (k === 'R') btnR = down;
   else if (k === 'drift') inp.drift = down;
@@ -2219,6 +2225,7 @@ function bindInput() {
   const key = (e, down) => {
     if (!running) return;
     const c = e.code;
+    if (hands() && /^(Arrow(Left|Right|Down)|Key[ADSZXVECR]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) { e.preventDefault(); return; }
     if (drill && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { if (drill.key(c)) { e.preventDefault(); return; } if (/^(Arrow(Left|Right|Down)|Key[ADSZXVE]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) drill.user(); }
     if (c === 'ArrowLeft' || c === 'KeyA') keyL = down;
     else if (c === 'ArrowRight' || c === 'KeyD') keyR = down;
@@ -2272,7 +2279,7 @@ function doReset() {
   if (attack) { if (me && inp.go && !attack.watch) attack.reset(); return; } // (다음 스텝에서 옮기고 적어 둠)
   const now = performance.now();
   if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
-  resetAt = now;
+  resetAt = keyAt[3] = now;
   if (drill && drill.yard()) { drill.key('Minus'); return; } // (자유 연습 마당: 담 너머 길이 아니라 마당 처음 자리로)
   me = Kart.comeback(me, T);
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
@@ -2340,12 +2347,23 @@ function ghostPose(o, g, dt) {
   const far = Math.hypot(c.x - me.x, c.z - me.z, c.y - me.y), v = Kart.clamp((far - 1.2) / 6, 0, 1) * 0.42; k.op = (k.op || 0) + (v - (k.op || 0)) * Math.min(1, dt * 8);
   k.body.material.opacity = k.op; k.flame.children[0].material.opacity = k.op; if (k.op < 0.03) p.t = -1;
 }
-// 1위 영상: 그 사람이 누른 버튼을 켜서 보여 줌 (b: attack.js의 버튼 숫자)
+// 1위 영상 · 봇 주행 구경: 그 사람 · 봇이 누른 버튼을 켜서 보여 줌 (b: attack.js의 버튼 숫자). 잠깐 누르는 버튼은 keyAt(누른 때: 부스터 · 익시드 · 둘째 아이템 · 복귀)부터 잠깐 켜 둠
+const hands = () => !!(attack && attack.watch || api && api.auto); // 다른 손이 모는 중
+const keyAt = [-1e9, -1e9, -1e9, -1e9], CAPS = { '←': 'bL', '→': 'bR', Shift: 'drift', '↓': 'brake', Space: 'boost', V: 'ex', C: 'item2', R: 'reset' }; let caps = {}; // caps: 컴퓨터의 키보드 안내 줄에서 그 버튼의 키
 function lightKeys(b) {
-  const on = (el, v) => el.classList.toggle('on', !!v); on(els.bL, (b & 3) === 0); on(els.bR, (b & 3) === 2); on(els.drift, b & 4); on(els.brake, b & 8);
-  const t = performance.now(); if (b & 16) keyAt[0] = t; if (b & 32) keyAt[1] = t; on(els.boost, t - keyAt[0] < 180); on(els.ex, t - keyAt[1] < 180);
+  const on = (k, v) => { els[k].classList.toggle('on', v); if (caps[k]) caps[k].classList.toggle('on', v); }; on('bL', (b & 3) === 0); on('bR', (b & 3) === 2); on('drift', !!(b & 4)); on('brake', !!(b & 8));
+  const t = performance.now(); if (b & 16) keyAt[0] = t; if (b & 32) keyAt[1] = t; on('boost', t - keyAt[0] < 180); on('ex', t - keyAt[1] < 180); on('item2', t - keyAt[2] < 180); on('reset', t - keyAt[3] < 400);
 }
-const keyAt = [-1e9, -1e9];
+// 봇이 지금 누르고 있는 버튼. 부스터 · 익시드는 눌러서 나간 때만 (봇은 익시드가 덜 찬 동안에도 자꾸 눌러 봄). 방금 둘째 아이템을 쓴 것이면 큰 버튼은 안 켬
+function botKeys() {
+  if (!inp.go) return 1;
+  return (inp.steer < -0.3 ? 0 : inp.steer > 0.3 ? 2 : 1) | (inp.drift ? 4 : 0) | (inp.brake ? 8 : 0) | (me.ev & (1 | 4096 | 32768) && performance.now() - keyAt[2] > 300 ? 16 : 0) | (me.ev & 65536 ? 32 : 0);
+}
+// 컴퓨터: 키보드 안내 줄의 키마다 불이 들어오게 나눔 (구경이 아니면 도로 한 줄로)
+function capKeys() {
+  caps = {}; const s = els.keys.textContent; els.keys.textContent = s; if (!PC || !api.auto) return;
+  els.keys.innerHTML = s.replace(/[←→↓]|[A-Za-z]+/g, '<kbd>$&</kbd>'); for (const k of els.keys.children) caps[CAPS[k.textContent]] = k;
+}
 // 다른 차 하나를 그 자리에 놓음 (back: 이만큼(초) 뒤로 당겨 그림). 말린 길 위면 true (wS0에 그 면의 축)
 function showOther(o, back, t, dt) {
   const p = o.p, x = p.dx - p.vx * back, z = p.dz - p.vz * back, air = p.y - p.gy;
@@ -2426,6 +2444,7 @@ function frame(v) {
     if (inp.go && !Track.linkPass(T, ps, me.x, me.z, me.ly, me.s, me.d) && Track.advance(T, ps, myS())) { /* 출발선 통과: 표시는 서버의 lap 소식으로 */ }
   }
   if (attack) { if (acc > P.H) attack.lost(acc * 1000); if (attack.ban) T.banGone.set(attack.ban); for (const [id, o] of others) ghostPose(o, attack.ghosts.get(id), dt); if (attack.watch) lightKeys(attack.keys); }
+  if (api.auto) lightKeys(botKeys());
   if (acc > P.H) acc = 0; // 너무 밀렸으면 버림 (아주 느린 순간)
   if (watching) { me.hit = 0; me.ev = 0; }
   if (me.hit > 6 && me.hit * 0.02 > shake) shake = Math.min(0.4, me.hit * 0.02);
@@ -2569,8 +2588,9 @@ function hud(t, now, sp) {
   if (phase === 'race' && Number.isFinite(left)) { if (left > 0) big = left > 3000 ? '' : String(Math.ceil(left / 1000)); else if (left > -900) big = 'GO!'; }
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
-  const ibOn = me.ibT > 0 && inp.go; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
-  const tapOn = !inp.go ? 0 : me.drag ? me.dd : me.tw > 0 ? me.td : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
+  const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
+  const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
+  const tapOn = !inp.go ? 0 : me.drag ? me.dd : me.tw > 0 && mine ? me.td : 0; // 끌기를 할 수 있는 동안 · 끌기 중: 드리프트 쪽 방향키가 반짝임 (오른쪽 드리프트면 ▶)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
   const exNow = me.exOn ? 4 : me.ex >= P.EX_MAX ? 3 : me.ex >= 1 ? 2 : me.ex >= P.EX_MIN ? 1 : 0; if (exNow !== exShown) { exShown = exNow; const l = els.ex.classList; l.toggle('ready', exNow > 0); l.toggle('full', exNow === 2); l.toggle('max', exNow === 3); l.toggle('use', exNow === 4); }
   if (t - lastHud < 80) return; // 나머지는 초당 12번이면 충분
@@ -2598,7 +2618,7 @@ function hud(t, now, sp) {
   } else els.time.classList.remove('hurry');
   if (attack && attack.watch) els.toast.classList.toggle('on', t < lapToastUntil);
   else if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요'); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
-  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
+  else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, api.auto ? '분홍색으로 켜지는 버튼이 봇이 누르는 버튼이에요' : 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
   const lk = T.links.length ? Track.linkAt(T, me.x, me.z, gTmp, 0, me.ly) : -1, W = lk >= 0 ? T.links[lk] : T, k = lk >= 0 ? gTmp.i : me.hi >= 0 ? me.hi : 0, along = me.vx * W.tx[k] + me.vz * W.tz[k]; // (갈림길 위에서는 그 길이 가는 방향으로)
@@ -2866,7 +2886,7 @@ export function start(a) {
   api = a; attack = a.attack || null;
   if (editing) endEdit();
   if (!root) buildDom();
-  root.classList.toggle('atk', !!attack); root.classList.toggle('replay', !!(attack && attack.watch)); setText(els.gap, '');
+  root.classList.toggle('atk', !!attack); root.classList.toggle('replay', hands()); keyAt.fill(-1e9); setText(els.gap, '');
   if (!built) { initRenderer(); built = true; }
   const snap = api.snap();
   const light = !!snap.settings.lite || !!(api.lite && api.lite()), key = keyOf(snap.track, light); // 가벼운 그래픽: 메인 화면에서 모두에게 켰거나 이 폰에서 켰으면
@@ -2881,7 +2901,7 @@ export function start(a) {
   applyState(snap);
   const g = api.grid();
   if (g) applyGrid(g); else { const p = Track.grid(T, 0); applyGrid({ x: p.x, z: p.z, yaw: p.yaw, lap: -1, next: 0 }); }
-  finishedBefore(snap); if (phase === 'result') showResult(snap);
+  capKeys(); finishedBefore(snap); if (phase === 'result') showResult(snap);
   clearTimeout(pingTimer); pingTimer = setTimeout(sendPing, 300);
   lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   if (Sfx) { Sfx.unlock(); Sfx.engineStart(); }

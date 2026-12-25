@@ -3,7 +3,7 @@
 // 규칙과 판정은 items.js(서버)가 함. 여기는 보여 주고, 버튼을 누르면 '씀'을 알림.
 //  - 누르자마자 내 화면에서 먼저 처리하고(부스터는 바로 붙음) 서버에 알림. 서버가 돌려주는 칸 소식('it')은 내가 매긴 번호(u)까지 반영된 것만 믿음
 //  - 떨어뜨린 바나나를 밟았는지는 내 폰이 바로 알아내서 알림 (코스의 바나나와 같음)
-// K(game.js가 넘겨 줌): { THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, toast(글, ms), now() 서버 시각, me(), T(), myId(), myTotal(), finished(), send(소식), shake(세기), auto() }
+// K(game.js가 넘겨 줌): { THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, toast(글, ms), now() 서버 시각, me(), T(), myId(), myTotal(), finished(), send(소식), shake(세기), auto() 봇 주행 구경인지, lit(n) 봇이 누른 칸을 켬 (0 큰 버튼, 1 작은 버튼) }
 (function () {
 'use strict';
 const ICON = {
@@ -172,7 +172,7 @@ function make(K) {
     if (k === 'boost') { if (me.rail) return; me.ibT = 0; me.boosters = 1; K.inp.boost = true; }
     if (k === 'shield') { shUntil = t + Items.SHIELD; me.banT = Math.max(me.banT, Items.SHIELD / 1000); K.sfx('shield'); } // (banT: 방패가 켜진 동안은 코스의 바나나도 안 밟힘)
     if (--q.n <= 0) slots.splice(i, 1);
-    K.send({ t: 'use', i, k, u: ++seq, to });
+    K.send({ t: 'use', i, k, u: ++seq, to }); return true;
   }
 
   // ---------- 매 계산 스텝 · 매 화면 ----------
@@ -185,9 +185,10 @@ function make(K) {
     Kart.spinOut(me, Items.GUARD); safeUntil = t + Kart.P.SPIN_T * 1000 + Items.SAFE; K.shake(0.3); K.sfx('spin'); K.toast(q.by === K.myId() ? '내 바나나를 밟았어요!' : name(q.by) + '의 바나나! 미끄덩~', 1400);
   }
   function auto(t) { // 봇 주행 구경: 내 차의 아이템도 저절로 씀
-    if (threat && threat.left < 900 && guardAt() >= 0) { press(0); return; }
+    const g = guardAt(), go = (i) => { const n = i === Math.max(0, g) ? 0 : 1; if (use(i)) K.lit(n); }; // (로켓이 오는 중이면 방패가 큰 버튼에 나옴)
+    if (g >= 0 && threat.left < 900) { go(g); return; }
     if (t < autoAt) return; autoAt = t + 700; const me = K.me();
-    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { use(i); return; } }
+    for (let i = 0; i < slots.length; i++) { const q = slots[i], held = t - q.at; if (held < 700) continue; if (q.k === 'boost' ? me.boostT <= 0 && !me.air && Math.abs(me.steer) < 0.5 : q.k === 'rocket' ? !!target() : q.k === 'ban' ? held > 2500 : slots.length > 1 && held > 9000) { go(i); return; } }
   }
   function frame(t, dt, cam) { // t: 화면 시각. 그리기 바로 앞에 부름
     if (!on) return;
