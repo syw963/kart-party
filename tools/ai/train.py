@@ -91,6 +91,10 @@ def gae(rew, val, cut, last, gamma): # cut: 이 걸음 뒤에 다른 판으로 �
     _, adv = jax.lax.scan(f, (last, jnp.zeros_like(last)), (rew, val, cut), reverse=True); return adv, adv + val
 O = np.zeros((T, N, NOBS), np.float32); A = np.zeros((T, N), np.uint8); LP = np.zeros((T, N), np.float32); LB = np.zeros((T, N), np.float32); V = np.zeros((T, N), np.float32); R = np.zeros((T, N), np.float32); C = np.zeros((T, N), bool); U = np.zeros((T, N), np.uint8)
 rs = np.random.default_rng(a.seed + turn); key = jax.random.PRNGKey(a.seed + turn + 7); sync(); steps = 0; it = 0; t0 = time.time(); total = int(a.steps); kf = 1.0; log = open(a.out + '/log.jsonl', 'a'); print(f'차 {N}대, 한 번에 {N * T}걸음, 입력 {NOBS}', flush=True)
+def knob(now): # 도는 중에 자유도 올리기: 저장폴더/knob.json = {"at": 몇 분에, "len": 몇 분 동안, "ent": 배, "lr": 배}. 그때 크게 올렸다가 len분에 걸쳐 제자리로
+    try: k = json.load(open(a.out + '/knob.json'))
+    except (OSError, ValueError): return 1.0, 1.0
+    x = (now - k.get('at', 0)) / k.get('len', 60); return (k.get('ent', 1) ** (1 - x), k.get('lr', 1) ** (1 - x)) if 0 <= x < 1 else (1.0, 1.0)
 def look(t):
     for i in range(W): O[t, i * n:(i + 1) * n] = mo[i]
 cur = np.zeros((N, NOBS), np.float32); tr = tl = 0.0
@@ -99,7 +103,7 @@ if res: # 멈춘 곳부터
 signal.signal(signal.SIGTERM, lambda *q: sys.exit(1)) # 멈추라고 하면 저장하고 멈춤
 try:
     while steps < total and time.time() - t0 < a.minutes * 60:
-        f = max(steps / total, (time.time() - t0) / (a.minutes * 60)); lr = a.lr * (a.lr1 / a.lr) ** f * kf; gm = 1 - 1 / (1 / (1 - a.gamma) * (1 - f) + 1 / (1 - (a.gamma1 or a.gamma)) * f); ent = a.ent * (a.ent1 / a.ent) ** f; t1 = time.time(); m, s = stats(); rm, rsd = norm['rm'], norm['rs']
+        f = max(steps / total, (time.time() - t0) / (a.minutes * 60)); lr = a.lr * (a.lr1 / a.lr) ** f * kf; gm = 1 - 1 / (1 / (1 - a.gamma) * (1 - f) + 1 / (1 - (a.gamma1 or a.gamma)) * f); ent = a.ent * (a.ent1 / a.ent) ** f; me, ml = knob((time.time() - t0) / 60); ent *= me; lr *= ml; t1 = time.time(); m, s = stats(); rm, rsd = norm['rm'], norm['rs']
         for t in range(T):
             look(t); key, k = jax.random.split(key); x = np.asarray(policy(params, m, s, O[t], k))
             for i in range(W): ma[i][:] = x[i * n:(i + 1) * n]; procs[i].stdin.write(b's')
@@ -129,7 +133,7 @@ try:
                 p.stdin.write(b't'); l = b''
                 while not l.endswith(b'\n'): l += p.stdout.read(4096)
                 for k, v in json.loads(l).items(): S[k] = S.get(k, 0) + v
-            h = S['n'] / 15 / 60; rec = dict(steps=steps, min=round((time.time() - t0) / 60, 1), spd=round(S['dist'] / S['n'] * 15, 2), **{k: round(S[k] / h, 2) for k in ('wall', 'fall', 'stuck', 'miss', 'flat', 'ban', 'bump', 'gain', 'ib', 'drag', 'mini', 'ex')}, r=round(float(R.mean()), 4), vl=round(float(aux[0]), 3), H=round(float(aux[1]), 3), kl=round(float(aux[2]), 4), lr=round(lr, 6), sps=int(steps / (time.time() - t0)), roll=round(tr / 10, 2), learn=round(tl / 10, 2), gm=round(gm, 5)); tr = tl = 0.0
+            h = S['n'] / 15 / 60; rec = dict(steps=steps, min=round((time.time() - t0) / 60, 1), spd=round(S['dist'] / S['n'] * 15, 2), **{k: round(S[k] / h, 2) for k in ('wall', 'fall', 'stuck', 'miss', 'flat', 'ban', 'bump', 'gain', 'ib', 'drag', 'mini', 'ex')}, r=round(float(R.mean()), 4), vl=round(float(aux[0]), 3), H=round(float(aux[1]), 3), kl=round(float(aux[2]), 4), lr=round(lr, 6), ent=round(ent, 5), sps=int(steps / (time.time() - t0)), roll=round(tr / 10, 2), learn=round(tl / 10, 2), gm=round(gm, 5)); tr = tl = 0.0
             log.write(json.dumps(rec) + '\n'); log.flush(); print(json.dumps(rec), flush=True)
         if a.early and it <= a.early: save(f'{a.out}/e{steps}.npz', steps) # 배우는 모습을 보여 줄 때: 처음 몇 번을 다 남김
         if it % 50 == 0: save(a.out + '/last.npz', steps)
