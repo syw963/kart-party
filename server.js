@@ -290,7 +290,7 @@ function onRecord(p, ms) {
 
 // 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠. { v: 배치, at: 저장한 때, ct: 바꾼 때(그 폰의 시계) }
 // 로그인 안 하고 들어와도 돌아오게 '기기 + 닉네임'으로도 data/layouts.json에 기억함 (이 컴퓨터의 주소가 바뀌면 폰 브라우저에 저장한 것도 로그인도 안 보이므로). by: 바꾼 계정
-const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull'], LAYOUT_DEVICES = 8;
+const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed'], LAYOUT_DEVICES = 8;
 const devOk = (d) => typeof d === 'string' && /^[a-z0-9]{4,24}$/.test(d);
 function cleanLayout(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -458,7 +458,7 @@ function runBots(t) {
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet);
-        n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
+        n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
     const k = p.car;
@@ -658,7 +658,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-200, Math.min(200, a[3])); st.vz = Math.max(-200, Math.min(200, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 8159; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (8159: 깃발(끌기 4096까지) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 40927; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (40927: 깃발(끌기 4096까지 · 익시드 32768) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   const prev = p.prev, near = !!prev && ts - prev.t <= 400; // near: 지난 소식에서 바로 이어짐. (사이가 비었으면 선을 넘은 순간을 어림할 수밖에 없어서 기록으로는 안 침)

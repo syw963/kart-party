@@ -105,7 +105,7 @@
     <div class="row"><label>그래픽</label><button class="opt" id="lite">보통</button><span style="font-size:12px;color:#8b90a3">폰이 버벅이면 ‘가볍게’: 먼 배경과 자잘한 장식을 줄여요 (달리는 느낌은 똑같아요)</span></div>
     <div class="row"><label>조작 버튼</label><button class="opt" id="btnedit">크기 · 위치 바꾸기</button></div>
   </div>
-  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
+  <div class="card"><p class="help"><b>봇 주행 구경</b>을 누르면 고른 실력의 봇이 모는 차에 타서, 그 코스를 어떻게 달리는지 봇 시점으로 볼 수 있어요. 폰은 가로로 돌려서 하세요. <b>조작 버튼</b>의 <b>크기 · 위치 바꾸기</b>에서 버튼을 끌어서 옮기거나 왼손 · 오른손 배치를 바꿀 수 있어요. 키보드: ← → 방향 · Shift 드리프트 · Space 부스터(아이템전은 아이템, 둘째 아이템은 C) · V 익시드 · ↓ 브레이크 · R 복귀 · F 전체화면.<br><b>드리프트 기술</b>: 드리프트를 놓은 뒤 반짝이는 드리프트 쪽 방향키를 <b>톡톡</b> 두 번 넘게 누르면 <b>끌기</b>(드리프트가 이어지며 덜 느려지고 게이지가 참, 꾹 누르면 많이 느려짐), 차가 펴질 때 부스터 버튼이 <b>순간!</b>으로 반짝이면 눌러서 <b>순간 부스터</b>(부스터 개수는 그대로), 드리프트 중 브레이크를 같이 누르면 더 작게 돎.<br><b>익시드</b>: 달리는 동안 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요 (많이 찰수록 오래 가고, 부스터와 같이 써도 돼요).<br><b>아이템전</b>: 선물 상자를 지나가면 아이템이 나와요(두 칸). 큰 버튼은 첫째, 왼쪽 위 작은 버튼은 둘째 아이템. 로켓은 바로 앞차(100m 안)를 따라가고, 뒤에서 로켓이 오면 화면 위가 빨갛게 켜지니 방패로 막으세요. 바나나는 뒤에 떨어져요.<br>여기서 달린 기록은 이 기기에만 저장돼요. 계정 · 랭크 · 여럿이 하는 경기는 서버(<code>node server.js</code>)로 여는 원래 게임에 있어요.</p></div>
   <div id="gobar"><button id="watch">봇 주행 구경</button><button id="go">출발!</button></div>
 </div>
 <button id="quit" hidden>나가기</button>
@@ -173,7 +173,7 @@ document.write(['track.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 
 const game = await import('./game.js' + window.__kpV), cast = await import('./cast.js' + window.__kpV).catch((e) => { console.warn('중계를 못 켬', e); return null; }); // (cast.js: 들어온 뒤 보는 중계와 명장면)
 const Track = window.Track, Kart = window.Kart, Items = window.Items, P = Kart.P, Sfx = window.Sfx || null;
 // 이 화면과 게임 파일(kart.js 등)의 판이 다르면(폰에 저장된 예전 파일이 섞이면) 봇이 멈추는 등 고장나서, 한 번 새로 받음
-if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.behind || !Items || !window.ItemView || !window.PetView) {
+if (!['BOT', 'botPace', 'collideCars', 'autoDrive', 'step', 'wake', 'startBoost', 'create', 'newInput', 'flagsOf', 'typeOf', 'spinOut', 'raceLine', 'tow', 'PETS', 'keepGauge'].every((k) => Kart[k]) || !Track.meta || !Track.routeSteps || !Track.behind || !Items || !window.ItemView || !window.PetView) {
   let tried = false; try { tried = sessionStorage.getItem('kp-practice-fresh') === '1'; sessionStorage.setItem('kp-practice-fresh', '1'); } catch (e) { tried = true; }
   if (!tried) location.replace(location.pathname + '?t=' + Date.now());
   else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:12px;padding:12px;border-radius:12px;background:#ffd5d5;color:#600;font-weight:700">게임 파일을 새로 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>');
@@ -391,7 +391,7 @@ function runBots(t) {
     const c = p.car;
     if (t >= goAt && p.finishT == null) { // 4초 동안 못 나아가면 길 가운데로 복귀
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; }
-      else if (t - p.stuckAt > 4000) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet); n.hi = c.hi; n.gauge = c.gauge; n.boosters = c.boosters; n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
+      else if (t - p.stuckAt > 4000) { const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet); n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; p.car = n; p.stuckAt = t; }
     }
     const k = p.car;
     onCar(p, [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], Kart.flagsOf(k), t - p.acc * 1000);

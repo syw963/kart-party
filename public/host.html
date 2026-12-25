@@ -585,7 +585,7 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
       ctx.globalAlpha = info.connected ? 1 : 0.4;
       if (p.flags & 8192) { ctx.save(); ctx.fillStyle = 'rgba(127,224,255,.45)'; ctx.strokeStyle = '#7fe0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, L * 0.85, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore(); } // 방패
-      if (p.flags & 68) { ctx.fillStyle = tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃
+      if (p.flags & 32836) { ctx.fillStyle = p.flags & 32768 ? '#ff4fe0' : tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃 (익시드는 분홍)
       ctx.fillStyle = info.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(L / 2, 0); ctx.lineTo(L * 0.2, -W / 2); ctx.lineTo(-L / 2, -W / 2); ctx.lineTo(-L / 2, W / 2); ctx.lineTo(L * 0.2, W / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore(); if (mini) continue; // (작은 지도에는 이름을 안 씀)
