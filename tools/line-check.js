@@ -1,0 +1,60 @@
+// 라인 연습(가장 빠른 봇이 달린 길을 바닥 화살표로, public/lineview.js · public/lines.json) 검사 (15초쯤)
+//   node tools/line-check.js [사진 폴더]      코스마다 라인이 있고 길 위에 있는지 + 진짜 브라우저에서 켜고 끄기 · 겹침 · 따라가기 (사진 폴더를 적으면 사진도)
+//   node tools/line-check.js text             라인 파일만 (1초. 코스를 고친 뒤 '다시 뽑을 코스'를 볼 때)
+'use strict';
+const fs = require('fs'), path = require('path'), Track = require('../public/track.js'), LV = require('../public/lineview.js');
+const DIR = process.argv[2] && process.argv[2] !== 'text' ? process.argv[2] : '', TEXT = process.argv[2] === 'text';
+let bad = 0; const ok = (name, c, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + name + (c || x == null ? '' : ' — ' + (typeof x === 'string' ? x : JSON.stringify(x)))); };
+
+// ---------- 라인 파일 ----------
+const book = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/lines.json'), 'utf8')).lines, old = [], none = [], off = [], far = [], o = {};
+for (const x of Track.list()) {
+  if (x.drill) continue; const q = book[x.id]; if (!q) { none.push(x.id); continue; }
+  const T = Track.build(x.id); if (q.k !== LV.sign(T)) { old.push(x.id); continue; }
+  const L = LV.unpack(q.d); let out = 0; if (L.n !== q.n) off.push(x.id + ' 개수');
+  for (let i = 0; i < L.n; i++) {
+    const x1 = L.x[i], z1 = L.z[i], g = Track.groundAt(T, x1, z1, null, o, L.y[i]); if (L.y[i] - g > 0.5) continue; // (공중: 봇은 점프대에서 벽을 넘어 다음 길에 내려앉기도 함)
+    if (!(L.y[i] - g > -1.5) || !(Math.abs(o.d) < Track.halfAt(T, o) + 1.5 || Track.linkAt(T, x1, z1, {}, 1.5) >= 0 || Track.plazaAt(T, x1, z1) >= 0 || (T.areas.length && Track.areaAt(T, x1, z1) >= 0))) out++;
+    if (i && !L.cut[i]) { const d = Math.hypot(L.x[i] - L.x[i - 1], L.z[i] - L.z[i - 1]); if (d > 16) far.push(x.id + ' ' + i + '번 ' + d.toFixed(0) + 'm'); }
+  }
+  if (out > 1) off.push(x.id + ' ' + out + '/' + L.n);
+  if (!T.p2p) { const e = L.n - 1, d = Math.hypot(L.x[0] - L.x[e], L.z[0] - L.z[e]); if (d > 16) far.push(x.id + ' 출발선 ' + d.toFixed(0) + 'm'); }
+}
+ok('모든 코스에 라인이 있음', !none.length, none.join(' ')); ok('라인을 뽑은 뒤로 코스 모양이 그대로임', !old.length, '다시 뽑기: node tools/ai/lines.js ' + old.join(' '));
+ok('화살표가 길 위에 있음', !off.length, off.join(', ')); ok('화살표가 끊기지 않고 이어짐', !far.length, far.slice(0, 8).join(', '));
+if (TEXT) { console.log(bad ? '틀림 ' + bad : '모두 맞음'); process.exit(bad ? 1 : 0); }
+
+// ---------- 화면 ----------
+const B = require('./browser.js'), SIZES = [['가로 폰', 844, 390], ['작은 폰', 667, 375], ['세로로 든 폰', 390, 844], ['컴퓨터', 1280, 720]];
+async function check([name, w, h], full) {
+  const page = await B.open({ w, h, dsf: DIR ? 2 : 1 }), say = (m, c, x) => ok(name + ': ' + m, c, x), adv = (ms) => page.evaluate((ms) => { for (let k = 0; k < ms; k += 16.7) window.__adv(16.7); }, ms);
+  const st = () => page.evaluate(() => { const d = window.__game.debug(), q = d.line.state ? d.line.state() : d.line; return { on: q.on, shown: q.shown, n: q.n, at: q.at, far: q.far, main: q.main, wing: q.wing, box: getComputedStyle(document.querySelector('#game .line')).display !== 'none', lgd: getComputedStyle(document.querySelector('#game .line .lgd')).display !== 'none', text: document.querySelector('#game .line .lon span').textContent, run: d.running }; });
+  const race = (o) => page.evaluate((o) => { Object.assign(window.__practice.S, { track: 'blue', bots: 0, laps: 9, item: false, line: true, lite: false }, o); window.__practice.watch(!!o.watch); window.__practice.start(); const R = window.__game.debug().renderer; if (!window.__R) { window.__R = R.render.bind(R); R.render = () => {}; } }, o || {});
+  const shot = async (n) => { if (DIR) { await page.evaluate(() => { const R = window.__game.debug().renderer, off = R.render; R.render = window.__R; window.__adv(16.7); R.render = off; }); await page.screenshot({ path: path.join(DIR, `line-${w}x${h}-${n}.png`) }); } };
+  // 대기실: 단추로 켬
+  const lob = await page.evaluate(() => { const b = document.getElementById('line'), was = b.textContent; b.click(); return { was, now: b.textContent, saved: JSON.parse(localStorage.getItem('kp-practice-set')).line }; }); say('처음에는 꺼져 있고 단추로 켜짐', lob.was === '끔' && lob.now === '켬' && lob.saved === true, lob);
+  await page.evaluate(() => window.LineView.load()); await new Promise((r) => setTimeout(r, 50)); say('봇의 시간이 나옴', /봇은 한 바퀴에 0:\d\d\.\d\d/.test(await page.evaluate(() => document.getElementById('lineinfo').textContent)));
+  // 출발 전: 라인 · 색 설명이 보이고 다른 것과 안 겹침
+  await race(); await adv(2500); let s = await st(); say('출발 전에 라인과 색 설명이 보임', s.on && s.n > 50 && s.main > 15 && s.lgd, s); await shot('start');
+  const over = await page.evaluate(() => { const g = document.getElementById('game'), r = (e) => { const q = e.getBoundingClientRect(), c = getComputedStyle(e); return c.display === 'none' || c.visibility === 'hidden' || +c.opacity === 0 || !q.width ? null : q; }, mine = [...g.querySelectorAll('.line .lon, .line .lgd')], bad = [];
+    const all = [...g.querySelectorAll('.btn, .ui')].concat(document.getElementById('quit')).filter((e) => !e.closest('.line') && !e.classList.contains('big') && !e.classList.contains('keys') && e.offsetWidth < Math.max(innerWidth, innerHeight) * 0.8);
+    for (const a of mine) { const p = r(a); if (!p) continue; if (p.left < 0 || p.top < 0 || p.right > innerWidth || p.bottom > innerHeight) bad.push('화면 밖'); for (const e of all) { const q = r(e); if (q && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(a.className + ' × ' + e.className + e.id); } } return bad; });
+  say('라인 단추 · 색 설명이 다른 것과 안 겹침', !over.length, over);
+  // 라인대로 옮겨 가면 화살표가 따라옴. 단추 · L 키로 켜고 끔
+  const ride = (from, to) => page.evaluate(([from, to]) => { const g = window.__game, L = g.debug().line.L, seen = []; for (let i = from; i < to; i++) { const k = (i + L.n) % L.n, j = (k + 1) % L.n, m = g.debug().me, yaw = Math.atan2(L.x[j] - L.x[k], L.z[j] - L.z[k]); m.x = L.x[k]; m.z = L.z[k]; m.y = L.y[k]; m.yaw = yaw; m.vx = m.vz = 0; window.__adv(16.7); seen.push(Math.abs(g.debug().line.at - k) <= 1 || Math.abs(g.debug().line.at - k) >= L.n - 1); } return { n: seen.length, ok: seen.filter(Boolean).length }; }, [from, to]);
+  await adv(2600); const r = await ride(-3, full ? s.n + 5 : 40); say('라인을 따라가면 화살표도 따라옴', r.ok === r.n, r); await adv(9000); s = await st(); say('조금 달리면 색 설명은 접힘', !s.lgd && s.box && s.text === '라인 켬', s); await shot('drive');
+  const tap = () => page.evaluate(() => document.querySelector('#game .line .lon').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))), key = (c) => page.evaluate((c) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: c, key: c })); }, c);
+  await tap(); await adv(50); s = await st(); say('단추를 누르면 라인이 꺼짐', !s.main && !s.wing && s.text === '라인 끔', s); await key('KeyL'); await adv(50); s = await st(); say('L 키로 다시 켜짐', s.main > 15 && s.text === '라인 켬', s);
+  if (full) {
+    const lay = await page.evaluate(() => { const d = window.__game.debug(), m = d.scene.getObjectByName('line'), cam = d.camera; return { front: cam.layers.test(m.layers), plain: m.layers.mask & 1 }; }); say('뒷거울에는 안 나옴', lay.front && !lay.plain, lay);
+    const many = s.main; await page.evaluate(() => window.__practice.lobby()); await race({ lite: true }); await adv(3000); s = await st(); say('가벼운 그래픽에서는 덜 그림', s.main > 8 && s.main < many, { many, s });
+    await page.evaluate(() => window.__practice.lobby()); s = await st(); say('대기실로 나가면 사라짐', !s.on && !s.main, s);
+    await race({ line: false }); await adv(3000); s = await st(); say('끄고 출발하면 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
+    await race({ item: true }); await adv(3000); s = await st(); say('아이템전에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
+    await race({ track: 'drill' }); await adv(3000); s = await st(); say('기술 연습장에는 안 나옴', s.run && !s.on && !s.main && !s.box, s); await page.evaluate(() => window.__practice.lobby());
+    await race({ watch: true, bots: 1 }); await adv(9000); s = await st(); say('봇 주행 구경에서도 보임', s.main > 15 && s.at >= 0, s); await page.evaluate(() => window.__practice.lobby());
+    await page.evaluate(() => { const T = window.Track.build('snow'); T.len += 1; }); await race({ track: 'snow' }); await adv(3000); s = await st(); say('코스 모양이 바뀌었으면 틀린 라인 대신 알려 줌', !s.main && s.box && /없어요/.test(s.text), s);
+  }
+  const errs = page.errors.filter((e) => !/GPU stall|라인을 뽑은 뒤에/.test(e)); say('오류 없음', !errs.length, errs.slice(0, 3)); await page.context().close();
+}
+(async () => { await Promise.all(SIZES.map((z, i) => check(z, i === 0).catch((e) => ok(z[0] + ': 끝까지 돎', false, String(e.stack || e).slice(0, 500))))); await B.close(); console.log(bad ? '틀림 ' + bad : '모두 맞음'); process.exit(bad ? 1 : 0); })();

@@ -12,6 +12,7 @@ const FILES = [
   'game.js', 'cast.js', 'kart.js', 'items.js', 'itemview.js', 'petview.js', 'track.js', 'sfx.js', 'mapview.js', 'towndeco.js', 'quaydeco.js', 'claydeco.js', 'belldeco.js', 'icedeco.js', 'dragondeco.js', 'drilldeco.js', 'drill.js', 'campus.js', 'cabledeco.js', 'vendor/three.module.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'updates.js',
+  'lineview.js', 'lines.json', // (라인 연습. lines.json은 켰을 때만 받는 것이지만 인터넷이 없어도 되게 같이 넣어 둠)
 ];
 const WAIT_MS = 4000;
 const scope = self.registration.scope; // 예: https://syw963.github.io/kart-party/public/
