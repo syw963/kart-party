@@ -90,13 +90,14 @@
     TOW_V: 2,            // 가장 셀 때 최고 속도가 이만큼(m/s) 올라감 (부스터와도 겹침)
     TOW_ACC: 0.12,       // 가장 셀 때 가속이 이 비율만큼 더 붙음 (부스터 중이 아닐 때)
     TOW_EASE: 1.2,       // 세지고 약해지는 빠르기 (1초에 남은 차이의 약 70%)
-    // 익시드: 달리는 동안 저절로 차는 게이지(c.ex, 0~1). 버튼을 누르면 다 떨어질 때까지 조금 더 빨라짐. 부스터와 따로라서 겹쳐 써도 되고, 1등도 쓸 수 있음
-    EX_FILL: 16,         // 제 속도로 달리면 이만큼 걸려 가득 참 (초). 느리면 천천히
+    // 익시드: 달리는 동안 저절로 차는 게이지(c.ex, 0~EX_MAX. 1이 한 개). 버튼을 누르면 한 개만큼(덜 찼으면 있는 만큼) 쓰면서 조금 더 빨라짐. 부스터와 따로라서 겹쳐 써도 되고, 1등도 쓸 수 있음
+    EX_MAX: 2,           // 이만큼까지 모아 둠 (개)
+    EX_FILL: 16,         // 제 속도로 달리면 이만큼 걸려 한 개가 참 (초). 느리면 천천히
     EX_SLOW: 0.4,        // 드리프트 · 끌기 · 부스터 · 발판 중에는 이 비율로만 참
     EX_HIT: 0.12,        // 벽에 세게 부딪히면 이만큼 참 (EX_HIT_T초에 한 번)
     EX_HIT_T: 3,
-    EX_MIN: 0.3,         // 이만큼은 차 있어야 쓸 수 있음
-    EX_T: 2.5,           // 가득 찬 게이지로 이만큼 감 (초). 적게 차 있으면 그만큼 짧음
+    EX_MIN: 0.3,         // 이만큼은 남아 있어야 쓸 수 있음 (쓰는 중에 누르면 지금 쓰는 몫을 뺀 나머지가)
+    EX_T: 2.5,           // 한 개로 이만큼 감 (초). 적게 차 있으면 그만큼 짧음
     EX_V: 5,             // 쓰는 동안 최고 속도가 이만큼(m/s) 올라감 (부스터와도 겹침)
     EX_ACC: 1.6,         // 쓰는 동안 가속 배수 (부스터 중이 아닐 때)
     EX_KICK: 2,          // 누르는 순간 붙는 속도
@@ -192,15 +193,15 @@
 
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 2 순간 가속, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림,
   //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가(떨어졌다가) 다시 출발하는 자리로 옮겨짐, 2048 낭떠러지에서 떨어지기 시작함,
-  //     4096 순간 부스터, 8192 순간 부스터를 누를 때가 열림(차가 펴짐), 16384 끌기 시작, 32768 순간 부스터를 너무 일찍 누름(이번 것은 놓침), 65536 익시드 사용, 131072 익시드를 쓸 수 있을 만큼 참, 262144 익시드가 가득 참
+  //     4096 순간 부스터, 8192 순간 부스터를 누를 때가 열림(차가 펴짐), 16384 끌기 시작, 32768 순간 부스터를 너무 일찍 누름(이번 것은 놓침), 65536 익시드 사용, 131072 익시드를 쓸 수 있을 만큼 참, 262144 익시드 한 개가 다 참 (한 개째 · 두 개째)
   function create(x, z, yaw, kt, pet) {
     return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, ex: 0, exOn: 0, exW: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragH: 0, tw: 0, td: 0, tn: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, ex: 0, exOn: 0, exU: 0, exW: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dragL: 끌기가 이어지는 남은 시간(톡 누를 때마다 다시 참), dragH: 방향키를 지금까지 누르고 있은 시간. tw: 끌기를 시작할 수 있는 남은 시간, td: 그 방향, tn: 그동안 톡 누른 횟수. pst: 지난 스텝의 방향키(누른 순간을 찾음).
     // ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (충분히 길게 했음), ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
-    // ex: 익시드 게이지(0~1), exOn: 익시드를 쓰는 중, exW: 벽에 부딪혀 다시 찰 수 있을 때까지 남은 시간. (복귀로 차를 새로 만들 때는 keepGauge로 옮김)
+    // ex: 익시드 게이지(0~EX_MAX, 1이 한 개), exOn: 익시드를 쓰는 중, exU: 이번에 쓸 몫에서 남은 양, exW: 벽에 부딪혀 다시 찰 수 있을 때까지 남은 시간. (복귀로 차를 새로 만들 때는 keepGauge로 옮김)
     // ibk, dk: (자동 운전) 이번에 순간 부스터 · 끌기를 할지 정한 것 (1 함, -1 안 함)
   }
   // 복귀: 새로 만든 차 n에 앞의 차 c의 부스터 · 게이지를 옮김
@@ -585,18 +586,19 @@
       }
     } else if (!air) c.slip = 0;
 
-    // --- 익시드: 달리면 차고, 누르면 다 떨어질 때까지 최고 속도 · 가속이 올라감
+    // --- 익시드: 달리면 차고, 누르면 한 개만큼 쓰는 동안 최고 속도 · 가속이 올라감. 쓰는 중에 또 누르면 다음 것이 이어짐(더 세지지는 않고 길어짐)
     if (go && !T.noEx) { // (T.noEx: 익시드 없이 달려 견주는 도구용)
       const was = c.ex;
-      if (c.exW > 0) c.exW -= h; else if (c.hit > 8 && !c.exOn) { c.exW = P.EX_HIT_T; c.ex = Math.min(1, c.ex + P.EX_HIT); } // 벽에 세게 부딪힘 (c.hit: 지난 스텝의 충돌)
-      if (exTap && !c.exOn && !air && c.ex >= P.EX_MIN) {
-        c.exOn = 1; c.ev |= 65536; vf = c.vx * sy + c.vz * cy;
-        const kick = clamp(topSpeed(c) + P.EX_V - vf, 0, P.EX_KICK); if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; }
+      if (c.exW > 0) c.exW -= h; else if (c.hit > 8 && !c.exOn) { c.exW = P.EX_HIT_T; c.ex = Math.min(P.EX_MAX, c.ex + P.EX_HIT); } // 벽에 세게 부딪힘 (c.hit: 지난 스텝의 충돌)
+      if (!c.exOn) c.exU = 0;
+      if (exTap && !air && c.ex - c.exU >= P.EX_MIN) {
+        c.exU += Math.min(1, c.ex - c.exU); c.ev |= 65536; vf = c.vx * sy + c.vz * cy;
+        const kick = c.exOn ? 0 : clamp(topSpeed(c) + P.EX_V - vf, 0, P.EX_KICK); c.exOn = 1; if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; }
       }
-      if (c.exOn) { c.ex -= h / P.EX_T; if (c.ex <= 0) { c.ex = 0; c.exOn = 0; } }
-      else if (c.ex < 1) {
-        c.ex = Math.min(1, c.ex + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
-        if (was < P.EX_MIN && c.ex >= P.EX_MIN) c.ev |= 131072; else if (c.ex >= 1) c.ev |= 262144;
+      if (c.exOn) { const u = Math.min(c.exU, h / P.EX_T); c.exU -= u; c.ex = Math.max(0, c.ex - u); if (c.exU <= 1e-9) { c.exU = 0; c.exOn = 0; if (c.ex < 1e-6) c.ex = 0; } }
+      else if (c.ex < P.EX_MAX) {
+        c.ex = Math.min(P.EX_MAX, c.ex + h / P.EX_FILL * Math.min(1, sp / (0.8 * P.VMAX)) * (c.drift || c.drag || c.boostT > 0 || c.padT > 0 ? P.EX_SLOW : 1));
+        if (was < P.EX_MIN && c.ex >= P.EX_MIN) c.ev |= 131072; else if (Math.floor(c.ex) > Math.floor(was)) c.ev |= 262144;
       }
     }
 
@@ -1033,7 +1035,7 @@
   }
 
   // ---------- 자동 운전 (봇 · 테스트) ----------
-  // 봇이 익시드를 쓸 때: 반 넘게 찼고, 거의 곧은 길에서 차가 길을 따라 똑바로 갈 때 (굽이에서 쓰면 바깥으로 밀림)
+  // 봇이 익시드를 쓸 때: 반 개 넘게 찼고, 거의 곧은 길에서 차가 길을 따라 똑바로 갈 때 (굽이에서 쓰면 바깥으로 밀림)
   const EX_AT = 0.55;
   function exceedNow(c, inp, bend, err) { return c.ex >= EX_AT && !c.exOn && !c.drift && !inp.brake && !inp.hold && bend < 0.35 && Math.abs(err) < 0.12; }
   // 조금 앞의 중심선을 보고 조향. 굽이에서는 방향이 맞을 때까지 드리프트를 누르고, 곧은 길에서는 부스터.
