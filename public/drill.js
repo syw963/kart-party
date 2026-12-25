@@ -1,0 +1,312 @@
+// 기술 연습장 (track.js의 drill): 구역마다 어떤 기술인지, 시범 운전, 잘했는지 보는 판정, 화면의 연습 카드
+//  - 구역(LIST)의 자리는 모두 본 코스의 거리 s (m). sp = '다시'를 누르면 서는 자리, g0 ~ g1 = 시간을 재는 구간, parts = 굽이마다의 구간
+//  - 시범(moves)은 사람과 똑같은 버튼(방향키 · 드리프트 · 브레이크 · 부스터)만 누름. 바닥의 안내선도 이 시범을 미리 달려 보고 그림 (trace)
+//  - 판정(Coach)은 주행 계산(kart.js)이 알려 주는 것만 봄. 화면이 없어도 돌아서 tools/drill-check.js가 그대로 시험함
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./track.js'), require('./kart.js'));
+  else root.Drill = factory(root.Track, root.Kart);
+})(typeof self !== 'undefined' ? self : this, function (Track, Kart) {
+  'use strict';
+  const P = Kart.P, H = P.H, wrap = Kart.wrap, clamp = Kart.clamp, V0 = 29; // V0: '다시' · 시범이 출발하는 속도
+
+  // moves: at = 버튼을 누르기 시작하는 자리, d = 그 전까지 달리는 줄(왼쪽 +), dir = 1 오른쪽 · -1 왼쪽, to = 이 자리의 길 방향을 볼 때까지, lead = 그보다 이만큼(rad) 일찍 놓음, pre = 그 전에 반대쪽으로 살짝 꺾어 두는 시간(초)
+  const LIST = [
+    { key: 'mini', name: '짧은 드리프트', sp: 20, g0: 62, g1: 240, parts: [[80, 165], [165, 240]], hold: [0.35, 0.65],
+      how: '방향키와 드리프트를 같이 0.4초쯤 눌렀다 떼세요. 떼는 순간 확 빨라져요.', goal: '굽이 두 곳에서 순간 가속 받기',
+      moves: [{ k: 'turn', at: 101.6, d: -8.09, dir: 1, to: 126, lead: 0.37 }, { k: 'turn', at: 182.19, d: 6.82, dir: -1, to: 204, lead: 0.24 }] },
+    { key: 'corner', name: 'ㄱ자 순간 부스터', sp: 215, g0: 245, g1: 440, parts: [[258, 350], [350, 440]], hold: [0.5, 0.95],
+      how: '0.6초쯤 드리프트하고 떼세요. 부스터 버튼이 반짝일 때 누르면 한 번 더 빨라져요.', goal: '굽이 두 곳에서 순간 부스터 쓰기',
+      moves: [{ k: 'turn', at: 280.42, d: -9.14, dir: 1, to: 318, lead: 0.46, ib: 1 }, { k: 'turn', at: 372.99, d: 6.68, dir: -1, to: 414, lead: 0.47, ib: 1 }] },
+    { key: 'uturn', name: 'U턴 드리프트', sp: 418, g0: 442, g1: 588, parts: [[455, 588]], hold: [0.8, 1.16],
+      how: '굽이 바로 앞에서 1초쯤 길게 눌러 한 번에 돌아요.', goal: '드리프트 한 번으로 벽에 안 닿고 돌기',
+      moves: [{ k: 'turn', at: 480.83, d: -9.21, dir: 1, to: 551, lead: 0.62, ib: 1 }] },
+    { key: 'brake', name: '브레이크 드리프트', sp: 555, g0: 592, g1: 712, parts: [[600, 712]], hold: [0.5, 1.16],
+      how: '드리프트하면서 브레이크를 같이 누르면 더 급하게 돌아요. 굽이에 늦게 들어갔을 때 써요.', goal: '브레이크를 섞어 벽에 안 닿고 돌기',
+      moves: [{ k: 'turn', at: 628.32, d: 2.64, dir: -1, to: 674, lead: 0.61, ib: 1, brake: [0.25, 0.51] }] },
+    { key: 'flip', name: 'S자 이어 드리프트', sp: 700, g0: 722, g1: 985, parts: [[735, 858], [858, 985]], hold: [0.2, 1.16],
+      how: '드리프트를 누른 채로 방향키만 반대쪽으로 바꾸면 그대로 이어져요.', goal: 'S자 두 곳에서 드리프트 방향 바꾸기',
+      moves: [{ k: 'flip', at: 775.57, d: -5.56, dir: 1, to: 795, lead: 0.34, to2: 834, lead2: 0.28, ib: 1 }, { k: 'flip', at: 902.62, d: 9.5, dir: -1, to: 924, lead: 0.52, to2: 959, lead2: 0.18, ib: 1 }] },
+    { key: 'drag', name: '톡톡이 끌기', sp: 960, g0: 990, g1: 1172, parts: [[1000, 1172]], hold: [0.25, 1.16],
+      how: '짧게 드리프트하고 뗀 뒤, 같은 쪽 방향키를 톡톡톡 두드리면 미끄러지며 계속 돌아요.', goal: '끌기를 0.8초 넘게 이어서 긴 굽이 돌기',
+      moves: [{ k: 'drag', at: 1031.93, d: -9.5, dir: 1, to: 1136, lead: 2.1, dlead: 0.23, tap: 0.11, ib: 1 }] },
+    { key: 'zig', name: '직선 지그재그', sp: 1140, g0: 1185, g1: 1442, parts: [[1175, 1442]], empty: 1, need: 6, hold: [0.35, 0.6],
+      how: '곧은 길에서도 짧은 드리프트를 좌우로 이으면 부스터 게이지가 모이고, 그냥 달릴 때보다 빨라요.', goal: '순간 가속 여섯 번 받으며 게이지 모으기',
+      moves: [{ k: 'zig', at: 1187, end: 1425, d: -4, dir: 1, hold: 0.37, ang: 0.1, gap: 0.14, pre: 0.43, ib: 1 }] },
+    { key: 'stack', name: '부스터 겹치기', sp: 1400, g0: 1446, g1: 1665, parts: [[1446, 1665]], fill: 1,
+      how: '첫 발판 바로 앞에서 부스터를 켜세요. 발판과 겹치는 동안 가장 빨라요.', goal: '발판과 부스터를 1.6초 넘게 겹치기',
+      moves: [{ k: 'boost', at: 1470 }] },
+    { key: 'ice', name: '얼음 굽이', sp: 1685, g0: 1705, g1: 1932, parts: [[1735, 1826], [1826, 1932]], hold: [0.35, 1.16],
+      how: '얼음에서는 가던 쪽으로 크게 밀려요. 바깥쪽 줄에서 미리 꺾어 들어가세요.', goal: '벽에 안 닿고 두 굽이 지나기',
+      moves: [{ k: 'turn', at: 1762.78, d: -9.5, dir: 1, to: 1817, lead: 0.12, ib: 1 }, { k: 'turn', at: 1849.65, d: 8.12, dir: -1, to: 1897, lead: 0, ib: 1 }] },
+    { key: 'exceed', name: '익시드', sp: 2189, g0: 2202, g1: 2308, parts: [[2202, 2308], [2202, 2308]], fill: 2,
+      how: '달리면 두 개까지 모이는 보라색 게이지예요. 익시드를 켜고 바로 부스터까지 겹치면 가장 빨라요.', goal: '익시드를 켜고 부스터와 겹치기',
+      moves: [{ k: 'exceed', at: 2206 }, { k: 'boost', at: 2214 }] },
+    { key: 'free', name: '자유 연습 마당', sp: 1990, g0: 1932, g1: 2150, parts: [], free: 1, spot: { x: -128, z: 94, yaw: Math.PI / 2, v: 24 },
+      how: '기둥 두 개를 돌아 8자를 그려 보세요. 배운 기술을 마음껏 이어 보는 곳이에요.', goal: '',
+      moves: [{ k: 'eight', cx: -29, cz: 118, a: 54, b: 20, laps: 2 }] },
+  ];
+  const SLOW = 1.5;          // 벽에 이보다 세게(m/s) 부딪히면 '벽에 닿음'
+  const PLAIN = 30;          // 기술 없이 곧게 달리는 속도 (지그재그가 얼마나 이득인지 견줄 때)
+  const FREE = LIST.findIndex((s) => s.free), no = (k) => (k === FREE ? '★' : k + 1);
+
+  // ---------- 시범 운전 ----------
+  const tan = (T, s) => { const i = ((Math.round(s / T.ds) % T.N) + T.N) % T.N; return Math.atan2(T.tx[i], T.tz[i]); };
+  function lane(T, c, inp, d) { // 가운데에서 d만큼 옆의 줄을 따라감
+    const v = Math.hypot(c.vx, c.vz), q = Track.posAt(T, c.s + 7 + v * 0.35, d);
+    inp.steer = clamp(-wrap(Math.atan2(q.x - c.x, q.z - c.z) - c.yaw) * 3, -1, 1);
+  }
+  function start(st) { return { moves: st.moves, k: 0, ph: 0, t: 0, d: 0, ib: 0, n: 0, dir: 0 }; }
+  function drive(T, m, c, inp) { // 한 스텝의 버튼을 정함. 다 끝났으면 가운데 줄로 달림
+    const mv = m.moves[m.k]; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.exceed = false; m.t += H;
+    if (m.ib && c.ibT > 0 && c.ibT < P.IB_WIN - 0.1) { inp.boost = true; m.ib = 0; }
+    if (!mv) { lane(T, c, inp, m.d); return; }
+    const next = (ib) => { m.k++; m.ph = 0; m.t = 0; m.ib = ib ? 1 : 0; };
+    if (mv.k === 'exceed') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.exceed = true; next(0); } return; }
+    if (mv.k === 'boost') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.boost = true; next(0); } return; }
+    if (mv.k === 'eight') { // 8자: 앞쪽 점을 보고 많이 어긋나면 드리프트
+      const at = (a) => ({ x: mv.cx - mv.a * Math.cos(a), z: mv.cz - mv.b * Math.sin(2 * a) });
+      if (!m.ph) { m.ph = 1; m.a = 0.35; }
+      let q = at(m.a); for (let n = 0; n < 40 && Math.hypot(q.x - c.x, q.z - c.z) < 15; n++) { m.a += 0.01; q = at(m.a); }
+      const e = wrap(Math.atan2(q.x - c.x, q.z - c.z) - c.yaw); inp.steer = clamp(-e * 2.6, -1, 1);
+      if (c.drift ? c.driftT < 0.36 || Math.abs(e) > 0.16 : Math.abs(e) > 0.42) { inp.drift = !c.driftLock; inp.steer = e > 0 ? -1 : 1; } else if (!c.drift && c.ibT > 0 && c.ibT < P.IB_WIN - 0.1) inp.boost = true;
+      if (m.a > mv.laps * Math.PI * 2 + 0.35) m.done = true;
+      return;
+    }
+    if (m.ph === 0) { lane(T, c, inp, mv.d || 0); if (mv.pre && c.s > mv.at - mv.pre * 30) inp.steer = -mv.dir; if (c.s < mv.at) return; m.ph = 1; m.t = 0; m.dir = mv.dir; m.n = 0; }
+    if (mv.k === 'zig') {
+      const e = m.dir * wrap(tan(T, c.s) - c.yaw); // 길보다 꺾는 쪽으로 돌아간 각
+      if (m.ph === 1) { inp.steer = m.dir; inp.drift = c.steer * m.dir > 0; if ((c.driftT >= mv.hold && e >= mv.ang + m.dir * c.d * 0.02) || m.t > 1.1) { inp.drift = false; inp.steer = 0; m.ph = 2; m.t = 0; m.n++; m.ib = mv.ib; } return; }
+      inp.steer = 0; if (m.t > 1) m.ib = 0;
+      if (c.s >= mv.end) { if (!m.ib) next(0); } else if (m.t >= mv.gap && !m.ib) { m.dir = -m.dir; m.ph = 1; m.t = 0; }
+      return;
+    }
+    const left = (s, dir) => dir * wrap(c.yaw - tan(T, s)); // 그 방향까지 더 돌아야 하는 각
+    if (m.ph === 1) {
+      inp.steer = mv.dir; inp.drift = c.steer * mv.dir > 0; if (mv.brake && m.t > mv.brake[0] && m.t < mv.brake[1]) inp.brake = true;
+      if ((left(mv.to, mv.dir) >= mv.lead || (mv.k === 'turn' && c.driftT < 0.38)) && m.t < 1.14) return;
+      if (mv.k === 'flip') { m.ph = 3; m.t = 0; inp.steer = -mv.dir; return; }
+      inp.drift = false; inp.steer = 0; if (mv.k === 'drag') { m.ph = 2; m.t = 0; } else next(mv.ib);
+    } else if (m.ph === 2) { // 끌기: 톡톡
+      inp.steer = m.t % (2 * mv.tap) >= mv.tap ? mv.dir : 0; if (left(mv.to, mv.dir) < mv.dlead) { inp.steer = 0; next(mv.ib); }
+    } else { // 이어 드리프트: 누른 채 방향만 반대로
+      inp.steer = -mv.dir; inp.drift = true; if ((c.drift === -mv.dir && left(mv.to2, -mv.dir) < mv.lead2) || m.t > 1.2) { inp.drift = false; inp.steer = 0; next(mv.ib); }
+    }
+  }
+  // 구역의 시작 자리에 세운 차
+  function spawn(T, st, kt, pet) {
+    const p = st.spot || Track.posAt(T, st.sp, st.moves[0].d || 0), v = p.v || V0, c = Kart.create(p.x, p.z, p.yaw, kt, pet);
+    c.vx = Math.sin(p.yaw) * v; c.vz = Math.cos(p.yaw) * v; if (st.fill) c.boosters = 1; if (st.fill > 1) c.ex = 1; return c;
+  }
+  // 시범을 끝까지 달려 봄 (화면 없이). each(c, inp): 스텝마다
+  function play(T, st, kt, each) {
+    const c = spawn(T, st, kt), inp = Kart.newInput(), m = start(st); inp.go = true;
+    for (let n = 0; n < 60 / H; n++) { drive(T, m, c, inp); const boost = inp.boost; Kart.step(c, inp, T); inp.boost = boost; if (each) each(c, inp); c.ev = 0; if (st.free ? m.done : c.s >= st.g1 && c.s < st.g1 + 60) return c; }
+    return null;
+  }
+  // 바닥 안내선: 시범이 지나간 자리. path: [[x, z, 종류]] (0 그냥 · 1 드리프트 · 2 끌기), marks: [{ k: 'on' 누르기 · 'off' 놓기 · 'ib' 순간 부스터 · 'boost' 부스터 · 'ex' 익시드 · 'flip' 방향 바꾸기, x, z, yaw }]
+  function trace(T, st) {
+    const path = [], marks = []; let n = 0, was = 0, drag = 0;
+    play(T, st, 0, (c, inp) => {
+      const kind = c.drift ? 1 : c.drag ? 2 : 0, yaw = Math.atan2(c.vx, c.vz), put = (k) => marks.push({ k, x: c.x, z: c.z, yaw, dir: c.drift || was });
+      if (c.drift !== was) { put(!was ? 'on' : c.drift ? 'flip' : 'off'); was = c.drift; }
+      if (c.drag && !drag) put('drag'); drag = c.drag;
+      if (c.ev & 4096) put('ib'); if (c.ev & 1) put('boost'); if (c.ev & 65536) put('ex');
+      if (n++ % 6 === 0) path.push([c.x, c.z, kind]);
+    });
+    return { path, marks };
+  }
+
+  // ---------- 판정 ----------
+  // 한 스텝마다 step(c, inp)을 부르면 말할 것(say)과 구역 결과(done)를 콜백으로 알려 줌
+  const sec = (v) => v.toFixed(2) + '초', pct = (g) => (g >= 0.01 ? ' · 게이지 +' + Math.round(g * 100) + '%' : ''); // (부스터가 가득이면 게이지가 안 차서 말하지 않음)
+  class Coach {
+    constructor(T, on) { this.T = T; this.on = on || {}; this.k = 0; this.a = null; this.reset(null); }
+    reset(c) { this.want = -1; this.dr = 0; this.dt = 0; this.br = 0; this.dg = 0; this.ibT = 0; this.hitT = 0; this.ps = c ? c.s : -1; this.pg = c ? c.gauge : 0; this.chain = 0; this.idle = 9; this.long = 0; } // 차를 옮겼을 때 (이어지던 드리프트는 잊음)
+    say(kind, text) { if (this.on.say) this.on.say(kind, text); }
+    // 지금 자리의 구역: 앞 구역이 끝난 곳부터 그 구역이 끝날 때까지
+    at(s) { let b = 0, g = 1e9; for (let k = 0; k < LIST.length; k++) if (s < LIST[k].g1 && LIST[k].g1 < g) { b = k; g = LIST[k].g1; } return LIST[b].key === 'exceed' && s > LIST[b].g0 + 40 && this.k !== b ? 0 : b; } // (출발선 바로 뒤에 서 있을 때는 다음에 나올 1번)
+    wanted(s) { const w = LIST[this.want]; if (w && !w.free && s > w.sp - 8 && s < w.g0) return true; this.want = -1; return false; } // '다시'로 옮겨 온 구역: 재는 자리에 닿기 전에는 아직 앞 구역 자리일 수 있음
+    inYard(c) { const A = this.T.areas[0], o = {}; return !!A && Math.abs(c.d) > 14 && Track.polyDist(A, c.x, c.z, o) < 0; } // (마당을 지나는 길 위는 뺌)
+    begin(k) { const st = LIST[k]; this.a = { k, t: 0, ok: st.parts.map(() => false), hit: st.parts.map(() => false), dn: st.parts.map(() => 0), n: 0, brk: 0, drag: 0, stack: 0, top: 0, wall: false, used: false, ex: 0, both: 0, gg: 0 }; if ((st.fill || st.empty) && this.on.fill) this.on.fill(st); }
+    drop() { this.a = null; } // '복귀'를 눌렀거나 옮겨 다님: 이번 것은 안 침
+    step(c, inp) {
+      const s = c.s, was = this.ps, ds = s - was, dg = c.gauge - this.pg + (c.ev & 4 ? 1 : 0); this.ps = s; this.pg = c.gauge;
+      const yard = this.inYard(c), k = yard ? FREE : this.wanted(s) ? this.want : this.at(s); if (k !== this.k) { this.k = k; if (this.on.station) this.on.station(k); }
+      const st = LIST[k], a = this.a && !st.free ? this.a : null;
+      if (a) { a.t += H; if (dg > 0) a.gg += dg; const sp = Math.hypot(c.vx, c.vz); if (sp > a.top) a.top = sp; if (c.boostT > 0 && c.padT > 0) a.stack += H; if (c.exOn) { a.ex += H; if (c.boostT > 0) a.both += H; } if ((c.ev & 1) || c.boostT > 0 || c.exOn) a.used = true; }
+      this.watch(c, inp, st, a, a ? st.parts.findIndex((q) => s >= q[0] && s < q[1]) : -1);
+      if (ds < -3 || ds > 6) { this.a = null; return; } // 옮겨짐 (또는 출발선을 넘음)
+      if (this.a) { const S = LIST[this.a.k]; if (s >= S.g1) this.finish(); else if (s < S.g0 - 12) this.a = null; }
+      if (!this.a) for (let j = 0; j < LIST.length; j++) if (!LIST[j].free && was < LIST[j].g0 && s >= LIST[j].g0) { this.begin(j); break; }
+    }
+    watch(c, inp, st, a, q) {
+      this.idle += H;
+      // 드리프트: 끝나거나 방향이 바뀐 순간에 얼마나 눌렀는지 알려 줌
+      if (c.drift !== this.dr) {
+        const flip = this.dr && c.drift;
+        if (this.dr) this.drifted(st, a, q, this.dt, flip, this.br);
+        if (c.drift) { if (a && q >= 0 && !flip) a.dn[q]++; this.br = 0; }
+        this.dr = c.drift; this.dt = 0;
+      }
+      if (c.drift) { this.dt = c.driftT; if (inp.brake) this.br += H; if (c.driftLock && this.dt > P.DRIFT_MAX_T - 0.02) this.max = 1; }
+      // 끌기
+      if (c.drag) this.dg = c.dragT; else if (this.dg) { const t = this.dg; this.dg = 0; if (a) a.drag = Math.max(a.drag, t); if (st.key === 'drag') { if (t >= 0.8 && a) a.ok[0] = true; this.say(t >= 0.8 ? 'ok' : 'bad', t >= 0.8 ? '끌기 ' + sec(t) + '!' : '끌기 ' + sec(t) + '. 더 빠르게 톡톡톡 두드려 보세요'); } else if (t > 0.3) this.say('info', '끌기 ' + sec(t)); }
+      // 순간 부스터
+      if (c.ev & 4096) { this.ibT = 0; if (a && q >= 0) { a.ib = (a.ib || 0) + 1; if (st.key === 'corner') a.ok[q] = true; } this.say('ok', '순간 부스터 성공!'); }
+      else if (c.ev & 32768) { this.ibT = 0; if (st.key === 'corner') this.say('bad', '조금 일렀어요. 버튼이 반짝일 때 누르세요'); }
+      else { if (this.ibT > 0 && !(c.ibT > 0) && !c.drift && !c.drag && st.key === 'corner') this.say('bad', '순간 부스터를 놓쳤어요. 뗀 뒤 바로 부스터!'); this.ibT = c.ibT; }
+      // 벽
+      if (this.hitT > 0) this.hitT -= H;
+      if (c.hit > SLOW && this.hitT <= 0) {
+        this.hitT = 0.8; this.chain = 0; if (a) { a.wall = true; if (q >= 0) a.hit[q] = true; }
+        const mv = st.moves.find((m) => m.dir && c.s < m.at + 110 && c.s > m.at - 25);
+        if (!st.free) this.say('bad', !mv || st.key === 'zig' ? '벽에 닿았어요' : c.d * mv.dir > 0 ? '바깥 벽! 조금 더 일찍 꺾어 보세요' : '안쪽 벽! 조금 더 늦게 꺾거나 빨리 떼 보세요'); // (오른쪽 굽이의 바깥은 왼쪽 = d가 +)
+      }
+      // 부스터 겹치기
+      if (st.key === 'stack' && a && a.stack >= 1.6 && !a.ok[0]) { a.ok[0] = true; this.say('ok', '겹쳤어요! 최고 속도'); }
+      // 익시드
+      if (st.key === 'exceed' && a) { if (a.ex > 0 && !a.ok[0]) { a.ok[0] = true; this.say('ok', '익시드! 이제 부스터도 눌러 보세요'); } if (a.both >= 1 && !a.ok[1]) { a.ok[1] = true; this.say('ok', '겹쳤어요! 지금이 가장 빨라요'); } }
+    }
+    drifted(st, a, q, t, flip, br) {
+      const mini = t >= P.MINI_MIN; let kind = mini ? 'ok' : 'bad', text = '드리프트 ' + sec(t);
+      if (this.idle > 1.6) this.chain = 0; this.idle = 0; this.chain++; this.long = Math.max(this.long, t);
+      const h = st.hold, now = a && q >= 0;
+      if (st.free) { this.say(mini ? 'ok' : 'info', text + (this.chain > 1 ? ' · ' + this.chain + '번 이음' : '')); return; }
+      if (st.key === 'flip') { if (flip) { if (now) a.ok[q] = true; this.say('ok', '방향 바꾸기 성공!'); return; } if (now && !a.ok[q]) { this.say('bad', '떼지 말고 방향키만 반대로 바꿔 보세요'); return; } }
+      else if (!mini) text = sec(t) + '. ' + (P.MINI_MIN - t < 0.12 ? '아주 조금만 더 길게!' : '너무 짧아요. ' + P.MINI_MIN + '초 넘게 눌러야 빨라져요');
+      else if (st.key === 'mini') { if (now) a.ok[q] = true; text = sec(t) + (t > h[1] ? '. 돌긴 했지만 조금 더 짧게' : '. 딱 좋아요!'); if (t > h[1]) kind = 'info'; }
+      else if (st.key === 'zig') { if (now) { a.n++; text = a.n + '번째 · ' + sec(t) + pct(a.gg); if (a.n >= st.need) a.ok[0] = true; } }
+      else if (st.key === 'brake') { if (now) a.brk = Math.max(a.brk, br); if (br < 0.12) { kind = 'info'; text = sec(t) + '. 이번에는 브레이크도 같이 눌러 보세요'; } else text = '브레이크 드리프트 ' + sec(t); }
+      else if (st.key === 'uturn') { if (t < h[0]) { kind = 'bad'; text = sec(t) + '. 1초 가까이 길게 눌러 보세요'; } }
+      else if (st.key === 'corner' && t < h[0]) { kind = 'info'; text = sec(t) + '. 조금 더 길게 눌러도 돼요'; }
+      this.say(kind, text);
+    }
+    finish() {
+      const a = this.a, st = LIST[a.k], K = st.key; this.a = null; let why = '';
+      if (K === 'uturn') { a.ok[0] = !a.wall && a.dn[0] === 1; why = a.wall ? '벽에 닿았어요' : a.dn[0] ? '드리프트 한 번에 돌아 보세요' : '드리프트로 돌아 보세요'; }
+      else if (K === 'brake') { a.ok[0] = !a.wall && a.brk >= 0.12; why = a.wall ? '벽에 닿았어요' : '드리프트 중에 브레이크도 눌러 보세요'; }
+      else if (K === 'ice') { a.ok = a.hit.map((h) => !h); why = '벽에 닿았어요'; }
+      else if (K === 'mini') why = '굽이마다 0.35초 넘게 눌러 보세요';
+      else if (K === 'corner') why = '떼고 나서 부스터 버튼이 반짝일 때 누르세요';
+      else if (K === 'flip') why = '드리프트를 누른 채 방향키만 바꿔 보세요';
+      else if (K === 'drag') why = '뗀 뒤 같은 쪽 방향키를 두 번 넘게 톡톡';
+      else if (K === 'zig') why = '순간 가속 ' + a.n + '번. ' + st.need + '번까지 이어 보세요';
+      else if (K === 'exceed') why = a.ex > 0 ? '익시드가 켜진 동안 부스터도 눌러 보세요' : '보라색 익시드 버튼을 눌러 보세요';
+      else if (K === 'stack') why = a.used ? '첫 발판 바로 앞에서 켜 보세요' : '부스터 버튼을 눌러 보세요';
+      const good = a.ok.filter(Boolean).length, ok = good === a.ok.length, gain = K === 'zig' ? (st.g1 - st.g0) / PLAIN - a.t : 0;
+      if (this.on.done) this.on.done({ a, k: a.k, key: K, ok, good, of: a.ok.length, t: a.t, why: ok ? '' : why, gain, gauge: K === 'zig' ? a.gg : 0, fair: !!st.fill || !a.used, top: a.top });
+    }
+  }
+
+  // ---------- 화면의 연습 카드 ----------
+  const CSS = `
+#game .drill { position: absolute; z-index: 3; left: calc(10px + var(--sl)); top: calc(8px + var(--st)); width: 202px; font-size: 12px; line-height: 1.35; color: #fff; pointer-events: none; }
+#game .drill[hidden] { display: none; }
+#game .drill.voice { left: calc(72px + var(--sl)); } /* 허브의 음성 대화 버튼이 왼쪽 위에 떠 있을 때 비켜 줌 */
+#game .drill .dcard { background: rgba(20,22,30,.66); border-radius: 14px; padding: 7px 10px 8px; pointer-events: auto; }
+#game .drill h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 900; }
+#game .drill h4 i { flex: none; min-width: 19px; height: 19px; border-radius: 6px; background: #ffc21a; color: #20222b; font-style: normal; font-size: 12px; display: grid; place-items: center; }
+#game .drill h4 span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#game .drill h4 u { flex: none; display: flex; gap: 3px; text-decoration: none; }
+#game .drill h4 u b { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.28); }
+#game .drill h4 u b:nth-last-child(n+4), #game .drill h4 u b:nth-last-child(n+4) ~ b { width: 6px; height: 6px; margin: 0 -1px; } /* (네 개가 넘으면 작게: 이름이 안 잘리게) */
+#game .drill h4 u b.on { background: #5be37d; box-shadow: 0 0 6px #5be37d; }
+#game .drill p { margin: 4px 0 0; }
+#game .drill .dsay { font-weight: 800; }
+#game .drill .dsay.ok { color: #7df09a; } #game .drill .dsay.bad { color: #ffb14a; }
+#game .drill .dsay:empty { display: none; } #game .drill .dsay:not(:empty) + .drec { display: none; } /* 할 말이 있을 때는 목표 · 최고 기록 대신 그 말만 */
+#game .drill .drec { opacity: .8; font-size: 11px; font-variant-numeric: tabular-nums; }
+#game .drill .dbtns { display: flex; gap: 4px; margin-bottom: 6px; pointer-events: none; }
+#game .drill .dbtns b { flex: 1 1 0; height: 38px; display: grid; place-items: center; border-radius: 11px; background: rgba(20,22,30,.66); border: 2px solid rgba(255,255,255,.45); font-size: 13px; font-weight: 900; pointer-events: auto; cursor: pointer; }
+#game .drill .dbtns b.arr { flex: 0 0 32px; }
+#game .drill .dbtns b.on { background: #ffc21a; border-color: #fff; color: #20222b; }
+#game .drill.fold .dhow, #game .drill.fold .drec { display: none; }
+#game.pc .drill .dbtns b { height: 30px; }
+#game.edit .drill, #game.watch .drill, #game.res .drill { display: none !important; }
+#game .btn.show { background: rgba(255,61,139,.75) !important; border-color: #fff !important; box-shadow: 0 0 0 4px rgba(255,61,139,.5); } /* 시범이 누르고 있는 버튼 */
+#game.drilling .place, #game.drilling .lap { display: none; } /* (순위 · 바퀴 자리에 연습 카드) */
+@media (max-height: 350px), (max-width: 350px) { #game .drill .dhow { display: none; } }
+`;
+  const KEY = 'kart-drill';
+  // host: { T, root(#game), me(): 내 차, inp, put(차): 내 차를 이 차로 바꿔 옮김, release(): 누르던 버튼 놓기, sfx(name) }
+  function open(host) {
+    const T = host.T, root = host.root, q = (s) => root.querySelector(s); let box = q('.drill');
+    if (!box) {
+      const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
+      box = document.createElement('div'); box.className = 'drill';
+      box.innerHTML = '<div class="dbtns"><b class="arr" data-d="prev">◀</b><b data-d="again">다시</b><b data-d="loop">반복</b><b data-d="show">시범</b><b class="arr" data-d="next">▶</b></div>' +
+        '<div class="dcard"><h4><i></i><span></span><u></u></h4><p class="dhow"></p><p class="dsay"></p><p class="drec"></p></div>';
+      root.appendChild(box);
+    }
+    const el = { n: box.querySelector('h4 i'), name: box.querySelector('h4 span'), dots: box.querySelector('h4 u'), how: box.querySelector('.dhow'), say: box.querySelector('.dsay'), rec: box.querySelector('.drec'), card: box.querySelector('.dcard') };
+    const btn = (d) => box.querySelector('[data-d="' + d + '"]'), keys = { L: q('.bL'), R: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), boost: q('.bBoost'), ex: q('.bExceed') };
+    let save = {}; try { save = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* 저장을 못 쓰는 브라우저 */ }
+    const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 못 적어도 진행 */ } };
+    let sel = 0, loop = false, demo = null, back = 0, sayT = 0, held = null, boostT = 0, exT = 0, dead = false, hold = 0, last = null, loopK = 0; // sel: 카드에 보이는 구역, back: 이만큼(초) 뒤 처음 자리로, held: 시범 전의 내 카트 종류, hold: 방금 끝낸 구역을 카드에 남겨 두는 시간 (결과를 보고 '다시'를 누르면 그 구역으로), last: 그 결과, loopK: '반복'이 되풀이하는 구역
+    const text = (e, s) => { if (e.textContent !== s) e.textContent = s; };
+    const say = (kind, s, t = 2.6) => { el.say.className = 'dsay ' + kind; text(el.say, s); sayT = t; };
+    const rec = () => { const r = save[LIST[sel].key]; text(el.rec, LIST[sel].free ? '' : r ? '성공 ' + r.n + '번' + (r.t ? ' · 최고 ' + sec(r.t) : '') : '목표: ' + LIST[sel].goal); };
+    const dots = () => { const a = hold > 0 ? last : coach.a && coach.a.k === sel ? coach.a : null, st = LIST[sel], n = st.need || st.parts.length, on = (j) => a && (st.need ? a.n > j : a.ok[j]); if (el.dots.childElementCount !== n) { el.dots.textContent = ''; for (let j = 0; j < n; j++) el.dots.appendChild(document.createElement('b')); } for (let j = 0; j < n; j++) el.dots.children[j].classList.toggle('on', !!on(j)); };
+    const show = (k) => { sel = k; const st = LIST[k]; text(el.n, String(no(k))); text(el.name, st.name); text(el.how, st.how); rec(); dots(); };
+    const coach = new Coach(T, {
+      say: (kind, s) => { if (!demo) say(kind, s); },
+      station: (k) => { if (LIST[loopK].free) loopK = k; if (!demo && !(back > 0) && !(hold > 0)) show(k); },
+      // 부스터를 배우는 구역은 채워 두고, 게이지를 모으는 구역은 비워 둠 (두 개가 차면 더 안 모임). '반복'으로 곧 되돌아갈 때는 그대로 두고, 앞 구역의 결과가 떠 있으면 말은 안 함
+      fill: (st) => {
+        const c = host.me(); if (!c || demo || back > 0) return; const tip = (s) => { if (!(hold > 0)) say('info', s); };
+        if (st.empty) { if (c.boosters > 0 && !c.inf) { c.boosters = c.gauge = 0; tip('부스터를 비웠어요. 여기서 모아 보세요'); } return; }
+        const ex = st.fill > 1 && !c.exOn && c.ex < 1; if (ex) c.ex = 1; if (!c.boosters) c.boosters = 1; else if (!ex) return;
+        tip(ex ? '익시드와 부스터를 채워 뒀어요' : '부스터를 하나 채워 뒀어요');
+      },
+      done: (r) => {
+        if (demo) return;
+        const st = LIST[r.k], old = save[st.key];
+        if (r.ok) {
+          const best = r.fair && (!old || !old.t || r.t < old.t); save[st.key] = { n: (old ? old.n : 0) + 1, t: best ? Math.round(r.t * 1000) / 1000 : old && old.t }; keep(); host.sfx('gain');
+          say('ok', no(r.k) + '번 성공! ' + sec(r.t) + (r.gain > 0.05 ? pct(r.gauge) + ' · 그냥보다 ' + sec(r.gain) + ' 빨라요' : best && old && old.t ? ' · 새 최고 기록!' : ''), 4.5);
+        } else say('bad', (r.of > 1 && r.good ? r.good + '/' + r.of + ' · ' : '') + r.why, 4.5);
+        hold = 3; last = r.a; show(r.k);
+      },
+    });
+    // 허브의 음성 버튼(party-hub의 voice.js, 페이지 맨 위에 뜸)이 카드를 덮으면 옆으로 비킴 (끌어서 옮길 수 있는 버튼이라 가끔 다시 봄)
+    let voiceAt = 0; const voice = () => { const h = document.getElementById('party-voice'), m = h && h.shadowRoot && h.shadowRoot.getElementById('mic'); if (!m) { box.classList.remove('voice'); return; } box.classList.remove('voice'); const a = m.getBoundingClientRect(), b = box.getBoundingClientRect(); box.classList.toggle('voice', a.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top); };
+    const press = (k, v) => { if (keys[k]) keys[k].classList.toggle('show', v); };
+    const unlit = () => { for (const k of Object.keys(keys)) press(k, false); };
+    const go = (k) => { // k번 구역의 처음 자리에서 다시
+      const c = host.me(); if (!c || !host.inp.go) return false;
+      const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5; n.boosters = Math.max(fill, c.boosters); if (LIST[k].empty) n.boosters = n.gauge = 0; n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; show(k); return true;
+    };
+    const stop = (again) => { if (!demo) return; demo = null; unlit(); const i = host.inp; i.steer = 0; i.drift = i.brake = i.boost = i.exceed = false; btn('show').classList.remove('on'); if (again) { go(sel); say('info', '이제 직접 해 보세요!', 3); } else { if (held != null) Kart.setType(host.me(), held); held = null; coach.drop(); say('', ''); } }; // (중간에 이어받은 구역은 시범이 달린 몫이라 안 침)
+    const demoOn = () => { const c = host.me(); if (!c || !host.inp.go) return; if (demo) { stop(true); return; } const kt = c.kt, k = sel; host.release(); if (!go(k)) return; held = kt; Kart.setType(host.me(), 0); demo = start(LIST[k]); btn('show').classList.add('on'); say('info', '시범이에요. 분홍색으로 켜지는 버튼을 보세요', 99); };
+    const act = (d) => {
+      if (dead) return;
+      if (d === 'show') return demoOn();
+      stop(false);
+      if (d === 'again') go(sel); else if (d === 'prev' || d === 'next') { if (go((sel + (d === 'next' ? 1 : LIST.length - 1)) % LIST.length)) say('', ''); }
+      else if (d === 'loop') { loop = !loop; back = 0; if (loop) { loopK = sel; if (hold > 0) go(sel); } btn('loop').classList.toggle('on', loop); say('info', loop ? '이 구역만 되풀이해요' : '되풀이를 껐어요'); }
+    };
+    box.onpointerdown = (e) => { const b = e.target.closest('[data-d]'); e.preventDefault(); if (b) act(b.dataset.d); else if (e.target.closest('.dcard')) { box.classList.toggle('fold'); save.fold = box.classList.contains('fold') ? 1 : 0; keep(); } };
+    box.classList.toggle('fold', !!save.fold); btn('loop').classList.remove('on'); btn('show').classList.remove('on'); box.hidden = false; root.classList.add('drilling'); show(0); say('info', '바닥의 노란 선에서 드리프트, 파란 선에서 떼 보세요', 8);
+    return {
+      before(c, inp) { if (!demo || !inp.go) return; drive(T, demo, c, inp); press('L', inp.steer < -0.4); press('R', inp.steer > 0.4); press('drift', inp.drift); press('brake', inp.brake); if (inp.boost) boostT = 0.35; press('boost', boostT > 0); boostT -= H; if (inp.exceed) exT = 0.35; press('ex', exT > 0); exT -= H; },
+      after(c, inp) {
+        if (!inp.go) return; coach.step(c, inp);
+        if (sayT > 0 && (sayT -= H) <= 0) { say('', ''); rec(); }
+        if (demo && (LIST[sel].free ? demo.done : c.s >= LIST[sel].g1 && c.s < LIST[sel].g1 + 60)) stop(true);
+        else if (back > 0) { if ((back -= H) <= 0) go(loopK); }
+        else if (loop && !demo && !LIST[loopK].free && c.s >= LIST[loopK].g1 && c.s < LIST[loopK].g1 + 60) back = 0.7;
+        else if (hold > 0 && (hold -= H) <= 0) show(coach.k);
+      },
+      frame() { dots(); if (++voiceAt % 24 === 1) voice(); }, // 초당 12번쯤
+      free: () => !!LIST[coach.k].free, // 자유 연습 마당: 어느 쪽으로 달려도 됨
+      yard: () => coach.inYard(host.me()),
+      user() { if (demo) stop(false); }, // 사람이 버튼을 누름: 시범을 멈추고 그대로 이어서 운전
+      lost() { stop(false); const w = coach.want; coach.reset(host.me()); coach.want = w; coach.drop(); back = hold = 0; show(coach.k); }, // '복귀'
+      key(code) { const m = { KeyT: 'again', KeyG: 'show', KeyY: 'loop', BracketLeft: 'prev', BracketRight: 'next', PageUp: 'prev', PageDown: 'next' }[code], d = /^Digit(\d)$/.exec(code); if (m) act(m); else if (d) { stop(false); go((+d[1] + 9) % 10); } else if (code === 'Minus') { stop(false); go(FREE); } else return false; return true; },
+      close() { stop(false); dead = true; box.hidden = true; root.classList.remove('drilling'); unlit(); },
+      state: () => ({ sel, loop, demo: !!demo, coach, say: el.say.textContent, save }), // (시험용)
+    };
+  }
+
+  return { LIST, V0, Coach, drive, start, spawn, play, trace, open };
+});

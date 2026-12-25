@@ -3,7 +3,7 @@ const B = require('./browser.js'), Track = require('../public/track.js');
 const PATS = { '60Hz': { kind: 'fixed', ms: 1000 / 60 }, '30Hz': { kind: 'fixed', ms: 1000 / 30 }, '20Hz': { kind: 'fixed', ms: 50 }, '10Hz': { kind: 'fixed', ms: 100 }, '90Hz': { kind: 'fixed', ms: 1000 / 90 }, '120Hz': { kind: 'fixed', ms: 1000 / 120 }, '144Hz': { kind: 'fixed', ms: 1000 / 144 }, '240Hz': { kind: 'fixed', ms: 1000 / 240 },
   '들쭉날쭉(8~40ms)': { kind: 'jitter', lo: 8, hi: 40 }, '멈칫(2%가 150ms)': { kind: 'spiky', ms: 1000 / 60, p: 0.02, spike: 150 } };
 (async () => {
-  const ids = (process.env.TRACKS ? process.env.TRACKS.split(',') : Track.list().map((x) => x.id)), names = Object.keys(PATS), out = {};
+  const ids = (process.env.TRACKS ? process.env.TRACKS.split(',') : Track.list().filter((x) => !x.drill).map((x) => x.id)), names = Object.keys(PATS), out = {};
   console.log(['코스'].concat(names).join('\t'));
   for (const id of ids) {
     const row = [id]; out[id] = {};

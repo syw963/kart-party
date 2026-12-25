@@ -32,7 +32,7 @@ function analyze(r) {
 }
 module.exports = { analyze };
 if (require.main === module) (async () => {
-  const ids = (process.env.TRACKS ? process.env.TRACKS.split(',') : Track.list().map((x) => x.id)), hz = +(process.env.HZ || 60), level = +(process.env.LEVEL || 1), V = !!process.env.VERBOSE;
+  const ids = (process.env.TRACKS ? process.env.TRACKS.split(',') : Track.list().filter((x) => !x.drill).map((x) => x.id)), hz = +(process.env.HZ || 60), level = +(process.env.LEVEL || 1), V = !!process.env.VERBOSE;
   console.log('주사율 ' + hz + 'Hz, 봇 실력 ' + level + ' — 값은 p99 / 최대 (넘은 화면 수)');
   console.log(['코스', '위아래튐°', '좌우튐°', '차 위아래px', '차 좌우px', '기울기°', '방향튐°', '흔들림효과%'].join('\t'));
   const tot = {};

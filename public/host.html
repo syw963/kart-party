@@ -153,7 +153,7 @@
     <div class="bar"><b>KART PARTY</b><span class="pill" id="rtrack"></span><span class="pill" id="rlaps"></span><span id="clock">0:00.0</span><button id="back">대기실로</button></div>
     <div class="main">
       <div class="mapwrap"><div id="cast"></div><canvas id="map"></canvas><div id="count"></div><div id="feed"></div></div>
-      <div class="side"><h3>순위</h3><div id="rank"></div><div id="rrec" style="margin-top:1.2vh;font-size:1vw;opacity:.75;font-weight:700"></div><div id="recflash" style="margin-top:.8vh;font-size:1.15vw;font-weight:900;color:#ffd23a"></div></div>
+      <div class="side"><h3 id="rankh">순위</h3><div id="rank"></div><div id="rrec" style="margin-top:1.2vh;font-size:1vw;opacity:.75;font-weight:700"></div><div id="recflash" style="margin-top:.8vh;font-size:1.15vw;font-weight:900;color:#ffd23a"></div></div>
     </div>
   </div>
 
@@ -175,6 +175,8 @@
 <script src="/belldeco.js"></script>
 <script src="/icedeco.js"></script>
 <script src="/dragondeco.js"></script>
+<script src="/drilldeco.js"></script>
+<script src="/drill.js"></script>
 <script src="/campus.js"></script>
 <script src="/cabledeco.js"></script>
 <script>
@@ -228,7 +230,7 @@
   function autoLeft() { return snap && snap.autoAt ? Math.max(0, Math.ceil((snap.autoAt - snap.now - (performance.now() - snapAt)) / 1000)) : null; } // 저절로 시작하기까지 (초)
   function renderStart() { // 시작 버튼 · 결과 상자의 준비 안내 (초읽기가 있어서 따로 자주 그림)
     if (!snap) return;
-    var n = snap.players.filter(function (q) { return q.connected; }).length, r = readyOf(), left = autoLeft(), b = $('start'), big, small = '';
+    var solo = snap.drill && !snap.settings.veto && !snap.settings.random, n = snap.players.filter(function (q) { return q.connected && !(solo && q.bot); }).length, r = readyOf(), left = autoLeft(), b = $('start'), big, small = '';
     if (n < 1) big = '참가자를 기다리는 중…'; else if (left != null) big = '모두 준비! ' + left + '초 뒤 시작해요'; else if (!r.all) big = '경기 시작 (' + n + '명)'; else { big = '바로 시작 (' + n + '명)'; small = '준비 ' + r.n + '/' + r.all + ' · 모두 폰에서 준비를 누르면 저절로 시작돼요'; }
     if (b.dataset.k !== big + small) { b.dataset.k = big + small; b.textContent = big; if (small) { var sm = document.createElement('small'); sm.textContent = small; b.appendChild(sm); } }
     b.disabled = n < 1;
@@ -260,13 +262,13 @@
     var veto = !!snap.settings.veto, rnd = veto || !!snap.settings.random; // rnd: 아직 코스가 안 정해짐
     $('cveto').classList.toggle('sel', veto); $('crandom').classList.toggle('sel', !!snap.settings.random); $('cone').classList.toggle('sel', !rnd);
     $('cnote').textContent = veto ? '모두 준비하면 5초 동안 하나씩 빼요' : rnd ? '시작하면 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요' : '';
-    $('cands').hidden = !veto; if (veto) candGrid.update(snap); $('onecourse').hidden = $('recs').hidden = rnd; $('cnote').hidden = !rnd;
+    $('cands').hidden = !veto; if (veto) candGrid.update(snap); $('onecourse').hidden = rnd; $('recs').hidden = rnd || !!snap.drill; $('cnote').hidden = !rnd;
     var tr = $('tracks'); tr.textContent = '';
     snap.tracks.forEach(function (t) {
-      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name; if (t.fresh) { var nw = document.createElement('small'); nw.textContent = ' NEW'; nw.style.cssText = 'color:#ffd23a;font-weight:900;font-size:.75em'; b.appendChild(nw); }
+      var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name; if (t.fresh) { var nw = document.createElement('small'); nw.textContent = ' NEW'; nw.style.cssText = 'color:#ffd23a;font-weight:900;font-size:.75em'; b.appendChild(nw); } if (t.drill) { var dr = document.createElement('small'); dr.textContent = ' 연습'; dr.style.cssText = 'color:#7df09a;font-weight:900;font-size:.75em'; b.appendChild(dr); }
       b.onclick = function () { send({ t: 'track', id: t.id }); }; tr.appendChild(b);
     });
-    $('laps').textContent = rnd ? '코스 기본' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
+    $('laps').textContent = rnd ? '코스 기본' : snap.drill ? '계속' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || !!snap.drill || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'contents'; // (무한 부스터는 스피드전에서만)
     $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫은 모습만
@@ -279,7 +281,7 @@
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
     renderStart();
 
-    $('rtrack').textContent = snap.trackName; $('rlaps').textContent = snap.p2p ? '편도' : snap.laps + '바퀴';
+    $('rtrack').textContent = snap.trackName; $('rlaps').textContent = snap.drill ? '순위 없이 연습' : snap.p2p ? '편도' : snap.laps + '바퀴';
     if (snap.phase === 'result') {
       var rows = $('rrows'); rows.textContent = '';
       (snap.results || []).forEach(function (r) {
@@ -306,7 +308,7 @@
     if (window.MapView && !rnd) { var pv = $('prev'), key = snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } }
     var recs = snap.records || [];
     $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.item ? '   · 아이템전에서는 안 남아요' : snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
-    var rr = $('rrec'); if (rr) rr.textContent = recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
+    var rr = $('rrec'); if (rr) rr.textContent = snap.drill ? '폰에서 구역을 골라 연습해요. 끝내려면 대기실로' : recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };
   $('again').onclick = function () { send({ t: 'start' }); };
@@ -345,7 +347,7 @@
 
   // ---------- 아이템전 ----------
   // 상자 · 떨어뜨린 바나나 · 로켓은 지도에 점으로, 맞힘 · 막음은 왼쪽 아래에 한 줄씩 (누가 → 무엇으로 → 누구를)
-  var item = { gone: [], drops: [], rockets: [], t0: 0 }, itemOn = function () { return !!(snap && snap.settings.item && snap.phase === 'race' && T && window.Items); };
+  var item = { gone: [], drops: [], rockets: [], t0: 0 }, itemOn = function () { return !!(snap && snap.settings.item && !snap.drill && snap.phase === 'race' && T && window.Items); };
   function itemEvents(list) {
     var t = srvNow(); if (!snap) return;
     if (item.t0 !== snap.goAt) { item = { gone: [], drops: [], rockets: [], t0: snap.goAt }; $('feed').textContent = ''; } // 새 판
@@ -393,13 +395,14 @@
     var box = $('rank'); if (!snap) return;
     var list = order(), said = mini && cast ? cast.state().order : null; box.textContent = '';
     if (said && said.length) { var at = function (o) { var i = said.indexOf(o.p.id); return i < 0 ? 99 : i; }; list.sort(function (a, b) { return at(a) - at(b); }); } // 3D 중계가 말하는 순위와 똑같이
+    $('rankh').textContent = T.drill ? '연습하는 사람' : '순위'; if (T.drill) list.sort(function (a, b) { return a.p.id - b.p.id; }); // (기술 연습장: 순위가 없으니 들어온 순서로)
     list.forEach(function (o, i) {
       var row = document.createElement('div'); row.className = 'rk' + (o.p.fin != null ? ' done' : '') + (o.p.connected ? '' : ' off');
-      var b = document.createElement('b'); b.textContent = i + 1;
+      var b = document.createElement('b'); b.textContent = T.drill ? '' : i + 1; if (T.drill) b.style.display = 'none';
       var c = document.createElement('i'); c.style.background = o.p.color;
       var s = document.createElement('span'); s.textContent = o.p.name;
       var e = document.createElement('em');
-      e.textContent = o.p.fin != null ? fmt(o.p.fin) : !o.p.connected ? '끊김' : (T.p2p ? (o.lap < 0 ? 0 : Math.min(100, Math.round(o.s / T.fin * 100))) + '%' : Math.min(snap.laps, Math.max(1, o.lap + 1)) + '/' + snap.laps + '바퀴');
+      e.textContent = o.p.fin != null ? fmt(o.p.fin) : !o.p.connected ? '끊김' : T.drill ? '연습' : (T.p2p ? (o.lap < 0 ? 0 : Math.min(100, Math.round(o.s / T.fin * 100))) + '%' : Math.min(snap.laps, Math.max(1, o.lap + 1)) + '/' + snap.laps + '바퀴');
       row.appendChild(b); row.appendChild(c); row.appendChild(s); var tb = tierBadge(o.p); if (tb) row.appendChild(tb); row.appendChild(e); box.appendChild(row);
     });
   }

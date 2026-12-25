@@ -33,7 +33,7 @@ function run(id, lv, ex) {
   return { t: maxT, uses, on: on / maxT, full: full / maxT, falls, stuck, dnf: 1 };
 }
 if (!isMainThread) { const { id } = workerData; parentPort.postMessage({ id, r: LV.map((lv) => [run(id, lv, false), run(id, lv, true)]) }); return; }
-const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((x) => x.id), mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+const IDS = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().filter((x) => !x.drill).map((x) => x.id), mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const todo = IDS.slice(), got = []; let live = 0;
 const next = () => {
   if (!todo.length && !live) return report();
