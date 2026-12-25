@@ -13,8 +13,8 @@ const REW = {
   flat: 0.4,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
   bump: 0.004,    // 다른 차에 부딪힌 세기마다
-  steer: 0.0015,  // 방향키를 바꿈 (손을 덜덜 떨지 않게)
-  btn: 0.001,     // 드리프트 · 브레이크를 바꿈
+  steer: 0.003,   // 방향키를 바꿈 (손을 덜덜 떨지 않게)
+  btn: 0.0015,    // 드리프트 · 브레이크를 바꿈
   stuck: 0.5,     // 4초 동안 못 나아가서 길로 되돌려짐
 };
 const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && !L.nobot) m |= 1 << k; }); return m; };
@@ -37,7 +37,8 @@ class Race {
     const R = this.rnd, T = this.T, clean = R() < 0.55;
     let mask = 0; const m = R(); if (m < 0.35) mask = this.links; else if (m < 0.7) mask = this.links & Math.floor(R() * 4294967296); mask >>>= 0;
     const A = Brain.agent({ mask, iv: R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < 0.5 ? 1 : -1, rnd: R, wait: 0,
-      lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0 });
+      lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0,
+      rest: clean || R() < 0.45 ? 0 : 0.5 + R() * 6, save: clean || R() < 0.45 ? 0 : R() * 9 });
     const kt = R() < 0.35 ? 0 : Math.floor(R() * Kart.TYPES.length), pet = Math.floor(R() * 4), p = Brain.pathOf(T, mask, A.iv); let x, z, y, yaw, v = 0;
     if (grid) { const g = Track.grid(T, k); x = g.x; z = g.z; yaw = g.yaw; y = T.ys[Math.round((T.len - 10) / T.ds) % T.N]; }
     else {
@@ -102,9 +103,9 @@ class Race {
 }
 const hit = {};
 class Fleet {
-  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만
+  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주
   constructor(layout, seed, opt) {
-    const ids = Track.list().map((x) => x.id), w = ids.map((id) => Math.sqrt(Track.build(id).len)); this.opt = Object.assign({ ids, w }, opt);
+    const ids = Track.list().map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
   clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'dist', 'n']) this.stat[k] = 0; }

@@ -159,10 +159,10 @@
   }
 
   // ---------- 봇 하나의 상태 ----------
-  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rnd: 난수 }
+  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), rnd: 난수 }
   function agent(o) {
-    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, temp: 0, mir: 1, rnd: Math.random,
-      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, q: [], nz: 0, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
+    return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, temp: 0, mir: 1, rnd: Math.random,
+      P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, q: [], nz: 0, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
   }
   const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
   // 길 p의 점 i0 둘레(앞 f칸 · 뒤 b칸)에서 (x, z)에 가장 가까운 자리 → A.i · A.a(그 점에서 앞으로 간 거리) · A.d(옆 자리)
@@ -271,6 +271,7 @@
     out[o++] = c.ex || 0; out[o++] = c.exOn || 0; out[o++] = c.ex >= P.EX_MIN && !c.exOn ? 1 : 0;
     out[o++] = A.lag / 3; out[o++] = (A.hold - 1) / 2; out[o++] = A.sloppy; out[o++] = A.noDrag; out[o++] = A.noIb; out[o++] = A.noSnake;
     for (let k = 0; k < 3; k++) { const h = k === 0 ? A.h1 : k === 1 ? A.h2 : A.h3; out[o++] = h % 3 - 1; out[o++] = Math.floor(h / 3) % 2; out[o++] = h >= 6 ? 1 : 0; } // 방금 누른 것들
+    out[o++] = A.rest / 10; out[o++] = c.drift ? 0 : clamp(A.rest - A.tr / 15, 0, 9) / 10; out[o++] = A.save / 10; out[o++] = c.boosters > 0 ? clamp(A.save - A.tb / 15, 0, 9) / 10 : 0;
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
@@ -288,6 +289,8 @@
     if (A.noDrag && c.tw > 0 && c.tn >= 1 && st * c.td > 0.5 && c.pst * c.td <= 0.2) st = 0;
     if (A.noIb && (c.ibT > 0 || (c.dd && c.ibArm))) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
+    A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15) dr = false;
+    A.tb = c.boosters > 0 ? A.tb + 1 : 0; if (A.tb < A.save * 15) boost = 0;
     inp.steer = st; inp.drift = dr; inp.brake = br; inp.hold = false; if (boost) inp.boost = true; if (x & 2) inp.exceed = true;
   }
   // 행동 하나를 정한 뒤 (1초에 15번): 손이 느린 봇(hold)은 몇 번에 한 번만 새로 정하고, 반응이 늦은 봇(lag)은 줄에 세웠다가 lag번 뒤에 누름
