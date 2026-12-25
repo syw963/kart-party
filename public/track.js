@@ -3077,6 +3077,20 @@
     return -1;
   }
 
+  // 벽 없는 가장자리 밖으로 조금(EDGE까지) 나간 자리면 그 지름길 번호 (길 끝에 걸쳐 있거나 막 굴러 나간 차의 순위 · 진행이 옆 본 코스로 튀지 않게)
+  function linkEdge(T, x, z, out) {
+    for (let k = 0; k < T.links.length; k++) { const L = T.links[k]; if (L.rail || !L.cl) continue; locate(L, x, z, null, 0, out); if (!out.end && L.cl[out.i] & (out.d > 0 ? 1 : 2) && Math.abs(out.d) <= halfAt(L, out) + EDGE) return k; }
+    return -1;
+  }
+
+  // 화면에서 자리만 받은 차(다른 폰의 차 · 중계 · 다시 보기)의 땅 높이 gy(groundAt이 구한 것, o: 그때의 본 코스 자리)가 그 차의 높이 y와 훌쩍 다르면: 갈림길 끝에 걸쳐 있어서 옆 본 코스의 높이가 나온 것일 수 있음 → 그 갈림길의 높이
+  const eY = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
+  function rideY(T, x, z, y, gy, o) {
+    if (!T.hasCliff || Math.abs(gy - y) < 0.6 || Math.abs(o.d) <= halfAt(T, o)) return gy;
+    const k = linkEdge(T, x, z, eY); if (k < 0) return gy;
+    const h = yAt(T.links[k], eY.s); return Math.abs(h - y) < Math.abs(gy - y) ? h : gy;
+  }
+
   // (x, z) 자리의 땅 높이. out에는 본 코스 기준 { i, s, d }와 y.
   // 본 코스 안에서는 본 코스 높이, 지름길 안에서는 지름길 높이. 둘이 만나는 경계에서 높이가 뚝 끊기지 않도록
   // 본 코스 가장자리에서 3m에 걸쳐 서서히 지름길 높이로 넘어감 (끊기면 그 턱에서 차가 튀어 오름)
@@ -3228,7 +3242,7 @@
     if (out) out.k = -1;
     if (!T.layered && !T.free) return s;
     if (Math.abs(d) <= (T.uneven ? (d > 0 ? T.hl : T.hr)[Math.floor(pmod(s, T.len) / T.ds) % T.N] : T.half) + 1 && sameLevel(T, s, y)) return s;
-    const k = linkAt(T, x, z, tmpP); if (k < 0) return s;
+    let k = linkAt(T, x, z, tmpP); if (k < 0 && T.hasCliff) k = linkEdge(T, x, z, tmpP); if (k < 0) return s;
     const L = T.links[k]; if (!(sameLevel(L, tmpP.s, y) || overGap(L, tmpP.s, y)) || (!T.layered && !L.free)) return s;
     if (out) { out.k = k; out.ls = tmpP.s; }
     return (L.sA + (((L.sB - L.sA) % T.len + T.len) % T.len) * tmpP.s / L.len) % T.len;
@@ -3371,5 +3385,5 @@
     for (const q of r) if (s >= q.s0 && s < q.s1) return q; return null;
   }
 
-  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
+  return { Math, DEFS, bareAt, SECTORS, LAYER, ZONE, PRESS_LEN, surfI, surf, build, buildSteps, meta, routeSteps, locate, where, yAt, halfAt, bankAt, linkAt, groundAt, rideY, sameLevel, progress, poly, polyDist, nearPoly, areaAt, stripY, islandDist, polyOffset, roomAt, freeAt, strayed, mapShapes, linkPass, backAt, moveObs, raceT, trainDue, trainOn, xingBusy, gateState, pressState, gapBack, zoneAt, WARN, plazaAt, posAt, grid, cliffEdges, newProgress, sectorOf, advance, finished, hidden, total, behind, run, list };
 });

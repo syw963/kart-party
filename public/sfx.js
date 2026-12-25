@@ -122,6 +122,7 @@
     click: function (c, o, t) { tone(c, o, t, { f: 660, dur: 0.05, type: 'triangle', vol: 0.12 }); },
     squash: function (c, o, t) { tone(c, o, t, { f: 210, f2: 38, dur: 0.26, vol: 0.44 }); burst(c, o, t, { f: 620, type: 'lowpass', dur: 0.16, vol: 0.3 }); tone(c, o, t + 0.14, { f: 260, f2: 880, dur: 0.28, type: 'triangle', vol: 0.16 }); }, // 쿵 + 뿅 (기차 · 셔터에 깔림)
     fall: function (c, o, t) { tone(c, o, t, { f: 820, f2: 110, dur: 1.0, type: 'triangle', vol: 0.2 }); tone(c, o, t + 0.04, { f: 1100, f2: 160, dur: 0.9, type: 'sine', vol: 0.08 }); }, // 휘이잉 (낭떠러지에서 떨어짐)
+    scrape: function (c, o, t) { burst(c, o, t, { f: 2300, f2: 1700, q: 5, dur: 0.1, vol: 0.13 }); burst(c, o, t, { f: 340, q: 1.2, dur: 0.09, vol: 0.12 }); }, // 드드득 (길 끝에 걸쳐 밑바닥이 긁힘. 걸쳐 있는 동안 되풀이)
     exceed: function (c, o, t) { tone(c, o, t, { f: 260, f2: 1040, dur: 0.42, type: 'sawtooth', vol: 0.1, attack: 0.03 }); tone(c, o, t + 0.05, { f: 390, f2: 1560, dur: 0.4, type: 'triangle', vol: 0.12, attack: 0.03 }); burst(c, o, t, { f: 900, f2: 5200, q: 1.1, dur: 0.5, vol: 0.16, attack: 0.03 }); }, // 익시드: 위로 쭉 올라가는 소리
     exready: function (c, o, t) { tone(c, o, t, { f: 1180, dur: 0.1, type: 'triangle', vol: 0.1 }); tone(c, o, t + 0.07, { f: 1770, dur: 0.16, type: 'triangle', vol: 0.1 }); },
     ib: function (c, o, t) { tone(c, o, t, { f: 520, f2: 1400, dur: 0.2, type: 'sawtooth', vol: 0.12 }); burst(c, o, t, { f: 1300, f2: 4400, q: 0.9, dur: 0.32, vol: 0.2, attack: 0.008 }); }, // 순간 부스터: 짧고 날카로운 슉
@@ -135,7 +136,7 @@
     block: function (c, o, t) { tone(c, o, t, { f: 1320, dur: 0.35, type: 'triangle', vol: 0.22 }); tone(c, o, t, { f: 1980, dur: 0.25, type: 'triangle', vol: 0.12 }); burst(c, o, t, { f: 3200, q: 3, dur: 0.06, vol: 0.16 }); }, // 팅 (막음)
     bell: function (c, o, t) { tone(c, o, t, { f: 1568, dur: 0.2, type: 'triangle', vol: 0.1 }); tone(c, o, t, { f: 2349, dur: 0.12, type: 'sine', vol: 0.05 }); }, // 땡 (건널목 종)
   };
-  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40, bell: 300, squash: 300, fall: 600, ib: 150, ibcue: 150, exceed: 300, exready: 500, box: 250, alarm: 60, boom: 200, block: 200, rocket: 150 }, lastAt = {};
+  var GAP = { hit: 120, wall: 220, land: 150, jump: 200, count: 300, gain: 200, pad: 150, mini: 150, boost: 150, click: 40, bell: 300, squash: 300, fall: 600, scrape: 85, ib: 150, ibcue: 150, exceed: 300, exready: 500, box: 250, alarm: 60, boom: 200, block: 200, rocket: 150 }, lastAt = {};
   function play(name) {
     if (!ready() || !FX[name]) return;
     var now = ctx.currentTime * 1000;
