@@ -378,14 +378,16 @@
   }
   // 끌기로 이어지는 빠르기 (m/s): 부스터 · 발판 없이 낼 수 있는 가장 빠른 속도 바로 위. 부스터 · 발판으로 이보다 빨라진 동안 c.fast = 1
   function dragV(c) { return P.IB_V * (c.K || TYPES[0]).v + c.tow + (c.slipT > 0 ? P.SLIP_V : 0) + (c.exOn ? P.EX_V : 0) + P.DRAG_ON; }
-  // 굽이인가 (0 곧은 길 ~ 1 굽이): 20m 뒤 ~ 45m 앞의 길이 지금 자리의 길과 얼마나 벌어지는지 (12도까지 0, 30도면 1). 본 코스 밖(지름길 · 마당)은 0. 코스마다 한 번만 셈
+  // 굽이인가 (0 곧은 길 ~ 1 굽이): 20m 뒤 ~ 45m 앞의 길이 지금 자리의 길과 얼마나 벌어지는지 (12도까지 0, 30도면 1). 갈림길은 그 길의 모양으로. 길 밖(마당 · 광장)은 0. 길마다 한 번만 셈
+  function bends(C, open) {
+    const N = C.N, b = Math.ceil(P.BEND_BACK / C.ds), f = Math.ceil(P.BEND_AHEAD / C.ds), B = C.bend = new Float32Array(N);
+    for (let i = 0; i < N; i++) { let m = 1; for (let k = -b; k <= f; k++) { const j = open ? clamp(i + k, 0, N - 1) : ((i + k) % N + N) % N; m = Math.min(m, C.tx[i] * C.tx[j] + C.tz[i] * C.tz[j]); } B[i] = clamp((P.BEND0 - m) / (P.BEND0 - P.BEND1), 0, 1); }
+    return B;
+  }
   function bend(T, c) {
-    let B = T.bend;
-    if (!B) {
-      const N = T.N, b = Math.ceil(P.BEND_BACK / T.ds), f = Math.ceil(P.BEND_AHEAD / T.ds); B = T.bend = new Float32Array(N);
-      for (let i = 0; i < N; i++) { let m = 1; for (let k = -b; k <= f; k++) { const j = T.p2p ? clamp(i + k, 0, N - 1) : ((i + k) % N + N) % N; m = Math.min(m, T.tx[i] * T.tx[j] + T.tz[i] * T.tz[j]); } B[i] = clamp((P.BEND0 - m) / (P.BEND0 - P.BEND1), 0, 1); }
-    }
-    return c.hi >= 0 && c.d > -T.hr[c.hi] - 2 && c.d < T.hl[c.hi] + 2 ? B[c.hi] : 0;
+    if (c.hi >= 0 && c.d > -T.hr[c.hi] - 2 && c.d < T.hl[c.hi] + 2 && !(T.layered && !Track.sameLevel(T, c.s, c.ly))) return (T.bend || bends(T, T.p2p))[c.hi];
+    const k = T.links.length ? Track.linkAt(T, c.x, c.z, lk, 2, c.ly) : -1; if (k < 0) return 0;
+    const L = T.links[k]; return (L.bend || bends(L, true))[lk.i];
   }
   // 드리프트를 새로 시작함: 돈 각을 처음부터 셈 (방금 반대쪽으로 돌았으면 그만큼 모자란 데서)
   function payNew(c) { c.turn = c.drift * clamp(c.turn * c.drift, -P.PAY_BACK, 0); c.pay = 0; c.raw = 0; c.low = 0; c.got = 0; }
@@ -719,7 +721,7 @@
       c.slip = sl;
       // 이번 드리프트로 가는 방향이 돈 각 → 보상의 몫 (놓은 뒤 미끄러지며 도는 동안에도 늘어남)
       const pd = c.drift || c.dd; c.turn += slip - sl;
-      if (pd) { const q = Math.max(bend(T, c), clamp((c.turn * pd - P.PAY0) / (P.PAY1 - P.PAY0), 0, 1)); if (q > c.pay) { c.pay = q; if (c.dd && c.ibArm && c.miniT > 0 && q > c.mk) { if (!c.mk) c.ev |= 2; c.mk = q; } } }
+      if (pd) { const q = c.pay < 1 ? Math.max(bend(T, c), clamp((c.turn * pd - P.PAY0) / (P.PAY1 - P.PAY0), 0, 1)) : 1; if (q > c.pay) { c.pay = q; if (c.dd && c.ibArm && c.miniT > 0 && q > c.mk) { if (!c.mk) c.ev |= 2; c.mk = q; } } }
       else c.turn = clamp(c.turn, -P.PAY_BACK, P.PAY_BACK) * (1 - h / P.PAY_T);
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
       if ((c.drift || c.grip < gripN * 0.6) && c.boosters < P.BOOSTERS_MAX && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
