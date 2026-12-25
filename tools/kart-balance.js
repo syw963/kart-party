@@ -50,7 +50,7 @@ function soloCourse(id) {
 }
 
 // ---------- 여럿이 부딪히며 달리기 ----------
-// 서버의 '보통' 봇처럼 줄을 나눠 달리고(절반은 지름길), 출발 부스터를 씀. 차끼리 충돌은 원래 게임(사람끼리)처럼 켬
+// 규칙으로 짠 운전으로 줄을 나눠 달리고(절반은 지름길), 출발 부스터를 씀. 차끼리 충돌은 원래 게임(사람끼리)처럼 켬
 const LANES = [0, 2.5, -2.5, 4.5, -4.5, 1.2, -1.2, 3.5];
 function packRace(id, kts, seed) {
   const T = Track.build(id), laps = lapsOf(T), rnd = rng(seed), n = kts.length;

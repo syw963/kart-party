@@ -17,7 +17,7 @@ function race(id, drv, seed, laps, kts) {
     t = i * H; T.now = t * 1000; while (back.length && back[0][0] <= t) T.banGone[back.shift()[1]] = 0; if (i % 2 === 0) { all.length = 0; for (const q of cars) if (q.fin === null) all.push(q.c); }
     for (const q of cars) {
       if (q.fin !== null) continue; const c = q.c, I = q.inp; I.go = true; if (i % 2 === 0) Kart.wake(c, all, 2 * H);
-      if (q.A) { Brain.drive(q.A, c, I, T, all); if (q.off) { if (q.off === 'flip') { if (c.drift) { q.fd = c.drift; q.ft = t; } if (I.drift && I.steer * q.fd < -0.5 && t - q.ft < 0.3) I.drift = false; } // (반대쪽 드리프트는 놓고 0.3초 뒤에야)
+      if (q.A) { Brain.drive(q.A, c, I, T, all); if (q.off) { if (q.off === 'flip') { if (c.drift) { q.fd = c.drift; q.ft = t; } if (I.drift && (I.steer * q.fd < -0.5 || (!c.drift && c.steer * q.fd < 0)) && t - q.ft < 0.3) I.drift = false; } // (반대쪽 드리프트는 놓고 0.3초 뒤에야)
         else I[q.off] = false; } } else { q.cfg.drive.cars = all; Kart.autoDrive(c, I, T, q.cfg.drive); }
       if (Math.abs(I.steer - q.s0) > 0.5) q.tap++; q.s0 = I.steer; const h0 = c.hit; Kart.step(c, I, T); if (c.hit > h0 && c.hit > 1.5) q.wall++;
       if (c.ev & 64) { q.ban++; T.banGone[c.ban] = 1; back.push([t + 6, c.ban]); } if (c.ev & 2048) q.fall++; if (c.ev & 512) q.flat++; if (c.ev & 4) q.gain++; if (c.ev & 4096) q.ib++; if (c.ev & 16384) q.drag++; if (c.ev & 65536) q.ex++; c.ev = 0;

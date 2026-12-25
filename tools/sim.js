@@ -26,7 +26,7 @@ const DRIVERS = {
   cut: { name: '봇 지름길', kind: 'bot', o: { lane: 0, cut: true, fork: 1 } },
   easy: { name: '봇 쉬운 길', kind: 'bot', o: { lane: 1.2, easy: true } },
   nodrift: { name: '드리프트 안 씀', kind: 'bot', o: { lane: 0, drift: false } },
-  god: { name: '봇 신(1.33배)', kind: 'bot', o: { lane: 0.6, cut: true, fork: 1 }, speed: 1.33, gauge: 5 },
+  god: { name: '빠른 차(1.33배)', kind: 'bot', o: { lane: 0.6, cut: true, fork: 1 }, speed: 1.33, gauge: 5 },
   inf: { name: '무한 부스터', kind: 'bot', o: { lane: 0 }, inf: true },
   tech: { name: '봇 끌기·순부', kind: 'bot', o: { lane: 0, ib: 1, drag: 1 } }, // 드리프트를 놓은 뒤 끌기 · 순간 부스터를 늘 함
   human: { name: '사람 흉내', kind: 'human', o: { lane: 0 }, lag: 0.05 },
@@ -85,7 +85,7 @@ function simulate(id, drvKey, opt) {
     }
     const b = { x: c.x, z: c.z, y: c.y, yaw: c.yaw, vx: c.vx, vz: c.vz, w: c.w, vy: c.vy, air: c.air, rail: c.rail, s: c.s, d: c.d, hi: c.hi, ly: c.ly, sp: sp0, spin: c.spinT > 0 };
     Kart.step(c, inp, T);
-    // 서버의 '실력' 보정 (빠른 봇)
+    // 빠른 차로 달려 보기 (게임의 봇은 안 씀. 길이 빠른 차에서도 안 막히는지 보는 검사용)
     if (drv.speed) {
       const sp = Math.hypot(c.vx, c.vz), top = Kart.topSpeed(c) * drv.speed + (c.exOn ? P.EX_V : 0);
       if (c.rail || (c.air && c.toss < 0)) { /* 그대로 (kart.js의 botPace처럼: 발사대에서 날아가는 동안 늦추면 건너편에 못 닿음) */ } else if (sp > top) { const k = Math.max(top / sp, 1 - 3 * H); c.vx *= k; c.vz *= k; }

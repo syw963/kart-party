@@ -1,10 +1,10 @@
 // 코스마다 어느 갈림길 · 지름길로 가는 것이 빠른지 신경망으로 달려 보고 links.json에 적음 (export.py가 public/botnet.js에 같이 담음)
 //   LINKS=파일  적을 곳     화면의 %는 그 갈림길에 들어간 비율
 //   고른 갈림길에 정말 다 들어간 길만 침 (10번에 한 번 넘게 놓치는 길은 빼고 견줌)
-//   node tools/ai/links.js [코스id...]      RUNS=8  한 길마다 달리는 판 수     NEAR=0.004  이만큼(비율) 안에서 비슷한 길은 봇마다 나눠서 감
+//   node tools/ai/links.js [코스id...]      RUNS=24  한 길마다 달리는 판 수     NEAR=0.004  이만큼(비율) 안에서 비슷한 길은 봇마다 나눠서 감
 'use strict';
 const os = require('os'), fs = require('fs'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
-const { Track, Brain } = require('./env.js'), { race } = require('./eval.js'), RUNS = Number(process.env.RUNS) || 8, NEAR = Number(process.env.NEAR) || 0.004;
+const { Track, Brain } = require('./env.js'), { race } = require('./eval.js'), RUNS = Number(process.env.RUNS) || 24, NEAR = Number(process.env.NEAR) || 0.004;
 if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 if (!isMainThread) {
   parentPort.on('message', (id) => {

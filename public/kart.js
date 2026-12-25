@@ -145,7 +145,7 @@
   //  mass 무게: 차끼리 부딪히면 무거울수록 덜 밀리고 상대를 더 세게 밂 (같은 무게면 예전처럼 반씩).
   //    sturdy: 벽 · 지형지물에 박거나 바나나를 밟을 때 잃는 속도의 배율 = 무게^(−STEP.sturdy), sturdyMin ~ sturdyMax 안 (무거우면 덜 잃고, 가벼우면 더 잃음)
   // 손에 느껴지는 차이(출발 · 도는 크기 · 미끄러짐 · 밀림)는 크게, 한 바퀴 시간은 평균이 비슷하게: 시간에 가장 크게 먹는 최고 속도(v)는 칸이 작음
-  // 숫자는 tools/kart-balance.js로 봇끼리 수백 판을 돌려서 맞춤 (봇 운전 · 사람 흉내 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). feel로 체감 숫자를 봄
+  // 숫자는 tools/ai/balance.js로 스스로 배운 봇이 모든 코스를 달려서 맞춤 (잘하는 운전 · 서툰 운전 · 여럿이 부딪히며 달리기 모두 비슷해지게). 체감 숫자는 tools/kart-balance.js feel
   const STEP = { v: 0.01, accV: 0.006, massV: 0.003, acc: 0.25, accDown: 0.1, turn: 0.08, drift: 0.03, drag: -0.1, grip: 0.1, gauge: 0.05, mass: 0.6, sturdy: 0.7, sturdyMin: 0.6, sturdyMax: 1.2 };
   const TYPES = [
     { name: '기본', short: '기본', color: '#c9ccd8', bars: [3, 3, 3, 3], desc: '모든 능력이 고른 차' },
@@ -181,7 +181,7 @@
     if (v <= 0 && c.tow < 0.02) { c.tow = 0; c.towA = 0; return; }
     c.tow += (v - c.tow) * k; c.towA += (towAcc(c.pet, gap) - c.towA) * k;
   }
-  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 서버 봇의 '실력' 보정이 씀
+  // 지금 상태(부스터 · 발판 · 순간 가속)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 검사 도구가 씀
   function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : c.ibs > 0 ? P.IB_V : c.miniT > 0 ? P.VMINI : P.VMAX) * K.v; }
 
   // 깃발 (다른 폰에 알려 주는 상태)
@@ -1446,17 +1446,18 @@
   // ---------- 봇 (서버 · 혼자 연습 · 검사 도구가 같이 씀) ----------
   // 봇의 차는 어느 실력이든 사람과 똑같음 (최고 속도 · 가속 · 게이지에 이득 없음). 운전은 학습한 신경망이 하고(botbrain.js), 실력은 '손과 기술'의 차이로만 나눔:
   //  lag: 본 것에 늦게 반응함 (1 = 1/15초)   hold: 이만큼에 한 번만 새로 정함 (1 = 1초에 15번)   sloppy: 어림이 어긋나는 정도 (m)
+  //  rest: 드리프트를 하고 나서 다음 드리프트까지 쉬는 시간 (초)   save: 부스터를 묵혔다 쓰는 시간 (초)   care: 굽이 앞에서 미리 브레이크를 밟는 정도 (m/s)
   //  noDrag: 끌기를 못 함   noIb: 순간 부스터를 못 함   noSnake: 곧은 길에서는 드리프트를 안 함   cut: 빠른 지름길로 가는 봇의 비율   start: 출발 부스터 (2 딱 맞춤, 1 조금 어긋남, 0 못 함)
   const BOT = {
     LEVELS: [
-      { name: '쉬움', start: 0, cut: 0, ai: { lag: 4, hold: 3, sloppy: 1.6, noDrag: 1, noIb: 1, noSnake: 1 } },
-      { name: '보통', start: 1, cut: 0.5, ai: { lag: 3, hold: 2, sloppy: 1.2, noDrag: 1, noIb: 1, noSnake: 1 } },
-      { name: '어려움', start: 1, cut: 1, ai: { lag: 3, hold: 2, sloppy: 0.8, noDrag: 1, noIb: 0, noSnake: 1 } },
-      { name: '최강', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.6, noDrag: 1, noIb: 0, noSnake: 1 } },
-      { name: '지옥', start: 2, cut: 1, ai: { lag: 1, hold: 1, sloppy: 0.4, noDrag: 0, noIb: 0, noSnake: 1 } },
-      { name: '신', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.4, noDrag: 0, noIb: 0, noSnake: 0 } },
-      { name: '초월', start: 2, cut: 1, ai: { lag: 1, hold: 1, sloppy: 0.2, noDrag: 0, noIb: 0, noSnake: 0 } },
-      { name: '종말', start: 2, cut: 1, ai: { lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0 } },
+      { name: '쉬움', start: 0, cut: 0, ai: { lag: 3, hold: 2, sloppy: 0.6, rest: 20, save: 99, care: 9, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '보통', start: 0, cut: 0.4, ai: { lag: 3, hold: 2, sloppy: 0.6, rest: 12, save: 30, care: 4, noDrag: 1, noIb: 1, noSnake: 1 } },
+      { name: '어려움', start: 1, cut: 0.7, ai: { lag: 2, hold: 2, sloppy: 0.6, rest: 7, save: 14, care: 1, noDrag: 1, noSnake: 1 } },
+      { name: '최강', start: 1, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 5, save: 8, noSnake: 1 } },
+      { name: '지옥', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 3, save: 4.5, noSnake: 1 } },
+      { name: '신', start: 2, cut: 1, ai: { lag: 2, hold: 1, sloppy: 0.5, rest: 1.8, save: 2.5, noSnake: 1 } },
+      { name: '초월', start: 2, cut: 1, ai: { lag: 1, hold: 1, sloppy: 0.4, rest: 1.2, save: 1.8 } },
+      { name: '종말', start: 2, cut: 1, ai: { } },
     ],
     brain: null, // botbrain.js가 불리면 { agent, drive }를 넣음. 없으면 규칙으로 짠 옛 운전(script)으로 달림
     // slot: 봇 번호 (0부터). 같은 실력이라도 봇마다 가는 길(갈림길 · 섬 사이)이 조금씩 다름

@@ -253,6 +253,7 @@ if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 if (!Kart.PETS[S.pet | 0]) S.pet = 0;
 if (!LEVELS[S.level]) S.level = 1;
+if (S.lapv !== 2) { const T = Track.build(S.track); S.lapv = 2; if (!T.p2p && S.laps < T.laps) S.laps = T.laps; } // 코스마다 기본 바퀴 수가 늘었을 때 한 번: 예전 기본값으로 저장돼 있던 것을 새 기본으로
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
 const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];
@@ -306,7 +307,7 @@ function prep() {
 let lineTimer = 0;
 function lineUp() {
   clearTimeout(lineTimer); if (Track.build(S.track).drill) return;
-  const go = (list) => { lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); if (!list) list = window.Brain.prepare(Track.build(S.track), botSlots(), S.level); const f = list.shift(); if (f) { f(); go(list); } }, 120); }; go(null);
+  const go = (list) => { lineTimer = setTimeout(() => { if (phase !== 'lobby') return; if (game.preparing()) return lineUp(); if (!list) list = window.Brain.prepare(Track.build(S.track), botSlots(), S.level, true); const f = list.shift(); if (f) { f(); go(list); } }, 120); }; go(null);
 }
 // 카트 성능 (종류): 기본 · 코너링 · 가속 · 최고속도 · 몸싸움. 능력치 합은 모두 같고, 하나가 좋으면 다른 게 나쁨 (kart.js TYPES)
 function renderKts() {

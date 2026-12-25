@@ -44,8 +44,9 @@
     let m = 0; T.links.forEach((L, k) => { if (plain(L) && !L.long && (!L.split || slot % 2)) m |= 1 << k; }); return m;
   }
   // 봇들(slots: 봇 번호들, level: 실력)이 갈 길을 미리 계산해 둠 (안 하면 출발할 때 멈칫함). 조금씩 나눠서 하려면 돌려받은 목록을 하나씩 부름
-  function prepare(T, slots, level) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level)), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); }
-    for (const q of [...seen]) for (let b = 0; b < T.links.length; b++) { const m = Math.floor(q / 8), e = (m ^ (1 << b)) * 8 + q % 8; if ((m >> b) & 1 && !seen.has(e)) { seen.add(e); out.push(() => pathOf(T, m ^ (1 << b), q % 8, true)); } } // 입구를 놓쳤을 때 갈아탈 길도
+  // more: 길을 놓치거나 옆 길로 밀렸을 때 갈아탈 길까지 (대기실 · 카운트다운에서 하나씩 해 두면 달리는 중에 멈칫하지 않음)
+  function prepare(T, slots, level, more) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level)), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); }
+    if (more) for (const q of [...seen]) { (T.routes || []).forEach((g, r) => g.list.forEach((_, i) => out.push(() => pathOf(T, Math.floor(q / 8), q % 8, true, [r, i])))); for (let b = 0; b < T.links.length; b++) { const m = Math.floor(q / 8), e = (m ^ (1 << b)) * 8 + q % 8; if ((m >> b) & 1 && !seen.has(e)) { seen.add(e); out.push(() => pathOf(T, m ^ (1 << b), q % 8, true)); } } }
     return out; }
   function makePath(T, mask, iv, quick, lane) {
     // 1) 조각: 본 코스 · 갈림길 · 섬 사이 길 · 웜홀(건너뜀)을 차례로
@@ -296,7 +297,8 @@
     out[o++] = c.ex || 0; out[o++] = c.exOn || 0; out[o++] = c.ex - c.exU >= P.EX_MIN ? 1 : 0;
     out[o++] = A.lag / 3; out[o++] = (A.hold - 1) / 2; out[o++] = A.sloppy; out[o++] = A.noDrag; out[o++] = A.noIb; out[o++] = A.noSnake;
     for (let k = 0; k < 3; k++) { const h = k === 0 ? A.h1 : k === 1 ? A.h2 : A.h3; out[o++] = h % 3 - 1; out[o++] = Math.floor(h / 3) % 2; out[o++] = h >= 6 ? 1 : 0; } // 방금 누른 것들
-    out[o++] = A.rest / 10; out[o++] = c.drift ? 0 : clamp(A.rest - A.tr / 15, 0, 9) / 10; out[o++] = A.save / 10; out[o++] = c.boosters > 0 ? clamp(A.save - A.tb / 15, 0, 9) / 10 : 0; out[o++] = c.exU || 0;
+    out[o++] = Math.min(A.rest, 6.5) / 10; out[o++] = c.drift ? 0 : clamp(A.rest - A.tr / 15, 0, 6.5) / 10; out[o++] = Math.min(A.save, 9) / 10; out[o++] = c.boosters > 0 ? clamp(A.save - A.tb / 15, 0, 9) / 10 : 0; // (배울 때 겪은 만큼까지만)
+    out[o++] = c.exU || 0;
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }

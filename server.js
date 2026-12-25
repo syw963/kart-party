@@ -606,7 +606,7 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
   for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
   // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 봇이 달릴 길 · 아이템 상자 자리
-  for (const f of Brain.prepare(T, list.filter((p) => p.bot).map((p) => p.slot), settings.botLevel)) f();
+  const slots = list.filter((p) => p.bot).map((p) => p.slot); for (const f of Brain.prepare(T, slots, settings.botLevel)) f();
   if (itemRace()) Items.boxes(T);
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
@@ -615,6 +615,7 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   list.forEach(putOn);
   startItems(list);
   phase = 'race';
+  const more = Brain.prepare(T, slots, settings.botLevel, true), at = goAt, step = () => { const f = more.shift(); if (!f || goAt !== at || phase !== 'race') return; f(); setTimeout(step, 30); }; step(); // 봇이 옆 길로 밀렸을 때 갈아탈 길은 카운트다운 동안 하나씩
   console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
