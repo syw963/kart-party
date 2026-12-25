@@ -1672,5 +1672,5 @@
     return res;
   }
 
-  return { P, F, PETS, petOf, leadOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, shove, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
+  return { P, F, leadOf, PETS, petOf, tow, towV, GAP, AUTO, ICE, BOT, TYPES, STEP, applyBars, typeOf, setType, topSpeed, create, keepGauge, comeback, markRoad, mainS, newInput, step, startBoost, wake, spinOut, flagsOf, coast, edgeStep, edgeLook, edgeOff, proxyNew, proxySample, proxyStep, collide, collideCars, shove, autoDrive, trainWait, botPace, tapBoost, wrap, clamp };
 });
