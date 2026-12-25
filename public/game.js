@@ -2528,7 +2528,6 @@ function frame(v) {
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
     if (me.ev & 65536) { exAt = performance.now(); shake = Math.max(shake, 0.16); sfx('exceed'); }
     if (me.ev & (131072 | 262144)) sfx('exready'); // 이제 쓸 수 있음 · 한 개가 다 참
-    if (me.ev & 2) sfx('mini');
     if (me.ev & 4) sfx('gain');
     if (me.ev & 8) { shake = Math.max(shake, 0.3); sfx('land'); }
     if (me.ev & 16) sfx('jump');
