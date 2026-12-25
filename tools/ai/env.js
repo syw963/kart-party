@@ -78,6 +78,7 @@ class Race {
       if (this.at === null) this.at = p.pr[n];
       const a = p.lo[n] + 2, b = p.hi[n] - 2, d = R() < 0.7 ? Math.max(a, Math.min(b, p.d[n] + (R() - 0.5) * 6)) : a < b ? a + (b - a) * R() : (a + b) / 2;
       x = p.x[n] + p.nx[n] * d; z = p.z[n] + p.nz[n] * d; y = p.y[n]; yaw = p.yaw[n] + (R() - 0.5) * (R() < 0.15 ? 1.6 : 0.2); v = R() < 0.15 ? R() * 12 : R() < 0.4 ? 36 + R() * 8 : 18 + R() * 18;
+      if (!ent && R() < (p.cl[n] & 3 ? 0.3 : 0.06)) { v = 0; yaw = p.yaw[n]; const e = (a + b) / 2 + (R() - 0.5) * Math.max(0, b - a) * 0.7; x = p.x[n] + p.nx[n] * e; z = p.z[n] + p.nz[n] * e; } // 떨어졌다가 다시 출발하는 것처럼 선 채로 (벽 없는 길에서 더 자주: 여기서 못 배우면 떨어진 자리에서 또 떨어지기를 되풀이함)
     }
     const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; if (T.layered) c.snap = 0; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
     if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; if (v > 36 && save !== 1) c.boostT = R() * P.BOOST_T; if (save === 1 && !c.boosters && R() < 0.7) c.boosters = 1; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);

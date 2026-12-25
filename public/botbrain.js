@@ -304,7 +304,7 @@
     out[o++] = Math.sin(e); out[o++] = Math.cos(e); out[o++] = clamp((hi + off * m) / 6, -1, 3); out[o++] = clamp((lo - off * m) / 6, -1, 3); out[o++] = Math.exp(-Math.max(0, hi + off * m - 0.8) / 1.5); out[o++] = Math.exp(-Math.max(0, lo - off * m - 0.8) / 1.5);
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = (c.drift || c.dd) && c.sT >= P.SLIDE_T ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, c.boostT) / 2; out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
-    out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2, c.ddT) : 0;
+    out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2.5, c.ddT) : 0;
     out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = c.drift || c.dd ? Math.min(1.5, c.mt) : 0; out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = c.pst * m; // (mt: 드리프트 버튼을 누른 뒤 지난 시간. 0 셋: 예전 톡톡이의 것. 자리만 남김)
     out[o++] = c.air ? 1 : 0; out[o++] = clamp((c.y - c.ly) / 4, -2, 3); out[o++] = clamp(c.vy / 10, -3, 3); out[o++] = Math.max(0, c.slipT); out[o++] = c.slipC; out[o++] = c.icy ? 1 - c.icy : 0; out[o++] = c.ct > 0 ? 1 : 0;
     out[o++] = c.spinT > 0 ? 1 : 0; out[o++] = Math.min(2, Math.max(0, c.banT)); out[o++] = c.ghostT > 0 ? 1 : 0; out[o++] = c.rail ? 1 : 0; out[o++] = T.item ? 1 : 0;

@@ -2,10 +2,11 @@
 //  다른 길로: 마지막으로 바퀴가 닿은 길이 아닌 엉뚱한 길로 감 · 앞으로: 떨어지기 전보다 앞쪽에서 다시 출발함 · 너무 뒤로: 까닭 없이 14m 넘게 뒤로 감 (끊긴 길 · 점프대 앞으로 가는 것은 괜찮음)
 //  또 떨어짐: 다시 출발한 자리에서 봇이 달려 보니 6초 안에 그 언저리에서 또 떨어짐 · 끼임: 벽 · 섬 · 지형지물에 걸친 채 섬 · 높이: 다시 출발한 높이와 길 높이가 다름
 //  건넜는데 되돌아감: 끊긴 곳을 뛰어넘어 건너편 길 위까지 왔다가 떨어졌는데 건너기 전으로 감 · 뒤로 또: 다시 출발해서 브레이크를 잠깐(0.6초) 누르고 있었더니 뒤로 가다 또 떨어짐
-// node tools/fall-check.js [코스id...]   (VERBOSE=1: 어긋난 것마다 한 줄씩. ROOT=폴더: 다른 폴더의 게임으로 — 고치기 전과 견줄 때)
+// node tools/fall-check.js [코스id...]   (VERBOSE=1: 어긋난 것마다 한 줄씩. NET=신경망.js: 다른 신경망으로. ROOT=폴더: 다른 폴더의 게임으로 — 고치기 전과 견줄 때)
 'use strict';
 const path = require('path'), os = require('os'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const root = path.resolve(process.env.ROOT || path.join(__dirname, '..')), Track = require(path.join(root, 'public/track.js')), Kart = require(path.join(root, 'public/kart.js')), P = Kart.P, H = P.H;
+const Brain = require(path.join(root, 'public/botbrain.js')); if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET))); // 다시 출발해서 달려 보는 것은 게임의 봇(신경망)이 함
 const ANG = [-0.9, -0.4, -0.1, 0.1, 0.4, 0.9], VS = [9, 28, 48], LANE = [-0.7, 0, 0.7], o = {}, q = {};
 
 // 바퀴가 닿은 자리의 길들 [{ k, s }] (갈림길 어귀에서는 둘)
@@ -28,7 +29,7 @@ function course(id) {
     const x = c.fx, z = c.fz, y = c.fy, a = Object.assign({}, c), inp = Kart.newInput(); while (a.fallT > 0) { inp.hold = true; Kart.step(a, inp, T); } inp.hold = true; Kart.step(a, inp, T);
     if (Math.abs(a.y - y) > 0.4) r = '높이'; for (let n = 0; n < 30; n++) Kart.step(a, inp, T);
     if (!r && !(T.belts && T.belts.length) && !a.rail && Math.hypot(a.x - x, a.z - z) > 0.15) r = '끼임';
-    for (const level of [1, 4, 7]) { if (r) break; const b = Object.assign({}, a), i2 = Kart.newInput(), op = { lane: 0, level }; for (let t = 0; t < 6; t += H) { i2.go = true; Kart.autoDrive(b, i2, T, op); Kart.step(b, i2, T); if (b.fallT > 0) { if (Math.hypot(b.x - x, b.z - z) < 60) r = '또 떨어짐'; break; } } }
+    for (const level of [1, 4, 7]) { if (r) break; const b = Object.assign({}, a), i2 = Kart.newInput(), op = Kart.BOT.config(0, level).drive; for (let t = 0; t < 6; t += H) { i2.go = true; Kart.autoDrive(b, i2, T, op); Kart.step(b, i2, T); if (b.fallT > 0) { if (Math.hypot(b.x - x, b.z - z) < 60) r = '또 떨어짐'; break; } } }
     if (!r) { const b = Object.assign({}, a), i2 = Kart.newInput(); for (let t = 0; t < 3; t += H) { i2.go = true; i2.brake = t < 0.6; Kart.step(b, i2, T); if (b.fallT > 0 && t < 1.5) { r = '뒤로 또'; break; } } }
     spot.set(key, r); return r;
   }
