@@ -206,8 +206,8 @@
   const PETS = [
     { name: '부엉이', sub: '가', icon: '🦉', color: '#c9a27a', near: 30, far: 250, v: 1.1, acc: 0.1, desc: '1등과 벌어진 만큼 고르게 끌어 줌' },
     { name: '꿀벌', sub: '이', icon: '🐝', color: '#ffd23a', near: 20, far: 90, v: 0.8, acc: 0.1, desc: '조금만 뒤처져도 바로 끌어 줌. 2 · 3등 다툼에 좋음' },
-    { name: '고래', sub: '가', icon: '🐳', color: '#6cc4ff', near: 110, far: 420, v: 1.7, acc: 0.1, desc: '많이 뒤처졌을 때 가장 세게 끌어 줌' },
-    { name: '아기 용', sub: '이', icon: '🐲', color: '#7ee08a', near: 30, far: 250, v: 0.8, acc: 1, desc: '견인 중에 느려져도 금방 다시 빨라짐' },
+    { name: '고래', sub: '가', icon: '🐳', color: '#6cc4ff', near: 110, far: 420, v: 1.8, acc: 0.1, desc: '많이 뒤처졌을 때 가장 세게 끌어 줌' },
+    { name: '아기 용', sub: '이', icon: '🐲', color: '#7ee08a', near: 30, far: 250, v: 0.8, acc: 0.35, desc: '견인 중에 느려져도 금방 다시 빨라짐' },
   ];
   const petOf = (n) => PETS[n | 0] || PETS[0];
   // 1등과 gap(m)만큼 벌어졌을 때 펫 n과 함께 받는 견인: 최고 속도에 더할 m/s. (0 이하 = 1등이거나 견인을 끔)
