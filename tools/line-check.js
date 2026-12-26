@@ -4,6 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), Track = require('../public/track.js'), LV = require('../public/lineview.js');
 const DIR = process.argv[2] && process.argv[2] !== 'text' ? process.argv[2] : '', TEXT = process.argv[2] === 'text';
+const LATE = 3; // 드리프트를 누르면 차 머리가 먼저 돌고 가는 길은 0.5초쯤(화살표 셋) 늦게 휨. 그만큼 뒤의 길과 견줌 (주행을 바꿔서 여기가 틀리면 먼저 이 늦음이 달라졌는지 볼 것)
 let bad = 0; const ok = (name, c, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + name + (c || x == null ? '' : ' — ' + (typeof x === 'string' ? x : JSON.stringify(x)))); };
 
 // ---------- 라인 파일 ----------
@@ -19,7 +20,7 @@ for (const x of Track.list()) {
     if ((!over && !(L.y[i] - g > -1.5)) || L.y[i] - g > 40 || !near(x1, z1, air ? 45 : 1.5)) out++; // (공중에서는 넉넉히: 봇은 점프대에서 벽을 넘어 다음 길에 내려앉기도 함)
     if (!i || L.cut[i]) continue;
     const dx = x1 - L.x[i - 1], dz = z1 - L.z[i - 1], d = Math.hypot(dx, dz); if (d > 16) far.push(x.id + ' ' + i + '번 ' + d.toFixed(0) + 'm');
-    if (i > 1 && !L.cut[i - 1] && L.dir[i - 1]) { const ax = L.x[i - 1] - L.x[i - 2], az = L.z[i - 1] - L.z[i - 2]; turn += Math.atan2(az * dx - ax * dz, ax * dx + az * dz) * (L.dir[i - 1] === 1 ? 1 : -1); } // (+x가 왼쪽: 왼쪽 드리프트에서는 왼쪽으로 돌아야 함)
+    const j = i - 1 - LATE; if (j > 0 && L.dir[j] && ![...Array(LATE + 1)].some((_, k) => L.cut[j + k])) { const ax = L.x[i - 1] - L.x[i - 2], az = L.z[i - 1] - L.z[i - 2]; turn += Math.atan2(az * dx - ax * dz, ax * dx + az * dz) * (L.dir[j] === 1 ? 1 : -1); } // (+x가 왼쪽: 왼쪽 드리프트에서는 왼쪽으로 돌아야 함)
     for (const b of T.bananas || []) { const u = Math.max(0, Math.min(1, ((b.x - x1 + dx) * dx + (b.z - z1 + dz) * dz) / (d * d || 1))), e = Math.hypot(x1 - dx + dx * u - b.x, z1 - dz + dz * u - b.z); if (e < 1.8 && Math.abs(L.y[i] - b.y) < 1.5) ban.push(x.id + ' ' + i + '번 ' + e.toFixed(1) + 'm'); }
   }
   if (out > 1) off.push(x.id + ' ' + out + '/' + L.n); if (!(turn > 3)) side.push(x.id + ' ' + turn.toFixed(1)); if (marks < 5 || !L.kind.some((k) => k === 1) || !L.kind.some((k) => k === 2)) side.push(x.id + ' 표시 ' + marks);
