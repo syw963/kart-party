@@ -34,7 +34,7 @@ const CSS = `
 #game.item .bItem2 svg { grid-area: 1 / 1; width: 68%; height: 68%; margin: auto; }
 #game.item:not(.edit) .bItem2.none { opacity: .45; }
 #game .rear.alarm { border-color: #ff3d3c; box-shadow: 0 0 16px 3px rgba(255,61,60,.9); }
-#game .rear.alarm span { font-size: 14px; background: #ff3d3c; padding: 3px 10px; border-radius: 999px; text-shadow: none; left: 5px; top: 5px; }
+#game .rear.alarm span { font-size: 13px; background: #ff3d3c; padding: 2px 9px; border-radius: 999px; text-shadow: none; left: 4px; top: 4px; }
 `;
 
 function make(K) {
@@ -85,7 +85,7 @@ function make(K) {
     on = !!use; root.classList.toggle('item', on);
     boxes = on ? Items.boxes(K.T()) : []; gone = boxes.map(() => 0); // gone[i]: 이때(서버 시각)까지 사라져 있음
     drops = []; rockets.clear(); slots = []; seq = 0; evTm = -Infinity; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
-    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · V 익시드 · ↓ 브레이크 · R 복귀' : keysText);
+    setText(els.keys, on ? keysText.replace(/Space[^·]*· ↑[^·]*·/, 'Space\u00a0아이템 · C\u00a0둘째\u00a0아이템 ·') : keysText);
     if (!on) for (const m of [giftM, dropM, rockM, bubM, boomM]) show(m, 0);
     aimS.visible = false;
   }
@@ -155,12 +155,14 @@ function make(K) {
     return best;
   }
   const guardAt = () => (threat && !(shUntil > K.now()) ? slots.findIndex((q) => q.k === 'shield' && q.at <= K.now()) : -1); // 지금 누르면 막을 수 있는 방패 칸
+  // 아이템전에는 작은 순간 부스터 버튼(불꽃)이 없고, 차가 펴진 뒤 0.45초 동안 큰 버튼이 대신함. 스피드전의 누를 수 있는 시간(P.IB_WIN)이 길어져도 여기는 그대로: 길면 아이템을 쓰려던 누름을 삼킴
+  const instOn = () => { const me = K.me(); return !!me && me.ibT > Math.max(0, Kart.P.IB_WIN - 0.45); };
   // 버튼을 누름. n: 0 큰 버튼, 1 왼쪽 위 작은 버튼(둘째 칸)
   function press(n) {
     const me = K.me(), inp = K.inp, t = K.now(); if (!on || !me || !inp.go || K.finished()) return;
     const g = n ? -1 : guardAt(); if (g >= 0) { use(g); return; } // 로켓이 오는 중이면 방패부터
-    if (!n && me.ibT > 0 && !me.air) { inp.boost = true; return; } // 차가 펴지는 순간: 순간 부스터 (아이템은 그대로)
-    const q = slots[n]; if (!q) { if (!n) inp.boost = true; return; } // (빈 칸: '조금 일찍' 같은 순간 부스터 안내만)
+    if (!n && instOn() && !me.air) { inp.boost = true; return; } // 차가 펴지는 순간: 순간 부스터 (아이템은 그대로)
+    const q = slots[n]; if (!q) { if (!n) inp.boost = true; return; } // (빈 칸: 순간 부스터를 일찍 눌렀다는 안내만)
     if (q.at > t) return; // 아직 뭐가 나올지 도는 중
     use(n);
   }
@@ -240,7 +242,7 @@ function make(K) {
   }
   // 중계 화면(메인 화면의 cast.js): 소식을 차례로 받지 않고, 보고 있는 시각의 상자 · 바나나 · 로켓을 통째로 받음
   function set(s) { gone = s.gone; drops = s.drops; rockets = s.rockets; }
-  return { start, events, world, press, step, frame, map, set, boom, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
+  return { start, events, world, press, instOn, step, frame, map, set, boom, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
 }
 window.ItemView = { CSS, make, ICON };
 })();

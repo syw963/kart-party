@@ -14,7 +14,7 @@ function drive(id, kt, wild, seed = 8) {
   let stuck = { x: c.x, z: c.z, n: 0 }, mad = 0, mb = Attack.NONE;
   for (let n = 0; n < 120 * 60 * 12; n++) {
     inp.go = true; const w = T.now, z = T.t0, g = T.banGone; T.now = Attack.GO + n * Attack.MS; T.t0 = Attack.GO; T.banGone = R.ban; Kart.autoDrive(c, inp, T, o); T.now = w; T.t0 = z; T.banGone = g;
-    let b = (Math.abs(inp.steer) < 0.3 ? 1 : Math.sign(inp.steer) + 1) | (inp.drift ? B.DRIFT : 0) | (inp.brake || inp.hold ? B.BRAKE : 0) | (inp.boost ? B.BOOST : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.exceed = false;
+    let b = (Math.abs(inp.steer) < 0.3 ? 1 : Math.sign(inp.steer) + 1) | (inp.drift ? B.DRIFT : 0) | (inp.brake || inp.hold ? B.BRAKE : 0) | (inp.boost ? B.BOOST | (wild ? B.STOCK : 0) : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.exceed = false;
     if (n === 0) b |= B.LEVEL * 2;
     if (wild) { if (mad > 0) { mad--; if (n % 20 === 0) mb = Math.floor(rnd() * 3) | (rnd() < 0.4 ? B.DRIFT : 0) | (rnd() < 0.2 ? B.BRAKE : 0); b = mb; } else if (rnd() < 1 / 1800) mad = 180; if (seed % 2 && c.air && rnd() < 1 / 60 && Attack.canReset(R)) b |= B.RESET; } // (뛰는 중의 복귀도)
     if (Math.hypot(c.x - stuck.x, c.z - stuck.z) > 4 || inp.hold || c.flatT > 0 || c.fallT > 0) stuck = { x: c.x, z: c.z, n }; else if (n - stuck.n > 360 && Attack.canReset(R)) { b |= B.RESET; stuck.n = n; }
@@ -64,7 +64,8 @@ for (const id of ids) {
     if (!v.ok) { console.log(line); fail(`${id}: 진짜 기록인데 '${v.why}' ${JSON.stringify(v)}`); continue; }
     // 계산이 바뀐 뒤: 적어 둔 자리만으로 이은 길
     const v2 = Attack.verify(T, run, false); if (!v2.ok) fail(`${id}: 적어 둔 길만으로는 '${v2.why}' ${JSON.stringify(v2)}`);
-    const a = Attack.follow(T, run, true), b = Attack.follow(T, run, false); let far = 0, sum = 0, n = 0; while (a.step() && b.step()) { const d = Math.hypot(a.R.c.x - b.R.c.x, a.R.c.z - b.R.c.z); if (d < 3) { sum += d; n++; if (d > far) far = d; } }
+    const a = Attack.follow(T, run, true), b = Attack.follow(T, run, false); let far = 0, sum = 0, n = 0, ia = 0, ib = 0, wrong = 0; while (a.step() && b.step()) { if (a.inst) ia++; if (b.inst) ib++; if (a.inst !== b.inst) wrong++; const d = Math.hypot(a.R.c.x - b.R.c.x, a.R.c.z - b.R.c.z); if (d < 3) { sum += d; n++; if (d > far) far = d; } }
+    line += ` · 순간 부스터 ${ia}번 (적어 둔 자리만으로 ${ib}번)`; if (wrong > 1 + ia * 0.1) fail(`${id}: 화면에 켤 순간 부스터 버튼이 다름 ${ia} · ${ib} · 어긋난 것 ${wrong}`);
     if (a.loose) fail(`${id}: 다시 달리다 어긋남 ${a.off}`);
     line += ` · 이은 길 평균 ${(sum / n * 100).toFixed(1)}cm 최대 ${far.toFixed(2)}m`;
     if (wild) continue;

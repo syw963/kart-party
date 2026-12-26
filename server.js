@@ -299,7 +299,7 @@ function onRecord(p, ms) {
 
 // 버튼 크기 · 위치: 계정마다, 기기(폰 종류 + 화면 크기로 만든 이름)마다 따로 기억해 둠. { v: 배치, at: 저장한 때, ct: 바꾼 때(그 폰의 시계) }
 // 로그인 안 하고 들어와도 돌아오게 '기기 + 닉네임'으로도 data/layouts.json에 기억함 (이 컴퓨터의 주소가 바뀌면 폰 브라우저에 저장한 것도 로그인도 안 보이므로). by: 바꾼 계정
-const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed'], LAYOUT_DEVICES = 8;
+const LAYOUT_KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed', 'bInst'], LAYOUT_DEVICES = 8;
 const devOk = (d) => typeof d === 'string' && /^[a-z0-9]{4,24}$/.test(d);
 function cleanLayout(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;

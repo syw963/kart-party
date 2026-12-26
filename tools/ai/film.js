@@ -4,7 +4,7 @@
 //   NET=신경망 파일     PAR=2  한꺼번에 찍는 수     CRF=25  화질 (작을수록 좋고 큼)
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), B = require('../browser.js'), FPS = 30;
-const HIDE = '#quit,#game .perf,#game .keys,#game .bReset,#game .bFull,#game .rear{display:none!important}#game.pc .btn{opacity:1!important}#game .bBoost.on{background:rgba(63,208,255,.75)!important}#game .bExceed.on{background:rgba(255,94,219,.7)!important}';
+const HIDE = '#quit,#game .perf,#game .keys,#game .bReset,#game .bFull,#game .rear{display:none!important}#game.pc .btn{opacity:1!important}#game .bBoost.on{background:rgba(63,208,255,.75)!important}#game .bInst.on{background:rgba(63,208,255,.9)!important}#game .bExceed.on{background:rgba(255,94,219,.7)!important}';
 async function film(J, dir, net, chk) {
   const page = await B.open({ w: 800, h: 450, dsf: 1.6 }), out = path.join(dir, J.n + '.mp4'); await page.addStyleTag({ content: HIDE });
   await page.evaluate(([J, net]) => { // 종말 봇이 이 길로 혼자 달리게
@@ -20,8 +20,8 @@ async function film(J, dir, net, chk) {
     const lit = {}; // 부스터 · 익시드는 한순간만 누르므로 0.26초 동안 켜 둠
     window.__light = () => {
       const d = G.debug(), m = d.me, I = d.inp || {}, t = window.__vt(); if (!m) return null;
-      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0)) || (m.ibs > 0 && !(lit.i0 > 0))) lit.b = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.3) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
-      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }; for (const n in k) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', k[n]); }
+      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if (m.ibs > 0 && !(lit.i0 > 0)) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.3) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
+      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t || lit.i > t, exceed: lit.e > t }, on = Object.assign({}, k, { boost: lit.b > t, inst: lit.i > t }); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', on[n]); } // (화면은 누른 버튼을, 적는 것(k)은 부스터 한 줄로)
       return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2)] };
     };
   }, chk && chk.look);
