@@ -1723,7 +1723,7 @@
     cutOf(slot, level) { return (slot * 0.618 + 0.3) % 1 < (BOT.LEVELS[level] || BOT.LEVELS[1]).cut; }, // 지름길로 가는 봇인지
     config(slot, level, rnd) { // rnd: 봇의 어림이 어긋나는 난수 (시험 도구가 같은 판을 다시 달리게 할 때)
       const b = BOT.LEVELS[level] || BOT.LEVELS[1], cut = BOT.cutOf(slot, level);
-      return { start: b.start, drive: { cut, fork: slot % 2, ai: BOT.brain ? BOT.brain.agent(Object.assign({ slot, cut }, rnd ? { rnd } : null, b.ai)) : null } };
+      return { start: b.start, drive: { cut, fork: slot % 2, ai: BOT.brain ? BOT.brain.agent(Object.assign({ slot, cut, level }, rnd ? { rnd } : null, b.ai)) : null } };
     },
   };
 

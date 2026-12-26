@@ -28,7 +28,7 @@
     for (let i = 0; i < R.N; i++) t += R.ds / Math.max(3, v[i]);
     return t;
   }
-  let table = null; // 코스마다 빠른 갈림길 (신경망 파일에 같이 들어 있음)
+  let table = null, byLevel = null; // 코스마다 빠른 갈림길 (신경망 파일에 같이 들어 있음). byLevel: 실력마다 빠른 길이 다른 코스 { 코스: { 실력: 갈림길 비트 } }
   const usable = (L) => !L.dead && !(L.parent >= 0); // 끼워 넣을 수 있는 갈림길 (자동 이동 레일 · 뛰어넘는 지름길도)
   const plain = (L) => usable(L) && !L.rail && !L.nobot; // 재 보지 않은 새 코스에서도 그냥 가도 되는 갈림길
   // quick: 달리는 중에 급히 필요한 길 (밀려서 다른 길로 들어섬). 줄을 덜 다듬어서 화면이 멈칫하지 않게. lane: 섬을 고른 쪽과 다르게 지날 때 [T.routes 번호, 그 안의 길 번호]
@@ -38,14 +38,15 @@
     return p;
   }
   // 봇이 갈 길 고르기. cut: 빠른 길로 가는 봇인지. 재 본 코스는 신경망 파일에 적힌 가장 빠른 길(비슷하게 빠른 길이 여럿이면 봇마다 나눠서), 새 코스는 멀리 돌지 않는 지름길 모두(길이가 같은 갈림길은 절반씩)
-  function choose(T, slot, cut) {
+  function choose(T, slot, cut, level) {
     if (!cut) { let m = 0; T.links.forEach((L, k) => { if (plain(L) && L.split && slot % 2) m |= 1 << k; }); return m; }
+    const lv = byLevel && byLevel[T.id]; if (lv && lv[level] !== undefined) return lv[level];
     const t = table && table[T.id]; if (t && t.length) return t[slot % t.length];
     let m = 0; T.links.forEach((L, k) => { if (plain(L) && !L.long && (!L.split || slot % 2)) m |= 1 << k; }); return m;
   }
   // 봇들(slots: 봇 번호들, level: 실력)이 갈 길을 미리 계산해 둠 (안 하면 출발할 때 멈칫함). 조금씩 나눠서 하려면 돌려받은 목록을 하나씩 부름
   // more: 길을 놓치거나 옆 길로 밀렸을 때 갈아탈 길까지 (대기실 · 카운트다운에서 하나씩 해 두면 달리는 중에 멈칫하지 않음)
-  function prepare(T, slots, level, more) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level)), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); }
+  function prepare(T, slots, level, more) { const out = [], seen = new Set(); for (const k of slots) { const m = choose(T, k, Kart.BOT.cutOf(k, level), level), iv = T.routes && T.routes.length ? k % 3 : 0, q = m * 8 + iv; if (seen.has(q)) continue; seen.add(q); out.push(() => pathOf(T, m, iv)); }
     if (more) for (const q of [...seen]) { (T.routes || []).forEach((g, r) => g.list.forEach((_, i) => out.push(() => pathOf(T, Math.floor(q / 8), q % 8, true, [r, i])))); for (let b = 0; b < T.links.length; b++) { const m = Math.floor(q / 8), e = (m ^ (1 << b)) * 8 + q % 8; if ((m >> b) & 1 && !seen.has(e)) { seen.add(e); out.push(() => pathOf(T, m ^ (1 << b), q % 8, true)); } } }
     return out; }
   function makePath(T, mask, iv, quick, lane) {
@@ -176,7 +177,7 @@
   }
 
   // ---------- 봇 하나의 상태 ----------
-  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, risk: 건널목에서 무리하는 비율(1 = 스스로 어림), rnd: 난수 }
+  // o: { slot: 봇 번호 · cut: 빠른 길로 갈지 (갈 길을 스스로 고름) · level: 봇의 실력(실력마다 빠른 길이 다른 코스에서 씀), 또는 mask: 갈 지름길들 · iv: 섬 사이 길, lag: 반응이 늦는 정도(번), hold: 몇 번에 한 번만 새로 정하는지(1 ~ 3), sloppy: 어림이 어긋나는 정도(m), noDrag · noIb · noSnake: 못 쓰는 기술, rest: 드리프트를 하고 나서 쉬는 시간(초), save: 찬 부스터를 묵혀 두는 시간(초), care: 굽이 앞에서 브레이크로 줄이는 정도, risk: 건널목에서 무리하는 비율(1 = 스스로 어림), rnd: 난수 }
   function agent(o) {
     return Object.assign({ mask: 0, want: 0, iv: 0, lag: 0, hold: 1, sloppy: 0, noDrag: 0, noIb: 0, noSnake: 0, rest: 0, save: 0, care: 0, risk: 1, temp: 0, mir: 1, rnd: Math.random,
       P: null, i: 0, a: 0, d: 0, wait: 0, tick: 0, tr: 1e9, tb: 0, slo: 0, tt: 0, back: 0, rec: 0, b0: 0, jam: 0, q: [], pv: 1, nz: 0, lane: null, last: 1, h1: 1, h2: 1, h3: 1, is: 0, id: false, ib: false, ovr: false, T: null }, o, { want: (o && o.mask) || 0, wait: o && o.slot >= 0 ? o.slot % HOLD : 0 }); // (wait: 봇마다 생각하는 때를 엇갈리게. 한꺼번에 하면 그 화면만 늦어짐)
@@ -202,7 +203,7 @@
   // 차가 지금 길의 어디에 있는지. 밀려나거나 떨어졌다 돌아와서 고른 길 밖에 있으면, 실제로 있는 길에 맞춰 길을 바꿈 (다시 만나는 곳을 지나면 원래대로)
   function follow(A, c, T) {
     let p = A.P; const y = c.air ? c.ly : c.y;
-    if (A.T !== T) { A.T = T; A.P = p = null; if (A.slot >= 0) { A.want = choose(T, A.slot, A.cut); A.iv = A.slot % 3; } A.want = A.mask = pathOf(T, A.want, A.iv).mask; }
+    if (A.T !== T) { A.T = T; A.P = p = null; if (A.slot >= 0) { A.want = choose(T, A.slot, A.cut, A.level); A.iv = A.slot % 3; } A.want = A.mask = pathOf(T, A.want, A.iv).mask; }
     if (p) {
       const far = seek(A, p, c.x, c.z, y, A.i, 6, 10); edge(A, p);
       const M = c.hang > 1 ? 8 : 1.5; // (길 가장자리에 걸쳐 바퀴가 뜬 동안에는 조금 더 벗어나도 아직 이 길: 옆의 다른 길로 옮겨 치면 앞길이 통째로 딴 길로 보임)
@@ -402,7 +403,7 @@
     const bytes = (t) => { if (typeof Buffer !== 'undefined') return new Int8Array(Buffer.from(t, 'base64')); const q = atob(t), r = new Int8Array(q.length); for (let i = 0; i < r.length; i++) r[i] = q.charCodeAt(i); return r; };
     return { x: new Float32Array(d.L[0].n), mean: Float32Array.from(d.mean), inv: Float32Array.from(d.inv), L: d.L.map((l) => { const q = bytes(l.w), w = new Float32Array(q.length); for (let i = 0; i < l.n; i++) for (let k = 0; k < l.m; k++) w[i * l.m + k] = q[i * l.m + k] * l.s[i]; return { n: l.n, m: l.m, w, b: Float32Array.from(l.b), out: new Float32Array(l.m) }; }) };
   }
-  function setNet(d) { if (d && d.cut) table = d.cut; return (net = d && unpack(d)); }
+  function setNet(d) { if (d && d.cut) { table = d.cut; byLevel = d.cutLevel || null; } return (net = d && unpack(d)); }
   function forward(W, x, o) {
     let a = W.x; const n0 = a.length, mean = W.mean, inv = W.inv; for (let i = 0; i < n0; i++) { const v = (x[o + i] - mean[i]) * inv[i]; a[i] = v > 6 ? 6 : v < -6 ? -6 : v; }
     for (let q = 0; q < W.L.length; q++) {

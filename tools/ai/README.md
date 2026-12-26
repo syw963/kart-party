@@ -11,10 +11,11 @@
 | `night.sh` | 오래 학습하기: 멈추면 멈춘 곳부터 다시 시작하고, 저장본을 5분마다 다른 폴더에도 남김 |
 | `export.py` | 학습한 것 → `public/botnet.js` |
 | `links.js` | 코스마다 어느 지름길이 빠른지 달려 보고 `links.json`에 적음 |
+| `links-level.js` | 봇의 실력마다 빠른 길이 다른 코스를 찾아 `links-level.json`에 적음 (지름길 안에서는 드리프트로 게이지를 못 모아서, 센 봇은 본길이 빠르고 느린 봇은 지름길이 빠른 곳이 있음) |
 | `audit.js` | 갈림길마다 들어간 비율과, 제대로 들어간 바퀴가 그 구간에서 본길보다 몇 초 빠른지 (못 들어가거나 들어가도 손해인 곳 찾기) |
 | `search.js` | 한 코스를 차 수백 대로 조금씩 다르게 달려 보며 앞선 차만 이어 가서, 지금 봇보다 얼마나 더 빨리 달릴 수 있는지 봄 (이것이 봇보다 1~3%만 빠르면 봇이 거의 다 배운 것) |
 | `eval.js` | 완주 시간 · 벽 · 추락을 재서 견줌 |
-| `laps.js` | 가장 센 봇의 완주 기록이 1분 30초가 넘으려면 코스마다 몇 바퀴여야 하는지 잼(기본 바퀴 수를 정할 때) |
+| `laps.js` | 가장 센 봇의 완주 기록이 80초가 넘으려면 코스마다 몇 바퀴여야 하는지 잼(기본 바퀴 수를 정할 때) |
 | `balance.js` | 배운 봇으로 카트 5종(`karts` · `pack`)과 기술(`skills`)의 균형을 잼. `SET`으로 숫자를 잠깐 바꿔 볼 수 있음 |
 | `book.js` · `film.js` | 카트 기술집(`public/book/`)을 지금 봇으로 다시 만듦: 기술마다 몇 초 빨라지는지 · 코스 공략 · 영상 |
 
@@ -27,6 +28,7 @@ pip install jax optax numpy
 python3 tools/ai/train.py /tmp/run1 --init tools/ai/model.npz --steps 20e6 --lr 1.5e-4   # 이어서 약 10분
 python3 tools/ai/export.py /tmp/run1/last.npz                                            # public/botnet.js로
 node tools/ai/links.js && python3 tools/ai/export.py /tmp/run1/last.npz                  # 지름길 다시 재서 같이 담기
+node tools/ai/links-level.js && python3 tools/ai/export.py /tmp/run1/last.npz            # 실력마다 빠른 길이 다른 코스 (40분쯤. 기본 바퀴 수로 달리므로 바퀴 수를 바꿨으면 다시)
 DRV=lv1,lv4,lv7 EACH=1 node tools/ai/eval.js                                             # 난이도마다 완주 시간
 node tools/ai/laps.js                                                                    # 기본 바퀴 수가 모자란 코스(▲) 찾기
 node tools/ai/book.js /tmp/book                                                          # 기술집의 초 · 공략 · 영상을 새 봇으로 (15분쯤, ffmpeg 필요)
