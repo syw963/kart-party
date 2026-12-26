@@ -121,7 +121,7 @@ class Race {
       for (const q of cars) {
         const c = q.c; c.inf = this.inf; const h0 = c.hit; Kart.step(c, q.inp, T);
         if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * (q.A.rest >= 5 && q.A.noSnake ? REW.weak : 1) * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
-        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; q.fell = 1; if (!q.at) stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2) stat.mini++; if (c.ev & 65536) stat.ex++;
+        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; q.fell = 1; if (!q.at) stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2097152) stat.rev++; if (c.ev & 65536) stat.ex++;
         c.ev = 0;
       }
       if (this.bump && s % 2 === 1) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { Kart.collideCars(cars[a].c, cars[b].c, hit); if (hit.hit) { const j = Math.min(12, Math.hypot(hit.jx, hit.jz)); cars[a].r -= REW.bump * j; cars[b].r -= REW.bump * j; stat.bump++; } }
@@ -169,7 +169,7 @@ class Fleet {
     const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt); if (this.opt.course) { const only = this.opt.course.split(','); this.opt.ids = only; this.opt.w = only.map(() => 1); } if (this.opt.focus) this.opt.spots = new Spots(this.opt.ids, this.opt.w, this.opt.spot, this.opt.skip); if (this.opt.re) this.opt.again = new Again(this.opt.ids);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
-  clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'mini', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }
+  clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'rev', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }
   observe(obs) { let k = 0; for (const r of this.races) { r.observe(obs, k); k += r.n; } }
   step(act, obs, rew, cut, use) { let k = 0; for (const r of this.races) { r.step(act, k, rew, cut, use, this.stat); r.observe(obs, k); k += r.n; } }
 }

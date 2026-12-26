@@ -135,7 +135,7 @@ try:
                 p.stdin.write(b't'); l = b''
                 while not l.endswith(b'\n'): l += p.stdout.read(4096)
                 for k, v in json.loads(l).items(): S[k] = S.get(k, 0) + v
-            h = S['n'] / 15 / 60; rec = dict(steps=steps, min=round((time.time() - t0) / 60, 1), spd=round(S['dist'] / S['n'] * 15, 2), **{k: round(S[k] / h, 2) for k in ('wall', 'fall', 'stuck', 'miss', 'flat', 'ban', 'bump', 'gain', 'ib', 'drag', 'mini', 'ex')}, r=round(float(R.mean()), 4), vl=round(float(aux[0]), 3), H=round(float(aux[1]), 3), kl=round(float(aux[2]), 4), lr=round(lr, 6), ent=round(ent, 5), sps=int(steps / (time.time() - t0)), roll=round(tr / 10, 2), learn=round(tl / 10, 2), gm=round(gm, 5)); tr = tl = 0.0
+            h = S['n'] / 15 / 60; rec = dict(steps=steps, min=round((time.time() - t0) / 60, 1), spd=round(S['dist'] / S['n'] * 15, 2), **{k: round(S[k] / h, 2) for k in ('wall', 'fall', 'stuck', 'miss', 'flat', 'ban', 'bump', 'gain', 'ib', 'drag', 'rev', 'ex')}, r=round(float(R.mean()), 4), vl=round(float(aux[0]), 3), H=round(float(aux[1]), 3), kl=round(float(aux[2]), 4), lr=round(lr, 6), ent=round(ent, 5), sps=int(steps / (time.time() - t0)), roll=round(tr / 10, 2), learn=round(tl / 10, 2), gm=round(gm, 5)); tr = tl = 0.0
             log.write(json.dumps(rec) + '\n'); log.flush(); print(json.dumps(rec), flush=True)
         if a.early and it <= a.early: save(f'{a.out}/e{steps}.npz', steps) # 배우는 모습을 보여 줄 때: 처음 몇 번을 다 남김
         if it % 50 == 0: save(a.out + '/last.npz', steps)

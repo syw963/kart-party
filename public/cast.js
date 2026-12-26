@@ -446,8 +446,15 @@ function* highlights() { // (yield = 쉬는 자리: 결과가 뜨는 순간 폰�
   for (const q of got) { const pre = q.kind === 'finish' ? 2600 : q.kind === 'pass' ? 2700 : 2000, post = q.kind === 'finish' ? (q.b != null ? Math.min(1500, q.gap) + 700 : 900) : q.kind === 'fall' ? 1300 : 1500; q.t0 = Math.max(0, q.key - pre); q.t1 = Math.min(rec.end, q.key + post); }
   return got.sort((a, b) => a.key - b.key).map((q) => Object.assign(q, { won: q.key >= won - 1 }));
 }
+const here = (id) => id == null || stage.others.has(id);
 class Reel {
-  constructor() { this.list = null; this.find = highlights(); this.i = -1; this.t = rec.end; this.loop = 0; this.left = 2600; this.shot = null; this.stop = false; const r = api.snap().results || []; this.win = (r.find((q) => stage.others.has(q.id)) || {}).id; this.cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700); this.lastType = ''; }
+  constructor() { this.list = null; this.find = highlights(); this.i = -1; this.t = rec.end; this.loop = 0; this.left = 2600; this.shot = null; this.stop = false; this.pick(); this.cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 700); this.lastType = ''; }
+  pick() { this.win = ((api.snap().results || []).find((q) => stage.others.has(q.id)) || {}).id; } // 아직 있는 차 가운데 가장 앞 등수
+  // 다시 보기 도중에 나간 사람의 차는 없어짐: 그 차가 나오는 장면을 빼고, 보고 있던 장면이면 처음(이긴 차)부터
+  lost() {
+    const ok = (q) => here(q.a) && here(q.b), list = this.list || []; if (here(this.win) && list.every(ok)) return;
+    this.pick(); this.i = -1; this.t = rec.end; this.left = 1500; this.shot = null; if (this.list) { this.list = list.filter(ok); this.it = null; this.job = this.list.filter((q) => q.shot).length; } // (카메라를 정해 둔 장면은 그대로 씀)
+  }
   // 고른 장면을 어느 카메라로 볼지: 후보마다 그 장면을 미리 한 번 돌려 보고(그리지는 않음) 차가 잘 보이는 비율로 고름
   *plan(q) {
     const T = T_(), pa = car(q.a).p, tries = [], at = (t, id) => { const o = car(id); pose(rec.cars.get(id), t, o.p); if (!T.hasRoll || !T.wp[o.p.hi]) { o.rolled = null; o.kart.group.position.set(o.p.dx, o.p.y, o.p.dz); } };
@@ -476,6 +483,7 @@ class Reel {
     this.lastType = best.s.type;
   }
   update(ms) { // 이번 화면에 보여 줄 시각을 정함. 돌려주는 것: 흐른 경기 시간(초)
+    this.lost();
     if (!this.list) { const until = performance.now() + 4; let r; do r = this.find.next(); while (!r.done && performance.now() < until); if (r.done) { this.list = r.value; this.job = 0; } return ms / 1000; }
     for (const until = performance.now() + 3; this.job < this.list.length;) { if (!this.it) this.it = this.plan(this.list[this.job]); if (this.it.next().done) { this.it = null; this.job++; } if (performance.now() >= until) break; } // (한 화면에 3ms씩)
     this.left -= ms; let rate = 1; const q = this.list[this.i];
@@ -486,7 +494,7 @@ class Reel {
     this.shot = null; wipe(); if (this.i < 0) { this.t = rec.end; this.left = 2600; } else { const c = this.list[this.i]; this.t = c.t0; this.left = 1e9; } return 0;
   }
   aim(cam, dt, t) {
-    const q = this.list && this.list[this.i], first = !this.shot;
+    this.lost(); const q = this.list && this.list[this.i], first = !this.shot;
     if (first) { this.shot = q ? { ...q.shot, at: q.t0 } : { type: this.win != null ? 'orbit' : 'grid', a: this.win, b: null, side: 1, at: t }; ui.rep.textContent = q ? '다시 보기 ' + (this.i + 1) + ' / ' + this.list.length : ''; ui.last.classList.remove('on'); if (q) caption(q.title, q.kind === 'pass' || q.b == null ? q.a : q.a, q.b, q.kind === 'finish' && q.gap < 1500 ? (q.gap / 1000).toFixed(2) + '초 차' : ''); else if (this.win != null) caption('우승', this.win); }
     if (q && !first && this.shot.type !== 'chase' && !CAM[this.shot.type].ok(this.shot, t) && this.shot.type !== 'spot' && this.shot.type !== 'finish') { this.shot = { type: 'chase', a: q.a, b: q.b, at: t }; aimShot(this.shot, cam, dt, true, t); return; }
     if (q && q.kind === 'finish' && q.b != null && this.shot.a === q.a && t > q.key + 200) { this.shot.a = q.b; this.shot.b = null; } // 먼저 들어온 차가 지나가면 다음 차로
