@@ -38,8 +38,8 @@ const CSS = `
 `;
 
 function make(K) {
-  const { THREE, merge, mat4, scene, root, els, others } = K, Items = window.Items, Kart = window.Kart, Track = window.Track, F = Kart.F;
-  const MAX_BOX = 48, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
+  const { THREE, merge, mat4, scene, root, els, others, BANANA } = K, Items = window.Items, Kart = window.Kart, Track = window.Track, F = Kart.F;
+  const Z = Kart.P.SIZE, MAX_BOX = 48, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
   const NAME = Items.KINDS, KINDS = Object.keys(NAME), mix = (a, b, k) => a + (b - a) * k;
   let on = false, boxes = [], gone = [], drops = [], rockets = new Map(), slots = [], seq = 0, shUntil = 0, safeUntil = 0, pend = false, aim = null, threat = null, beepAt = 0, shown = '', autoAt = 0, booms = [];
 
@@ -202,19 +202,19 @@ function make(K) {
     }
     // 상자: 둥둥 떠서 돎. 다시 생길 때는 작게 시작해서 커짐
     let n = 0; const cx = cam.position.x, cz = cam.position.z, A = giftM.instanceMatrix.array; // (매 화면 수십 개라 행렬을 바로 적음: 위로 돌고 고르게 커지기만 하므로 자리는 여덟뿐)
-    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; const o = n++ * 16, s = 1.08 * Math.min(1, 0.2 - g / 300), w = b.yaw + t * 0.0011 + i * 0.4, c = Math.cos(w) * s, d = Math.sin(w) * s; A[o] = A[o + 10] = c; A[o + 2] = -d; A[o + 8] = d; A[o + 5] = s; A[o + 12] = b.x; A[o + 13] = b.y + 1.45 + Math.sin(t * 0.003 + i) * 0.12; A[o + 14] = b.z; A[o + 15] = 1; }
+    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; const o = n++ * 16, s = 0.62 * Math.min(1, 0.2 - g / 300), w = b.yaw + t * 0.0011 + i * 0.4, c = Math.cos(w) * s, d = Math.sin(w) * s; A[o] = A[o + 10] = c; A[o + 2] = -d; A[o + 8] = d; A[o + 5] = s; A[o + 12] = b.x; A[o + 13] = b.y + 0.78 + Math.sin(t * 0.003 + i) * 0.07; A[o + 14] = b.z; A[o + 15] = 1; }
     show(giftM, n);
-    n = 0; for (const q of drops) if (n < dropM.instanceMatrix.count) put(dropM, n++, q.x, q.y + 0.03, q.z, q.id * 1.3, 2.1 * Math.min(1, 0.3 + (t - q.a) / 200)); show(dropM, n);
+    n = 0; for (const q of drops) if (n < dropM.instanceMatrix.count) put(dropM, n++, q.x, q.y + 0.03, q.z, q.id * 1.3, BANANA * Math.min(1, 0.3 + (t - q.a) / 200)); show(dropM, n);
     // 로켓: 받은 자리 · 속도로 지금 자리를 이어 계산하고, 튀지 않게 부드럽게 따라감
     n = 0; const f = 1 - Math.exp(-dt * 22);
-    for (const r of rockets.values()) { if (n >= 8) break; const a = Math.min(0.12, Math.max(0, (now - r.t) / 1000)); r.dx = mix(r.dx + r.vx * dt, r.x + r.vx * a, f); r.dy = mix(r.dy + r.vy * dt, r.y + r.vy * a, f); r.dz = mix(r.dz + r.vz * dt, r.z + r.vz * a, f); if (Math.hypot(r.dx - r.x, r.dz - r.z) > 14) { r.dx = r.x; r.dy = r.y; r.dz = r.z; } put(rockM, n++, r.dx, r.dy + 0.15, r.dz, r.yaw, 1.15); }
+    for (const r of rockets.values()) { if (n >= 8) break; const a = Math.min(0.12, Math.max(0, (now - r.t) / 1000)); r.dx = mix(r.dx + r.vx * dt, r.x + r.vx * a, f); r.dy = mix(r.dy + r.vy * dt, r.y + r.vy * a, f); r.dz = mix(r.dz + r.vz * dt, r.z + r.vz * a, f); if (Math.hypot(r.dx - r.x, r.dz - r.z) > 14) { r.dx = r.x; r.dy = r.y; r.dz = r.z; } put(rockM, n++, r.dx, r.dy - 0.25, r.dz, r.yaw, 0.65); }
     show(rockM, n);
     n = 0; const pulse = 1 + 0.05 * Math.sin(t * 0.02); // 방패
-    if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75, me.z, 0, pulse);
-    for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75, o.p.dz, 0, pulse);
+    if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75 * Z, me.z, 0, pulse * Z);
+    for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75 * Z, o.p.dz, 0, pulse * Z);
     show(bubM, n);
-    n = 0; if (booms.length) booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0.6 : 0.8), q.z, t * 0.01, (q.small ? 1.1 : 2.6) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
-    aimS.visible = !!aim; if (aim) { aimS.position.set(aim.o.p.dx, aim.o.p.y + 0.7, aim.o.p.dz); const s = 0.17 + 0.012 * Math.sin(t * 0.012); aimS.scale.set(s, s, 1); }
+    n = 0; if (booms.length) booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0 : 0.4), q.z, t * 0.01, (q.small ? 0.7 : 1.5) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
+    aimS.visible = !!aim; if (aim) { aimS.position.set(aim.o.p.dx, aim.o.p.y + 0.8 * Z, aim.o.p.dz); const s = 0.17 + 0.012 * Math.sin(t * 0.012); aimS.scale.set(s, s, 1); }
     hud(t, now, live);
   }
   function hud(t, now, live) {
