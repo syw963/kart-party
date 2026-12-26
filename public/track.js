@@ -3289,7 +3289,7 @@
 
   // 출발 위치: 출발선 뒤에 두 줄로 섬 (k번째)
   function grid(T, k) {
-    return posAt(T, T.len - 9 - Math.floor(k / 2) * 7 - (k % 2) * 3.5, (k % 2 ? -1 : 1) * 3.6);
+    return posAt(T, T.len - 9 - Math.floor(k / 2) * 4 - (k % 2) * 2, (k % 2 ? -1 : 1) * 2.4); // (차 폭이 0.65m가 되면서 줄도 좁힘: 예전에는 7 · 3.5 · 3.6)
   }
 
   // 바퀴 수 세기. ps = { lap, next }: lap은 출발선을 지난 횟수 - 1 (출발 전 -1), next는 다음에 들어가야 할 구간.
