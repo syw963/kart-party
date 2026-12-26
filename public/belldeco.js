@@ -21,6 +21,7 @@
   Object.assign(FLOORS, {
     bflag: { w: 19, l: 19, draw(c, n) { flags(c, n, 601, 5, 4, ['#8f8a73', '#86816b', '#98927a', '#7f7b66', '#8c8c77'], '#3d3a2c', 6); } },          // 성 위 · 탑의 바깥 길: 큼직한 올리브빛 돌판
     bledge: { w: 11, l: 16, draw(c, n) { const m = n / 11; flags(c, n, 607, 7, 3, ['#9b957d', '#918b74', '#a59f86'], '#474231', 4); for (const sg of [-1, 1]) for (let k = 0; k < 16; k++) { c.fillStyle = k % 2 ? '#f2c230' : '#23252c'; c.fillRect(n / 2 + sg * 4.55 * m - 0.3 * m, k * n / 16, 0.6 * m, n / 16); } } }, // 난간 지름길: 양 끝에 노랑 · 검정 띠
+    bledgew: { w: 11, l: 16, draw(c, n) { flags(c, n, 607, 7, 3, ['#9b957d', '#918b74', '#a59f86'], '#474231', 4); } }, // 난간 지름길의 넓은 곳: 띠 없이
     bhall: { w: 19, l: 22, draw(c, n) { // 탑 안쪽: 어두운 잿빛 큰 돌판 + 바깥쪽으로 층진 돌띠
       const rnd = seeded(613), m = n / 19; blocks(c, n, rnd, 3, 5, ['#4f524e', '#474a47', '#575a55', '#434643'], '#272a29', 5, 0.5); for (let i = 0; i < 12; i++) { const x = rnd() * n, y = rnd() * n * 0.7; poly(c, [[x, y], [x + 120, y + 20], [x + 96, y + 140], [x - 16, y + 110]], rnd() < 0.5 ? 'rgba(18,20,20,.16)' : 'rgba(160,166,150,.08)'); }
       for (const sg of [-1, 1]) for (let k = 0; k < 4; k++) { const x = n / 2 + sg * (5.55 + k * 1.05) * m, g = c.createLinearGradient(x - 0.5 * m, 0, x + 0.5 * m, 0), q = ['#3a3e3c', '#767c76']; g.addColorStop(0, q[sg > 0 ? 1 : 0]); g.addColorStop(0.55, '#5b605c'); g.addColorStop(1, q[sg > 0 ? 0 : 1]); c.fillStyle = g; c.fillRect(x - 0.5 * m, 0, m, n); bandV(c, n, x + sg * 0.52 * m, 0.08 * m, '#1f2221'); } specks(c, n, rnd, 700, 3, 0.1, 0.06);
