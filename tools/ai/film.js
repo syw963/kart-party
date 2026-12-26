@@ -20,7 +20,7 @@ async function film(J, dir, net, chk) {
     const lit = {}; // 부스터 · 익시드는 한순간만 누르므로 0.26초 동안 켜 둠
     window.__light = () => {
       const d = G.debug(), m = d.me, I = d.inp || {}, t = window.__vt(); if (!m) return null;
-      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if (m.ibs > 0 && !(lit.i0 > 0)) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.3) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
+      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if ((m.ibs || 0) > (lit.i0 || 0) + 0.3) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.05) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
       const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }, inst = lit.i > t, on = Object.assign({ inst }, k); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', on[n]); }
       return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2), +inst] };
     };
