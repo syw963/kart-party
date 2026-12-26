@@ -161,8 +161,9 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   }
   const pub = (g, i) => ({ id: i + 2, name: g.tag || g.name, color: g.color, skin: g.skin, pet: null, bot: true, ghost: true, connected: true, racing: true, lap: 0, best: null, fin: null, place: null });
   const meOf = () => (film ? { id: 1, name: film.name, color: COLORS[3], skin: film.skin | 0 } : { id: 1, name: '나', color: COLORS[0], skin: S.skin | 0 });
-  const snap = () => ({ t: 'state', phase, track: id, trackName: T.name, p2p: T.p2p, drill: false, laps, settings: { bump: false, inf: false, ban: true, tow: false, basic: false, item: false }, goAt: GO, endAt: 0, now: Math.round(A.now()), players: [Object.assign({ pet: S.pet | 0, bot: false, connected: true, racing: true, lap: -1, best: null, fin: null, place: null }, meOf())].concat(ghosts.map(pub)), results: [], mine: { kt: film ? film.run.kt : S.kt | 0 } });
-  const api = { snap, me: meOf, grid: () => { const g = Track.grid(T, 0); return { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: 0, kt: film ? film.run.kt : S.kt | 0, pet: S.pet | 0, item: 0 }; }, send() {}, lite: () => !!S.lite, attack: A };
+  const petNow = () => (S.tow === false ? null : S.pet | 0); // 내 차 옆의 펫 (타임어택에는 견인이 없어서 모습만. 견인 펫을 꺼 두었으면 안 나옴)
+  const snap = () => ({ t: 'state', phase, track: id, trackName: T.name, p2p: T.p2p, drill: false, laps, settings: { bump: false, inf: false, ban: true, tow: false, ex: true, basic: false, item: false }, goAt: GO, endAt: 0, now: Math.round(A.now()), players: [Object.assign({ pet: petNow(), bot: false, connected: true, racing: true, lap: -1, best: null, fin: null, place: null }, meOf())].concat(ghosts.map(pub)), results: [], mine: { kt: film ? film.run.kt : S.kt | 0 } });
+  const api = { snap, me: meOf, grid: () => { const g = Track.grid(T, 0); return { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: 0, kt: film ? film.run.kt : S.kt | 0, pet: petNow(), item: 0 }; }, send() {}, lite: () => !!S.lite, attack: A };
 
   // 출발. o.film: 1위 영상으로 볼 기록, o.quick: 바로 다시 달리기(짧게 셈)
   let busy = 0, pend = ''; // pend: 상대 기록이나 영상을 받느라 기다리는 코스

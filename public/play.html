@@ -46,6 +46,7 @@
   #pets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   #pets button { width: auto; min-width: 0; padding: 7px 2px; font-size: 13px; white-space: nowrap; letter-spacing: -.03em; }
   #pets button i { display: block; font-style: normal; font-size: 24px; line-height: 1.25; }
+  #pets.off { opacity: .4; }
   #petnote { margin-top: 5px; font-size: 12px; color: #a9adbd; word-break: keep-all; }
   #ktdesc, #petdesc { margin-top: 8px; font-size: 13px; font-weight: 700; color: #e4e6ee; word-break: keep-all; }
   #ktnote { margin-top: 6px; font-size: 12px; color: #ffd23a; }
@@ -112,7 +113,7 @@
       차가 많이 누웠을 때 <b>두 손을 다 떼면</b> 누운 채 쭉 미끄러져요(<b>끌기</b>). <b>반대쪽 방향키</b>를 누르면 차가 틀어진 채로 바로 풀려요<br>
       곧은 길에서 좌우로 드리프트하는 것은 <b>부스터가 켜져 있을 때만</b> 게이지가 잘 차요<br>
       많이 누운 드리프트를 <b>반대쪽 방향키</b>로 끊으면 드리프트 버튼 옆의 <b>작은 불꽃</b>이 파랗게 켜져요. 그때 눌러요: <b>순간 부스터</b> (부스터 개수는 그대로. 아이템전은 큰 버튼이 <b>순간!</b>으로 반짝일 때)<br>
-      달리는 동안 <b>익시드</b> 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요)<br>
+      <span id="exhelp">달리는 동안 <b>익시드</b> 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요)<br></span>
       급한 굽이는 드리프트 중 <b>브레이크</b>를 같이 누르면 더 작게 돌아요<br>
       출발 신호 <b>GO</b>에 맞춰 부스터를 누르면 <b>출발 부스터</b><br>
       벽에 끼면 <b>복귀</b> · 폰은 가로로 드는 게 편해요
@@ -425,8 +426,8 @@ window.__fs = (function () {
       box.appendChild(b);
     });
     for (var i = 0; i < box.children.length; i++) { var on = i === cur; box.children[i].style.borderColor = on ? Q.color : ''; box.children[i].style.color = on ? Q.color : ''; }
-    $('petdesc').textContent = Q.name + ': ' + Q.desc;
-    $('petnote').textContent = off ? '메인 화면에서 견인을 꺼 둬서 지금은 모습만 달라요' : '1등과 벌어지면 걸리는 ‘견인’ 때만 힘을 내요' + (snap && snap.phase !== 'lobby' ? '. 지금 바꾸면 다음 판부터 적용돼요' : '');
+    box.classList.toggle('off', off); $('petdesc').textContent = Q.name + ': ' + Q.desc;
+    $('petnote').textContent = off ? '메인 화면에서 견인 펫을 꺼 둬서 지금은 안 나와요 (고른 펫은 기억해 둬요)' : '1등과 벌어지면 걸리는 ‘견인’ 때만 힘을 내요' + (snap && snap.phase !== 'lobby' ? '. 지금 바꾸면 다음 판부터 적용돼요' : '');
   }
   function ktTag(kt) { return kt == null ? '' : Kart.TYPES[kt] ? Kart.TYPES[kt].name : ''; } // 내 기록 옆에 붙이는 카트 이름 (예전 기록은 모름 → 빈칸)
   function renderAcct() {
@@ -462,8 +463,9 @@ window.__fs = (function () {
     $('lite').disabled = !!snap.settings.lite; $('lite').textContent = '그래픽: ' + (snap.settings.lite ? '가볍게 (메인 화면에서 켬)' : myLite() ? '가볍게' : '보통');
     $('waittitle').textContent = snap.phase === 'race' ? '경기 중이에요' : '곧 시작해요';
     var veto = !!snap.settings.veto && snap.phase !== 'race', rndOn = veto || (snap.settings.random && snap.phase !== 'race'), drill = snap.drill && !rndOn; // 맵 밴 · 코스 랜덤: 시작하면 정해짐
+    $('exhelp').hidden = !snap.settings.ex && !drill; // 메인 화면에서 익시드를 껐으면 설명도 치움
     $('cands').hidden = $('candnote').hidden = !veto; if (veto) candGrid.update(snap, me.id);
-    $('info').textContent = (veto ? '맵 밴 · 후보 10개' : rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.drill ? '순위 없이 기술 연습' : snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + (snap.settings.tow || drill ? '' : ' · 견인 끔') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item && !drill) $('info').textContent = '아이템전 · ' + $('info').textContent;
+    $('info').textContent = (veto ? '맵 밴 · 후보 10개' : rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.drill ? '순위 없이 기술 연습' : snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + (snap.settings.tow || drill ? '' : ' · 견인 펫 끔') + (snap.settings.ex || drill ? '' : ' · 익시드 끔') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item && !drill) $('info').textContent = '아이템전 · ' + $('info').textContent;
     // 이 코스의 기록: 1등 기록과 내 최고 기록 (선에서 선까지 한 바퀴 시간, 편도 코스는 출발선에서 결승선까지)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0], myInfo = snap.mine || {}; // mine: 서버가 이 폰에만 보내는 내 카트 종류 · 내 기록의 카트 (다른 사람 것은 안 옴)
     $('recinfo').style.display = rndOn || snap.drill ? 'none' : '';

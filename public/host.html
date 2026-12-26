@@ -22,10 +22,10 @@
   #url { font-size: calc(1.7 * var(--u)); font-weight: 800; }
   .hint { color: #a9adbd; font-size: calc(1.2 * var(--u)); }
   .right { flex: 1; display: flex; flex-direction: column; gap: 2vh; justify-content: safe center; min-width: 0; min-height: 0; }
-  .mid { display: flex; flex-direction: column; gap: 2vh; min-height: 0; overflow-y: auto; } /* 창이 아주 낮으면 이 칸만 스크롤 (시작 버튼은 늘 보임) */
+  .mid { display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; overflow-y: auto; } /* 창이 아주 낮으면 이 칸만 스크롤 (시작 버튼은 늘 보임) */
   .left, .mid { scrollbar-width: thin; scrollbar-color: #3a3e4d transparent; }
   .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--u); }
-  .slot { height: 8.6vh; border-radius: calc(1.2 * var(--u)); background: #1d1f29; display: flex; align-items: center; gap: calc(.8 * var(--u)); padding: 0 var(--u); font-weight: 800; font-size: calc(1.5 * var(--u)); color: #555a6b; position: relative; min-width: 0; }
+  .slot { height: 7.2vh; border-radius: calc(1.2 * var(--u)); background: #1d1f29; display: flex; align-items: center; gap: calc(.8 * var(--u)); padding: 0 var(--u); font-weight: 800; font-size: calc(1.5 * var(--u)); color: #555a6b; position: relative; min-width: 0; }
   .slot.on { color: #fff; background: #262936; }
   .slot.off { opacity: .45; }
   .slot i { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; flex: none; background: #3a3e4d; }
@@ -34,9 +34,10 @@
   .slot .rdy { margin-left: auto; flex: none; padding: .3vh calc(.6 * var(--u)); border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: calc(.95 * var(--u)); font-weight: 900; } /* 준비를 누른 사람 */
   .slot button { position: absolute; right: calc(.5 * var(--u)); top: calc(.5 * var(--u)); width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; background: #3a3e4d; font-size: calc(.9 * var(--u)); display: none; }
   .slot.on:hover button { display: block; }
-  .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.4vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: 1vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
+  .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.2vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: .8vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
   .card h3 { margin: 0; font-size: calc(1.2 * var(--u)); color: #a9adbd; width: calc(5.6 * var(--u)); flex: none; }
   .card h3.in { width: auto; margin-left: calc(2 * var(--u)); } /* 줄 가운데에 오는 이름 (차끼리 충돌 등) */
+  .pair { display: flex; align-items: center; gap: calc(1.2 * var(--u)); } /* 이름과 단추가 다른 줄로 갈라지지 않게 */
   .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
   .opt:disabled { opacity: .6; cursor: default; }
@@ -49,8 +50,8 @@
   #pickbox { flex: 1; min-width: 0; height: calc(100% - 5vh); } /* (아래쪽은 전체화면 · 음악 · 대기실로 버튼 자리) */
   #pickback { position: absolute; z-index: 5; right: 1vw; bottom: 1vh; padding: .7vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.9); color: #c9ccd8; font-weight: 800; font-size: 1vw; }
   /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
-  #tracks { display: flex; gap: calc(.55 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
-  #tracks .opt { padding: .75vh calc(.9 * var(--u)); font-size: calc(1.05 * var(--u)); }
+  #tracks { display: flex; gap: calc(.45 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
+  #tracks .opt { padding: .55vh calc(.85 * var(--u)); font-size: calc(1.05 * var(--u)); }
   .step { display: flex; align-items: center; gap: calc(.8 * var(--u)); font-weight: 900; font-size: calc(1.6 * var(--u)); }
   .step button { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: #262936; font-size: calc(1.6 * var(--u)); font-weight: 900; }
   .note { color: #a9adbd; font-size: calc(1.05 * var(--u)); word-break: keep-all; }
@@ -134,11 +135,12 @@
         <div id="onecourse"><div id="tracks"></div><div style="flex:none;width:calc(12.4 * var(--u));text-align:center"><canvas id="prev" style="width:calc(12.4 * var(--u));height:calc(7 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div></div></div>
       <div class="card"><h3>경기 방식</h3><button class="opt" id="mspeed" title="드리프트로 부스터를 모아서 달려요">스피드전</button><button class="opt" id="mitem" title="선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 티어 점수와 코스 기록은 안 바뀌어요">아이템전</button>
         <h3 class="in" style="margin-left:calc(.7 * var(--u))">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
-        <h3 class="in" style="margin-left:0">견인</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
+        <i style="flex-basis:100%;height:0"></i><h3>견인 펫</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
+        <h3 class="in">익시드</h3><button class="opt" id="exceed" title="달리면 저절로 차는 버튼이에요. 누르면 잠깐 더 빨라져요. 기술 연습장에서는 늘 켜져 있어요">켬</button><span class="note">끄면 모든 폰과 봇에서 한 번에 빠져요</span>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
-        <span id="infwrap" style="display:contents"><h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button></span>
-        <h3 class="in">기본 카트만</h3><button class="opt" id="basic">끔</button>
-        <span id="banwrap" style="display:contents"><h3 class="in">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
+        <span id="infwrap" class="pair"><h3 class="in" style="margin-left:calc(1.2 * var(--u))">무한 부스터</h3><button class="opt" id="inf">끔</button></span>
+        <h3 class="in" style="margin-left:calc(1.2 * var(--u))">기본 카트만</h3><button class="opt" id="basic">끔</button>
+        <span id="banwrap" class="pair"><h3 class="in" style="margin-left:calc(1.2 * var(--u))">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3 title="봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요">봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
         <h3 class="in">봇 실력</h3><button class="opt" id="botlv">보통</button>
         <h3 class="in" title="폰이 버벅이면 켜세요. 모든 폰의 먼 배경과 자잘한 장식을 줄여요">가벼운 그래픽</h3><button class="opt" id="lite">끔</button></div>
@@ -270,14 +272,15 @@
     });
     $('laps').textContent = rnd ? '코스 기본' : snap.drill ? '계속' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || !!snap.drill || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
-    $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'contents'; // (무한 부스터는 스피드전에서만)
-    $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫은 모습만
+    $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'flex'; // (무한 부스터는 스피드전에서만)
+    $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫도 안 나옴
+    $('exceed').textContent = snap.settings.ex ? '켬' : '끔'; $('exceed').classList.toggle('sel', !!snap.settings.ex);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
     $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
     $('basic').textContent = (snap.settings.basic ? '켬' : '끔') + (snap.basicLock ? ' (서버 설정)' : ''); $('basic').classList.toggle('sel', !!snap.settings.basic); $('basic').disabled = !!snap.basicLock; // 켜면 폰에서 고른 카트 종류와 상관없이 모두 기본 카트
     $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
     $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
-    $('banwrap').style.display = snap.hasBan || rnd ? 'contents' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
+    $('banwrap').style.display = snap.hasBan || rnd ? 'flex' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
     $('bots').textContent = snap.settings.bots; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
     renderStart();
 
@@ -323,6 +326,7 @@
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
   $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
   $('tow').onclick = function () { if (snap) send({ t: 'set', k: 'tow', v: !snap.settings.tow }); };
+  $('exceed').onclick = function () { if (snap) send({ t: 'set', k: 'ex', v: !snap.settings.ex }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
   $('mspeed').onclick = function () { send({ t: 'set', k: 'item', v: false }); };
   $('mitem').onclick = function () { send({ t: 'set', k: 'item', v: true }); };
