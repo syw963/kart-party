@@ -13,8 +13,8 @@ function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B7
 // 상과 벌 (한 번 정할 때마다). 가장 큰 것은 언제나 '앞으로 나아간 거리'이고, 나머지는 보기 흉한 운전을 막는 작은 벌
 const REW = {
   move: 0.02,     // 길을 따라 나아간 1m마다
-  wall: 0.012,    // 벽 · 지형지물에 박은 세기(m/s)마다
-  weak: 4,        // 쉬운 봇(rest 5초 이상)은 벽 벌을 이만큼 곱함: 조금 느려도 벽에 덜 박게
+  wall: 0.024,    // 벽 · 지형지물에 박은 세기(m/s)마다 (게임에서 벽에 스쳐 잃는 속도가 작아서, 벽에 기대 달리는 버릇이 이득이 되지 않게)
+  weak: 2.5,      // 쉬운 봇(rest 5초 이상)은 벽 벌을 이만큼 곱함: 조금 느려도 벽에 덜 박게
   fall: 0.5,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
   flat: 1.2,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
@@ -48,6 +48,8 @@ class Again {
     this.ids = []; this.c = {};
     for (const id of ids) { const T = Track.build(id), L = [], ms = [0, ...T.links.map((l, k) => (Brain.usable(l) ? Brain.pathOf(T, 1 << k, 0).mask : 0)).filter((m) => m)];
       for (const m of ms) { const p = Brain.pathOf(T, m, 0); for (let n = 4; n < p.N - 14; n += 3) { let cl = 0, no = 0; for (let e = -3; e < 14; e++) { const q = n + e; if (p.cl[q] & 3) cl = 1; if ((p.gj[q] && e >= 0) || q === p.brk) no = 1; } const k = p.lk[n], s = p.pr[n]; if (!cl || no || (m && k < 0) || (T.p2p && s > T.fin - 80) || (k >= 0 && (T.links[k].gate || T.links[k].rail || T.links[k].nobot)) || [...(T.belts || []), ...(T.warp ? [T.warp] : [])].some((b) => k < 0 && s > b.s0 - 5 && s < b.s1 + 5)) continue; L.push({ m, n, r: 0.3 }); } } // r: 여기서 출발하면 떨어지는 비율
+      // 끊긴 길 앞에서 다시 출발하는 자리도 (위에서는 끊긴 곳이 가까우면 뺌): 선 채로 달려가 뛰어넘고 내려앉는 것까지
+      for (const m of ms) { const p = Brain.pathOf(T, m, 0); [T, ...T.links].forEach((C, i) => { const k = i - 1; if ((m === 0) !== (k < 0) || (k >= 0 && (C.gate || C.rail || C.nobot))) return; for (const g of C.gaps || []) { const to = k < 0 ? g.back : C.sA + pmod(C.sB - C.sA, T.len) * g.back / C.len; let n = -1, e = 3; for (let q = 0; q < p.N; q++) if (p.lk[q] === k) { const w = p.pr[q] - to, u = Math.abs(w - T.len * Math.round(w / T.len)); if (u < e) { e = u; n = q; } } if (n >= 0) L.push({ m, n, r: 0.3 }); } }); }
       if (L.length) { this.ids.push(id); this.c[id] = L; } }
   }
   course(R) { const w = this.ids.map((id) => this.c[id].reduce((a, q) => a + q.r + 0.02, 0)); let v = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return this.ids[i]; return this.ids[0]; }

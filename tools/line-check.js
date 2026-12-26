@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), Track = require('../public/track.js'), LV = require('../public/lineview.js');
 const DIR = process.argv[2] && process.argv[2] !== 'text' ? process.argv[2] : '', TEXT = process.argv[2] === 'text';
-const LATE = 3; // 드리프트를 누르면 차 머리가 먼저 돌고 가는 길은 0.5초쯤(화살표 셋) 늦게 휨. 그만큼 뒤의 길과 견줌 (주행을 바꿔서 여기가 틀리면 먼저 이 늦음이 달라졌는지 볼 것)
+const LATE = 4; // 드리프트를 누르면 차 머리가 먼저 돌고 가는 길은 0.6초쯤(화살표 넷) 늦게 휨. 그만큼 뒤의 길과 견줌 (주행을 바꿔서 여기가 틀리면 먼저 이 늦음이 달라졌는지 볼 것)
 let bad = 0; const ok = (name, c, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + name + (c || x == null ? '' : ' — ' + (typeof x === 'string' ? x : JSON.stringify(x)))); };
 
 // ---------- 라인 파일 ----------
@@ -12,7 +12,7 @@ const book = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/lines.js
 for (const x of Track.list()) {
   if (x.drill) continue; const q = book[x.id]; if (!q) { none.push(x.id); continue; }
   const T = Track.build(x.id); if (q.k !== LV.sign(T, Track.DEFS[x.id])) { old.push(x.id); continue; }
-  const L = LV.unpack(q.d); let out = 0, turn = 0, marks = 0; if (L.n !== q.n) off.push(x.id + ' 개수');
+  const L = LV.unpack(q.d); let out = 0, turn = 0, all = 0, marks = 0; if (L.n !== q.n) off.push(x.id + ' 개수');
   const near = (a, z, w) => Math.abs(o.d) < Track.halfAt(T, o) + w || Track.linkAt(T, a, z, {}, w) >= 0 || Track.plazaAt(T, a, z) >= 0 || (T.areas.length > 0 && Track.areaAt(T, a, z) >= 0);
   for (let i = 0; i < L.n; i++) {
     const x1 = L.x[i], z1 = L.z[i], g = Track.groundAt(T, x1, z1, null, o, L.y[i]), over = g - L.y[i] > Track.LAYER, air = over || L.y[i] - g > 0.5; if (L.mark[i]) marks++;
@@ -20,10 +20,10 @@ for (const x of Track.list()) {
     if ((!over && !(L.y[i] - g > -1.5)) || L.y[i] - g > 40 || !near(x1, z1, air ? 45 : 1.5)) out++; // (공중에서는 넉넉히: 봇은 점프대에서 벽을 넘어 다음 길에 내려앉기도 함)
     if (!i || L.cut[i]) continue;
     const dx = x1 - L.x[i - 1], dz = z1 - L.z[i - 1], d = Math.hypot(dx, dz); if (d > 16) far.push(x.id + ' ' + i + '번 ' + d.toFixed(0) + 'm');
-    const j = i - 1 - LATE; if (j > 0 && L.dir[j] && ![...Array(LATE + 1)].some((_, k) => L.cut[j + k])) { const ax = L.x[i - 1] - L.x[i - 2], az = L.z[i - 1] - L.z[i - 2]; turn += Math.atan2(az * dx - ax * dz, ax * dx + az * dz) * (L.dir[j] === 1 ? 1 : -1); } // (+x가 왼쪽: 왼쪽 드리프트에서는 왼쪽으로 돌아야 함)
+    const j = i - 1 - LATE; if (j > 0 && L.dir[j] && ![...Array(LATE + 1)].some((_, k) => L.cut[j + k])) { const ax = L.x[i - 1] - L.x[i - 2], az = L.z[i - 1] - L.z[i - 2]; const w = Math.atan2(az * dx - ax * dz, ax * dx + az * dz) * (L.dir[j] === 1 ? 1 : -1); turn += w; all += Math.abs(w); } // (+x가 왼쪽: 왼쪽 드리프트에서는 왼쪽으로 돌아야 함)
     for (const b of T.bananas || []) { const u = Math.max(0, Math.min(1, ((b.x - x1 + dx) * dx + (b.z - z1 + dz) * dz) / (d * d || 1))), e = Math.hypot(x1 - dx + dx * u - b.x, z1 - dz + dz * u - b.z); if (e < 1.8 && Math.abs(L.y[i] - b.y) < 1.5) ban.push(x.id + ' ' + i + '번 ' + e.toFixed(1) + 'm'); }
   }
-  if (out > 1) off.push(x.id + ' ' + out + '/' + L.n); if (!(turn > 3)) side.push(x.id + ' ' + turn.toFixed(1)); if (marks < 5 || !L.kind.some((k) => k === 1) || !L.kind.some((k) => k === 2)) side.push(x.id + ' 표시 ' + marks);
+  if (out > 1) off.push(x.id + ' ' + out + '/' + L.n); if (!(turn > 1 && turn > all * 0.4)) side.push(x.id + ' ' + turn.toFixed(1) + '/' + all.toFixed(1)); /* 짧게 끊는 드리프트라 휜 각의 몫으로 봄 (맞으면 0.55 넘음, 좌우가 바뀌면 음수) */ if (marks < 5 || !L.kind.some((k) => k === 1) || !L.kind.some((k) => k === 2)) side.push(x.id + ' 표시 ' + marks);
   const e = L.n - 1, end = T.p2p ? (() => { Track.groundAt(T, L.x[e], L.z[e], null, o, L.y[e]); return Math.abs(o.s - T.fin); })() : Math.hypot(L.x[0] - L.x[e], L.z[0] - L.z[e]); if (end > 25) far.push(x.id + (T.p2p ? ' 결승까지 ' : ' 출발선 ') + end.toFixed(0) + 'm');
 }
 ok('모든 코스에 라인이 있음', !none.length, none.join(' ')); ok('라인을 뽑은 뒤로 코스가 그대로임', !old.length, '다시 뽑기: node tools/ai/lines.js ' + old.join(' '));

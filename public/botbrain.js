@@ -243,7 +243,7 @@
   // ---------- 보는 것 ----------
   const LOOK = [2, 5, 9, 14, 20, 27, 35, 44, 54, 66, 80, 96, 115, 140], NL = LOOK.length, FLAG = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12], NF = FLAG.length, NC = 4, NH = 4;
   const FAR = [170, 205, 245, 290, 340]; // 더 먼 앞길: 부스터를 지금 쓸지 아낄지는 그것이 끝날 때쯤(2.8초, 120m 뒤)의 길이 정함
-  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16 + 6 + NH * 2 + 8;
+  const NOLD = NL * 5 + NF * 4 + NC * 6 + NH * 6 + 8 + 4 + 4 + 84, NOBS = NOLD + FAR.length * 6 + 5 + 6 + 25 + 16 + 6 + NH * 2 + 8 + 3;
   const TRV = [0, 1, 2, 3, 4, 5, 0, 6, 0, 7, 0, 8, 0, 0], trv = new Float32Array(16); // TRV: LOOK 가운데 가는 방향에서도 볼 것 (5 · 9 · 14 · 20 · 27 · 44 · 66 · 96m)
   const cz = new Float64Array(NC * 7), hz = new Float64Array(NH * 7);
   function insert(B, n, w, key, a, b, c, d, e, f) { // 가까운 것 n개만 (w칸짜리 줄, 첫 칸 = 거리)
@@ -343,6 +343,8 @@
     for (let k = 0; k < NH; k++) { const q = k * 7, on = hz[q] < 1e8, f = hz[q + 1], l = hz[q + 2]; out[o++] = on ? clamp((l * fc - f * fs) * m / 5, -3, 3) : 0; out[o++] = on ? clamp((f * fc + l * fs) / 20, -1, 3) : 0; } // 길 위의 것을 가는 방향에서 본 옆 · 앞
     // 반대로 끊기: 지금 쪽으로 가장 많이 누웠던 각과 끊으면 순간 부스터가 될 만큼인지, 넘기기 바로 앞의 그것, 일자를 지나면 역방향 게이지를 받는 중, 순간 부스터가 켜지기까지, 부스터가 꺼진 지, 발판 뒤에 저절로 나갈 순간 부스터 (kart.js cutOff · REV_*)
     out[o++] = c.qk; out[o++] = c.qk >= P.CUT_PK ? 1 : 0; out[o++] = c.cp; out[o++] = c.cp >= P.CUT_PK ? 1 : 0; out[o++] = c.rv; out[o++] = Math.max(0, c.ibD) * 3; out[o++] = Math.min(1, c.nb); out[o++] = c.aqW;
+    // 드리프트 버튼을 이어서 누른 시간과, 그 때문에 지금 속도를 얼마나 잃는지 (0.33초까지는 거의 안 잃고 0.55초부터 다 잃음: kart.js HOLD_*)
+    out[o++] = Math.min(1.2, c.ht); { const h = clamp((c.ht - P.HOLD_T0) / (P.HOLD_T1 - P.HOLD_T0), 0, 1); out[o++] = h * h * (3 - 2 * h); } out[o++] = c.dh ? 1 : 0;
     used = o - start; while (o < start + NOBS) out[o++] = 0; // (남는 칸은 0: 나중에 볼 것을 더해도 지금의 신경망을 이어서 가르칠 수 있게)
     return o;
   }
