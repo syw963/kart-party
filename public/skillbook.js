@@ -1,5 +1,5 @@
 // 카트 기술집: 봇이 찾아낸 기술(영상 · 누르는 버튼 · 따라 하는 차례)과 코스별 공략을 혼자 연습 화면 위에 띄움. '연습하기'를 누르면 기술 연습장(drill.js)의 그 구역으로 감
-//  내용은 book/book.json (tech: 기술, courses: 코스 공략. 지도의 점은 [-x, z]라 그대로 그리면 주행 중 미니맵과 같은 쪽. 누를 때 받음), 영상 · 첫 장면은 book/<기술>.mp4 · .jpg
+//  내용은 book/book.json (tech: 기술, courses: 코스 공략. 지도의 점은 [-x, z]라 그대로 그리면 주행 중 미니맵과 같은 쪽. 누를 때 받음), 영상 · 대표 사진은 book/<기술>.mp4 · .jpg
 //  SkillBook.create(host) → { open(id), close(), isOpen(), at() }   id: 기술 이름이면 그 기술, 'courses'면 코스 공략, 없으면 목록
 //  host = { track(): 고른 코스 id, name(id): 코스 이름, drill(key): 그 구역 연습 시작, pick(id): 코스 고르기, line(id): 라인을 보며 달리기, ready(): 연습장을 미리 지어 둠, closed(): 닫힘 }
 (function () {
