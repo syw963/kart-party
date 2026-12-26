@@ -68,10 +68,25 @@ async function live(id) {
     ok(R.some((r) => r.time == null && r.pt > 0), '못 들어온 사람도 순위대로 점수를 받음');
     ok(go.length >= 2, '달리는 동안 팀 게이지가 찬 횟수: 빨강 ' + go.filter((m) => !m.team).length + ' · 파랑 ' + go.filter((m) => m.team).length, max); ok(ph.every((w) => w.got.filter((m) => m.t === 'tgo').length === go.length), '폰에도 똑같이 옴');
     ok(R.every((r) => r.rpd == null) && S().players.filter((p) => !p.bot).every((p) => p.rp === 0) && !S().rank.length && !S().records.length, '티어 점수 · 전적 · 코스 기록은 그대로');
-    { const a = P(ph[0]), c = a.color; await say(ph[0], { t: 'team' }); const b = P(ph[0]); ok(b.nt === 1 - a.nt && b.team === a.team && b.color === c, '결과 화면에서 바꾸면 이번 판의 색은 그대로, 다음 판의 팀만 바뀜', [a.nt, b.nt]); const nt = b.nt; host.say({ t: 'start' }); await wait(500); ok(S().phase === 'race' && P(ph[0]).team === nt && same(sizes(), [4, 4]), '다음 판은 바뀐 팀으로, 여전히 4대4', sizes()); }
+    { const a = P(ph[0]), c = a.color; await say(ph[0], { t: 'team' }); const b = P(ph[0]); ok(b.nt === 1 - a.nt && b.team === a.team && b.color === c, '결과 화면에서 바꾸면 이번 판의 색은 그대로, 다음 판의 팀만 바뀜', [a.nt, b.nt]); }
+    { const n = S().players.filter((p) => p.bot).length, ran = R.map((r) => r.id), late = await open(); late.say({ t: 'join', key: 'team-late-0001', name: '늦게' }); await wait(150); await say(host, { t: 'shuffle' }); await say(ph[1], { t: 'team' }); await say(ph[1], { t: 'team' });
+      ok(ran.every((x) => S().players.some((p) => p.id === x)) && S().players.filter((p) => p.bot).length >= n, '결과 화면에서 섞거나 바꿔도 방금 달린 봇이 안 없어짐 (다시 보기에 나오는 중)');
+      const nx = S().players.filter((p) => p.nt != null), c = [0, 1].map((t) => nx.filter((p) => p.nt === t).length); ok(c[0] === 4 && c[1] === 4, '다음 판에 달릴 사람 · 봇은 똑같이 나뉘어 보임 (한 명 더 들어오고 봇 하나가 빠질 차례)', c); }
+    { const nt = P(ph[0]).nt; host.say({ t: 'start' }); await wait(500); const run = S().players.filter((p) => p.racing); ok(S().phase === 'race' && P(ph[0]).team === nt && same(sizes(), [4, 4]) && S().players.length === run.length, '다음 판은 바뀐 팀으로, 남는 봇은 빠지고 여전히 4대4', sizes()); }
+    for (const p of S().players.filter((q) => q.name.startsWith('늦게'))) await say(host, { t: 'kick', id: p.id });
+    const split = () => { const run = S().players.filter((p) => p.racing), n = [0, 1].map((t) => run.filter((p) => p.team === t).length); return [n[0] === n[1], n]; };
     await say(host, { t: 'lobby' }); ph[2].close(); await wait(200); host.say({ t: 'start' }); await wait(500);
-    { const run = S().players.filter((p) => p.racing), n = [0, 1].map((t) => run.filter((p) => p.team === t).length); ok(n[0] === n[1], '막 끊긴 사람이 있어도 달리는 사람은 똑같이 나뉨', n); }
-    await say(host, { t: 'lobby' }); await say(host, { t: 'set', k: 'team', v: false }); await say(host, { t: 'bots', n: 0 }); ok(S().players.filter((p) => p.bot).length === 0, '팀전을 끄면 맞추느라 들어온 봇이 나감');
+    { const [v, n] = split(); ok(v, '막 끊긴 사람이 있어도 달리는 사람은 똑같이 나뉨', n); }
+    // 자리가 꽉 찬 방에서 출발 직전에 한 명이 끊김: 그 자리를 봇이 채움
+    for (const [people, bots] of [[8, 0], [3, 7]]) { await say(host, { t: 'lobby' }); const add = []; while (S().players.filter((p) => !p.bot).length < people) { const w = await open(); w.say({ t: 'join', key: 'team-more-' + people + '-' + add.length, name: '더' + add.length }); add.push(w); await wait(80); }
+      await say(host, { t: 'bots', n: bots }); await say(host, { t: 'shuffle' }); add[0].close(); await wait(150); host.say({ t: 'start' }); await wait(500); { const [v, n] = split(); ok(v && n[0] === 4, '사람 ' + people + '명(한 명 끊김) · 봇 ' + bots + ': 4대4로 출발', n); }
+      await say(host, { t: 'lobby' }); for (const w of add.slice(1)) { w.say({ t: 'leave' }); await wait(40); } }
+    // 봇 − · +: 누를 때마다 진짜 봇 수가 바뀜
+    { await say(host, { t: 'lobby' }); await say(host, { t: 'bots', n: 0 }); const nb = () => S().players.filter((p) => p.bot).length, up = [nb()], down = []; for (let k = 0; k < 4; k++) { await say(host, { t: 'bots', d: 1 }); up.push(nb()); } for (let k = 0; k < 4; k++) { await say(host, { t: 'bots', d: -1 }); down.push(nb()); }
+      ok(same(up, [0, 2, 4, 6, 6].map((v) => up[0] + v).map((v) => Math.min(v, 8 - hum()[0] - hum()[1]))) && down[3] === up[0], '봇 − · +를 누르면 두 팀을 맞춘 채로 늘고 줆', [up, down]); }
+    await say(host, { t: 'set', k: 'team', v: false }); await say(host, { t: 'bots', n: 0 }); ok(S().players.filter((p) => p.bot).length === 0, '팀전을 끄면 맞추느라 들어온 봇이 나감');
+    // 사람이 모두 끊기고 팀을 맞추는 봇만 남으면 시작 안 함
+    await say(host, { t: 'set', k: 'team', v: true }); for (const w of ph) w.close(); await wait(200); host.say({ t: 'start' }); await wait(300); ok(S().phase === 'lobby', '달릴 사람이 없으면 시작 안 함', S().phase);
   } finally { srv.kill(); }
   const err = log.split('\n').filter((l) => /Error|오류|at .*js:/.test(l)); ok(!err.length, '서버 오류 없음', err.slice(0, 4)); console.log(log.split('\n').filter((l) => /팀전|승리/.test(l)).join('\n'));
 }

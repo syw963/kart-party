@@ -117,7 +117,7 @@ const CSS = `
 #game .pips span { width: 22px; height: 9px; border-radius: 5px; background: rgba(20,22,30,.5); }
 #game .pips span.on { background: #3fd0ff; box-shadow: 0 0 8px #3fd0ff; }
 /* 스피드 팀전: 내 게이지 위의 팀 게이지, 바퀴 수 밑의 두 팀 점수. --tc 우리 팀 색(--tl 밝게 · --td 어둡게 · --ta 비치게), --od 상대 팀의 어두운 색 (applyState가 넣음) */
-#game .tgauge { display: none; position: relative; width: 176px; height: 13px; margin: 1px auto 4px; border-radius: 8px; background: rgba(20,22,30,.6); box-shadow: 0 0 0 1.5px rgba(255,255,255,.55); overflow: hidden; }
+#game .tgauge { display: none; position: relative; width: 150px; height: 13px; margin: 1px auto 4px; border-radius: 8px; background: rgba(20,22,30,.6); box-shadow: 0 0 0 1.5px rgba(255,255,255,.55); overflow: hidden; }
 #game.team .tgauge.on { display: block; }
 #game .tgauge i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--tc), var(--tl)); transform-origin: left center; transform: scaleX(0); transition: transform .18s; }
 #game .tgauge b { position: absolute; inset: 0; font-size: 10px; line-height: 13px; font-weight: 900; font-style: normal; text-shadow: 0 1px 2px rgba(0,0,0,.8); }

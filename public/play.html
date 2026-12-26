@@ -487,20 +487,21 @@ window.__fs = (function () {
       if (p.ready) { c.classList.add('rdy'); var u = document.createElement('u'); u.textContent = '준비'; c.appendChild(u); }
       var K = p.id === me.id && !snap.settings.basic ? Kart.TYPES[myInfo.kt] : null;
       if (K && myInfo.kt !== 0) { var k = document.createElement('small'); k.textContent = K.short; k.style.color = K.color; c.appendChild(k); } // 내 카트 종류만 (기본이면 안 붙임. 다른 사람 · 봇의 카트는 숨김)
-      (tb && p.team != null ? tb[p.team] : list).appendChild(c);
+      if (!tb) list.appendChild(c); else { var nt = nextTeam(p); if (nt == null) return; if (nt !== p.team) d.style.background = Team.TEAMS[nt].color; tb[nt].appendChild(c); }
     });
   }
   // 팀전: 빨강 · 파랑 두 칸과 '팀 바꾸기' 버튼. 참가자 이름을 넣을 두 칸을 돌려줌
+  function nextTeam(p) { return snap.phase === 'result' ? p.nt : p.team; } // 다음 판에 달릴 팀 (결과 화면에서는 이번 판의 팀과 다를 수 있음. 다음 판에 빠질 봇은 없음)
   function teamBoxes() {
-    var box = $('teams'), p = myself(), out; box.textContent = '';
+    var box = $('teams'), p = myself(), my = p ? nextTeam(p) : null, out; box.textContent = '';
     out = Team.TEAMS.map(function (t, k) {
       var d = document.createElement('div'), h = document.createElement('h4'); d.style.setProperty('--t', t.color); d.style.setProperty('--l', Team.shade(k, 1));
-      h.textContent = t.name + ' 팀 ' + snap.players.filter(function (q) { return q.team === k; }).length + '명'; d.appendChild(h); box.appendChild(d); return d;
+      h.textContent = t.name + ' 팀 ' + snap.players.filter(function (q) { return nextTeam(q) === k; }).length + '명'; d.appendChild(h); box.appendChild(d); return d;
     });
-    if (p && p.team != null) {
-      var to = 1 - p.team, full = snap.players.filter(function (q) { return !q.bot && q.team === to; }).length >= Team.SIZE, b = $('tmove');
+    if (my != null) {
+      var to = 1 - my, full = snap.players.filter(function (q) { return !q.bot && nextTeam(q) === to; }).length >= Team.SIZE, b = $('tmove');
       b.disabled = full; b.style.background = Team.TEAMS[to].dark; b.textContent = full ? Team.TEAMS[to].name + ' 팀은 꽉 찼어요' : Team.TEAMS[to].name + ' 팀으로 바꾸기';
-      $('tnote').textContent = '나는 ' + Team.TEAMS[p.team].name + ' 팀이에요. 1등 10점부터 8등 1점까지 팀끼리 더해서 높은 팀이 이겨요. 모자라는 자리는 봇이 채워요';
+      $('tnote').textContent = '나는 ' + Team.TEAMS[my].name + ' 팀이에요. 1등 10점부터 8등 1점까지 팀끼리 더해서 높은 팀이 이겨요. 모자라는 자리는 봇이 채워요';
     }
     return out;
   }

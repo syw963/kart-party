@@ -402,11 +402,19 @@ function rateRace(order) {
 // 봇은 참가자 목록에 사람과 똑같이 들어가요 (연결만 없음). 사람이 들어와 자리가 모자라면 봇이 빠져요.
 function humans() { let n = 0; for (const p of players.values()) if (!p.bot) n++; return n; }
 // 팀전이면 두 팀의 인원이 똑같아지게 봇을 더 넣고(혼자면 1대1), 적은 팀에 세움. 사람은 고른 팀에 그대로 있음
+function botPlan(start) { // 몇 대가 있어야 하는지 { want, h: 팀마다 사람 수, half: 팀전에서 한 팀의 인원 }
+  if (!teamOn()) return { want: Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans())) };
+  const h = teamHumans(start), seats = MAX_PLAYERS - h[0] - h[1], half = Team.side(h, Math.max(0, Math.min(settings.bots, seats))); return { want: Math.min(half * 2 - h[0] - h[1], seats), h, half };
+}
+function stepBots(d) { // 메인 화면의 − · +: 팀전이면 두 팀을 맞추느라 설정과 실제 수가 다르므로, 봇이 진짜로 늘거나 줄 때까지 (더 못 바꾸면 그대로)
+  const n0 = settings.bots, had = botPlan().want; let n = n0 + d;
+  for (; n >= 0 && n < MAX_PLAYERS; n += d) { settings.bots = n; if (!teamOn() || botPlan().want !== had) return; } settings.bots = n0;
+}
+const late = (p) => (p.bot ? 1 : p.connected ? 0 : 2); // 팀 색을 고르는 차례: 사람, 봇, 끊긴 사람
 function syncBots(start) { // start: 막 출발하려는 참 (잠깐 끊긴 사람은 이번 판에 못 달리므로 빼고 셈)
   if (phase === 'race') return;
-  const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot), on = teamOn();
-  let want = Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans())), h = null, half = 0;
-  if (on) { h = teamHumans(start); half = Team.side(h, want); want = Math.min(half * 2 - h[0] - h[1], MAX_PLAYERS - humans()); }
+  const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot), on = teamOn(), { want, h, half } = botPlan(start);
+  const extra = phase === 'result' && !start ? bots.splice(want) : []; for (const b of extra) b.team = null; // (결과 화면에서는 남는 봇도 안 지움: 방금 달린 차가 다시 보기에 나오는 중. 다음 판이 시작할 때 빠짐)
   while (bots.length > want) players.delete(bots.pop().key);
   for (let k = 0; bots.length < want && k < MAX_PLAYERS; k++) {
     const key = 'bot:' + k;
@@ -418,7 +426,7 @@ function syncBots(start) { // start: 막 출발하려는 참 (잠깐 끊긴 사�
   const left = [half - h[0], half - h[1]], move = []; // 팀마다 봇이 채울 자리: 이미 그 팀에 있던 봇은 그대로, 남는 봇만 옮김
   for (const b of bots) if (b.team != null && left[b.team] > 0) left[b.team]--; else move.push(b);
   for (const b of move) { b.team = left[1] > left[0] ? 1 : 0; left[b.team]--; }
-  Team.paint([...players.values()].sort((a, b) => !!a.bot - !!b.bot));
+  Team.paint([...players.values()].filter((p) => p.team != null).sort((a, b) => late(a) - late(b)));
 }
 
 // ---------- 팀전 ----------
@@ -428,9 +436,9 @@ function syncBots(start) { // start: 막 출발하려는 참 (잠깐 끊긴 사�
 let TG = null;
 const teamOn = () => settings.team && !settings.item && !(T.drill && !settings.veto && !settings.random); // (아이템전 · 기술 연습장에서는 안 함)
 function teamHumans(start) { // 팀마다 사람 수. 아직 팀이 없는 사람은 적은 쪽에 넣음
-  const h = [0, 0], list = [...players.values()].filter((p) => !p.bot);
-  for (const p of list) if (p.team != null && h[p.team] < Team.SIZE) h[p.team]++; else p.team = null;
-  for (const p of list) if (p.team == null) { p.team = Team.smaller(h); h[p.team]++; }
+  const h = [0, 0], list = [...players.values()].filter((p) => !p.bot), live = [0, 0], put = (p) => { h[p.team]++; if (p.connected) live[p.team]++; };
+  for (const p of list) if (p.team != null && h[p.team] < Team.SIZE) put(p); else p.team = null;
+  for (const p of list) if (p.team == null) { p.team = h[0] >= Team.SIZE ? 1 : h[1] >= Team.SIZE ? 0 : Team.smaller(live[0] === live[1] ? h : live); put(p); } // (끊긴 채 남아 있는 사람은 되도록 안 셈)
   if (start) for (const p of list) if (!p.connected) h[p.team]--;
   return h;
 }
@@ -441,7 +449,7 @@ function moveTeam(p) { // 반대 팀으로 (결과 화면에서 바꾸면 다음
 }
 function shuffleTeams() { // 사람을 마구 섞어 반씩 (홀수면 한 명 많은 팀도 그때그때)
   if (phase === 'race' || !teamOn()) return;
-  const first = Math.random() < 0.5 ? 0 : 1; shuffle([...players.values()].filter((p) => !p.bot)).forEach((p, k) => { p.team = (k + first) & 1; p.shade = null; });
+  const first = Math.random() < 0.5 ? 0 : 1; shuffle([...players.values()].filter((p) => !p.bot)).sort((a, b) => b.connected - a.connected).forEach((p, k) => { p.team = (k + first) & 1; p.shade = null; });
   syncBots(); broadcast();
 }
 function countTeam() { // 지금 달리는 팀원 수 (팀 게이지가 가득 차는 데 드는 부스터 수를 정함)
@@ -652,10 +660,11 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   }
   T = Track.build(trackId);
   recent = recent.filter((x) => x !== trackId).concat(trackId).slice(-PICK_SKIP); cand = null; pick = null; autoAt = 0; // 다음 판 후보는 새로 뽑음
-  TG = teamOn() && !T.drill ? Team.open() : null; if (TG) syncBots(true); // 팀전: 두 팀의 인원을 맞춤
+  TG = teamOn() && !T.drill ? Team.open() : null; syncBots(true); // 결과 화면에 남아 있던 봇을 빼고, 팀전이면 두 팀의 인원을 맞춤
   // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
   const list = [...players.values()].filter((p) => p.connected && !(T.drill && p.bot)); // (연습장에는 봇이 안 나옴: 배우는 사람 앞을 막지 않게)
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
+  if (!list.length) return toLobby(); // (시작하는 사이에 모두 끊김)
   for (const p of players.values()) { p.racing = false; p.ready = false; p.veto = null; } // 준비는 판마다 다시 누름
   // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 봇이 달릴 길 · 아이템 상자 자리
   const slots = list.filter((p) => p.bot).map((p) => p.slot); for (const f of Brain.prepare(T, slots, settings.botLevel)) f();
@@ -876,7 +885,7 @@ function onPlayerMessage(ws, m) {
 
 function onHostMessage(m) {
   if (m.t === 'start') {
-    if ((phase === 'lobby' || phase === 'result') && [...players.values()].some((p) => p.connected && !(p.bot && T.drill && !settings.veto && !settings.random))) begin(); // (연습장은 봇만으로는 시작 안 함) 준비를 안 누른 사람이 있어도 바로 시작
+    if ((phase === 'lobby' || phase === 'result') && [...players.values()].some((p) => p.connected && !(p.bot && (!settings.bots || T.drill && !settings.veto && !settings.random)))) begin(); // (연습장이거나 팀을 맞추는 봇뿐이면 시작 안 함) 준비를 안 누른 사람이 있어도 바로 시작
   } else if (m.t === 'lobby') {
     toLobby();
   } else if (m.t === 'track') {
@@ -891,14 +900,15 @@ function onHostMessage(m) {
       broadcast();
     }
   } else if (m.t === 'bots') {
-    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); }
+    if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); } // n: 몇 대로
+    else if (phase === 'lobby' && (m.d === 1 || m.d === -1)) { stepBots(m.d); syncBots(); broadcast(); } // d: 하나 늘리기 · 줄이기
   } else if (m.t === 'botlevel') {
     if (phase === 'lobby' && Number.isInteger(m.v) && m.v >= 0 && m.v < BOT_LEVELS.length) { settings.botLevel = m.v; broadcast(); }
   } else if (m.t === 'shuffle') { shuffleTeams(); // 팀 섞기 (대기실 · 결과 화면)
   } else if (m.t === 'move') { const p = findPlayer(m.id); if (p) moveTeam(p); // 메인 화면에서 이름을 눌러 팀을 옮김
   } else if (m.t === 'kick') {
     const p = findPlayer(m.id);
-    if (p && p.bot) { if (phase === 'lobby') { settings.bots = Math.max(0, settings.bots - 1); players.delete(p.key); syncBots(); broadcast(); } }
+    if (p && p.bot) { if (phase === 'lobby') { stepBots(-1); players.delete(p.key); syncBots(); broadcast(); } }
     else if (p) { removePlayer(p, 'kicked'); broadcast(); }
   }
 }
