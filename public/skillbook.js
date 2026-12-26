@@ -22,6 +22,7 @@
   #book .bkkeys { background: #282b38; border-radius: 0 0 12px 12px; padding: 9px 12px; } #book .bkkeys svg { width: 100%; display: block; } #book .bkkeys text { font: 12px sans-serif; fill: #c9cde0; }
   #book .bkctl { display: flex; gap: 8px; margin-top: 8px; } #book .bkctl button { height: 38px; padding: 0 16px; border-radius: 999px; background: #3a3e4e; font-size: 14px; font-weight: 800; } #book .bkctl button[aria-pressed=true] { background: #f4f5fa; color: #14151c; }
   #book .bkgain { font-size: 19px; font-weight: 900; color: #ff8fbc; margin: 0 0 2px; } #book ol { margin: 12px 0; padding-left: 1.35em; font-size: 15px; line-height: 1.5; } #book ol li { margin: 5px 0; } #book .bkhard { margin-top: 10px; font-size: 14px; } #book .bkhard b { margin-right: 6px; }
+  #book .bktips { margin: 10px 0 0; font-size: 15px; line-height: 1.55; } #book .bktips dt { font-weight: 800; margin-top: 12px; } #book .bktips dd { margin: 2px 0 0; color: #d3d6e2; max-width: 46em; word-break: keep-all; }
   #book footer { flex: none; display: flex; gap: 8px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: #1d1f29; } #book footer[hidden] { display: none; }
   #book footer button { height: 48px; border-radius: 14px; background: #282b38; font-size: 15px; font-weight: 800; padding: 0 16px; white-space: nowrap; } #book footer .go { flex: 1; min-width: 0; background: #ff3d8b; font-size: 17px; font-weight: 900; }
   #book select { font: inherit; font-size: 16px; font-weight: 800; color: inherit; background: #282b38; border: 0; border-radius: 12px; height: 46px; padding: 0 12px; width: 100%; max-width: 340px; }
@@ -85,6 +86,7 @@
       const own = new Set(D.tech.map((t) => t.zone)), rest = zones().filter((z) => !own.has(z.key));
       box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
         (rest.length ? `<h3>기본기 연습</h3><p class="soft">영상은 없지만 연습장에서 시범을 볼 수 있어요. 누르면 바로 그 구역으로 가요.</p><div class="bkbase" style="margin-top:10px">${rest.map((z) => `<button data-b="drill" data-v="${z.key}"><b>${E(z.name)}</b><small>${E(won(z.key) || z.goal || '마음껏 달리기')}</small></button>`).join('')}</div>` : '') +
+        (D.tips && D.tips.length ? `<h3>드리프트 요령</h3><p class="soft">기본 카트로 200km/h에서 버튼을 넣어 재 본 요령이에요. 영상은 없어요.</p><dl class="bktips">${D.tips.map((t) => `<dt>${E(t[0])}</dt><dd>${E(t[1])}</dd>`).join('')}</dl>` : '') +
         `<p class="soft" style="margin-top:20px">${E(D.how)}</p><p class="soft" style="margin-top:8px">${E(D.none)}</p>`;
     }
     function detail(t, box, foot) {
