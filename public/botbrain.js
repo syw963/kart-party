@@ -351,6 +351,7 @@
     const p = A.P, y0 = p.yaw[A.i]; if (Math.abs(wrap(c.yaw - y0)) > 0.35) return true;
     for (let k = 1; k <= 13; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
   };
+  const bendSide = (A) => { const p = A.P, y0 = p.yaw[A.i]; for (let k = 1; k <= 22; k++) { const e = wrap(p.yaw[(A.i + k) % p.N] - y0); if (Math.abs(e) > 0.4) return e > 0 ? -1 : 1; } return 0; }; // 66m 안에 있는 다음 굽이의 쪽 (+ 오른쪽). toBend: noSnake여도 그 쪽으로는 미리 드리프트해도 됨 (balance.js가 기술의 이득을 잴 때만 씀)
   // 조심스러운 봇(care): 30m 앞까지 길이 꺾이는 만큼 미리 브레이크를 밟아 속도를 줄임 (90도 굽이 앞에서 care 1마다 약 7km/h씩 더)
   const tooFast = (A, c) => { const p = A.P, y0 = p.yaw[A.i]; let m = 0; for (let k = 2; k <= 10; k++) m = Math.max(m, Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0))); return m > 0.3 && Math.hypot(c.vx, c.vz) > P.VMAX - A.care * Math.min(1.2, m); };
   // 차에서 (x, z)까지 곧게 갈 수 있는지 (사이에 벽 · 섬 · 지형지물이 없는지)
@@ -369,7 +370,7 @@
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
     if (A.noIb && c.ibT > 0) boost = 0;
-    if (A.noSnake && dr && !c.drift && !bentAhead(A, c)) dr = false;
+    if (A.noSnake && dr && !c.drift && !bentAhead(A, c) && !(A.toBend && st && st === bendSide(A))) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
     if (A.noDrag && c.drag && !dr && st * c.dd > 0.5) st = 0; // (끌기를 못 하는 봇: 저절로 이어지는 것을 같은 쪽 방향키로 더 끌지 못함. 위에서 드리프트를 뺀 뒤에 봐야 함)
     if (A.care && !c.drift && !c.air && !A.tt && tooFast(A, c)) br = true;
