@@ -34,7 +34,7 @@ const CSS = `
 #game.item .bItem2 svg { grid-area: 1 / 1; width: 68%; height: 68%; margin: auto; }
 #game.item:not(.edit) .bItem2.none { opacity: .45; }
 #game .rear.alarm { border-color: #ff3d3c; box-shadow: 0 0 16px 3px rgba(255,61,60,.9); }
-#game .rear.alarm span { font-size: 14px; background: #ff3d3c; padding: 3px 10px; border-radius: 999px; text-shadow: none; left: 5px; top: 5px; }
+#game .rear.alarm span { font-size: 13px; background: #ff3d3c; padding: 2px 9px; border-radius: 999px; text-shadow: none; left: 4px; top: 4px; }
 `;
 
 function make(K) {
