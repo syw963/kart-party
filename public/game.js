@@ -1111,7 +1111,7 @@ function* worldSteps(id) {
   const quad = (a, b, c, d, color, P = pos, K = cols) => { for (const q of [a, b, c, b, d, c]) { P.push(q[0], q[1], q[2]); K.push(color.r, color.g, color.b); } };
   const inPl = (x, z, m, y) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m) || inArea(T, x, z, m, y); // 둥근 마당 · 다각형 광장 안인지
   const atY = (y) => (T.ledge ? y : undefined); // 떠 있는 길(ledge)로 여러 층이 겹친 코스: 자리를 찾을 때 그 높이의 층에서만 찾음
-  const openA = T.areas.filter((A) => !A.C), covered = (i) => openA.length > 0 && [1, -1].every((sg) => { const k = ((i % N) + N) % N, h = (sg > 0 ? T.hl : T.hr)[k]; return openA.some((A) => Math.abs(A.y - T.ys[k]) < 3 && Track.polyDist(A, T.xs[k] + T.nx[k] * sg * h, T.zs[k] + T.nz[k] * sg * h, pdO) < 0); }); // 길이 통째로 광장 안: 광장 바닥만 그림
+  const openA = T.areas.filter((A) => !A.C), covered = (i) => openA.length > 0 && [1, -1].every((sg) => { const k = ((i % N) + N) % N, h = (sg > 0 ? T.hl : T.hr)[k]; return openA.some((A) => A.y - T.ys[k] < 3 && T.ys[k] - A.y < 0.15 && Track.polyDist(A, T.xs[k] + T.nx[k] * sg * h, T.zs[k] + T.nz[k] * sg * h, pdO) < 0); }); // 길이 통째로 광장 안: 광장 바닥만 그림 (길이 광장보다 높이 올라간 비탈은 그대로 그림)
   // 곧은 곳은 1m마다 끊지 않고 길게 한 장으로 그림: 길의 점 가운데, 앞뒤 점을 곧은 선으로 이어도 본래 자리에서 옆으로 1.5cm · 위아래로 4mm 안에 드는 점은 건너뜀 (길과 벽의 세모가 절반쯤으로 줄어듦. 주행 계산은 이 그림을 안 봄)
   //  길바닥 · 연석 · 선 · 벽이 모두 같은 '꺾는 점'을 쓰고, 그 사이에서 색이 바뀌는 자리도 그 곧은 선 위에 놓음(along) → 이웃한 조각에 틈이 안 생기고, 층층이 겹친 것(연석은 길바닥보다 1cm 위)의 높이 차도 그대로
   const LONG = th.campus ? 1 : 12, folds = new Map(), nth = (C, i) => (C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N); // LONG: 가장 긴 한 장 (m). 원본 캠퍼스는 세모마다 '실내인지 바깥인지'를 골라 빛을 받으므로(campus.js VS_ROAD) 1m 그대로. folds: 길 → { from, to } = 점마다 바로 앞 · 뒤의 꺾는 점 (꺾는 점 자신은 둘 다 자기)
