@@ -1,7 +1,7 @@
 // 카트 기술집(public/book/)을 지금 봇과 지금 주행으로 다시 만듦. 봇을 다시 가르치거나 차 숫자 · 코스를 고친 뒤에 돌리면 됨 (CPU 4개로 15분쯤, 영상에 ffmpeg 필요)
 //   node tools/ai/book.js 작업폴더               재기 → 영상 → 쓰기를 차례로
 //   node tools/ai/book.js 작업폴더 measure       기술마다 몇 초 빨라지는지(balance.js skills) · 코스마다 시간을 버는 자리 · 기술이 잘 보이는 자리를 재서 작업폴더에 적음
-//   node tools/ai/book.js 작업폴더 courses       위에서 코스와 자리만 다시 (1분쯤. 기술마다 잰 초는 그대로)
+//   node tools/ai/book.js 작업폴더 courses       위에서 코스와 자리만 다시 (4분쯤. 기술마다 잰 초는 그대로)
 //   node tools/ai/book.js 작업폴더 film          잘 보이는 자리마다 영상을 찍음. 마음에 안 드는 자리는 작업폴더/jobs.json을 고치고 ONLY=drag,flip으로 그 기술만 다시
 //   node tools/ai/book.js 작업폴더 write         public/book/book.json과 영상을 씀. WEB=폴더를 주면 웹페이지 기술집에 쓰는 tech.json · courses.json · clips도 적음
 //   NET=신경망 파일     RUNS=8  기술마다 달려 보는 판 수     LINKS=links.json  갈 지름길을 신경망 파일 대신 여기서
