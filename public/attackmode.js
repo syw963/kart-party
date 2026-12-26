@@ -127,10 +127,10 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
       if (fin) { idle.go = false; Kart.step(c, idle, T); return; }
       const line = R.lap.length;
       if (G) {
-        if (!G.step()) { ended({ ms: film.run.ms }); return; } held = G.b & ~(B.BOOST | B.EXCEED); pulse |= G.b & (B.BOOST | B.EXCEED);
+        if (!G.step()) { ended({ ms: film.run.ms }); return; } held = G.b & ~(B.BOOST | B.EXCEED | B.STOCK); pulse |= G.b & B.EXCEED | (G.b & B.BOOST ? (G.inst ? B.INST : B.BOOST) : 0);
         Attack.judge(R, c.x, c.z, c.y);
       } else {
-        let b = Math.sign(inp.steer) + 1 | (inp.drift ? B.DRIFT : 0) | (inp.brake ? B.BRAKE : 0) | (inp.boost ? B.BOOST : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.exceed = false;
+        let b = Math.sign(inp.steer) + 1 | (inp.drift ? B.DRIFT : 0) | (inp.brake ? B.BRAKE : 0) | (inp.boost ? B.BOOST | (inp.stock ? B.STOCK : 0) : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.stock = inp.exceed = false;
         if (want & B.RESET && Attack.canReset(R)) b |= B.RESET; want = 0; if (level > 0) { b |= B.LEVEL * Math.min(2, level); level = 0; }
         rec.step(b);
       }

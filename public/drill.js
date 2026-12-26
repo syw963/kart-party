@@ -19,14 +19,14 @@
       how: '방향키와 드리프트를 같이 0.2초쯤 톡 눌렀다 떼세요. 차 앞이 다음 길을 보면 반대쪽 방향키로 펴요. 오래 누를수록 깊게 눕고 더 느려지니, 살짝 꺾인 길에서는 짧게!', goal: '굽이 두 곳을 짧은 드리프트로 돌기',
       moves: [{ k: 'turn', at: 100.6, d: -9.0, dir: 1, to: 126, lead: 1.18 }, { k: 'turn', at: 171.86, d: 6.9, dir: -1, to: 204, lead: 0.692 }] },
     { key: 'corner', name: 'ㄱ자 순간 부스터', sp: 215, g0: 245, g1: 440, parts: [[258, 350], [350, 440]], hold: [0.5, 1.7],
-      how: '드리프트로 돌고 반대쪽 방향키로 차를 펴세요. 차가 펴지면 부스터 버튼이 반짝여요. 그때 누르면 한 번 더 빨라져요.', goal: '굽이 두 곳에서 순간 부스터 쓰기',
+      how: '드리프트로 돌고 반대쪽 방향키로 차를 펴세요. 작은 불꽃 버튼(키보드 ↑)이 파랗게 켜질 때 누르면 한 번 더 빨라져요.', goal: '굽이 두 곳에서 순간 부스터 쓰기',
       moves: [{ k: 'turn', at: 275.97, d: -8.98, dir: 1, to: 318, lead: 0.737, ib: 1 }, { k: 'turn', at: 366.74, d: 5.88, dir: -1, to: 414, lead: 0.812, ib: 1 }] },
     { key: 'uturn', name: 'U턴 드리프트', sp: 418, g0: 442, g1: 588, parts: [[455, 588]], hold: [1.2, 2.4],
       how: '굽이 바로 앞에서 길게 눌러 차를 깊게 눕히세요. 다 돌아 갈 때 떼고, 반대쪽 방향키로 펴요.', goal: '드리프트 한 번으로 벽에 안 닿고 돌기',
       moves: [{ k: 'turn', at: 473.78, d: -8.07, dir: 1, to: 551, lead: 0.962, ib: 1 }] },
     { key: 'brake', name: '브레이크 드리프트', sp: 555, g0: 592, g1: 712, parts: [[600, 712]], hold: [0.8, 1.9],
       how: '드리프트하면서 브레이크를 같이 누르고 있으면 느려지면서 더 작게 돌아요. 굽이에 늦게 들어갔을 때 써요.', goal: '브레이크를 섞어 벽에 안 닿고 돌기',
-      moves: [{ k: 'turn', at: 622.04, d: 0.32, dir: -1, to: 674, lead: 0.454, ib: 1, brake: [0.55, 0.76] }] },
+      moves: [{ k: 'turn', at: 624.873, d: 1.572, dir: -1, to: 674, lead: -0.188, ib: 1, brake: [0.64, 0.85] }] },
     { key: 'flip', name: 'S자 이어 드리프트', sp: 700, g0: 722, g1: 985, parts: [[735, 858], [858, 985]], hold: [0.3, 1.7],
       how: '드리프트를 누른 채로 방향키만 반대쪽으로 바꾸면 그대로 이어져요.', goal: 'S자 두 곳에서 드리프트 방향 바꾸기',
       moves: [{ k: 'flip', at: 764.7, d: -5.09, dir: 1, to: 795, lead: 0.335, to2: 834, lead2: 0.883, ib: 1 }, { k: 'flip', at: 887.23, d: 8.66, dir: -1, to: 924, lead: 0.559, to2: 959, lead2: 0.51, ib: 1 }] },
@@ -34,20 +34,20 @@
       how: '갈림길 앞에서 미리 오른쪽으로 붙어 좁은 길로 들어가세요. 빠르기보다 벽에 안 닿는 게 먼저예요.', goal: '벽에 안 닿고 지름길로 지나가기',
       moves: [{ k: 'cut', link: 0, d: -5.572, out: 4.555 }] },
     { key: 'drag', name: '끌기', sp: 1400, g0: 1430, g1: 1612, parts: [[1440, 1612]],
-      how: '방향키와 드리프트를 0.4초쯤 눌러 차가 많이 누웠을 때 두 손을 다 떼세요. 누운 채로 쭉 미끄러져요. 다 돌면 반대쪽 방향키를 눌러 풀어요!', goal: '두 손을 떼고 1초 넘게 미끄러져 긴 굽이 돌기',
-      moves: [{ k: 'drag', at: 1450.995, d: -9.31, dir: 1, hold: 0.386, to: 1576, dlead: -0.471, out: -5.841 }] },
+      how: '방향키와 드리프트를 0.4초쯤 눌러 차가 많이 누웠을 때 두 손을 다 떼세요. 누운 채로 쭉 미끄러져요. 다 돌면 반대쪽 방향키를 눌러 풀어요!', goal: '두 손을 떼고 0.8초 넘게 미끄러져 긴 굽이 돌기',
+      moves: [{ k: 'drag', at: 1452.047, d: -9.124, dir: 1, hold: 0.401, to: 1576, dlead: -1.819, out: -8.185 }] },
     { key: 'use', name: '부스터 바로 쓰기', sp: 1588, g0: 1622, g1: 1932, parts: [[1622, 1782], [1782, 1932]], near: [0.85, 0.85], hold: [0.5, 3],
       how: '게이지를 조금 남기고 채워 둬요. 드리프트로 마저 채우고, 부스터가 생기자마자 굽이 안에서도 바로 누르세요.', goal: '부스터가 생기고 0.6초 안에 쓰기 두 번',
       moves: [{ k: 'turn', at: 1626.93, d: 1.27, dir: -1, to: 1668, lead: 0.582 }, { k: 'turn', at: 1708.16, d: 4.51, dir: 1, to: 1740, lead: 1.349 }, { k: 'turn', at: 1809.79, d: -8.23, dir: 1, to: 1858, lead: -0.247 }, { k: 'turn', at: 1829.44, d: -3.44, dir: -1, to: 1890, lead: 0.185 }] },
     { key: 'zig', name: '직선 지그재그', sp: 1935, g0: 1980, g1: 2237, parts: [[1970, 2237]], fill: 1, gg: 0.35, hold: [0.1, 1],
       how: '부스터가 켜져 있는 동안 좌우로 드리프트하면 다음 부스터 게이지가 차요. 방향키는 쉬지 말고 바로 반대로! 부스터 없이 하면 느려지기만 해요.', goal: '부스터 하나로 다음 게이지 35% 넘게 모으기',
-      moves: [{ k: 'boost', at: 2029.955 }, { k: 'zig', at: 1982.105, end: 2170, d: 1.221, dir: 1, hold: 0.315, ang: 0.06, gap: 0.038 }] },
+      moves: [{ k: 'boost', at: 2045.576 }, { k: 'zig', at: 2004.806, end: 2170, d: -7.234, dir: 1, hold: 0.264, ang: -0.041, gap: 0.056 }] },
     { key: 'stack', name: '부스터 겹치기', sp: 2195, g0: 2241, g1: 2460, parts: [[2241, 2460]], fill: 1,
       how: '첫 발판 바로 앞에서 부스터를 켜세요. 발판과 겹치는 동안 가장 빨라요.', goal: '발판과 부스터를 1.6초 넘게 겹치기',
       moves: [{ k: 'boost', at: 2265 }] },
     { key: 'ice', name: '얼음 굽이', sp: 2480, g0: 2500, g1: 2727, parts: [[2530, 2621], [2621, 2727]], hold: [0.8, 2],
       how: '얼음에서는 가던 쪽으로 크게 밀려요. 바깥쪽 줄에서 미리 꺾어 들어가세요.', goal: '벽에 안 닿고 두 굽이 지나기',
-      moves: [{ k: 'turn', at: 2552.63, d: -8.85, dir: 1, to: 2612, lead: 0.543, ib: 1 }, { k: 'turn', at: 2630.96, d: -0.86, dir: -1, to: 2692, lead: 0.521, ib: 1 }] },
+      moves: [{ k: 'turn', at: 2550.115, d: -3.618, dir: 1, to: 2612, lead: 0.173, ib: 1 }, { k: 'turn', at: 2630.83, d: 0.864, dir: -1, to: 2692, lead: 0.257, ib: 1 }] },
     { key: 'exceed', name: '익시드', sp: 2984, g0: 2997, g1: 3103, parts: [[2997, 3103], [2997, 3103]], fill: 2,
       how: '달리면 두 개까지 모이는 보라색 게이지예요. 익시드를 켜고 바로 부스터까지 겹치면 가장 빨라요.', goal: '익시드를 켜고 부스터와 겹치기',
       moves: [{ k: 'exceed', at: 3001 }, { k: 'boost', at: 3009 }] },
@@ -57,7 +57,8 @@
   ];
   const SLOW = 1.5;          // 벽에 이보다 세게(m/s) 부딪히면 '벽에 닿음'
   const DRAGGED = '끌기! 두 손을 뗀 채로 있어 보세요';
-  const LONG = 1;            // 끌기를 이만큼(초) 이으면 성공
+  const EARLY = '조금 일렀어요. 반대 방향키로 끊으면 불꽃 버튼이 파랗게 켜져요. 그때 누르세요';
+  const LONG = 0.8;          // 끌기를 이만큼(초) 이으면 성공
   const QUICK = 0.6;         // 부스터가 생기고 이 안에(초) 누르면 '바로 쓰기'
   const idx = (key) => LIST.findIndex((s) => s.key === key), FREE = LIST.findIndex((s) => s.free), MINI = idx('mini'), no = (k) => (k === FREE ? '★' : k + 1);
   const prime = (st, c, part) => { if (!st.near || c.inf || c.boosters) return false; c.gauge = Math.max(c.gauge, st.near[part || 0]); return true; }; // 게이지를 조금 남기고 채워 둠
@@ -75,9 +76,9 @@
   function lane(T, c, inp, d) { const L = Kart.leadOf(c, Math.hypot(c.vx, c.vz)), q = Track.posAt(T, c.s + L.len + ahead(c), d); toward(c, inp, q.x, q.z); } // 가운데에서 d만큼 옆의 줄을 따라감
   function start(st) { return { moves: st.moves, near: !!st.near, k: 0, ph: 0, t: 0, d: 0, ib: 0, n: 0, dir: 0 }; }
   function drive(T, m, c, inp) { // 한 스텝의 버튼을 정함. 다 끝났으면 가운데 줄로 달림
-    const mv = m.moves[m.k]; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.exceed = false; m.t += H;
+    const mv = m.moves[m.k]; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.stock = false; inp.exceed = false; m.t += H;
     if (m.ib && c.ibT > 0 && c.ibT < P.IB_WIN - 0.1) { inp.boost = true; m.ib = 0; }
-    if (m.near && c.boosters > 0 && !(c.boostT > 0) && !(c.ibT > 0)) inp.boost = true; // (부스터가 생기자마자)
+    if (m.near && c.boosters > 0 && !(c.boostT > 0)) inp.boost = inp.stock = true; // (부스터가 생기자마자. stock: 큰 부스터 버튼)
     if (!mv) { lane(T, c, inp, m.d); return; }
     const next = (ib) => { m.k++; m.ph = 0; m.t = 0; m.ib = ib ? 1 : 0; };
     if (mv.k === 'cut') { // 지름길: 입구 쪽 줄로 붙었다가 그 길의 가운데를 따라감
@@ -86,7 +87,7 @@
       return;
     }
     if (mv.k === 'exceed') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.exceed = true; next(0); } return; }
-    if (mv.k === 'boost') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.boost = true; next(0); } return; }
+    if (mv.k === 'boost') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.boost = inp.stock = true; next(0); } return; }
     if (mv.k === 'eight') { // 8자: 앞쪽 점을 보고 많이 어긋나면 드리프트
       const at = (a) => ({ x: mv.cx - mv.a * Math.cos(a), z: mv.cz - mv.b * Math.sin(2 * a) });
       if (!m.ph) { m.ph = 1; m.a = 0.35; }
@@ -162,7 +163,7 @@
       const was = this.ps, ds = s - was, dg = c.gauge - this.pg + (c.ev & 4 ? 1 : 0); this.ps = s; this.pg = c.gauge;
       const yard = this.inYard(c), k = yard ? FREE : this.wanted(s) ? this.want : this.at(s); if (k !== this.k) { this.k = k; if (this.on.station) this.on.station(k); }
       const st = LIST[k], a = this.a && !st.free ? this.a : null;
-      if (a) { a.t += H; if (dg > 0) { a.gg += dg; if (st.gg && a.gg >= st.gg) a.ok[0] = true; } const sp = Math.hypot(c.vx, c.vz); if (sp > a.top) a.top = sp; if (c.boostT > 0 && c.padT > 0) a.stack += H; if (c.exOn) { a.ex += H; if (c.boostT > 0) a.both += H; } if ((c.ev & 1) || c.boostT > 0 || c.exOn) a.used = true; }
+      if (a) { a.t += H; if (dg > 0 && (this.sl || c.drift || c.dd)) { a.gg += dg; if (st.gg && a.gg >= st.gg) a.ok[0] = true; } const sp = Math.hypot(c.vx, c.vz); if (sp > a.top) a.top = sp; if (c.boostT > 0 && c.padT > 0) a.stack += H; if (c.exOn) { a.ex += H; if (c.boostT > 0) a.both += H; } if ((c.ev & 1) || c.boostT > 0 || c.exOn) a.used = true; }
       const q = a ? st.parts.findIndex((q) => s >= q[0] && s < q[1]) : -1; if (a && st.near && q > a.q) { a.q = q; if (this.on.fill) this.on.fill(st, q); }
       if (a && st.link != null) this.passing(a, st, c, s, onL, onF);
       this.watch(c, inp, st, a, q);
@@ -189,8 +190,8 @@
       else if (this.dg) { const t = this.dg; this.dg = 0; const ok = t >= LONG; if (st.key === 'drag' && !(this.hitT > 0 || c.ct > 0)) this.say( /* (벽에 닿아 끊겼으면 벽 이야기가 먼저) */ ok ? 'ok' : 'bad', '끌기 ' + sec(t) + (ok ? '!' : c.drift ? '. 드리프트를 다시 누르지 말고 두 손을 떼고 있어 보세요' : '. 반대 방향키는 다 돈 뒤에 눌러 보세요')); }
       // 순간 부스터
       if (c.ev & 4096) { this.ibT = 0; if (a && q >= 0) { a.ib = (a.ib || 0) + 1; if (st.key === 'corner') a.ok[q] = true; } this.say('ok', '순간 부스터 성공!'); }
-      else if (c.ev & 32768) { this.ibT = 0; if (st.key === 'corner') this.say('bad', '조금 일렀어요. 차가 펴져서 버튼이 반짝일 때 누르세요'); }
-      else { if (this.ibT > 0 && !(c.ibT > 0) && !c.drift && !c.drag && st.key === 'corner') this.say('bad', '순간 부스터를 놓쳤어요. 차가 펴져서 버튼이 반짝일 때 누르세요'); this.ibT = c.ibT; }
+      else if (c.ev & 32768) { this.ibT = 0; if (st.key === 'corner') this.say('bad', EARLY); }
+      else { if (this.ibT > 0 && !(c.ibT > 0) && !c.drift && !c.drag && st.key === 'corner') this.say('bad', c.ev & 1 ? '큰 부스터를 쓰면 순간 부스터는 꺼져요. 불꽃 버튼을 먼저 눌러 보세요' : '순간 부스터를 놓쳤어요. 불꽃 버튼이 파랗게 켜져 있을 때 누르세요'); this.ibT = c.ibT; }
       // 벽
       if (this.hitT > 0) this.hitT -= H;
       if (c.hit > SLOW && this.hitT <= 0) {
@@ -206,7 +207,7 @@
         if (c.inf && (c.ev & 1) && q >= 0 && !a.ok[q]) { a.ok[q] = true; this.say('ok', '좋아요! 바로 썼어요'); } // ('무한 부스터'를 켠 방: 게이지가 안 차므로 누른 것만 봄)
         if (c.ev & 4) { a.got = 0; a.gq = Math.max(0, q); a.late = false; }
         if (a.got >= 0) {
-          if (c.ev & 4096) { a.got = 0; this.say('info', '순간 부스터가 먼저 나갔어요. 한 번 더!'); } // (드리프트를 뗀 직후에 누르면 순간 부스터부터 나감)
+          if (c.ev & 4096) { a.got = 0; this.say('info', '그건 순간 부스터예요. 큰 부스터 버튼도 누르세요!'); } // (불꽃 버튼을 먼저 누름)
           else if (c.ev & 1) { const t = a.got, ok = t <= QUICK; a.got = -1; if (ok) a.ok[a.gq] = true; this.say(ok ? 'ok' : 'bad', ok ? '좋아요! 생기고 ' + sec(t) + ' 만에 썼어요' : sec(t) + ' 묵혔어요. 생기자마자 눌러 보세요'); }
           else if (a.got > QUICK + 0.2 && !a.late) { a.late = true; this.say('bad', '부스터가 생겼어요. 지금 누르세요!'); }
         }
@@ -240,7 +241,7 @@
       else if (K === 'cut') { a.ok[0] = a.lin && a.lout && !a.wall; why = !a.lin ? '갈림길 앞에서 오른쪽으로 붙어 보세요' : a.wall ? '벽에 닿았어요' : '지름길 끝까지 달려 보세요'; }
       else if (K === 'use') why = a.used ? '생기자마자 ' + QUICK + '초 안에 눌러 보세요' : '드리프트로 게이지를 채우고 부스터를 누르세요';
       else if (K === 'mini') why = '굽이마다 드리프트로 ' + P.SLIDE_T + '초 넘게 미끄러져 보세요';
-      else if (K === 'corner') why = a.used ? '부스터가 켜진 동안에는 순간 부스터가 안 나와요. 부스터 없이 돌아 보세요' : '떼고 나서 부스터 버튼이 반짝일 때 누르세요';
+      else if (K === 'corner') why = a.used ? '부스터를 켠 동안에는 불꽃이 안 켜져요. 부스터가 끝나면 켜져요' : '많이 눕힌 뒤 떼고 반대쪽 방향키로 끊으면 불꽃이 켜져요. 그때 누르세요';
       else if (K === 'flip') why = '드리프트를 누른 채 방향키만 바꿔 보세요';
       else if (K === 'drag') why = a.drag > 0 ? '끌기 ' + sec(a.drag) + '. ' + LONG + '초 넘게 이어 보세요' : a.dn[0] ? '방향키와 드리프트를 0.4초쯤 누른 뒤 두 손을 다 떼 보세요' : '드리프트로 차를 눕힌 뒤 두 손을 떼 보세요';
       else if (K === 'zig') why = !a.used ? '부스터를 켜고 해 보세요. 부스터 없이는 게이지가 거의 안 차요' : '게이지 +' + Math.round(a.gg * 100) + '%. ' + Math.round(st.gg * 100) + '% 넘게 모아 보세요';
@@ -292,10 +293,10 @@
       root.appendChild(box);
     }
     const el = { n: box.querySelector('h4 i'), name: box.querySelector('h4 span'), dots: box.querySelector('h4 u'), how: box.querySelector('.dhow'), say: box.querySelector('.dsay'), rec: box.querySelector('.drec'), card: box.querySelector('.dcard') };
-    const btn = (d) => box.querySelector('[data-d="' + d + '"]'), keys = { L: q('.bL'), R: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), boost: q('.bBoost'), ex: q('.bExceed') };
+    const btn = (d) => box.querySelector('[data-d="' + d + '"]'), keys = { L: q('.bL'), R: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), boost: q('.bBoost'), inst: q('.bInst'), ex: q('.bExceed') };
     let save = {}; try { save = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* 저장을 못 쓰는 브라우저 */ }
     const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 못 적어도 진행 */ } };
-    let sel = 0, loop = false, demo = null, back = 0, sayT = 0, held = null, boostT = 0, exT = 0, dead = false, hold = 0, last = null, loopK = 0; // sel: 카드에 보이는 구역, back: 이만큼(초) 뒤 처음 자리로, held: 시범 전의 내 카트 종류, hold: 방금 끝낸 구역을 카드에 남겨 두는 시간 (결과를 보고 '다시'를 누르면 그 구역으로), last: 그 결과, loopK: '반복'이 되풀이하는 구역
+    let sel = 0, loop = false, demo = null, back = 0, sayT = 0, held = null, boostT = 0, instT = 0, exT = 0, dead = false, hold = 0, last = null, loopK = 0; // sel: 카드에 보이는 구역, back: 이만큼(초) 뒤 처음 자리로, held: 시범 전의 내 카트 종류, hold: 방금 끝낸 구역을 카드에 남겨 두는 시간 (결과를 보고 '다시'를 누르면 그 구역으로), last: 그 결과, loopK: '반복'이 되풀이하는 구역
     const text = (e, s) => { if (e.textContent !== s) e.textContent = s; };
     const say = (kind, s, t = 2.6) => { el.say.className = 'dsay ' + kind; text(el.say, s); sayT = t; };
     let tried = null; // 바로 앞 판정 (시범이 달린 것도. 시험용)
@@ -330,7 +331,7 @@
       const c = host.me(); if (!c || !(host.inp.go || host.counting())) return false; first = -1;
       const n = spawn(T, LIST[k], held == null ? c.kt : held, c.pet), fill = n.boosters, ex = n.ex; Kart.keepGauge(n, c); n.ghostT = 1.5 + (LIST[k].stand ? COUNT / 1000 : 0); n.boosters = Math.max(fill, c.boosters); if (LIST[k].near) n.boosters = n.gauge = 0; if (LIST[k].gg) n.gauge = 0; prime(LIST[k], n); n.ex = Math.max(ex, c.ex); held = null; hold = 0; host.put(n); coach.reset(null); coach.drop(); back = 0; loopK = coach.k = coach.want = k; if (LIST[k].stand) coach.stand(k); host.count(LIST[k].stand ? COUNT : 0); show(k); return true;
     };
-    const stop = (again) => { if (!demo) return; demo = null; unlit(); const i = host.inp; i.steer = 0; i.drift = i.brake = i.boost = i.exceed = false; btn('show').classList.remove('on'); if (again) { go(sel); say('info', '이제 직접 해 보세요!', 3); } else { if (held != null) Kart.setType(host.me(), held); held = null; coach.drop(); say('', ''); } }; // (중간에 이어받은 구역은 시범이 달린 몫이라 안 침)
+    const stop = (again) => { if (!demo) return; demo = null; unlit(); const i = host.inp; i.steer = 0; i.drift = i.brake = i.boost = i.stock = i.exceed = false; btn('show').classList.remove('on'); if (again) { go(sel); say('info', '이제 직접 해 보세요!', 3); } else { if (held != null) Kart.setType(host.me(), held); held = null; coach.drop(); say('', ''); } }; // (중간에 이어받은 구역은 시범이 달린 몫이라 안 침)
     const demoOn = () => { const c = host.me(); if (!c || !(host.inp.go || host.counting())) return; if (demo) { stop(true); return; } const kt = c.kt, k = sel; host.release(); if (!go(k)) return; held = kt; Kart.setType(host.me(), 0); demo = start(LIST[k]); btn('show').classList.add('on'); say('info', '시범이에요. 분홍색으로 켜지는 버튼을 보세요', 99); };
     const act = (d) => {
       if (dead) return;
@@ -347,10 +348,11 @@
         if (!inp.go) return; if (first >= 0) { go(first); return; } // (기술집에서 '연습하기'로 들어옴: 출발하자마자 그 구역으로)
         if (coach.standK >= 0 && !coach.a && !demo && host.late()) { coach.reset(c); say('info', '바닥의 노란 선에서 드리프트, 파란 선에서 떼 보세요', 8); } // (경기 중에 들어왔으면 출발 신호가 이미 지났음)
         if (!demo) return; if (LIST[sel].stand && coach.standK >= 0 && !coach.a) { Kart.startBoost(c, 2); coach.launch(2, 0); boostT = 0.6; }
-        drive(T, demo, c, inp); press('L', inp.steer < -0.4); press('R', inp.steer > 0.4); press('drift', inp.drift); press('brake', inp.brake); if (inp.boost) boostT = 0.35; press('boost', boostT > 0); boostT -= H; if (inp.exceed) exT = 0.35; press('ex', exT > 0); exT -= H;
+        drive(T, demo, c, inp); press('L', inp.steer < -0.4); press('R', inp.steer > 0.4); press('drift', inp.drift); press('brake', inp.brake); if (inp.boost) { if (c.ibT > 0 && !inp.stock) instT = 0.35; else boostT = 0.35; } press('boost', boostT > 0); boostT -= H; press('inst', instT > 0); instT -= H; if (inp.exceed) exT = 0.35; press('ex', exT > 0); exT -= H;
       },
       starts: () => coach.standK >= 0, // 출발 부스터를 연습하는 중 (아니면 출발 신호 앞뒤로 눌러도 판정 안 함)
       launch(level, dt) { if (!demo) coach.launch(level, dt); }, // 출발 신호 앞뒤로 부스터를 처음 누름 (game.js)
+      early() { if (!demo && LIST[coach.k].key === 'corner') say('bad', EARLY); }, // 불꽃 버튼이 켜지기 전에 누름 (game.js. 잃는 것은 없음)
       after(c, inp) {
         if (!inp.go) return; coach.step(c, inp);
         if (sayT > 0 && (sayT -= H) <= 0) { say('', ''); rec(); }
