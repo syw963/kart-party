@@ -14,7 +14,7 @@ const BEST = { temp: 0.3 }, BASE = 1; // 견주는 두 봇: 배운 대로 다 �
 // ---------- 기술: 이름 · 연습장 구역 · balance.js의 이름 · 따라 하는 차례 ----------
 // 끌기는 k가 비어 있음: 억지로 못 하게 하면 봇이 벽에 부딪혀 몇 초 이득인지 공평하게 잴 수 없음. 대신 봇이 두 손을 떼고 미끄러진 횟수를 세어, 1분에 두 번이 넘을 때만 카드로 넣음
 const f1 = (x) => x.toFixed(1), TECH = [
-  { id: 'start', name: '출발 부스터', zone: 'start', k: '출발 부스터', steps: ['출발 신호가 뜨기 직전부터 부스터 버튼에 손을 올려요.', 'GO가 뜨는 순간 한 번만 눌러요. 0.1초 전부터 0.3초 뒤까지 돼요.'], why: '너무 일찍 누르면 아예 안 걸려요. 여러 번 눌러도 처음 누른 것만 쳐요.' },
+  { id: 'start', name: '출발 부스터', zone: 'start', k: '출발 부스터', steps: ['출발 신호가 뜨기 직전부터 부스터 버튼에 손을 올려요.', 'GO가 뜨는 순간 한 번만 눌러요. 0.1초 전부터 0.3초 뒤까지 돼요.'], why: '너무 일찍 누르면 아예 안 걸려요. 여러 번 눌러도 처음 누른 것만 쳐요.', meas: '출발할 때 한 번이에요. 여러 바퀴를 돌아도 이득은 그대로예요.', hard: ['쉬움', '0.4초 안에만 누르면 돼요.'] },
   { id: 'stack', name: '발판과 부스터 겹치기', zone: 'stack', k: '겹치기(효과만)', steps: ['바닥의 부스터 발판을 밟으러 가요.', '밟기 직전이나 밟은 바로 뒤에 부스터를 켜요.', `${f1(P.PAD_T)}초 동안 가장 빠른 속도가 나와요.`], why: `부스터만 켜면 ${kmh(P.VBOOST)}km/h, 발판과 겹치면 ${kmh(P.VSTACK)}km/h까지 올라가요. 익시드까지 겹치면 더 빨라요.` },
   { id: 'ex', name: '익시드', zone: 'exceed', k: '익시드', steps: ['익시드 버튼이 다 차면 곧은 길을 기다려요.', '부스터를 켜고 바로 이어서 익시드를 눌러요.', '두 개가 모였으면 이어서 한 번 더 눌러요.'], why: `${f1(P.EX_T)}초 동안 최고 속도가 ${kmh(P.EX_V)}km/h 올라가요. 두 개가 다 찬 채로 두면 더 안 모여요.` },
   { id: 'use', name: '부스터 묵히지 않기', zone: 'use', k: '부스터 바로 쓰기(3초 더 묵힘)', steps: ['게이지가 가득 차면 드리프트를 놓고 차를 펴요. 펴지는 순간 부스터가 생겨요.', '생기자마자 바로 눌러요. 굽이 안이어도 괜찮아요.', '버튼이 순간!으로 반짝일 때 누르면 순간 부스터가 먼저 나가요. 한 번 더 눌러야 부스터가 켜져요.'], why: '부스터를 켠 동안에 드리프트하면 다음 게이지가 더 빨리 차요. 3초씩 아껴 두었다가 쓰는 봇과 견준 값이에요.' },
@@ -106,7 +106,7 @@ const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼
 };
 const fine = (n, q) => !(q.some((r) => r.off) || q[q.length - 1].hit > q[0].hit + 2 || (n !== 'stack' && n !== 'hero' && q.some((r) => r.air || r.ice)));
 function spots(id, mask) { // 기술마다 이 코스에서 가장 잘 보이는 자리
-  const R = [], out = []; if (id === 'tunnel') return out; // (어두워서 잘 안 보임)
+  const R = [], out = []; if (id === 'tunnel' || id === 'sketch') return out; // (어두워서 잘 안 보임)
   for (const q of run(id, mask, {}, 3)) { if (Math.floor(q.t * FPS) < R.length) continue; const p = q.A.P, i = q.A.i, j = (i + 1) % p.N; R.push(Object.assign(look(q.c, q.I), { s: q.s, lap: q.lap, road: Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]), link: p.lk[i] >= 0 && !!((q.A.mask >>> p.lk[i]) & 1) })); } // (영상 속의 봇처럼 temp 0)
   marks(R); for (const n in SHOW) { const [len, f] = SHOW[n], w = W(len); let b = null; for (let i = 0; i + w < R.length; i += 5) { const q = R.slice(i, i + w); if (!fine(n, q)) continue; const v = f(q); if (v !== null && (!b || v > b.score)) b = { n, id, s: Math.round(q[0].s), lap: q[0].lap, sec: len, mask, score: +v.toFixed(2) }; } if (b) out.push(b); }
   out.push({ n: 'start', id, s: null, lap: 0, sec: 5, mask, score: +(R[Math.min(R.length - 1, W(3))].v / 100).toFixed(2) }); return out;
@@ -120,7 +120,9 @@ if (!isMainThread) { if (workerData === 'book') { parentPort.on('message', (id) 
 const [, , DIR, only] = process.argv; if (!DIR) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l, i, a) => i < 8 && a[i].startsWith('//')).join('\n')); process.exit(1); }
 const at = (f) => path.join(DIR, f), put = (f, d) => fs.writeFileSync(at(f), JSON.stringify(d)), get = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); fs.mkdirSync(DIR, { recursive: true });
 async function measure() {
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'balance.js'), 'skills'], { env: Object.assign({}, process.env, { LV: '0,2', LAPS: '1', RUNS: process.env.RUNS || '8', OUT: at('skills.json') }), stdio: ['ignore', 'pipe', 'inherit'] }); fs.writeFileSync(at('skills.txt'), r.stdout); if (r.status) throw new Error('balance.js가 멈춤');
+  const N = Number(process.env.RUNS) || 8, all = []; let txt = ''; // 손이 느린 봇은 판마다 많이 달라서 두 배로 달림
+  for (const [lv, n] of [['0', N], ['2', N * 2]]) { const r = spawnSync(process.execPath, [path.join(__dirname, 'balance.js'), 'skills'], { env: Object.assign({}, process.env, { LV: lv, LAPS: '1', RUNS: String(n), OUT: at('skills.json') }), stdio: ['ignore', 'pipe', 'inherit'] }); if (r.status) throw new Error('balance.js가 멈춤'); txt += r.stdout; all.push(...get('skills.json')); }
+  put('skills.json', all); fs.writeFileSync(at('skills.txt'), txt);
   const todo = IDS.slice().sort((a, b) => Track.build(b).len - Track.build(a).len), C = [], S = [];
   await Promise.all(Array.from({ length: Math.min(os.cpus().length, todo.length) }, () => new Promise((res, rej) => { const w = new Worker(__filename, { workerData: 'book', env: process.env }), next = () => w.postMessage(todo.shift() || null); w.on('message', (m) => { C.push(m.c); S.push(...m.s); next(); }); w.on('error', rej); w.on('exit', res); next(); })));
   const bad = C.filter((c) => c.bad); if (bad.length) throw new Error('못 달린 코스: ' + bad.map((c) => c.id)); C.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id)); put('courses.json', C); put('spots.json', S.sort((a, b) => b.score - a.score));
@@ -134,8 +136,8 @@ function skills() { // 기술마다 이득(초)과 난이도. 코스마다 가�
   for (const t of TECH) {
     if (!t.k) { const C = get('courses.json'), n = C.reduce((s, c) => s + c.slides, 0) / C.reduce((s, c) => s + c.best, 0) * 60, ok = n > 2 && fs.existsSync(at(`clips/${t.id}.mp4`)); console.log(`${ok ? '○' : '×'} ${t.name} 1분에 ${f1(n)}번`); if (ok) last.push({ id: t.id, name: t.name, zone: t.zone, gain: null, big: `봇이 1분에 ${Math.round(n)}번 써요`, meas: '깊은 드리프트마다 이어지는 기술이라 몇 초 빨라지는지는 따로 못 쟀어요.', steps: t.steps, why: t.why, hard: '쉬움', hardWhy: '드리프트를 조금 더 길게 눌렀다가 손만 떼면 돼요.' }); else rare.push(t); continue; }
     const a = of(0, t.k), h = of(2, t.k), ok = a.sec > 0.05 && a.sec > 2 * a.se; if (ok && !fs.existsSync(at(`clips/${t.id}.mp4`))) throw new Error(`${t.name}: 이득은 있는데 영상이 없음. jobs.json에 자리를 직접 적고 ONLY=${t.id}로 찍을 것`); console.log(`${ok ? '○' : '×'} ${t.name.padEnd(14)} 잘하는 봇 ${a.sec.toFixed(2)}±${a.se.toFixed(2)}초 | 손이 느린 봇 ${h.sec.toFixed(2)}±${h.se.toFixed(2)}초`); if (!ok) { no.push(t); continue; }
-    const p = press(t.id), k = h.sec / a.sec, hard = p >= 5 && k < 0.7 ? ['어려움', `버튼을 1초에 ${f1(p)}번쯤 바꿔 눌러요. 손이 빨라야 해요.`] : k >= 0.7 ? ['쉬움', '손이 조금 늦어도 이득이 대부분 남아요.'] : k >= 0.45 ? ['보통', '손이 늦으면 이득이 절반쯤으로 줄어요.'] : ['어려움', '누르는 때가 조금만 늦어도 이득이 많이 줄어요.'];
-    out.push({ id: t.id, name: t.name, zone: t.zone, gain: +a.sec.toFixed(3), big: `${t.id === 'start' ? '한 판에' : '한 바퀴에'} ${sec(a.sec)}초 빨라져요`, meas: h.sec > Math.max(0.05, h.se) ? `사람처럼 반응이 0.2초 늦은 봇으로 재면 ${sec(h.sec)}초 빨라요.` : '반응이 0.2초 늦은 봇에게는 이득이 거의 없었어요. 손에 익은 뒤에 써 보세요.', steps: t.steps, why: t.why, hard: hard[0], hardWhy: hard[1] });
+    const p = press(t.id), some = h.sec > Math.max(0.05, h.se), k = some ? h.sec / a.sec : 0, hard = t.hard || (p >= 5 && k < 0.7 ? ['어려움', `버튼을 1초에 ${f1(p)}번쯤 바꿔 눌러요. 손이 빨라야 해요.`] : k >= 0.7 ? ['쉬움', '손이 조금 늦어도 이득이 대부분 남아요.'] : k >= 0.45 ? ['보통', '손이 늦으면 이득이 꽤 줄어요.'] : ['어려움', '누르는 때가 조금만 늦어도 이득이 많이 줄어요.']);
+    out.push({ id: t.id, name: t.name, zone: t.zone, gain: +a.sec.toFixed(3), big: `${t.id === 'start' ? '한 판에' : '한 바퀴에'} ${sec(a.sec)}초 빨라져요`, meas: t.meas || (some ? `사람처럼 반응이 0.2초 늦은 봇으로 재면 ${sec(h.sec)}초 빨라요.` : '반응이 0.2초 늦은 봇에게는 이득이 거의 없었어요. 손에 익은 뒤에 써 보세요.'), steps: t.steps, why: t.why, hard: hard[0], hardWhy: hard[1] });
   }
   const lap = mean(ids.map((id) => avg(0, id, all))); return { how: `${ids.length}개 코스에서 그 기술만 빼고 달렸을 때 한 바퀴에 늦어진 시간의 평균이에요. 한 바퀴는 평균 ${f1(lap)}초예요. 출발 부스터는 판마다 한 번만 이득이에요.`, none: [no.length && `${no.map((t) => t.name).join(' · ')}도 재 봤지만, 빨라진 시간이 잴 때마다 달라지는 폭보다 작아서 뺐어요.`, ...rare.map((t) => `두 손을 다 떼고 미끄러지는 ${t.name}는 봇이 거의 안 써서 카드가 없어요. 봇은 드리프트를 놓은 뒤 반대쪽 방향키로 바로 차를 펴요. ${t.name}는 기술 연습장에서 연습할 수 있어요.`)].filter(Boolean).join(' '), tech: out.sort((a, b) => b.gain - a.gain).concat(last) };
 }
