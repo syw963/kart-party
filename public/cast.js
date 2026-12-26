@@ -231,15 +231,15 @@ const CAM = {
   // 앞에서 돌아보기: 앞차 바로 앞을 같이 달리며 뒤를 봄 (쫓아오는 차가 다 보임)
   front: {
     aim(s, cam, dt, first) {
-      const T = T_(), A = car(s.a).p, B = s.b != null && alive(s.b) ? car(s.b).p : null, lead = B && B.total > A.total && B.total - A.total < 30 && onMain(B) ? B : A, g = P(s.a), G = pack(s), at = lead.rs + (9.5 + lead.sp * 0.035) * Z;
+      const T = T_(), A = car(s.a).p, B = s.b != null && alive(s.b) ? car(s.b).p : null, lead = B && B.total > A.total && B.total - A.total < 30 && onMain(B) ? B : A, g = P(s.a), G = pack(s), at = lead.rs + (9.5 + lead.sp * 0.035) * 0.8;
       const i = clamp(lead.hi, 0, T.N - 1), along = lead.vx * T.tx[i] + lead.vz * T.tz[i]; if (first) { s.s = at; s.d = lead.rd * NEAR + (lead.rd > 0 ? -1.4 : 1.4) * Z; }
       let e = at - s.s; if (!T.p2p) { if (e > T.len / 2) e -= T.len; else if (e < -T.len / 2) e += T.len; } s.s += along * dt + e * ease(dt, 4);
       const k = ((Math.round(s.s / T.ds) % T.N) + T.N) % T.N; s.d += (clamp(lead.rd * NEAR + (s.d > lead.rd ? 1.4 : -1.4) * Z, -(T.hr[k] - 1.8), T.hl[k] - 1.8) - s.d) * ease(dt, 2.2);
       const q = Track.posAt(T, s.s, s.d), y = q.y + (T.bk ? Track.bankAt(T, s.s) * s.d : 0); s.y = first ? y : s.y + (y - s.y) * ease(dt, 9);
-      cam.up.set(0, 1, 0); cam.position.set(q.x, s.y + 2.1 * Z, q.z); pairAim(v2, q.x, q.z, g, G, 0.4, 0.24); if (first) s.look = v2.clone(); else { s.look.x += A.vx * dt; s.look.z += A.vz * dt; s.look.lerp(v2, ease(dt, 9)); } cam.lookAt(s.look); zoom(cam, 56, dt, first);
+      cam.up.set(0, 1, 0); cam.position.set(q.x, s.y + 2.1 * Z, q.z); pairAim(v2, q.x, q.z, g, G, 0.4, 0.24); if (first) s.look = v2.clone(); else { s.look.x += A.vx * dt; s.look.z += A.vz * dt; s.look.lerp(v2, ease(dt, 9)); } cam.lookAt(s.look); zoom(cam, 34, dt, first); // (차 크기만큼 다가가면 뒤차가 금방 카메라를 지나쳐 장면이 끊기므로, 8m쯤 떨어져서 당겨 찍음)
     },
     ok(s) {
-      const T = T_(), A = car(s.a), p = A.p, at = s.s != null ? s.s : p.rs + 10 * Z;
+      const T = T_(), A = car(s.a), p = A.p, at = s.s != null ? s.s : p.rs + 8;
       if (A.rolled || !onMain(p) || p.flags & (F.FALL | F.RAIL) || !roadOk(T, at) || inCabin(T, p.rs)) return false;
       const q = Track.posAt(T, at, s.d || p.rd * NEAR); if (T.islands.length && Track.islandDist(T, q.x, q.z, q.y) < 1.6) return false;
       for (const [id, o] of stage.others) if (id !== s.a && o.p.t >= 0 && Math.hypot(o.p.dx - q.x, o.p.dz - q.z) < 3.4 * Z && Math.abs(o.p.y - q.y) < 3) return false; // (다른 차가 카메라를 들이받음)
@@ -247,7 +247,7 @@ const CAM = {
     },
     ahead(s, memo = {}) { // 앞으로 2.4초 동안 쓸 수 있는지: 길이 이어지고, 점프대 · 언덕 너머로 넘어가 차가 안 보이게 되지 않는지 (고를 때 한 번. memo: 같은 차를 혼자로도, 다툼으로도 볼 때 두 번 안 세게 적어 두는 곳)
       if (memo.front !== undefined) return memo.front;
-      const T = T_(), p = car(s.a).p; return memo.front = [0.4, 0.8, 1.2, 1.6, 2, 2.4].every((k) => { const at = p.rs + p.sp * k; if (!roadOk(T, at + 10 * Z)) return false; const c = Track.posAt(T, at + 10 * Z, p.rd * NEAR), q = Track.posAt(T, at, p.rd * NEAR); return see({ x: q.x, y: q.y + 0.9 * Z, z: q.z }, c.x, c.y + 2.1 * Z, c.z); });
+      const T = T_(), p = car(s.a).p; return memo.front = [0.4, 0.8, 1.2, 1.6, 2, 2.4].every((k) => { const at = p.rs + p.sp * k; if (!roadOk(T, at + 8)) return false; const c = Track.posAt(T, at + 8, p.rd * NEAR), q = Track.posAt(T, at, p.rd * NEAR); return see({ x: q.x, y: q.y + 0.9 * Z, z: q.z }, c.x, c.y + 2.1 * Z, c.z); });
     },
   },
   // 하늘에서: 뒤쪽 위에서 여러 대를 한꺼번에
