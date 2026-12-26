@@ -49,6 +49,8 @@
     SLIDE_END_OPP: 0.9,  // 반대 방향키를 누르고 있으면 더 일찍, 이 각(약 52도) 아래이면 끝남: 누른 지 0.3초쯤 (rad)
     END_T: 0.3, END_GRIP: 1.5, END_BACK: 4.8, END_IN: 3.9, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아오고, 차 머리가 돌던 것은 END_IN으로 잦아듦
     SLIDE_MIN_T: 0.34,   // 미끄러짐은 적어도 이만큼 이어짐 (초)
+    SHORT_T: 0.53, SHORT_ON: 0.5, // 짧은 드리프트: 버튼을 누른 지 이만큼(초) 지났을 때 버튼은 놓았고 아직 이만큼도(rad, 약 29도) 못 누웠으면, 더 눕지 않고 그 자리에서 끝남
+    SHORT_IN: 12,        // 그렇게 끝나면 차 머리가 돌던 것이 END_IN보다 빨리 멈춤 (1/초): 톡 친 드리프트 한 번에 20도 남짓만 돎
     SLIDE_T: 0.4, SLIDE_PK: 0.35,     // 이만큼 이어졌고(초) 이만큼 누웠으면(rad, 약 20도) 끝날 때 순간 부스터가 열림
     LEAN_MAX: 1.5,
     PATH_1: 1.15, PATH_2: 0.85,       // 누르고 있을 때 가는 방향이 도는 빠르기 = 누운 각 × PATH_1 × (1 + PATH_2 × 누운 각²)
@@ -258,7 +260,7 @@
   function create(x, z, yaw, kt, pet) {
     return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0,  dh: 0, lb: 0, al: 0, mt: 0, pk: 0, sq: 0, pw: 0, sT: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, mk: 0, is: 0, flipped: 0, pst: 0, ibArm: 0, ibNo: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, wk: -1, ws: -1 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0,  dh: 0, lb: 0, al: 0, sh: 0, mt: 0, pk: 0, sq: 0, pw: 0, sT: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, mk: 0, is: 0, flipped: 0, pst: 0, ibArm: 0, ibNo: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, wk: -1, ws: -1 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dh: 드리프트 버튼을 누르고 있음(0 · 1), mt: 버튼을 누른 뒤 지난 시간, sT: 이번 미끄러짐이 이어진 시간, pk: 이번에 가장 많이 누운 각(rad), sq: 누운 만큼(sin². 속도 손실과 엔진 힘에 씀), pw: 가는 방향이 도는 빠르기 (차 머리의 빠르기는 -w). slip: 누운 각(오른쪽 드리프트가 +)
     // pst: 지난 스텝의 방향키(누른 순간을 찾음).
@@ -738,10 +740,11 @@
       if (free && !end) {
         if (ab > P.SLIDE_END && !c.drag) { c.drag = 1; c.ev |= 16384; }
         if (back && ab < (c.steer * b < -0.5 * ab ? P.SLIDE_END_OPP : P.SLIDE_END) && c.mt >= P.SLIDE_MIN_T) { end = true; slack = 1; }
+        else if (c.dd && c.mt >= P.SHORT_T && ab < P.SHORT_ON) { end = true; slack = 2; }
       }
       c.dragL = c.dd ? ab : 0; c.ibArm = c.sT >= P.SLIDE_T && c.pk >= P.SLIDE_PK ? 1 : 0;
       if (end) {
-        const long = c.ibArm && !air && go; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); if (slack) { c.grip = gripN * P.END_GRIP / P.GRIP; c.al = P.END_T; }
+        const long = c.ibArm && !air && go; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); if (slack) { c.grip = gripN * P.END_GRIP / P.GRIP; c.al = P.END_T; c.sh = slack - 1; }
         if (long && c.pay && !c.ibNo && !(c.boostT > 0.2)) { c.ibT = P.IB_WIN; c.ev |= 8192; }
       }
     } else if (c.ibT > 0) c.ibT -= h;
@@ -765,7 +768,7 @@
     if (side) c.al = 0; else if (c.al > 0) c.al -= h;
     if (c.ct > 0) c.ct -= h;
     if (air) wT *= P.AIR_TURN;
-    if (side) c.w = wT; else c.w += (wT - c.w) * (1 - Math.exp(-(fast || vf < 3 ? 14 : c.al > 0 ? P.END_IN : P.TURN_IN) * h));
+    if (side) c.w = wT; else c.w += (wT - c.w) * (1 - Math.exp(-(fast || vf < 3 ? 14 : c.al > 0 ? (c.sh ? P.SHORT_IN : P.END_IN) : P.TURN_IN) * h));
     if (air && ab > P.AIR_MAX && c.w * b < 0) c.w = 0; // 공중에서 차 머리가 가는 방향과 너무 벌어지면 더 안 돎 (거꾸로 내려앉아 뒤로 구르지 않게)
     c.yaw += c.w * h;
     sy = Math.sin(c.yaw); cy = Math.cos(c.yaw);
@@ -1294,15 +1297,16 @@
   // 지금 두 손을 떼면 잠시 뒤 차가 어디에(ld.x, ld.z) 어느 쪽을 보고(ld.yaw) 있을지, 그때까지 가는 거리(ld.len). 미끄러지는 중이면 그 미끄러짐이 끝날 때, 아니면 0.35초 뒤 (step의 식을 큼직하게 이어 봄)
   const ld = { x: 0, z: 0, yaw: 0, len: 0 };
   function leadOf(c, sp) {
-    const H = 1 / 40, side = c.drift || c.dd; let b = c.slip, w = -c.w, y = c.yaw, x = c.x, z = c.z, L = 0, v = sp, sl = !!side, end = side ? 1.8 : 0.35, k = c.grip; const g = P.GRIP * (c.K || TYPES[0]).grip;
+    const H = 1 / 40, side = c.drift || c.dd; let b = c.slip, w = -c.w, y = c.yaw, x = c.x, z = c.z, L = 0, v = sp, sl = !!side, end = side ? 1.8 : 0.35, k = c.grip, wd = c.al > 0 && c.sh ? P.SHORT_IN : P.TURN_IN; const g = P.GRIP * (c.K || TYPES[0]).grip;
     if (c.air) end = 0;
     for (let t = 0; t < end; t += H) {
       let path; const ab = Math.abs(b);
       if (sl) {
         const up = P.FREE_UP1 + (P.FREE_UP0 - P.FREE_UP1) / (1 + Math.exp((ab - P.SLIDE_ON) / P.SLIDE_W)); path = b * (1 + P.PATH_2 * b * b) * (P.PATH_F0 + P.PATH_F1 * P.TURN_V / Math.max(v, 14)) * (c.icy ? P.ICE_DRIFT : 1);
         w -= up * b * H; v += (Math.min(v, P.SLIDE_VF) - v) * P.SLIDE_KF * Math.sin(b) * Math.sin(b) * H;
-        if (ab < P.SLIDE_END && (w - path) * b < 0 && c.mt + t > P.SLIDE_MIN_T) { sl = false; k = g * P.END_GRIP / P.GRIP; end = t + 0.35; }
-      } else { path = k * b; k += (g - k) * (side ? P.END_BACK : P.GRIP_BACK) * H; w -= w * (side ? P.END_IN : P.TURN_IN) * H; }
+        const short = c.mt + t > P.SHORT_T && ab < P.SHORT_ON;
+        if (short || (ab < P.SLIDE_END && (w - path) * b < 0 && c.mt + t > P.SLIDE_MIN_T)) { sl = false; k = g * P.END_GRIP / P.GRIP; end = t + 0.35; wd = short ? P.SHORT_IN : P.END_IN; }
+      } else { path = k * b; k += (g - k) * (side ? P.END_BACK : P.GRIP_BACK) * H; w -= w * wd * H; }
       b += (w - path) * H; y -= w * H; const d = y + b; x += Math.sin(d) * v * H; z += Math.cos(d) * v * H; L += v * H;
     }
     ld.x = x; ld.z = z; ld.yaw = y; ld.len = L; return ld;
