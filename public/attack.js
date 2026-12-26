@@ -213,9 +213,8 @@
         const wait = T.p2p && R.ps.lap < 0, k = Math.floor((R.n + 1) / CK), v = D.C[Math.min(k, D.C.length - 1)], v2 = D.C[Math.min(k + 1, D.C.length - 1)]; R.n++; between(D, R.n, at); if (!at.jump) fly += Math.hypot(at.x - px, at.z - pz); px = at.x; pz = at.z; // fly: 마지막 '달리던 자리'를 떠나 떠 있는 동안 지나온 거리
         const land = at.jump && at.v === v2 && !moved; if (land) R.hi = null; judge(R, at.x, at.z, at.y); if (R.n % 240 === 0) yield;
         if (land) { // 옮겨진 자리가 달리던 자리보다 앞이면 안 됨 (복귀 · 추락은 뒤로만. 지나온 곳 가까이면, 갈림길에서 진행 거리가 조금 튀는 것까지는 봐줌)
-          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); let gp = 0; // 그 사이에 뛰어 건넌 끊긴 길의 길이 (건너편에 닿자마자 떨어지면 건너온 쪽에서 다시 출발하므로 그만큼은 더 앞이어도 됨. 높은 곳에서 오래 날다 떨어졌을 때의 fly도 마찬가지)
-          if (lim === 120 && a > lim) [T, ...T.links].forEach((C, i) => { for (const g of C.gaps || []) { const s0 = i ? Kart.mainS(T, i - 1, g.s0) : g.s0, q = s0 - last - (T.p2p ? 0 : T.len * Math.round((s0 - last) / T.len)); if (q > -5 && q < a) gp += g.s1 - g.s0; } });
-          if (a > lim + gp + (lim === 120 ? fly : 0) || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
+          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); // (떠 있던 동안 날아온 거리 fly만큼은 더 앞이어도 됨: 끊긴 길을 뛰어 건너자마자 떨어지면 건너온 쪽에서 다시 출발함)
+          if (a > lim + (lim === 120 ? fly : 0) || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
         }
         moved = at.jump && at.v === v2; if (moved || (!at.jump && (R.n - lastN > AGO * CK || !((v[6] | v2[6]) & (F.FALL | F.FLAT | F.AIR | F.RAIL))))) { last = R.s; lastN = R.n; fly = 0; } // (떠 있거나 떨어지는 동안의 자리는 아래쪽 다른 길로 잡힐 수 있어서 '달리던 자리'로 안 침. 너무 오래 떠 있으면 침)
       } // (적어 둔 자리는 2cm 단위라, 끝 선에 살짝 못 미쳐 보일 수 있어서 3스텝 더)

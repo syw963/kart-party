@@ -47,7 +47,7 @@ if (process.argv[2] === 'math') { // track.js의 똑같은 수학: 브라우저(
   const see = (k, a, b, lim) => { const e = Math.abs(a - b) / Math.max(1e-300, Math.abs(b) < 1e-3 && k !== 'exp' ? 1e-3 : Math.abs(b)); if (!(e <= (worst[k] || 0))) worst[k] = e; if (!(e < lim)) { ok = false; console.log('✗', k, a, b); } };
   for (let n = 0; n < 2e6; n++) {
     const s = [1, 10, 1000][n % 3], x = (rnd() - 0.5) * 2 * s, y = (rnd() - 0.5) * 2 * s, e = (rnd() - 0.9) * 20;
-    see('sin', M.sin(x), Math.sin(x), 1e-12); see('cos', M.cos(x), Math.cos(x), 1e-12); see('atan2', M.atan2(y, x), Math.atan2(y, x), 1e-14); see('exp', M.exp(e), Math.exp(e), 1e-14); see('hypot', M.hypot(x, y), Math.hypot(x, y), 1e-14);
+    see('sin', M.sin(x), Math.sin(x), 1e-12); see('cos', M.cos(x), Math.cos(x), 1e-12); see('atan2', M.atan2(y, x), Math.atan2(y, x), 1e-14); see('exp', M.exp(e), Math.exp(e), 1e-14); see('hypot', M.hypot(x, y), Math.hypot(x, y), 1e-14); const p = 0.05 + rnd() * 6, q = (rnd() - 0.4) * 5; see('log', M.log(p), Math.log(p), 1e-14); see('pow', M.pow(p, q), Math.pow(p, q), 1e-13);
   }
   for (const [y, x] of [[0, 1], [-0, 1], [0, -1], [-0, -1], [1, 0], [-1, 0], [0, 0], [-0, 0], [0, -0], [-0, -0], [1, -1], [-1, -1], [1e-300, -1], [5, 1e-300]]) if (!Object.is(M.atan2(y, x), Math.atan2(y, x)) && Math.abs(M.atan2(y, x) - Math.atan2(y, x)) > 1e-15) { ok = false; console.log('✗ atan2', y, x, M.atan2(y, x), Math.atan2(y, x)); }
   console.log(worst, ok ? '맞음' : '틀림'); process.exit(ok ? 0 : 1);

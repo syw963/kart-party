@@ -26,7 +26,7 @@
       moves: [{ k: 'turn', at: 473.78, d: -8.07, dir: 1, to: 551, lead: 0.962, ib: 1 }] },
     { key: 'brake', name: '브레이크 드리프트', sp: 555, g0: 592, g1: 712, parts: [[600, 712]], hold: [0.8, 1.9],
       how: '드리프트하면서 브레이크를 같이 누르고 있으면 느려지면서 더 작게 돌아요. 굽이에 늦게 들어갔을 때 써요.', goal: '브레이크를 섞어 벽에 안 닿고 돌기',
-      moves: [{ k: 'turn', at: 622.04, d: 0.32, dir: -1, to: 674, lead: 0.454, ib: 1, brake: [0.55, 0.76] }] },
+      moves: [{ k: 'turn', at: 624.873, d: 1.572, dir: -1, to: 674, lead: -0.188, ib: 1, brake: [0.64, 0.85] }] },
     { key: 'flip', name: 'S자 이어 드리프트', sp: 700, g0: 722, g1: 985, parts: [[735, 858], [858, 985]], hold: [0.3, 1.7],
       how: '드리프트를 누른 채로 방향키만 반대쪽으로 바꾸면 그대로 이어져요.', goal: 'S자 두 곳에서 드리프트 방향 바꾸기',
       moves: [{ k: 'flip', at: 764.7, d: -5.09, dir: 1, to: 795, lead: 0.335, to2: 834, lead2: 0.883, ib: 1 }, { k: 'flip', at: 887.23, d: 8.66, dir: -1, to: 924, lead: 0.559, to2: 959, lead2: 0.51, ib: 1 }] },
@@ -34,20 +34,20 @@
       how: '갈림길 앞에서 미리 오른쪽으로 붙어 좁은 길로 들어가세요. 빠르기보다 벽에 안 닿는 게 먼저예요.', goal: '벽에 안 닿고 지름길로 지나가기',
       moves: [{ k: 'cut', link: 0, d: -5.572, out: 4.555 }] },
     { key: 'drag', name: '끌기', sp: 1400, g0: 1430, g1: 1612, parts: [[1440, 1612]],
-      how: '방향키와 드리프트를 0.4초쯤 눌러 차가 많이 누웠을 때 두 손을 다 떼세요. 누운 채로 쭉 미끄러져요. 다 돌면 반대쪽 방향키를 눌러 풀어요!', goal: '두 손을 떼고 1초 넘게 미끄러져 긴 굽이 돌기',
-      moves: [{ k: 'drag', at: 1450.995, d: -9.31, dir: 1, hold: 0.386, to: 1576, dlead: -0.471, out: -5.841 }] },
+      how: '방향키와 드리프트를 0.4초쯤 눌러 차가 많이 누웠을 때 두 손을 다 떼세요. 누운 채로 쭉 미끄러져요. 다 돌면 반대쪽 방향키를 눌러 풀어요!', goal: '두 손을 떼고 0.8초 넘게 미끄러져 긴 굽이 돌기',
+      moves: [{ k: 'drag', at: 1452.047, d: -9.124, dir: 1, hold: 0.401, to: 1576, dlead: -1.819, out: -8.185 }] },
     { key: 'use', name: '부스터 바로 쓰기', sp: 1588, g0: 1622, g1: 1932, parts: [[1622, 1782], [1782, 1932]], near: [0.85, 0.85], hold: [0.5, 3],
       how: '게이지를 조금 남기고 채워 둬요. 드리프트로 마저 채우고, 부스터가 생기자마자 굽이 안에서도 바로 누르세요.', goal: '부스터가 생기고 0.6초 안에 쓰기 두 번',
       moves: [{ k: 'turn', at: 1626.93, d: 1.27, dir: -1, to: 1668, lead: 0.582 }, { k: 'turn', at: 1708.16, d: 4.51, dir: 1, to: 1740, lead: 1.349 }, { k: 'turn', at: 1809.79, d: -8.23, dir: 1, to: 1858, lead: -0.247 }, { k: 'turn', at: 1829.44, d: -3.44, dir: -1, to: 1890, lead: 0.185 }] },
     { key: 'zig', name: '직선 지그재그', sp: 1935, g0: 1980, g1: 2237, parts: [[1970, 2237]], fill: 1, gg: 0.35, hold: [0.1, 1],
       how: '부스터가 켜져 있는 동안 좌우로 드리프트하면 다음 부스터 게이지가 차요. 방향키는 쉬지 말고 바로 반대로! 부스터 없이 하면 느려지기만 해요.', goal: '부스터 하나로 다음 게이지 35% 넘게 모으기',
-      moves: [{ k: 'boost', at: 2029.955 }, { k: 'zig', at: 1982.105, end: 2170, d: 1.221, dir: 1, hold: 0.315, ang: 0.06, gap: 0.038 }] },
+      moves: [{ k: 'boost', at: 2040.052 }, { k: 'zig', at: 1992.283, end: 2170, d: 1.54, dir: 1, hold: 0.288, ang: -0.034, gap: 0 }] },
     { key: 'stack', name: '부스터 겹치기', sp: 2195, g0: 2241, g1: 2460, parts: [[2241, 2460]], fill: 1,
       how: '첫 발판 바로 앞에서 부스터를 켜세요. 발판과 겹치는 동안 가장 빨라요.', goal: '발판과 부스터를 1.6초 넘게 겹치기',
       moves: [{ k: 'boost', at: 2265 }] },
     { key: 'ice', name: '얼음 굽이', sp: 2480, g0: 2500, g1: 2727, parts: [[2530, 2621], [2621, 2727]], hold: [0.8, 2],
       how: '얼음에서는 가던 쪽으로 크게 밀려요. 바깥쪽 줄에서 미리 꺾어 들어가세요.', goal: '벽에 안 닿고 두 굽이 지나기',
-      moves: [{ k: 'turn', at: 2552.63, d: -8.85, dir: 1, to: 2612, lead: 0.543, ib: 1 }, { k: 'turn', at: 2630.96, d: -0.86, dir: -1, to: 2692, lead: 0.521, ib: 1 }] },
+      moves: [{ k: 'turn', at: 2550.115, d: -3.618, dir: 1, to: 2612, lead: 0.173, ib: 1 }, { k: 'turn', at: 2630.83, d: 0.864, dir: -1, to: 2692, lead: 0.257, ib: 1 }] },
     { key: 'exceed', name: '익시드', sp: 2984, g0: 2997, g1: 3103, parts: [[2997, 3103], [2997, 3103]], fill: 2,
       how: '달리면 두 개까지 모이는 보라색 게이지예요. 익시드를 켜고 바로 부스터까지 겹치면 가장 빨라요.', goal: '익시드를 켜고 부스터와 겹치기',
       moves: [{ k: 'exceed', at: 3001 }, { k: 'boost', at: 3009 }] },
@@ -57,7 +57,7 @@
   ];
   const SLOW = 1.5;          // 벽에 이보다 세게(m/s) 부딪히면 '벽에 닿음'
   const DRAGGED = '끌기! 두 손을 뗀 채로 있어 보세요';
-  const LONG = 1;            // 끌기를 이만큼(초) 이으면 성공
+  const LONG = 0.8;          // 끌기를 이만큼(초) 이으면 성공
   const QUICK = 0.6;         // 부스터가 생기고 이 안에(초) 누르면 '바로 쓰기'
   const idx = (key) => LIST.findIndex((s) => s.key === key), FREE = LIST.findIndex((s) => s.free), MINI = idx('mini'), no = (k) => (k === FREE ? '★' : k + 1);
   const prime = (st, c, part) => { if (!st.near || c.inf || c.boosters) return false; c.gauge = Math.max(c.gauge, st.near[part || 0]); return true; }; // 게이지를 조금 남기고 채워 둠
@@ -75,9 +75,9 @@
   function lane(T, c, inp, d) { const L = Kart.leadOf(c, Math.hypot(c.vx, c.vz)), q = Track.posAt(T, c.s + L.len + ahead(c), d); toward(c, inp, q.x, q.z); } // 가운데에서 d만큼 옆의 줄을 따라감
   function start(st) { return { moves: st.moves, near: !!st.near, k: 0, ph: 0, t: 0, d: 0, ib: 0, n: 0, dir: 0 }; }
   function drive(T, m, c, inp) { // 한 스텝의 버튼을 정함. 다 끝났으면 가운데 줄로 달림
-    const mv = m.moves[m.k]; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.exceed = false; m.t += H;
+    const mv = m.moves[m.k]; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; inp.stock = false; inp.exceed = false; m.t += H;
     if (m.ib && c.ibT > 0 && c.ibT < P.IB_WIN - 0.1) { inp.boost = true; m.ib = 0; }
-    if (m.near && c.boosters > 0 && !(c.boostT > 0) && !(c.ibT > 0)) inp.boost = true; // (부스터가 생기자마자)
+    if (m.near && c.boosters > 0 && !(c.boostT > 0)) inp.boost = inp.stock = true; // (부스터가 생기자마자. stock: 큰 부스터 버튼)
     if (!mv) { lane(T, c, inp, m.d); return; }
     const next = (ib) => { m.k++; m.ph = 0; m.t = 0; m.ib = ib ? 1 : 0; };
     if (mv.k === 'cut') { // 지름길: 입구 쪽 줄로 붙었다가 그 길의 가운데를 따라감
@@ -86,7 +86,7 @@
       return;
     }
     if (mv.k === 'exceed') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.exceed = true; next(0); } return; }
-    if (mv.k === 'boost') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.boost = true; next(0); } return; }
+    if (mv.k === 'boost') { lane(T, c, inp, 0); if (c.s >= mv.at) { inp.boost = inp.stock = true; next(0); } return; }
     if (mv.k === 'eight') { // 8자: 앞쪽 점을 보고 많이 어긋나면 드리프트
       const at = (a) => ({ x: mv.cx - mv.a * Math.cos(a), z: mv.cz - mv.b * Math.sin(2 * a) });
       if (!m.ph) { m.ph = 1; m.a = 0.35; }
@@ -162,7 +162,7 @@
       const was = this.ps, ds = s - was, dg = c.gauge - this.pg + (c.ev & 4 ? 1 : 0); this.ps = s; this.pg = c.gauge;
       const yard = this.inYard(c), k = yard ? FREE : this.wanted(s) ? this.want : this.at(s); if (k !== this.k) { this.k = k; if (this.on.station) this.on.station(k); }
       const st = LIST[k], a = this.a && !st.free ? this.a : null;
-      if (a) { a.t += H; if (dg > 0) { a.gg += dg; if (st.gg && a.gg >= st.gg) a.ok[0] = true; } const sp = Math.hypot(c.vx, c.vz); if (sp > a.top) a.top = sp; if (c.boostT > 0 && c.padT > 0) a.stack += H; if (c.exOn) { a.ex += H; if (c.boostT > 0) a.both += H; } if ((c.ev & 1) || c.boostT > 0 || c.exOn) a.used = true; }
+      if (a) { a.t += H; if (dg > 0 && (this.sl || c.drift || c.dd)) { a.gg += dg; if (st.gg && a.gg >= st.gg) a.ok[0] = true; } const sp = Math.hypot(c.vx, c.vz); if (sp > a.top) a.top = sp; if (c.boostT > 0 && c.padT > 0) a.stack += H; if (c.exOn) { a.ex += H; if (c.boostT > 0) a.both += H; } if ((c.ev & 1) || c.boostT > 0 || c.exOn) a.used = true; }
       const q = a ? st.parts.findIndex((q) => s >= q[0] && s < q[1]) : -1; if (a && st.near && q > a.q) { a.q = q; if (this.on.fill) this.on.fill(st, q); }
       if (a && st.link != null) this.passing(a, st, c, s, onL, onF);
       this.watch(c, inp, st, a, q);
