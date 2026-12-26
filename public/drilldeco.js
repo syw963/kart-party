@@ -32,7 +32,7 @@
   const fit = (c, text, x, y, w, px, weight = 900) => { do { c.font = `${weight} ${px}px ${FONT}`; px -= 2; } while (c.measureText(text).width > w && px > 14); c.fillText(text, x, y); };
   const round = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
   // 바닥 글자 (1024 × 512, 바탕은 투명): 위 두 줄은 낱말 열둘까지(170 × 110), 아래 두 줄은 구역 숫자(146 × 128)
-  const WORDS = [['드리프트', YEL], ['떼기', '#8fd0ff'], ['부스터!', '#ffa35c'], ['반대로', '#ff9cc4'], ['반대로!', '#8cecff'], ['브레이크', '#ff8a7d'], ['짧게', YEL], ['길게', YEL], ['익시드!', '#e3a6ff'], ['지름길', '#d6f06a'], ['순간!', '#ffa35c']], WORD = { ex: 8, cut: 9, on: 0, off: 1, ib: 10, boost: 2, flip: 3, drag: 4, brake: 5, short: 6, long: 7 };
+  const WORDS = [['드리프트', YEL], ['떼기', '#8fd0ff'], ['부스터!', '#ffa35c'], ['반대로', '#ff9cc4'], ['반대로!', '#8cecff'], ['브레이크', '#ff8a7d'], ['짧게', YEL], ['익시드!', '#e3a6ff'], ['지름길', '#d6f06a'], ['순간!', '#ffa35c']], WORD = { ex: 7, cut: 8, on: 0, off: 1, ib: 9, boost: 2, flip: 3, drag: 4, brake: 5, short: 6 };
   const floorArt = (list) => (c) => { c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     WORDS.forEach(([t, q], i) => { const y = Math.floor(i / 6) * 110 + 57; let px = 80; c.save(); c.translate((i % 6) * 170 + 85, 0); c.scale(170 / 204, 1); do { c.font = `900 ${px}px ${FONT}`; px -= 2; } while (c.measureText(t).width > 184); c.strokeStyle = 'rgba(26,28,38,.9)'; c.lineWidth = 12; c.strokeText(t, 0, y); c.fillStyle = q; c.fillText(t, 0, y); c.restore(); }); // (한 줄에 여섯: 칸이 좁은 만큼 글자를 눌러 그리고, 바닥에 붙일 때 도로 펴짐)
     list.forEach((st, i) => { const x = (i % 7) * 146 + 73, y = 256 + Math.floor(i / 7) * 128 + 64; c.fillStyle = WHITE; round(c, x - 69, y - 58, 138, 116, 34); c.fill(); c.fillStyle = tone(st); round(c, x - 61, y - 50, 122, 100, 28); c.fill(); c.fillStyle = WHITE; fit(c, st.free ? '자유' : String(i + 1), x, y + 5, 112, 92); }); };
@@ -43,8 +43,8 @@
   // 길가 안내판 (512 × 170씩, 1024 × 1280): 누르는 차례를 알약 모양으로
   const HOW = {
     start: [['3 · 2 · 1', WHITE], ['GO!에 맞춰', YEL], ['부스터!', ORANGE]], cut: [['오른쪽 줄로', YEL], ['좁은 길로', WHITE], ['벽 조심', PINK]], use: [['드리프트로 채우고', YEL], ['생기면 바로', WHITE], ['부스터!', ORANGE]],
-    mini: [['드리프트 0.2초', YEL], ['떼기', BLUE], ['반대로 펴기', PINK]], corner: [['드리프트 0.6초', YEL], ['반대로 펴기', PINK], ['순간 부스터!', ORANGE]], uturn: [['길게 1초', YEL], ['반대로 펴기', PINK], ['순간 부스터!', ORANGE]],
-    brake: [['드리프트', YEL], ['+ 브레이크', '#ff6a5c'], ['떼기', BLUE]], flip: [['드리프트', YEL], ['누른 채 반대로', PINK], ['떼기', BLUE]], drag: [['드리프트 0.4초', YEL], ['두 손 떼기', BLUE], ['다 돌면 반대로', CYAN]],
+    mini: [['드리프트 0.2초', YEL], ['떼기', BLUE], ['반대로 펴기', PINK]], corner: [['드리프트 0.6초', YEL], ['떼기', BLUE], ['반대 + 드리프트', PINK], ['순간 부스터!', ORANGE]], uturn: [['드리프트 0.5초', YEL], ['방향키만 계속', CYAN], ['반대로 펴기', PINK]],
+    brake: [['드리프트', YEL], ['+ 브레이크', '#ff6a5c'], ['떼기', BLUE]], flip: [['드리프트', YEL], ['누른 채 반대로', PINK], ['떼기', BLUE]], drag: [['드리프트 0.4초', YEL], ['두 손 떼기', BLUE], ['저절로 펴짐', CYAN]],
     zig: [['부스터 켜고', ORANGE], ['오른쪽 짧게', YEL], ['왼쪽 짧게', YEL]], stack: [['부스터 켜고', ORANGE], ['발판 밟기', CYAN], ['또 발판', CYAN]], ice: [['바깥쪽 줄', WHITE], ['미리 꺾기', YEL], ['떼기', BLUE]], exceed: [['익시드', '#d58bff'], ['+ 부스터', ORANGE], ['최고 속도!', WHITE]], free: [['기둥 돌아 8자', YEL], ['마음껏 이어 보기', CYAN]] };
   const boardArt = (list) => (c) => { c.textBaseline = 'middle'; c.textAlign = 'center';
     list.forEach((st, i) => { const row = HOW[st.key] || [[st.name, YEL]], x = (i % 2) * 512, y = Math.floor(i / 2) * 170; c.fillStyle = '#20242f'; c.fillRect(x, y, 512, 170); c.fillStyle = tone(st); c.fillRect(x, y, 512, 68); c.fillStyle = WHITE; fit(c, num(st, i) + (st.free ? ' ' : '. ') + st.name, x + 256, y + 37, 470, 50);
@@ -85,7 +85,7 @@
         if (m.k === 'ib' || m.k === 'boost' || m.k === 'ex') { for (let j = 0; j < 3; j++) for (const sg of [1, -1]) { const f = j * 1.3; G0.two(on(m.x, m.z, m.yaw, f, 0), on(m.x, m.z, m.yaw, f + 0.7, 0), on(m.x, m.z, m.yaw, f - 0.5, sg * 1.6), on(m.x, m.z, m.yaw, f - 1.2, sg * 1.6), c); } }
         else patch(m.x, m.z, m.yaw, -0.45, 0.45, -2.6, 2.6, c);
         if (st.key === 'zig' && n > 1) continue;
-        const w = m.k === 'on' && st.key === 'zig' ? WORD.short : m.k === 'on' && st.key === 'uturn' ? WORD.long : WORD[m.k], far = lastW && Math.hypot(lastW[0] - m.x, lastW[1] - m.z) < 7; // (앞 글자와 겹치면 옆으로)
+        const w = m.k === 'on' && st.key === 'zig' ? WORD.short : WORD[m.k], far = lastW && Math.hypot(lastW[0] - m.x, lastW[1] - m.z) < 7; // (앞 글자와 겹치면 옆으로)
         word(flat, m.x, m.z, m.yaw, m.k === 'on' ? -5.2 : 0.8, 6.4, 3.45, cell(w, 6, 170, 110, 1024, 512), far ? (m.dir || 1) * 5.6 : 0); lastW = [m.x, m.z];
         if (st.key === 'brake' && m.k === 'on') { const b = path.find((p) => Math.hypot(p[0] - m.x, p[1] - m.z) > 9 && p[2] === 1); if (b) word(flat, b[0], b[1], m.yaw, 0, 6.4, 3.45, cell(WORD.brake, 6, 170, 110, 1024, 512), -4.6); }
       }
