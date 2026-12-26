@@ -34,11 +34,17 @@
   .slot .rdy { margin-left: auto; flex: none; padding: .3vh calc(.6 * var(--u)); border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: calc(.95 * var(--u)); font-weight: 900; } /* 준비를 누른 사람 */
   .slot button { position: absolute; right: calc(.5 * var(--u)); top: calc(.5 * var(--u)); width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; background: #3a3e4d; font-size: calc(.9 * var(--u)); display: none; }
   .slot.on:hover button { display: block; }
+  .slot.fill button { display: none !important; } /* 팀 인원을 맞추는 봇은 못 내보냄 */
+  /* 팀전: 윗줄은 빨강, 아랫줄은 파랑. 사람을 누르면 반대 팀으로 */
+  .slot.team { box-shadow: inset 0 0 0 calc(.2 * var(--u)) var(--t); }
+  .slot.team.on { background: linear-gradient(90deg, var(--d), #262936 85%); }
+  .slot.team i { box-shadow: 0 0 0 calc(.18 * var(--u)) rgba(255,255,255,.75); }
+  .slot.team.go { cursor: pointer; }
   .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.2vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: .8vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
   .card h3 { margin: 0; font-size: calc(1.2 * var(--u)); color: #a9adbd; width: calc(5.6 * var(--u)); flex: none; }
   .card h3.in { width: auto; margin-left: calc(2 * var(--u)); } /* 줄 가운데에 오는 이름 (차끼리 충돌 등) */
-  .pair { display: flex; align-items: center; gap: calc(1.2 * var(--u)); } /* 이름과 단추가 다른 줄로 갈라지지 않게 */
-  .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
+  .pair { display: flex; align-items: center; gap: calc(1.2 * var(--u)); } /* 이름과 단추가 다른 줄로 갈라지지 않게 */ #teamwrap, #teamwrap + .pair { gap: calc(.6 * var(--u)); }
+  .opt { padding: .7vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
   .opt:disabled { opacity: .6; cursor: default; }
   /* 맵 밴 후보 (대기실 미리 보기) */
@@ -50,9 +56,10 @@
   #pickbox { flex: 1; min-width: 0; height: calc(100% - 5vh); } /* (아래쪽은 전체화면 · 음악 · 대기실로 버튼 자리) */
   #pickback { position: absolute; z-index: 5; right: 1vw; bottom: 1vh; padding: .7vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.9); color: #c9ccd8; font-weight: 800; font-size: 1vw; }
   /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
-  #tracks { display: flex; gap: calc(.45 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
-  #tracks .opt { padding: .55vh calc(.85 * var(--u)); font-size: calc(1.05 * var(--u)); }
+  #tracks { display: flex; gap: calc(.4 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
+  #tracks .opt { padding: .5vh calc(.7 * var(--u)); font-size: var(--u); }
   .step { display: flex; align-items: center; gap: calc(.8 * var(--u)); font-weight: 900; font-size: calc(1.6 * var(--u)); }
+  .step button:disabled { opacity: .35; cursor: default; }
   .step button { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: #262936; font-size: calc(1.6 * var(--u)); font-weight: 900; }
   .note { color: #a9adbd; font-size: calc(1.05 * var(--u)); word-break: keep-all; }
   #start { flex: none; padding: 1.3vh; min-height: 9.6vh; border-radius: calc(1.4 * var(--u)); background: #ff3d8b; font-size: calc(2.4 * var(--u)); font-weight: 900; font-style: italic; }
@@ -84,6 +91,14 @@
   #feed svg { width: 1.9vw; height: 1.9vw; display: block; }
   .side { flex: 0 0 26vw; background: #181a22; padding: 1.4vh 1vw; overflow: hidden; }
   .side h3 { margin: 0 0 1vh; font-size: 1.2vw; color: #a9adbd; }
+  /* 팀전 점수판: 지금 순위대로 끝나면 몇 점인지와 팀 게이지 */
+  #tsb { display: grid; grid-template-columns: 1fr 1fr; gap: .5vw; margin-bottom: 1.2vh; }
+  #tsb > div { position: relative; overflow: hidden; border-radius: .8vw; padding: .8vh .8vw 1.5vh; background: var(--d); display: flex; align-items: baseline; justify-content: space-between; font-weight: 900; font-size: 1.15vw; box-shadow: inset 0 0 0 .14vw transparent; }
+  #tsb > div.win { box-shadow: inset 0 0 0 .2vw #fff; }
+  #tsb b { font-size: 2.3vw; line-height: 1; font-style: italic; font-variant-numeric: tabular-nums; }
+  #tsb u { position: absolute; left: 0; right: 0; bottom: 0; height: .8vh; background: rgba(0,0,0,.35); }
+  #tsb u i { display: block; height: 100%; background: var(--l); transform-origin: left center; transition: transform .18s; }
+  .rk.team { box-shadow: inset .35vw 0 0 var(--t); padding-left: 1vw; }
   .rk { display: flex; align-items: center; gap: .7vw; padding: 1.05vh .7vw; border-radius: .8vw; font-weight: 800; font-size: 1.45vw; margin-bottom: .5vh; background: #20222b; }
   .rk.done { background: #2a2d3a; }
   .rk.off { opacity: .45; }
@@ -101,6 +116,8 @@
   #result.on { display: grid; }
   .rbox { width: min(46vw, 760px); max-height: calc(100% - 4vh); overflow-y: auto; background: #20222b; border-radius: 1.6vw; padding: 2.4vh 2vw; } /* (창이 낮아도 버튼까지 스크롤로 닿게) */
   .rbox h2 { margin: 0 0 1.4vh; font-size: 2.6vw; font-style: italic; }
+  .rbox h2.team { font-size: 2.9vw; }
+  .rrow small u.pt { text-decoration: none; font-weight: 900; font-size: 1.35vw; }
   .rrow { display: flex; align-items: center; gap: 1vw; padding: 1.1vh .6vw; border-top: 1px solid rgba(255,255,255,.08); font-weight: 800; font-size: 1.6vw; }
   .rrow b { width: 2.4vw; font-style: italic; }
   .rrow i { width: 1.3vw; height: 1.3vw; border-radius: 50%; flex: none; }
@@ -111,9 +128,11 @@
   .rrow small { color: #a9adbd; font-size: 1.05vw; width: 9vw; text-align: right; }
   .rrow .rdy { padding: .2vh .6vw; border-radius: 999px; background: #3ddc5b; color: #10240f; font-size: .95vw; font-weight: 900; margin-left: .6vw; }
   #rready { margin-top: 1.6vh; text-align: center; font-size: 1.25vw; font-weight: 800; color: #c9ccd8; }
+  #rnext { margin-top: 1vh; text-align: center; font-size: 1.15vw; font-weight: 800; word-break: keep-all; } #rnext b { margin-left: 1vw; } /* 팀전: 다음 판에 누가 어느 팀인지 */
   .rbtns { display: flex; gap: 1vw; margin-top: 2vh; }
   .rbtns button { flex: 1; padding: 1.6vh; border-radius: 1vw; font-weight: 900; font-size: 1.6vw; background: #262936; }
   .rbtns #again { background: #ff3d8b; }
+  .rbtns #tshuf2 { flex: 0 1 auto; padding-left: 1.2vw; padding-right: 1.2vw; }
 </style>
 <style>#musicbtn { position: fixed; left: 11vw; bottom: 1.4vh; z-index: 50; padding: .8vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.85); color: #c9ccd8; font-weight: 800; font-size: 1vw; border: 0; cursor: pointer; }
 #castbtn { position: fixed; left: 19.5vw; bottom: 1.4vh; z-index: 50; padding: .8vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.85); color: #c9ccd8; font-weight: 800; font-size: 1vw; border: 0; cursor: pointer; }
@@ -134,7 +153,8 @@
       <div class="card"><h3>코스</h3><button class="opt" id="cveto" title="모두 준비하면 후보 맵 10개에서 한 사람이 하나씩 빼고, 남은 맵 중에서 뽑아요">맵 밴</button><button class="opt" id="crandom" title="시작하면 정해져요. 모든 코스가 한 번씩 나올 때까지 겹치지 않아요">랜덤</button><button class="opt" id="cone">직접 고르기</button><span class="note" id="cnote" style="flex:1 1 0;min-width:0"></span><div id="recs" style="flex:1 1 0;min-width:0;font-size:calc(.95 * var(--u));line-height:1.35;font-weight:700;color:#c9cde0"></div><div id="cands"></div>
         <div id="onecourse"><div id="tracks"></div><div style="flex:none;width:calc(12.4 * var(--u));text-align:center"><canvas id="prev" style="width:calc(12.4 * var(--u));height:calc(7 * var(--u));display:block"></canvas><div id="previnfo" style="font-size:calc(.85 * var(--u));color:#a9adbd;margin-top:.4vh;line-height:1.3"></div></div></div></div>
       <div class="card"><h3>경기 방식</h3><button class="opt" id="mspeed" title="드리프트로 부스터를 모아서 달려요">스피드전</button><button class="opt" id="mitem" title="선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 티어 점수와 코스 기록은 안 바뀌어요">아이템전</button>
-        <h3 class="in" style="margin-left:calc(.7 * var(--u))">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div>
+        <span id="teamwrap" class="pair"><button class="opt" id="team" title="빨강과 파랑 두 팀으로 달려요. 순위 점수(1등 10점 ~ 8등 1점)를 더해서 높은 팀이 이겨요. 모자라는 자리는 봇이 채워요. 티어 점수와 코스 기록은 안 바뀌어요">팀전 끔</button><button class="opt" id="tshuf" title="사람을 마구 섞어 두 팀으로 나눠요. 이름을 누르면 한 사람만 반대 팀으로 옮겨요">섞기</button></span>
+        <span class="pair"><h3 class="in" style="margin-left:0">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></span>
         <i style="flex-basis:100%;height:0"></i><h3>견인 펫</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
         <h3 class="in">익시드</h3><button class="opt" id="exceed" title="달리면 저절로 차는 버튼이에요. 누르면 잠깐 더 빨라져요. 기술 연습장에서는 늘 켜져 있어요">켬</button><span class="note">끄면 모든 폰과 봇에서 한 번에 빠져요</span>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
@@ -155,17 +175,18 @@
     <div class="bar"><b>KART PARTY</b><span class="pill" id="rtrack"></span><span class="pill" id="rlaps"></span><span id="clock">0:00.0</span><button id="back">대기실로</button></div>
     <div class="main">
       <div class="mapwrap"><div id="cast"></div><canvas id="map"></canvas><div id="count"></div><div id="feed"></div></div>
-      <div class="side"><h3 id="rankh">순위</h3><div id="rank"></div><div id="rrec" style="margin-top:1.2vh;font-size:1vw;opacity:.75;font-weight:700"></div><div id="recflash" style="margin-top:.8vh;font-size:1.15vw;font-weight:900;color:#ffd23a"></div></div>
+      <div class="side"><div id="tsb" hidden></div><h3 id="rankh">순위</h3><div id="rank"></div><div id="rrec" style="margin-top:1.2vh;font-size:1vw;opacity:.75;font-weight:700"></div><div id="recflash" style="margin-top:.8vh;font-size:1.15vw;font-weight:900;color:#ffd23a"></div></div>
     </div>
   </div>
 
-  <div id="result"><div class="rbox"><h2>결과</h2><div id="rrows"></div><div id="rready"></div><div class="rbtns"><button id="again">바로 한 판 더</button><button id="tolobby">대기실로</button></div></div></div>
+  <div id="result"><div class="rbox"><h2 id="rhead">결과</h2><div id="rrows"></div><div id="rready"></div><div id="rnext" hidden></div><div class="rbtns"><button id="tshuf2" hidden>팀 섞기</button><button id="again">바로 한 판 더</button><button id="tolobby">대기실로</button></div></div></div>
 
 <button id="fullbtn">전체화면 (F)</button><button id="musicbtn">음악 켜짐</button><button id="castbtn" hidden title="경기 중 큰 화면을 3D 중계로 볼지, 위에서 본 지도로 볼지">3D 중계 켜짐 (V)</button>
 <script src="/hub.js"></script>
 <script src="/track.js"></script>
 <script src="/kart.js"></script>
 <script src="/items.js"></script>
+<script src="/team.js"></script>
 <script src="/itemview.js"></script>
 <script src="/petview.js"></script>
 <script src="/mapview.js"></script>
@@ -185,7 +206,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var Track = window.Track, Kart = window.Kart;
+  var Track = window.Track, Kart = window.Kart, Team = window.Team;
   var ws = null, snap = null, retry = 300, T = null, fit = null, clockOff = Infinity, endLeft = -1;
   var snapAt = 0; // 상태 소식을 받은 시각
   var cars = {}; // 번호 → { p: Proxy, lap, next, s }
@@ -204,6 +225,7 @@
       if (cast) cast.message(m); else if (m.t === 'items' || m.t === 'fin') early.push(m); // (cast.js를 아직 받는 중에 온 것은 모아 두었다가 넘김: 경기 중에 새로 고침했을 때)
       if (m.t === 'w') onWorld(m);
       else if (m.t === 'items') itemEvents(m.e);
+      else if (m.t === 'tgo') { teamPct[m.team] = 0; teamFeed(m.team); }
       else if (m.t === 'ban') { if (T && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1; }
       else if (m.t === 'banreset') { if (T) T.banGone.fill(m.off ? 1 : 0); }
       else if (m.t === 'rec') { var rf = $('recflash'); rf.textContent = '코스 신기록! ' + m.name + ' ' + fmt(m.ms); clearTimeout(rf.__t); rf.__t = setTimeout(function () { rf.textContent = ''; }, 6000); if (window.Sfx) window.Sfx.play('finish'); }
@@ -232,7 +254,7 @@
   function autoLeft() { return snap && snap.autoAt ? Math.max(0, Math.ceil((snap.autoAt - snap.now - (performance.now() - snapAt)) / 1000)) : null; } // 저절로 시작하기까지 (초)
   function renderStart() { // 시작 버튼 · 결과 상자의 준비 안내 (초읽기가 있어서 따로 자주 그림)
     if (!snap) return;
-    var solo = snap.drill && !snap.settings.veto && !snap.settings.random, n = snap.players.filter(function (q) { return q.connected && !(solo && q.bot); }).length, r = readyOf(), left = autoLeft(), b = $('start'), big, small = '';
+    var solo = snap.drill && !snap.settings.veto && !snap.settings.random, may = function (q) { return q.connected && !(q.bot && (solo || !snap.settings.bots)); }, n = snap.players.some(may) ? snap.players.filter(function (q) { return q.connected && !(solo && q.bot); }).length : 0, r = readyOf(), left = autoLeft(), b = $('start'), big, small = '';
     if (n < 1) big = '참가자를 기다리는 중…'; else if (left != null) big = '모두 준비! ' + left + '초 뒤 시작해요'; else if (!r.all) big = '경기 시작 (' + n + '명)'; else { big = '바로 시작 (' + n + '명)'; small = '준비 ' + r.n + '/' + r.all + ' · 모두 폰에서 준비를 누르면 저절로 시작돼요'; }
     if (b.dataset.k !== big + small) { b.dataset.k = big + small; b.textContent = big; if (small) { var sm = document.createElement('small'); sm.textContent = small; b.appendChild(sm); } }
     b.disabled = n < 1;
@@ -247,9 +269,14 @@
     if (!racing) { for (var k in cars) delete cars[k]; clockOff = Infinity; }
 
     var slots = $('slots'); slots.textContent = '';
+    var seats = snap.players.slice(0, snap.max); // 팀전이면 빨강 네 칸(윗줄), 파랑 네 칸(아랫줄)
+    if (snap.teamOn) seats = [0, 1].reduce(function (a, k) { var q = snap.players.filter(function (p) { return p.team === k; }).slice(0, Team.SIZE); while (q.length < Team.SIZE) q.push(null); return a.concat(q); }, []);
+    var nBot = snap.players.filter(function (q) { return q.bot; }).length, fill = 0; // fill: 팀전에서 두 팀을 맞추느라 꼭 있어야 하는 봇 수
+    if (snap.teamOn) { var hm = [0, 1].map(function (k) { return snap.players.filter(function (q) { return !q.bot && q.team === k; }).length; }); fill = Team.side(hm, 0) * 2 - hm[0] - hm[1]; }
     for (var i = 0; i < snap.max; i++) {
-      var p = snap.players[i], d = document.createElement('div');
-      d.className = 'slot' + (p ? ' on' : '') + (p && !p.connected ? ' off' : '');
+      var p = seats[i], d = document.createElement('div');
+      d.className = 'slot' + (p ? ' on' : '') + (p && !p.connected ? ' off' : '') + (p && p.bot && nBot <= fill ? ' fill' : '');
+      if (snap.teamOn) { teamVars(d, i < Team.SIZE ? 0 : 1); d.classList.add('team'); if (p && !p.bot) { d.classList.add('go'); d.title = '누르면 반대 팀으로 옮겨요'; d.onclick = (function (id) { return function () { send({ t: 'move', id: id }); }; })(p.id); } }
       var dot = document.createElement('i'), nm = document.createElement('span');
       if (p) {
         dot.style.background = p.color; nm.textContent = p.name + (p.bot ? ' 🤖' : '') + (p.pet != null ? ' ' + Kart.petOf(p.pet).icon : '') + (p.connected ? '' : ' (끊김)');
@@ -257,7 +284,7 @@
       } else nm.textContent = '빈 자리';
       d.appendChild(dot); d.appendChild(nm);
       if (p && p.ready) { var rd = document.createElement('em'); rd.className = 'rdy'; rd.style.fontStyle = 'normal'; rd.textContent = '준비'; d.appendChild(rd); }
-      if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function () { send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
+      if (p) { var x = document.createElement('button'); x.textContent = '✕'; x.title = '내보내기'; x.onclick = (function (id) { return function (e) { e.stopPropagation(); send({ t: 'kick', id: id }); }; })(p.id); d.appendChild(x); }
       slots.appendChild(d);
     }
     // 코스 정하는 방법: 맵 밴(후보 10개에서 하나씩 빼고 추첨) · 랜덤(시작할 때 서버가 고름) · 직접 고르기
@@ -270,9 +297,10 @@
       var b = document.createElement('button'); b.className = 'opt' + (t.id === snap.track && !rnd ? ' sel' : ''); b.textContent = t.name; if (t.fresh) { var nw = document.createElement('small'); nw.textContent = ' NEW'; nw.style.cssText = 'color:#ffd23a;font-weight:900;font-size:.75em'; b.appendChild(nw); } if (t.drill) { var dr = document.createElement('small'); dr.textContent = ' 연습'; dr.style.cssText = 'color:#7df09a;font-weight:900;font-size:.75em'; b.appendChild(dr); }
       b.onclick = function () { send({ t: 'track', id: t.id }); }; tr.appendChild(b);
     });
-    $('laps').textContent = rnd ? '코스 기본' : snap.drill ? '계속' : snap.p2p ? '편도' : snap.laps; $('lapm').disabled = $('lapp').disabled = !!snap.p2p || !!snap.drill || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
+    $('laps').textContent = rnd ? '코스 기본' : snap.drill ? '계속' : snap.p2p ? '편도' : snap.laps; $('lapm').hidden = $('lapp').hidden = !!snap.p2p || !!snap.drill || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
     $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'flex'; // (무한 부스터는 스피드전에서만)
+    $('teamwrap').style.display = snap.settings.item ? 'none' : 'flex'; $('team').textContent = '팀전 ' + (snap.settings.team ? '켬' : '끔'); $('team').classList.toggle('sel', !!snap.settings.team); $('tshuf').hidden = !snap.teamOn; // (팀전은 스피드전에서만)
     $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫도 안 나옴
     $('exceed').textContent = snap.settings.ex ? '켬' : '끔'; $('exceed').classList.toggle('sel', !!snap.settings.ex);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
@@ -281,12 +309,15 @@
     $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
     $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
     $('banwrap').style.display = snap.hasBan || rnd ? 'flex' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
-    $('bots').textContent = snap.settings.bots; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
+    $('bots').textContent = snap.teamOn ? nBot : snap.settings.bots; $('botm').disabled = snap.teamOn ? nBot <= fill : !snap.settings.bots; $('botp').disabled = snap.teamOn ? snap.players.length >= snap.max : snap.settings.bots >= snap.max - 1; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name; // (팀전이면 진짜로 들어와 있는 수)
     renderStart();
 
     $('rtrack').textContent = snap.trackName; $('rlaps').textContent = snap.drill ? '순위 없이 연습' : snap.p2p ? '편도' : snap.laps + '바퀴';
     if (snap.phase === 'result') {
-      var rows = $('rrows'); rows.textContent = '';
+      var rows = $('rrows'), R = snap.teamRes, rh = $('rhead'); rows.textContent = ''; rh.className = R ? 'team' : ''; $('tshuf2').hidden = $('rnext').hidden = !snap.teamOn;
+      if (snap.teamOn) { $('rnext').textContent = '다음 판'; Team.TEAMS.forEach(function (t, k) { var who = snap.players.filter(function (q) { return !q.bot && q.nt === k; }), b = document.createElement('b'); b.style.color = Team.shade(k, 1); b.textContent = t.name + ': ' + (who.map(function (q) { return q.name; }).join(', ') || '봇'); $('rnext').appendChild(b); }); }
+      rh.textContent = R ? Team.TEAMS[R.win].name + ' 팀 승리!  ' + R.sum[R.win] + ' : ' + R.sum[1 - R.win] : '결과'; rh.style.color = R ? Team.shade(R.win, 1) : '';
+      if (R && R.tie) { var tn = document.createElement('small'); tn.textContent = '점수가 같아서 1등 팀이 이겼어요'; tn.style.cssText = 'display:block;font-size:1.1vw;font-style:normal;word-break:keep-all'; rh.appendChild(tn); }
       (snap.results || []).forEach(function (r) {
         var row = document.createElement('div'); row.className = 'rrow';
         var b = document.createElement('b'); b.textContent = r.place;
@@ -295,6 +326,7 @@
         var e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '리타이어'; if (!r.time) e.className = 'out';
         var sm = document.createElement('small'); if (r.rec || r.pb) { var tag = document.createElement('u'); tag.textContent = (r.rec ? '코스 신기록 ' : '개인 최고 ') + fmt(r.pbMs || r.best || r.time) + ' · '; tag.style.cssText = 'text-decoration:none;font-weight:900;color:' + (r.rec ? '#ffd23a' : '#35d6ff'); sm.appendChild(tag); }
         if (r.rpd != null) { sm.appendChild(document.createTextNode((r.rpd >= 0 ? '+' : '') + r.rpd + '점 · ')); sm.appendChild(tierTag(r.tier, r.tierC)); if (r.tierUp) sm.appendChild(document.createTextNode(' 승급!')); }
+        else if (r.pt != null) { var pt = document.createElement('u'); pt.className = 'pt'; pt.textContent = '+' + r.pt + '점'; pt.style.color = Team.shade(r.team, 1); sm.appendChild(pt); } // 팀전: 팀에 보탠 점수
         else sm.appendChild(document.createTextNode(r.best && !r.pb ? '최고 ' + fmt(r.best) : ''));
         row.appendChild(b); row.appendChild(c); row.appendChild(s); row.appendChild(e); row.appendChild(sm); rows.appendChild(row);
       });
@@ -310,7 +342,7 @@
     // 코스 미리 보기 (직접 고르기일 때만)
     if (window.MapView && !rnd) { var pv = $('prev'), key = snap.track; if (pv.dataset.k !== key || pv.dataset.w !== String(pv.clientWidth)) { pv.dataset.k = key; pv.dataset.w = String(pv.clientWidth); var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } }
     var recs = snap.records || [];
-    $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.item ? '   · 아이템전에서는 안 남아요' : snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
+    $('recs').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' — ' + (recs.length ? recs.map(function (r, k) { return (k + 1) + '. ' + fmt(r.ms) + ' ' + r.id; }).join('   ') : '아직 없어요 (로그인한 사람만 남아요)') + (snap.settings.item ? '   · 아이템전에서는 안 남아요' : snap.settings.team ? '   · 팀전에서는 안 남아요' : snap.settings.inf ? '   · 무한 부스터 모드에서는 안 남아요' : '');
     var rr = $('rrec'); if (rr) rr.textContent = snap.drill ? '폰에서 구역을 골라 연습해요. 끝내려면 대기실로' : recs.length ? '코스 기록 ' + fmt(recs[0].ms) + ' ' + recs[0].id : '코스 기록 없음';
   }
   $('start').onclick = function () { send({ t: 'start' }); };
@@ -330,16 +362,18 @@
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
   $('mspeed').onclick = function () { send({ t: 'set', k: 'item', v: false }); };
   $('mitem').onclick = function () { send({ t: 'set', k: 'item', v: true }); };
+  $('team').onclick = function () { if (snap) send({ t: 'set', k: 'team', v: !snap.settings.team }); };
+  $('tshuf').onclick = $('tshuf2').onclick = function () { send({ t: 'shuffle' }); };
   $('lite').onclick = function () { if (snap) send({ t: 'set', k: 'lite', v: !snap.settings.lite }); };
   $('basic').onclick = function () { if (snap && !snap.basicLock) send({ t: 'set', k: 'basic', v: !snap.settings.basic }); };
-  $('botm').onclick = function () { if (snap) send({ t: 'bots', n: Math.max(0, snap.settings.bots - 1) }); };
-  $('botp').onclick = function () { if (snap) send({ t: 'bots', n: Math.min(snap.max - 1, snap.settings.bots + 1) }); };
+  $('botm').onclick = function () { send({ t: 'bots', d: -1 }); };
+  $('botp').onclick = function () { send({ t: 'bots', d: 1 }); };
   $('botlv').onclick = function () { if (snap) send({ t: 'botlevel', v: (snap.settings.botLevel + 1) % Kart.BOT.LEVELS.length }); };
 
   // ---------- 경기: 위치 받기 ----------
   function onWorld(m) {
     var off = performance.now() - m.tm; if (off < clockOff) clockOff = off;
-    endLeft = m.left; item.rockets = m.r || [];
+    endLeft = m.left; item.rockets = m.r || []; if (m.tg) teamPct = m.tg;
     var now = srvNow();
     for (var i = 0; i < m.c.length; i++) {
       var a = m.c[i], c = cars[a[0]];
@@ -347,6 +381,21 @@
       c.lap = a[9]; c.next = a[10]; c.s = a[11];
       Kart.proxySample(c.p, { x: a[1], z: a[2], yaw: a[3], vx: a[4], vz: a[5], w: a[6], flags: a[7], t: m.tm - a[8], y: a[12], vy: a[13] }, now, T);
     }
+  }
+
+  // ---------- 팀전 ----------
+  var teamPct = [0, 0]; // 팀 게이지가 찬 정도 (%)
+  function teamVars(el, k) { el.style.setProperty('--t', Team.TEAMS[k].color); el.style.setProperty('--d', Team.TEAMS[k].dark); el.style.setProperty('--l', Team.shade(k, 1)); }
+  function teamBoard(list) { // 순위 칸 위의 점수판: 지금 순위대로 끝나면 몇 점인지
+    var box = $('tsb'), on = !!(snap.teamRace && Team); box.hidden = !on; if (!on) return;
+    if (!box.children.length) Team.TEAMS.forEach(function (t, k) { var d = document.createElement('div'); teamVars(d, k); d.innerHTML = '<span></span><b></b><u><i></i></u>'; d.firstChild.textContent = t.name + ' 팀'; box.appendChild(d); });
+    var c = snap.teamRes || Team.score(list.map(function (o) { return o.p.team; }));
+    [0, 1].forEach(function (k) { var d = box.children[k]; d.classList.toggle('win', c.win === k); d.children[1].textContent = c.sum[k]; d.children[2].hidden = !!snap.settings.inf; d.children[2].firstChild.style.transform = 'scaleX(' + teamPct[k] / 100 + ')'; });
+  }
+  function teamFeed(k) { // 왼쪽 아래에 한 줄: 어느 팀이 팀 부스터를 받았는지
+    if (!Team) return; var box = $('feed'), row = document.createElement('div'); row.textContent = Team.TEAMS[k].name + ' 팀 부스터!'; row.style.background = Team.TEAMS[k].dark;
+    box.appendChild(row); while (box.children.length > 5) box.removeChild(box.firstChild); setTimeout(function () { if (row.parentNode) row.parentNode.removeChild(row); }, 3000);
+    if (window.Sfx) window.Sfx.play('exready');
   }
 
   // ---------- 아이템전 ----------
@@ -400,8 +449,9 @@
     var list = order(), said = mini && cast ? cast.state().order : null; box.textContent = '';
     if (said && said.length) { var at = function (o) { var i = said.indexOf(o.p.id); return i < 0 ? 99 : i; }; list.sort(function (a, b) { return at(a) - at(b); }); } // 3D 중계가 말하는 순위와 똑같이
     $('rankh').textContent = T.drill ? '연습하는 사람' : '순위'; if (T.drill) list.sort(function (a, b) { return a.p.id - b.p.id; }); // (기술 연습장: 순위가 없으니 들어온 순서로)
+    teamBoard(list);
     list.forEach(function (o, i) {
-      var row = document.createElement('div'); row.className = 'rk' + (o.p.fin != null ? ' done' : '') + (o.p.connected ? '' : ' off');
+      var row = document.createElement('div'); row.className = 'rk' + (o.p.fin != null ? ' done' : '') + (o.p.connected ? '' : ' off'); if (snap.teamRace && o.p.team != null) { row.classList.add('team'); teamVars(row, o.p.team); }
       var b = document.createElement('b'); b.textContent = T.drill ? '' : i + 1; if (T.drill) b.style.display = 'none';
       var c = document.createElement('i'); c.style.background = o.p.color;
       var s = document.createElement('span'); s.textContent = o.p.name;
@@ -592,7 +642,7 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
       ctx.globalAlpha = info.connected ? 1 : 0.4;
       if (p.flags & 8192) { ctx.save(); ctx.fillStyle = 'rgba(127,224,255,.45)'; ctx.strokeStyle = '#7fe0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, L * 0.85, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore(); } // 방패
-      if (p.flags & 32836) { ctx.fillStyle = p.flags & 32768 ? '#ff4fe0' : tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃 (익시드는 분홍)
+      if (p.flags & 32836) { ctx.fillStyle = p.flags & 65536 && info.team != null ? Team.shade(info.team, 1) : p.flags & 32768 ? '#ff4fe0' : tcol || '#4fd6ff'; ctx.beginPath(); ctx.moveTo(-L / 2, -W * 0.3); ctx.lineTo(-L * 1.25, 0); ctx.lineTo(-L / 2, W * 0.3); ctx.fill(); } // 부스터 불꽃 (익시드는 분홍)
       ctx.fillStyle = info.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(L / 2, 0); ctx.lineTo(L * 0.2, -W / 2); ctx.lineTo(-L / 2, -W / 2); ctx.lineTo(-L / 2, W / 2); ctx.lineTo(L * 0.2, W / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore(); if (mini) continue; // (작은 지도에는 이름을 안 씀)

@@ -76,6 +76,7 @@ let items = null; // 아이템전 화면 (itemview.js)
 let attack = null; // 타임어택 (attackmode.js): 시계 · 한 스텝의 계산 · 반투명 상대 · 결과 화면을 그쪽이 맡음. 혼자 연습에만 있음
 let drill = null, drillGo = 0; // 기술 연습장의 연습 카드 · 시범 · 판정 (drill.js). drillGo: 출발 부스터를 연습할 때 내 화면에서만 다시 세는 출발 신호 (srvNow 기준 ms, 0 = 없음)
 const goNow = () => Math.max(goAt, drillGo), drillCount = (ms) => { drillGo = ms > 0 ? srvNow() + ms : 0; startTap = startLevel = 0; };
+let teamOn = false, myTeam = 0, teamPct = [0, 0], tgShown = -1; // 스피드 팀전(team.js): 이번 판이 팀전인지, 내 팀, 팀 게이지가 찬 정도(%, 위치 소식의 tg), 화면에 그려 둔 정도
 let exOff = false; // 익시드를 끈 판: 게이지가 안 차고(T.noEx) 버튼도 안 보임. 메인 화면 · 혼자 연습의 설정 (연습장과 타임어택은 늘 켬)
 let towOn = false, towMax = 0, towGone = 0, towTold = false; // 견인: 메인 화면 설정, 결승까지의 거리, 풀린 지(ms 시각), 이번 판에 알려 줬는지
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
@@ -117,8 +118,22 @@ const CSS = `
 #game .pips { display: flex; gap: 5px; justify-content: center; margin-top: 4px; }
 #game .pips span { width: 22px; height: 9px; border-radius: 5px; background: rgba(20,22,30,.5); }
 #game .pips span.on { background: #3fd0ff; box-shadow: 0 0 8px #3fd0ff; }
+/* 스피드 팀전: 내 게이지 위의 팀 게이지, 바퀴 수 밑의 두 팀 점수. --tc 우리 팀 색(--tl 밝게 · --td 어둡게 · --ta 비치게), --od 상대 팀의 어두운 색 (applyState가 넣음) */
+#game .tgauge { display: none; position: relative; width: 150px; height: 13px; margin: 1px auto 4px; border-radius: 8px; background: rgba(20,22,30,.6); box-shadow: 0 0 0 1.5px rgba(255,255,255,.55); overflow: hidden; }
+#game.team .tgauge.on { display: block; }
+#game .tgauge i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--tc), var(--tl)); transform-origin: left center; transform: scaleX(0); transition: transform .18s; }
+#game .tgauge b { position: absolute; inset: 0; font-size: 10px; line-height: 13px; font-weight: 900; font-style: normal; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+#game .tgauge.near { box-shadow: 0 0 0 1.5px #fff, 0 0 12px 3px var(--tc); }
+#game .tscore { display: none; left: calc(16px + var(--sl)); top: calc(90px + var(--st)); font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; border-radius: 999px; overflow: hidden; box-shadow: 0 0 0 1.5px rgba(255,255,255,.5); }
+#game.team .tscore { display: flex; }
+#game .tscore span { padding: 3px 9px; background: var(--od); } #game .tscore span:first-child { background: var(--td); }
+#game .tscore span.win::before { content: '▲'; font-size: 10px; margin-right: 3px; }
+#game .pips span.tm { background: var(--tc); box-shadow: 0 0 0 1.5px #fff, 0 0 10px 2px var(--tc); }
+#game .bBoost .lb { white-space: pre-line; text-align: center; line-height: 1.15; }
+#game .bBoost.ready.tm { background: var(--ta); border-color: #fff; box-shadow: 0 0 16px 4px var(--tc); }
+#game.edit .tscore { display: none !important; }
 #game .big { left: 50%; top: 38%; transform: translate(-50%, -50%); font-weight: 900; font-size: 92px; font-style: italic; line-height: 1; white-space: nowrap; }
-#game .big.small { font-size: 44px; }
+#game .big.small { font-size: 40px; padding: 6px 22px 8px; border-radius: 999px; background: var(--td); box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 #game .warn { left: 50%; top: 24%; transform: translateX(-50%); font-weight: 900; font-size: 22px; background: rgba(255,61,60,.9); padding: 6px 18px; border-radius: 999px; display: none; }
 #game .warn.on { display: block; }
 /* 타임어택: 시간 밑에 기준 기록과의 차이, 그 아래로 알림 줄을 내림 */
@@ -213,7 +228,7 @@ const CSS = `
 #game.replay .bExceed:not(.on) { border-color: rgba(255,255,255,.65); box-shadow: none; } #game.replay .bExceed i { opacity: .45; } #game.replay .bExceed.on i { opacity: 0; } /* (익시드는 다 찼을 때 · 쓰는 동안의 빛도 분홍이라 누른 것처럼 보임 → 게이지만 옅게) */
 #game.replay .bItem2.on { opacity: 1 !important; } /* (방금 쓴 칸은 비어서 옅어짐) */
 #game .keys { left: 50%; bottom: calc(86px + var(--sb)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
-#game.pc .keys { display: block; } #game:not(.replay) .keys { box-sizing: border-box; width: max-content; max-width: calc(100% - 620px); white-space: normal; text-align: center; text-wrap: balance; border-radius: 14px; } /* (좁은 창: ▶ 버튼을 덮지 않게 두세 줄로) */ @media (max-width: 900px) { #game:not(.replay) .keys { display: none; } }
+#game.pc .keys { display: block; } #game:not(.replay) .keys { box-sizing: border-box; width: max-content; max-width: calc(100% - 620px); white-space: normal; text-align: center; text-wrap: balance; border-radius: 14px; } /* (좁은 창: ▶ 버튼을 덮지 않게 두세 줄로) */ @media (max-width: 900px) { #game:not(.replay) .keys { display: none; } } #game.pc.team .keys { bottom: calc(104px + var(--sb)); } /* (팀 게이지만큼 위로) */
 #game .keys kbd { display: inline-block; min-width: 1em; margin: 0 2px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.18); font: inherit; text-align: center; }
 #game .keys kbd.on { background: #ff3d8b; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 @media (max-width: 1260px) { #game.replay .keys { font-size: 0; } #game.replay .keys kbd { font-size: 12px; } } /* (좁은 창: 글자를 빼고 키만. 안 그러면 줄이 ▶ 버튼 밑으로 들어감) */
@@ -238,10 +253,14 @@ const CSS = `
 #game .result .row b { width: 18px; }
 #game .result .row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #game .result .row small { flex: none; font-size: 11px; opacity: .85; font-variant-numeric: tabular-nums; }
-#game.slim .result .row small:not(.pb):not(.rec) { display: none; } /* (좁은 폰: 이름이 잘리지 않게) */
+#game .result .row small.tp { font-size: 13px; font-weight: 900; opacity: 1; } /* 팀전: 이 사람이 팀에 보탠 점수 */
+#game.slim .result .row small:not(.pb):not(.rec):not(.tp) { display: none; } /* (좁은 폰: 이름이 잘리지 않게) */
 #game .result .row small.pb { color: #6fe3ff; opacity: 1; font-weight: 900; }
 #game .result .row small.rec { color: #ffd23a; opacity: 1; font-weight: 900; }
-#game .result .rdy { flex: none; margin-top: 9px; padding: 11px 8px; border-radius: 12px; background: rgba(255,61,139,.9); text-align: center; font-size: 17px; font-weight: 900; }
+#game .result .rline { flex: none; display: flex; gap: 8px; } #game .result .rline [hidden] { display: none; }
+#game .result .rteam { flex: none; margin-top: 9px; padding: 11px 12px; border-radius: 12px; border: 2px solid #fff; box-sizing: border-box; text-align: center; font-size: 14px; font-weight: 900; }
+#game .result .rteam.off { opacity: .55; }
+#game .result .rdy { flex: 1; margin-top: 9px; padding: 11px 8px; border-radius: 12px; background: rgba(255,61,139,.9); text-align: center; font-size: 17px; font-weight: 900; }
 #game .result .rdy.on { background: rgba(47,174,76,.9); }
 #game .result .rinfo { flex: none; margin-top: 5px; text-align: center; font-size: 12px; font-weight: 700; opacity: .9; }
 #game .result .row u.ok { text-decoration: none; margin-left: 6px; font-size: 12px; font-weight: 900; color: #5be37d; }
@@ -252,7 +271,7 @@ const CSS = `
   #game .result h3 { font-size: 23px; }
   #game .result p { margin-bottom: 4px; font-size: 12px; }
   #game .result .row { padding: 3px 5px; font-size: 14px; }
-  #game .result .rdy { margin-top: 6px; padding: 8px; font-size: 16px; }
+  #game .result .rdy { margin-top: 6px; padding: 8px; font-size: 16px; } #game .result .rteam { margin-top: 6px; padding: 6px 10px; font-size: 13px; }
   #game .result .rinfo { margin-top: 3px; font-size: 11px; }
 }
 `;
@@ -264,9 +283,9 @@ function buildDom() {
   if (PC) root.classList.add('pc');
   root.innerHTML =
     '<div class="ui place"><span class="pn">-</span><small class="pt"></small></div>' +
-    '<div class="ui lap">1 / 3 바퀴</div><div class="ui time">0:00.0</div><div class="ui gap"></div><div class="ui toast"></div>' +
+    '<div class="ui lap">1 / 3 바퀴</div><div class="ui tscore"><span></span><span></span></div><div class="ui time">0:00.0</div><div class="ui gap"></div><div class="ui toast"></div>' +
     '<canvas class="ui map" width="' + MAP_W + '" height="' + MAP_H + '"></canvas><div class="ui perf"></div>' +
-    '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><span class="tow"></span><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
+    '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><span class="tow"></span><div class="tgauge"><i></i><b>팀 부스터</b></div><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
     '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div>' +
     '<div class="ui keys">' + keyLine('← → 조향 · Shift 드리프트 · Space 부스터 · ↑ 순간 부스터 · V 익시드 · ↓ 브레이크 · R 복귀') + '</div>' +
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
@@ -275,15 +294,16 @@ function buildDom() {
     '<div class="btn bInst" data-k="inst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="pie" cx="50" cy="50" r="25" pathLength="100" transform="rotate(-90 50 50)"/><path class="fo" d="M57 15C58 31 75 38 75 58C75 74 64 85 50 85C36 85 25 74 25 59C25 47 32 41 35 30C40 34 43 38 44 44C51 37 56 27 57 15Z"/><path class="fi" d="M50 47L63 62H56V74H44V62H37Z"/><circle class="fl" cx="50" cy="50" r="50"/></svg></div>' +
     '<div class="btn bExceed" data-k="exceed"><i></i><i class="n2"></i><span>익시드</span><u><b></b><b></b></u></div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
-    '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div><div class="rdy" hidden></div><div class="rinfo" hidden></div></div></div>' +
+    '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div><div class="rline"><div class="rteam" hidden></div><div class="rdy" hidden></div></div><div class="rinfo" hidden></div></div></div>' +
     '<div class="ui rear"><span>뒤</span></div><div class="safe"></div>' +
     '<div class="editbar"><span>버튼을 끌어서 옮기고, 누른 버튼은 크기를 바꿀 수 있어요</span><b data-e="minus">작게</b><b data-e="plus">크게</b><b data-e="flip">좌우 바꾸기</b><b data-e="krr">카러플 배치</b><b data-e="reset">처음으로</b><b data-e="done">완료</b></div>';
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), gap: q('.gap'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), tow: q('.tow'), ktag: q('.ktag'),
     rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: root.querySelectorAll('.bExceed i'), exPips: root.querySelectorAll('.bExceed u b'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), item2: q('.bItem2'), reset: q('.bReset'), inst: q('.bInst'),
-    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rInfo: q('.result .rinfo'), safe: q('.safe') });
+    result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rTeam: q('.result .rteam'), tgauge: q('.tgauge'), tfill: q('.tgauge i'), tscore: root.querySelectorAll('.tscore span'), boostLb: q('.bBoost .lb'), rInfo: q('.result .rinfo'), safe: q('.safe') });
   els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
+  els.rTeam.onclick = () => { if (api && api.send) api.send({ t: 'team' }); }; // 팀전: 다음 판은 반대 팀으로
   els.inst.addEventListener('animationend', (e) => { if (e.animationName === 'kpOut') els.inst.classList.remove('out'); });
   els.inst.style.setProperty('--ibk', Kart.clamp(P.IB_WIN / 1.8, 0.25, 1).toFixed(2)); // (카러플은 1.8초 동안 켜져 있음)
   if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
@@ -438,7 +458,7 @@ function boltGeo(seed) { // 지그재그 번개 한 가닥 (서로 직각인 띠
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
-const tierKey = (pl) => (pl && pl.tierC ? pl.tierC + '|' + (pl.tierFx || '') : ''); // 티어가 바뀌면(승급 · 강등) 카트를 다시 만들 때 견줌
+const tierKey = (pl) => (pl && pl.tierC ? pl.tierC + '|' + (pl.tierFx || '') : '') + (pl && pl.team != null ? '|t' + pl.team : ''); // 티어가 바뀌면(승급 · 강등) · 팀이 바뀌면 카트를 다시 만들 때 견줌
 
 // 카트 한 대 (앞이 +z). 몸통은 한 덩어리, 바퀴 4개, 부스터 불꽃, 드리프트 불꽃
 // ---------- 카트 스킨 ----------
@@ -549,6 +569,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
   const spot = (x, y, z, sx, sy, sz) => { const q = new THREE.Object3D(); q.position.set(x, y, z); q.scale.set(sx, sy, sz); return q; };
   const wheels = [[-0.68, 0.72], [0.68, 0.72], [-0.7, -0.74], [0.7, -0.74]].map(([x, z]) => spot(x * (sk.wheel > 1.1 ? 1.08 : 1), 0.3 * sk.wheel, z, sk.wheel, sk.wheel, sk.wheel));
   const tc = tier && tier.tierC ? tier.tierC : null, fx = (tc && tier.tierFx) || ''; // 티어 색과 꾸미기
+  const tm = tier && tier.team != null && window.Team ? window.Team.TEAMS[tier.team] : null; // 팀전: 팀 부스터의 불꽃과 이름표 바탕이 팀 색
   const fm = new THREE.Color(tc || 0xff9a2a), sm = tc ? new THREE.Color(tc).lerp(new THREE.Color(0xffffff), 0.45) : new THREE.Color(0xf6fbff); // 부스터 불꽃 · 드리프트 불꽃 색
   const flame = spot(0, 0.5, -1.15, 1, 1, 1), sparks = [-0.7, 0.7].map((x) => spot(x, 0.12, -1.15, 1, 1, 1)); flame.visible = sparks[0].visible = sparks[1].visible = false;
   let ring = null, pillar = null, bolts = null;
@@ -567,13 +588,14 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const c = cv.getContext('2d'); c.font = '800 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const tw = c.measureText(name).width, badge = tc && tw + 30 <= 250, nx = badge ? 128 + 15 : 128; // 티어가 있으면 이름 앞에 티어 색 마름모
+    if (tm) { const w = Math.min(250, tw + (badge ? 56 : 28)), x = 128 - w / 2; c.beginPath(); c.moveTo(x + 24, 9); c.arcTo(x + w, 9, x + w, 57, 24); c.arcTo(x + w, 57, x, 57, 24); c.arcTo(x, 57, x, 9, 24); c.arcTo(x, 9, x + w, 9, 24); c.closePath(); c.fillStyle = tm.color; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke(); } // 팀전: 이름표 바탕이 팀 색
     c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; const fit = tw > 246 ? 246 : undefined; c.strokeText(name, nx, 34, fit); c.fillStyle = '#fff'; c.fillText(name, nx, 34, fit); // (긴 이름은 좁혀서 다 보이게)
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34 / CAR, 0.085 / CAR, 1); label.position.y = 2.2; label.renderOrder = 5; /* (라인 연습의 화살표보다 위에) */ g.add(label);
   }
   if (ghost) { const f = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: fm, transparent: true, opacity: 0.4, depthWrite: false })); f.renderOrder = 4; flame.add(f); g.add(flame); }
-  return { ghost, group: g, body, rider, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
+  return { ghost, group: g, body, rider, wheels, flame, sparks, label, shadow, fx, fm, sm, tmC: tm ? new THREE.Color(window.Team.shade(tier.team, 3)) : null, tmF: 0, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
 }
 function disposeKart(k) {
   scene.remove(k.group);
@@ -610,7 +632,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
   if (k.flat > 0.004) k.group.scale.set(CAR * (1 + 0.4 * k.flat), CAR * (1 - 0.87 * k.flat), CAR * (1 + 0.4 * k.flat)); else if (k.flat) { k.flat = 0; k.group.scale.setScalar(CAR); }
   k.shadow.position.y = (0.03 - Math.max(0, alt || 0)) / CAR; // 그림자는 땅에 남음
-  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기
+  const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; k.tmF = k.tmC ? flags & TEAM_F : 0; // drag: 끌기, tmF: 팀 부스터
   k.wheelA = (k.wheelA || 0) + (-steer * 0.45 - (k.wheelA || 0)) * (1 - Math.exp(-(dt || 0.016) * 16)); k.wheels[0].rotation.y = k.wheels[1].rotation.y = k.wheelA;
   { const to = drift ? (flags & F.DRIFT_R ? -0.02 : 0.02) : drag && mh > 0.02 && mh < 6 ? -0.03 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.35, -1, 1) : drag ? k.lean || 0 : -steer * 0.03; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로
     k.lean = (k.lean || 0) + (to - (k.lean || 0)) * (1 - Math.exp(-(dt || 0.016) * 14)); } // (눕고 서는 것이 한 순간에 튀지 않게)
@@ -618,7 +640,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.out = boost ? (flags & F.BOOST ? 0.35 : 0) : Math.max(0, (k.out || 0) - (dt || 0.016)); // 부스터가 끝날 때: 한 번 더 길게 뿜고(0.15초) 가는 줄로 남았다가 꺼짐
   k.flame.visible = !!boost || k.out > 0;
   k.burn = boost ? (k.burn || 0) + (dt || 0.016) : 0; // 켜는 순간 길게 뿜었다가(0.3초) 짧은 두 줄로 줄어듦
-  if (boost) { const s = (flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1), long = 1 + (flags & F.BOOST ? 3.4 : 1.6) * Kart.clamp((0.5 - k.burn) / 0.2, 0, 1); k.flame.scale.set(s * 0.85, s * 0.85, s * long); }
+  if (boost) { const s = (k.tmF ? 1.3 : flags & F.BOOST ? 1 : k.exF ? 0.85 : 0.6) * (0.85 + 0.3 * Math.sin(t * 0.06)) * (k.fx ? 1.3 : 1), long = 1 + (flags & F.BOOST ? 3.4 : 1.6) * Kart.clamp((0.5 - k.burn) / 0.2, k.tmF ? 0.35 : 0, 1); k.flame.scale.set(s * 0.85, s * 0.85, s * long); } // (팀 부스터: 끝까지 더 굵고 길게, 같은 색 차에 묻히지 않게 밝은 팀 색)
   else if (k.out > 0) { const w = (k.out > 0.2 ? 1 : 0.15) * (k.fx ? 1.3 : 1); k.flame.scale.set(w, w, 4.2 * Math.min(1, k.out / 0.12)); }
   k.sparks[0].visible = k.sparks[1].visible = !!(drift || drag);
   if (drift) { const s = 0.7 + 0.6 * Math.abs(Math.sin(t * 0.045)); k.sparks[0].scale.z = s; k.sparks[1].scale.z = 1.3 - s * 0.5; }
@@ -681,6 +703,7 @@ function leanKart(k, real, x, y, z, gy, yaw, flags, hi, t, dt) { // gy: 땅 높�
 }
 
 // ---------- 모든 차의 바퀴 · 그림자 · 불꽃을 한꺼번에 그림 ----------
+const TEAM_F = 65536; // 깃발: 팀 부스터를 쓰는 중 (team.js의 FLAG)
 const EX_FIRE = new THREE.Color(0xff4fe0); // 익시드 불꽃: 분홍 보라 (다른 사람이 써도 보임)
 const FLEET = 16; // 한 번에 그릴 수 있는 차의 수
 let fleet = null; const flM = new THREE.Matrix4();
@@ -737,7 +760,7 @@ function wingPut(k) { // 활공 구간 위에 떠 있는 차만. 펴고 접는 �
 function fleetPut(j, k, part, color) { const m = fleet.list[j], i = fleet.n[j]; if (i >= m.instanceMatrix.count) return; part.updateMatrix(); m.setMatrixAt(i, flM.multiplyMatrices(k.group.matrix, part.matrix)); if (color) m.setColorAt(i, color); fleet.n[j]++; }
 function fleetAdd(k) {
   if (!k.group.visible || k.ghost) return; k.group.updateMatrix(); // (반투명 상대: 그림자 · 펫 없이 자기 묶음만)
-  for (const w of k.wheels) fleetPut(0, k, w); if (k.shadow.visible) fleetPut(1, k, k.shadow); if (k.flame.visible) for (const sx of [-0.27, 0.27]) { k.flame.position.x = sx; fleetPut(2, k, k.flame, k.exF ? EX_FIRE : k.fm); } if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm); if (k.scr) for (const s of k.scr) fleetPut(3, k, s, SCRAPE); if (glideOf()) wingPut(k); petPut(k);
+  for (const w of k.wheels) fleetPut(0, k, w); if (k.shadow.visible) fleetPut(1, k, k.shadow); if (k.flame.visible) for (const sx of [-0.27, 0.27]) { k.flame.position.x = sx; fleetPut(2, k, k.flame, k.tmF ? k.tmC : k.exF ? EX_FIRE : k.fm); } if (k.sparks[0].visible) for (const s of k.sparks) fleetPut(3, k, s, k.sm); if (k.scr) for (const s of k.scr) fleetPut(3, k, s, SCRAPE); if (glideOf()) wingPut(k); petPut(k);
 }
 function drawFleet() { // 내 차는 맨 뒤에 담음 → 뒤를 비추는 화면에서는 그 앞(back)까지만 그림
   petAt = performance.now(); fleet.n.fill(0); for (const o of others.values()) fleetAdd(o.kart);
@@ -2535,7 +2558,7 @@ function doReset() {
   if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
   resetAt = keyAt[3] = now;
   if (drill && drill.yard()) { drill.key('Minus'); return; } // (자유 연습 마당: 담 너머 길이 아니라 마당 처음 자리로)
-  me = Kart.comeback(me, T);
+  { const c = me; me = Kart.comeback(c, T); if (teamOn) window.Team.keep(me, c); }
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
   if (drill) drill.lost();
 }
@@ -2684,6 +2707,7 @@ function frame(v) {
     if (attack) { attack.step(me, inp); ps = attack.ps() || ps; continue; } // (타임어택: 적으면서 달리기 · 다시 달리기 · 반투명 상대까지 한 스텝)
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     if (drill) { drill.before(me, inp); const ev = me.ev; me.ev = 0; Kart.step(me, inp, T); const all = ev | me.ev; drill.after(me, inp); me.ev = all; } // (연습장: 이번 스텝에 생긴 일만 판정에 넘김)
+    else if (teamOn) window.Team.step(me, inp, T);
     else Kart.step(me, inp, T);
     if (api.auto) api.auto.after(me, inp, T);
     if (watching) continue; // (중계를 보는 동안 다른 차의 자리는 cast.js가 정함)
@@ -2718,10 +2742,10 @@ function frame(v) {
       shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, me.ffl > -1e8 && !T.ledge && !(T.gap && me.hi >= 0 && T.gap[me.hi]) ? '코스 밖!' : '추락!'); lapToastUntil = t + 1500;
     }
     if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
-    if (me.ev & 1) { shake = Math.max(shake, 0.12); sfx('boost'); flash(1); if (myKart) myKart.burn = 0; }
+    if (me.ev & 1) { shake = Math.max(shake, me.tt ? 0.2 : 0.12); sfx('boost'); if (me.tt) sfx('exceed'); flash(1); if (myKart) myKart.burn = 0; }
     if (me.ev & 65536) { exAt = performance.now(); shake = Math.max(shake, 0.16); sfx('exceed'); }
     if (me.ev & (131072 | 262144)) sfx('exready'); // 이제 쓸 수 있음 · 한 개가 다 참
-    if (me.ev & 4) sfx('gain');
+    if (me.ev & 4) { sfx('gain'); if (teamOn && !infOn && inp.go) api.send({ t: 'tb' }); } // (팀전: 부스터를 하나 만들 때마다 팀 게이지가 참. 세는 것은 서버)
     if (me.ev & 8) { shake = Math.max(shake, 0.3); sfx('land'); }
     if (me.ev & 16) sfx('jump');
     if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail && me.railOn !== me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
@@ -2749,7 +2773,7 @@ function frame(v) {
   if (t >= sendAt - 2 && synced && phase === 'race' && !attack) {
     sendAt = Math.max(sendAt + sendMs, t + sendMs / 2);
     const r = (v) => Math.round(v * 1000) / 1000;
-    sendFast({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, inp.brake ? F.BRAKE : 0), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
+    sendFast({ t: 's', p: [r(me.x), r(me.z), r(me.yaw), r(me.vx), r(me.vz), r(me.w), r(me.y), r(me.vy)], f: Kart.flagsOf(me, (inp.brake ? F.BRAKE : 0) | (teamOn ? window.Team.flags(me) : 0)), ts: Math.round(simT * 10) / 10 }); // ts: 이 위치가 계산된 시각
   }
 
   // 내가 들어왔으면 남은 사람들의 중계를, 모두 끝났으면 명장면을 보여 줌
@@ -2760,7 +2784,7 @@ function frame(v) {
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw, sliding = me.drift || me.dd;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
   fxLeft = phase === 'race' ? goAt - srvNow() : NaN;
-  showKart(myKart, x, y, z, yaw, Kart.flagsOf(me) & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
+  const myF = Kart.flagsOf(me, teamOn ? window.Team.flags(me) : 0); showKart(myKart, x, y, z, yaw, myF & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
@@ -2787,7 +2811,7 @@ function frame(v) {
   const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(Track.bankAt(T, me.s)) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
   camRoll += (-bankA + fly * Kart.clamp(me.w * 0.24, -0.28, 0.28) + (me.fallT > 0 ? 0 : 0.22 * (me.tipX * Math.cos(yaw) - me.tipZ * Math.sin(yaw))) - camRoll) * (1 - Math.exp(-dt * 6));
   if (!warpedNow) myKart.group.rotation.z = bankA;
-  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, Kart.flagsOf(me), me.hi, t, dt);
+  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, myF, me.hi, t, dt);
   if (me.hang && me.hang < 3 && !me.air && sp > 5 && me.tip > 0.07) { sfx('scrape'); shake = Math.max(shake, 0.05); } // 길 끝에 걸쳐 밑바닥이 긁힘
   skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.dd || me.spinT > 0 || Math.abs(me.slip) > 0.4)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도. 얼음 · 부딪힘으로 크게 미끄러질 때도 (방향키만으로 도는 17도쯤은 뺌)
   skidFlush(t);
@@ -2852,13 +2876,25 @@ function myRank() {
   for (const o of others.values()) { if (o.p.t < 0) continue; if ((o.p.flags & F.DONE) || Track.total(T, o, o.s) > mine) place++; }
   return place;
 }
+// 팀전: 지금 순위대로 끝나면 두 팀이 몇 점인지 [빨강, 파랑]. 들어온 차는 등수대로, 달리는 차는 간 거리대로
+function teamSum() {
+  const list = [{ team: myTeam, done: finished ? myPlace || 1 : 0, at: finished ? 0 : Track.total(T, ps, myS()) }];
+  for (const o of others.values()) if (o.p.t >= 0 && o.team != null) { const done = o.p.flags & F.DONE ? o.place || 1 : 0; list.push({ team: o.team, done, at: done ? 0 : Track.total(T, o, o.s) }); }
+  list.sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.at - a.at)); return window.Team.score(list.map((q) => q.team));
+}
+function teamHud() {
+  const c = teamSum(), on = !infOn, pct = teamPct[myTeam] | 0;
+  [myTeam, 1 - myTeam].forEach((k, i) => { setText(els.tscore[i], (i ? '' : '우리 ') + c.sum[k] + (i ? ' 상대' : '')); els.tscore[i].classList.toggle('win', c.win === k); });
+  els.tgauge.classList.toggle('on', on); els.tgauge.classList.toggle('near', pct >= 75);
+  if (pct !== tgShown) { tgShown = pct; els.tfill.style.transform = 'scaleX(' + pct / 100 + ')'; }
+}
 function hud(t, now, sp) {
   // 출발 신호
   const left = goNow() - now;
   let big = '';
-  if (phase === 'race' && Number.isFinite(left)) { if (left > 0) big = left > 3000 ? '' : String(Math.ceil(left / 1000)); else if (left > -900) big = 'GO!'; }
+  if (phase === 'race' && Number.isFinite(left)) { if (left > 0) big = left > 3000 ? (teamOn ? window.Team.TEAMS[myTeam].name + ' 팀' : '') : String(Math.ceil(left / 1000)); else if (left > -900) big = 'GO!'; }
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
-  if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
+  if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', / 팀$/.test(big)); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
   const it = itemOn(), ibOn = mine && (it ? items.instOn() : me.ibT > 0) ? (it ? 2 : 1) : 0; // 순간 부스터를 누를 때 (잠깐뿐이라 화면마다 봄). 스피드전은 작은 불꽃 버튼이, 아이템전은 예전처럼 큰 버튼이 켜짐
   if (ibOn !== ibShown) { const l = els.inst.classList; l.toggle('lit', ibOn === 1); l.toggle('out', !ibOn && ibShown === 1); els.boost.classList.toggle('ib', ibOn === 2); ibShown = ibOn; }
@@ -2874,7 +2910,8 @@ function hud(t, now, sp) {
   const gs = 'scaleX(' + Math.round(me.gauge * 50) / 50 + ')';
   if (els.gauge.style.transform !== gs) els.gauge.style.transform = gs;
   for (let i = 0; i < els.exFill.length; i++) { const xs = 'scaleY(' + Math.round(Kart.clamp(me.ex - i, 0, 1) * 50) / 50 + ')'; if (els.exFill[i].style.transform !== xs) els.exFill[i].style.transform = xs; els.exPips[i].classList.toggle('on', me.ex >= i + 1); }
-  for (let i = 0; i < els.pips.length; i++) els.pips[i].classList.toggle('on', me.boosters > i);
+  const tb = teamOn ? me.tb | 0 : 0; for (let i = 0; i < els.pips.length; i++) { els.pips[i].classList.toggle('on', me.boosters > i); els.pips[i].classList.toggle('tm', me.boosters > i && i >= me.boosters - tb); } // (tm: 팀 부스터. 먼저 쓰이므로 끝 칸)
+  els.boost.classList.toggle('tm', tb > 0); setText(els.boostLb, tb > 0 ? '팀\n부스터' : '부스터'); if (teamOn) teamHud();
   els.boost.classList.toggle('ready', me.boosters > 0 && !itemOn());
   els.gauge.parentNode.classList.toggle('drag', !!me.drag);
   const n = 1 + [...others.values()].filter((o) => o.p.t >= 0).length;
@@ -2928,11 +2965,14 @@ function drawMap(x, z, yaw) {
 }
 function resultOn(v) { els.result.classList.toggle('on', v); root.classList.toggle('res', v); }
 function showResult(snap) {
-  if (attack) { els.rReady.hidden = els.rInfo.hidden = true; attack.result({ title: els.rTitle, sub: els.rSub, rows: els.rRows }); resultOn(true); return; }
+  if (attack) { els.rReady.hidden = els.rInfo.hidden = els.rTeam.hidden = true; attack.result({ title: els.rTitle, sub: els.rSub, rows: els.rRows }); resultOn(true); return; }
   const my = api.me(), rs = snap.results || [], mine = rs.find((r) => my && r.id === my.id), mineKt = snap.mine && snap.mine.kt != null ? snap.mine.kt | 0 : myKt; // mine.kt: 서버가 이 폰에만 알려 주는 내 카트 종류
-  els.rTitle.textContent = mine ? mine.place + '등' : '경기 끝';
-  if (mine) { const u = document.createElement('small'); u.textContent = mine.time ? fmt(mine.time) : '리타이어'; u.classList.toggle('out', !mine.time); els.rTitle.append(u); }
-  if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
+  const R = snap.teamRes, TM = window.Team && window.Team.TEAMS; // 팀전 결과
+  els.rTitle.textContent = R ? (mine && mine.team != null ? (mine.team === R.win ? '승리!' : '패배') : TM[R.win].name + ' 팀 승리') : mine ? mine.place + '등' : '경기 끝'; els.rTitle.style.color = '';
+  if (R) { const k = mine && mine.team != null ? mine.team : R.win, sum = [k, 1 - k].map((q) => { const s = document.createElement('small'); s.textContent = R.sum[q]; s.style.color = window.Team.shade(q, 1); return s; }), u = document.createElement('small'); u.textContent = ':'; els.rTitle.append(sum[0], u, sum[1]); }
+  else if (mine) { const u = document.createElement('small'); u.textContent = mine.time ? fmt(mine.time) : '리타이어'; u.classList.toggle('out', !mine.time); els.rTitle.append(u); }
+  if (R) els.rSub.textContent = (mine ? `나는 ${mine.place}등 (+${mine.pt}점)` : `${TM[R.win].name} 팀이 이겼어요`) + (R.tie ? ' · 점수가 같아서 1등 팀이 이겼어요' : '');
+  else if (!snap.note && mine && mine.rpd != null) { // 티어 이름은 그 티어 색으로
     const t = document.createElement('b'); t.textContent = mine.tier; if (mine.tierC) t.style.color = mine.tierC;
     els.rSub.textContent = ''; els.rSub.append(`랭크 점수 ${mine.rpd >= 0 ? '+' : ''}${mine.rpd} → `, t, ` ${mine.rp}점` + (mine.tierUp ? ' · 승급!' : mine.tierDown ? ' · 강등' : ''));
   } else els.rSub.textContent = snap.note ? snap.note : snap.settings.item ? '아이템전 · 티어 점수와 코스 기록은 안 바뀌어요' : '수고했어요!';
@@ -2946,11 +2986,13 @@ function showResult(snap) {
     const e = document.createElement('em'); e.textContent = r.time ? fmt(r.time) : '리타이어'; e.classList.toggle('out', !r.time);
     const q = document.createElement('small'), tag = r.rec ? '신기록 ' : r.pb ? '개인 최고 ' : '최고 '; q.textContent = r.rec || r.pb ? tag + fmt(r.pbMs || r.best || r.time) : r.best && lapsTotal > 1 ? tag + fmt(r.best) : ''; q.className = r.rec ? 'rec' : r.pb ? 'pb' : ''; // 가장 빠른 한 바퀴 (한 바퀴짜리 경기는 기록과 같아서 안 씀)
     if (snap.players.some((p) => p.id === r.id && p.ready)) { const u = document.createElement('u'); u.className = 'ok'; u.textContent = '준비'; s.append(u); }
+    if (r.pt != null) { q.textContent = '+' + r.pt; q.className = 'tp'; q.style.color = window.Team.shade(r.team, 1); } // 팀전: 팀에 보탠 점수
     row.append(b, i, s, q, e); els.rRows.appendChild(row);
   }
   // 다음 판 준비 (서버로 하는 게임에서만: 혼자 연습은 ready가 없음)
   const mp = snap.players.find((p) => my && p.id === my.id), can = !!mp && typeof mp.ready === 'boolean', hs = snap.players.filter((p) => !p.bot && p.connected);
-  els.rReady.hidden = els.rInfo.hidden = !can;
+  els.rReady.hidden = els.rInfo.hidden = !can; els.rTeam.hidden = !(can && mp.nt != null);
+  if (!els.rTeam.hidden) { const full = snap.players.filter((p) => !p.bot && p.nt === 1 - mp.nt).length >= window.Team.SIZE; els.rTeam.textContent = '다음 판 ' + TM[mp.nt].name + ' 팀' + (full ? '' : ' ⇄'); els.rTeam.style.background = TM[mp.nt].color; els.rTeam.classList.toggle('off', full); }
   if (can) {
     els.rReady.classList.toggle('on', mp.ready); els.rReady.textContent = mp.ready ? '준비 완료 ✓' : '다음 판 준비';
     els.rInfo.textContent = snap.autoAt ? '모두 준비했어요. 곧 시작해요!' : `준비 ${hs.filter((p) => p.ready).length}/${hs.length} · ` + (mp.ready ? '다른 사람을 기다려요 (누르면 취소)' : '모두 누르면 다음 판이 저절로 시작돼요');
@@ -2971,14 +3013,21 @@ function syncOthers(snap) {
     keep.add(pl.id);
     const old = others.get(pl.id);
     const m = massOf(pl);
-    if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl))) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); } // 스킨 · 티어가 바뀌었으면 다시 만듦
-    if (old) { old.m = m; old.p.m = m; old.kart.pet = pl.pet; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
-    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); kart.pet = pl.pet; if (pl.ghost && renderer.compile) renderer.compile(kart.group, camera, scene); /* (반투명 재질은 여기서 처음 씀: 달리다 멈칫하지 않게) */ others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, name: pl.name, color: pl.color, skin: pl.skin | 0, tier: tierKey(pl), m }); }
+    if (old && (old.skin !== (pl.skin | 0) || old.tier !== tierKey(pl) || old.color !== pl.color)) { disposeKart(old.kart); old.kart = makeKart(pl.color, pl.name, pl.skin, pl); old.kart.group.visible = false; scene.add(old.kart.group); old.skin = pl.skin | 0; old.tier = tierKey(pl); old.color = pl.color; } // 스킨 · 티어가 바뀌었으면 다시 만듦
+    if (old) { old.m = m; old.p.m = m; old.kart.pet = pl.pet; old.team = pl.team; old.place = pl.place; } // (출발 자리 소식이 이번 판 상태보다 먼저 와도, 상태가 오면 무게를 맞춤)
+    else { const kart = makeKart(pl.color, pl.name, pl.skin, pl); kart.group.visible = false; scene.add(kart.group); kart.pet = pl.pet; if (pl.ghost && renderer.compile) renderer.compile(kart.group, camera, scene); /* (반투명 재질은 여기서 처음 씀: 달리다 멈칫하지 않게) */ others.set(pl.id, { p: newProxy(m), kart, lap: -1, next: 0, s: 0, name: pl.name, color: pl.color, team: pl.team, place: pl.place, skin: pl.skin | 0, tier: tierKey(pl), m }); }
   }
   for (const [id, o] of others) if (!keep.has(id)) { disposeKart(o.kart); others.delete(id); }
 }
+// 내 차의 모습: 색(팀전이면 팀 색) · 모양 · 티어가 바뀌었으면 다시 만듦 (판이 저절로 이어지면 주행 화면을 닫지 않고 다음 판으로 넘어가므로, 시작할 때만 보면 안 됨)
+function syncMine(mine) {
+  const skin = mine ? mine.skin | 0 : 0, color = api.me().color, tier = tierKey(mine), old = myKart;
+  if (old && old.color === color && old.skin === skin && old.tier === tier && old.lite === lite) return;
+  if (old) disposeKart(old);
+  myKart = makeKart(color, '', skin, mine); scene.add(myKart.group); Object.assign(myKart, { color, skin, tier, lite }); if (old) { myKart.pet = old.pet; myKart.group.visible = old.group.visible; }
+}
 function applyGrid(m) {
-  setWatch(false); skidClear();
+  setWatch(false); skidClear(); teamPct = [0, 0];
   me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = m.pet == null ? null : me.pet; /* (null: 견인을 꺼서 펫이 안 나오는 판) */ myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
@@ -3006,7 +3055,7 @@ export function onMessage(m) {
     // 가장 빨리 도착한 소식을 기준으로 서버 시계와 내 시계의 차이를 잡음
     if (off < clockOff) { clockOff = off; lateRun = 0; } else if (off - clockOff > 1500) { if (++lateRun > 20) { clockOff = off; lateRun = 0; } } else lateRun = 0;
     const now = simNow(); // 다른 차를 내 계산 시각에 맞춤 (실제 시각에 맞추면 내 차보다 조금 앞서 보임)
-    endLeft = m.left; if (items) items.world(m);
+    endLeft = m.left; if (items) items.world(m); if (m.tg) teamPct = m.tg;
     if (!watching) for (const a of m.c) {
       if (my && a[0] === my.id) continue;
       const o = others.get(a[0]); if (!o) continue;
@@ -3019,6 +3068,12 @@ export function onMessage(m) {
     // 상대 폰만 느낀 충돌: 내가 방금 같은 상대와의 충돌을 처리하지 않았을 때만 적용
     const now = srvNow();
     if (me && inp.go && now - (lastHit.get(m.from) || -1e9) > 250) { Kart.shove(me, m.j[0], m.j[1]); sfx('hit'); lastHit.set(m.from, now); shake = Math.min(0.5, Math.hypot(m.j[0], m.j[1]) * 0.03); }
+  } else if (m.t === 'tgo') { // 어느 팀의 게이지가 가득 참: 우리 팀이면 들고 있던 부스터 하나가 팀 부스터로
+    if (teamOn && me && inp.go) {
+      const now = performance.now(); teamPct = teamPct.slice(); teamPct[m.team] = 0;
+      if (m.team === myTeam) { const ok = window.Team.up(me); setText(els.toast, ok ? '팀 부스터를 받았어요!' : '팀 부스터를 놓쳤어요 (들고 있던 부스터가 없음)'); lapToastUntil = now + (ok ? 1800 : 2400); sfx(ok ? 'exready' : 'mini'); }
+      else if (now > lapToastUntil) { setText(els.toast, '상대 팀이 팀 부스터를 받았어요'); lapToastUntil = now + 1500; }
+    }
   } else if (m.t === 'ban') {
     if (T && Number.isInteger(m.i) && m.i >= 0 && m.i < T.banGone.length) T.banGone[m.i] = m.on ? 0 : 1;
   } else if (m.t === 'banreset') {
@@ -3033,6 +3088,7 @@ export function onMessage(m) {
     setText(els.toast, (m.rec ? '코스 신기록! ' : '개인 최고 기록! ') + fmt(m.ms) + (m.prev ? ' (' + ((m.ms - m.prev) / 1000).toFixed(2) + '초)' : ''));
     lapToastUntil = performance.now() + 3400; sfx('gain');
   } else if (m.t === 'fin') {
+    const o = others.get(m.id); if (o) o.place = m.place;
     if (my && m.id === my.id) { finish(m.place, m.ms); sfx('finish'); if (m.tow) { setText(els.toast, '견인 받음(기록 제외)'); lapToastUntil = performance.now() + 2600; } }
   } else if (m.t === 'state') {
     applyState(m);
@@ -3049,6 +3105,9 @@ function applyState(snap) {
   sendMs = Math.max(SEND_MS, Math.min(100, Number(snap.net) || SEND_MS));
   phase = snap.phase; goAt = snap.goAt; lapsTotal = snap.laps; bumpOn = !!snap.settings.bump; infOn = !!snap.settings.inf; basicOn = !!snap.settings.basic;
   exOff = snap.settings.ex === false && !snap.drill; root.classList.toggle('noex', exOff);
+  const mine = api.me() && snap.players.find((p) => p.id === api.me().id); teamOn = !!(snap.teamRace && window.Team && mine && mine.racing && mine.team != null);
+  if (teamOn) { myTeam = mine.team; const A = window.Team.TEAMS[myTeam], B = window.Team.TEAMS[1 - myTeam], v = { '--tc': A.color, '--tl': window.Team.shade(myTeam, 1), '--td': A.dark, '--ta': A.color + 'b8', '--od': B.dark }; for (const k in v) root.style.setProperty(k, v[k]); }
+  root.classList.toggle('team', teamOn); if (running) syncMine(mine);
   syncOthers(snap);
   finishedBefore(snap);
   if (phase === 'race' && !finished) setWatch(false); // (출발 자리 소식과 이 소식 사이에 화면이 한 장 그려지면, 아직 결과인 줄 알고 다시 보기로 돌아가 있음 → 그대로 두면 다음 판 내내 버튼 없이 중계만 보임)
@@ -3169,10 +3228,7 @@ export function start(a) {
   if (job && job.key !== key) dropJob(); // (미리 짓던 것이 다른 코스면 버림)
   need(snap.track, light); qt.key = '';
   root.hidden = false; layout();
-  const mine = snap.players.find((p) => p.id === api.me().id), mySkin = mine ? mine.skin | 0 : 0;
-  if (myKart && (myKart.color !== api.me().color || myKart.skin !== mySkin || myKart.tier !== tierKey(mine) || myKart.lite !== lite)) { disposeKart(myKart); myKart = null; }
-  if (!myKart) { myKart = makeKart(api.me().color, '', mySkin, mine); scene.add(myKart.group); }
-  myKart.color = api.me().color; myKart.skin = mySkin; myKart.tier = tierKey(mine); myKart.lite = lite;
+  syncMine(snap.players.find((p) => p.id === api.me().id));
   running = true; clockOff = Infinity; lateRun = 0; lastTm = -Infinity; sendAt = 0; pingBuf = []; gapMax = 0; simT = NaN; lagMs = 0; rttMin = Infinity; releaseAll();
   applyState(snap);
   const g = api.grid();
