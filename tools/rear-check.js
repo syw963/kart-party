@@ -24,7 +24,7 @@ async function check([name, w, h, o]) {
   const shot = async (n) => { if (DIR) { await page.evaluate(() => window.__draw()); await page.screenshot({ path: path.join(DIR, 'rear-' + name.replace(/ /g, '-') + n + '.png') }); } };
   const on = await page.evaluate(() => { for (let k = 0; k < 60 * 30; k++) { if (window.__drive && k > 270) window.__drive(); window.__adv(1000 / 60); if (k > 300 && window.__game.debug().rearOn) { for (let j = 0; j < 25; j++) { if (window.__drive) window.__drive(); window.__adv(1000 / 60); } return k; } } return 0; }); // (4초 신호 + 1초 뒤부터. 켜진 뒤 0.4초: 차가 더 다가온 모습)
   const s = await look(); say('뒤에 차가 붙으면 켜짐', on && s.on, { on, s }); if (!s.on) { await page.context().close(); return; } await shot('');
-  const W = s.m.r - s.m.x, H = s.m.b - s.m.y; say('맨 위에 붙은 얇은 띠', Math.abs(s.m.y - s.st) < 0.6 && H <= Math.max(34, s.gh * 0.105) && W >= (o.min || 180) && s.m.x >= 0 && s.m.r <= s.gw, { W, H, ...s });
+  const W = s.m.r - s.m.x, H = s.m.b - s.m.y; say('맨 위에 붙은 얇은 띠', Math.abs(s.m.y - s.st) < 0.6 && H <= Math.max(44, s.gh * 0.135) && W >= (o.min || 180) && s.m.x >= 0 && s.m.r <= s.gw, { W, H, ...s });
   say('버튼 · 순위 · 시간 · 지도와 안 겹침', o.tight ? s.hit.every((q) => q === 'quit' || /bFull/.test(q)) : !s.hit.length, s); say('시간이 순위 · 바퀴 · 나가기와 안 겹침', !s.tp && !s.tq, s);
   say('3D 자리 = 테두리', s.view && ['x', 'y', 'r', 'b'].every((k) => Math.abs(s.view[k] - s.m[k]) < 0.6), s);
   // 알림 줄과, 1등이 들어온 뒤의 '리타이어까지'도 뒷거울을 안 덮음

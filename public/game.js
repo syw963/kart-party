@@ -129,7 +129,7 @@ const CSS = `
 #game.atk.replay .bReset, #game.atk.replay .keys { display: none; }
 #game .btn { position: absolute; display: grid; place-items: center; font-weight: 900; border: 3px solid rgba(255,255,255,.65); background: rgba(20,22,30,.3); border-radius: 24px; text-shadow: 0 1px 2px rgba(0,0,0,.5); pointer-events: auto; touch-action: none; }
 #game .btn.on { background: rgba(255,255,255,.4); border-color: #fff; }
-#game { --rh: 40px; } /* 뒷거울의 높이 (layout이 화면 높이에 맞춰 넣음) */
+#game { --rh: 50px; } /* 뒷거울의 높이 (layout이 화면 높이에 맞춰 넣음) */
 #game .rear { display: none; box-sizing: border-box; top: var(--st); height: var(--rh); border: 2px solid rgba(255,255,255,.9); border-top: 0; border-radius: 0 0 6px 6px; box-shadow: 0 1px 6px rgba(0,0,0,.35); } /* (자리와 너비는 rearBox) */
 #game .rear.on { display: block; }
 #game .rear span { position: absolute; left: 5px; top: 2px; font-size: 10px; font-weight: 900; text-shadow: 0 1px 2px #000; }
@@ -2101,10 +2101,10 @@ function updateSpeedFx(sp, boostK, dt) {
 // 따로 그려 두었다가 옮기지 않고 본 화면 위에 바로 그림 (그리는 판을 바꾸면 폰이 느려지고, three가 재료마다 셰이더를 매번 다시 고름).
 // 좌우는 카메라의 투영을 뒤집어서 바꿈. 그러면 세모의 앞뒤도 뒤집히므로, 그리는 동안만 '앞면'의 방향을 반대로 알려 줌 (mirror)
 let rear = null, rearOn = false, rearUntil = 0, rearAt = null, rearTilt = 0, rearT = 0; // rearAt: 뒷거울의 자리 { x, y, w, h } (null이면 다음에 켜질 때 다시 잼), rearTilt: 위아래로 기울인 정도 (뒤차 쪽 비탈)
-const rearH = () => Math.round(Kart.clamp(gh * 0.1, 34, 64)), REAR_WIDE = 1.2; // 높이는 화면의 10%. REAR_WIDE: 옆으로 보이는 폭 (띠 끝의 tan, 1.2 = 좌우 50°씩)
+const rearH = () => Math.round(Kart.clamp(gh * 0.13, 44, 84)), REAR_WIDE = 1.1; // 높이는 화면의 13%. REAR_WIDE: 옆으로 보이는 폭 (띠 끝의 tan, 1.1 = 좌우 48°씩)
 // 화면 맨 위에 붙는 얇은 띠: 순위 · 시간 · 버튼 · 지도를 가리지 않는 빈자리 가운데 가장 넓은 곳에, 되도록 화면 한가운데로 (버튼을 옮겨 둔 폰도)
 function rearBox() {
-  const c = getComputedStyle(els.safe), px = (k) => parseFloat(c[k]) || 0, y = px('paddingTop'), h = rearH(), want = Math.round(Math.min(gw * 0.34, h * 7.2)), cut = [[-1e4, px('paddingLeft')], [gw - px('paddingRight'), 1e4]];
+  const c = getComputedStyle(els.safe), px = (k) => parseFloat(c[k]) || 0, y = px('paddingTop'), h = rearH(), want = Math.round(Math.min(gw * 0.36, h * 6)), cut = [[-1e4, px('paddingLeft')], [gw - px('paddingRight'), 1e4]];
   for (const e of [document.getElementById('quit'), ...root.querySelectorAll('.place, .time, .map, .drill, .btn')]) { // (quit: 혼자 연습의 '나가기')
     const r = e && e.getBoundingClientRect(); if (!r || !r.width) continue;
     const [a, b, t] = rotated ? [r.top, r.bottom, window.innerWidth - r.right] : [r.left, r.right, r.top]; if (t < y + h) cut.push([a - 6, b + 6]);
