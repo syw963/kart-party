@@ -43,8 +43,8 @@
   .card { background: #1d1f29; border-radius: calc(1.2 * var(--u)); padding: 1.2vh calc(1.4 * var(--u)); display: flex; align-items: center; gap: .8vh calc(1.2 * var(--u)); flex-wrap: wrap; flex: none; }
   .card h3 { margin: 0; font-size: calc(1.2 * var(--u)); color: #a9adbd; width: calc(5.6 * var(--u)); flex: none; }
   .card h3.in { width: auto; margin-left: calc(2 * var(--u)); } /* 줄 가운데에 오는 이름 (차끼리 충돌 등) */
-  .pair { display: flex; align-items: center; gap: calc(1.2 * var(--u)); } /* 이름과 단추가 다른 줄로 갈라지지 않게 */
-  .opt { padding: 1.1vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
+  .pair { display: flex; align-items: center; gap: calc(1.2 * var(--u)); } /* 이름과 단추가 다른 줄로 갈라지지 않게 */ #teamwrap, #teamwrap + .pair { gap: calc(.6 * var(--u)); }
+  .opt { padding: .7vh calc(1.4 * var(--u)); border-radius: 999px; background: #262936; font-weight: 800; font-size: calc(1.3 * var(--u)); }
   .opt.sel { background: #ff3d8b; }
   .opt:disabled { opacity: .6; cursor: default; }
   /* 맵 밴 후보 (대기실 미리 보기) */
@@ -56,8 +56,8 @@
   #pickbox { flex: 1; min-width: 0; height: calc(100% - 5vh); } /* (아래쪽은 전체화면 · 음악 · 대기실로 버튼 자리) */
   #pickback { position: absolute; z-index: 5; right: 1vw; bottom: 1vh; padding: .7vh 1.1vw; border-radius: 999px; background: rgba(38,41,54,.9); color: #c9ccd8; font-weight: 800; font-size: 1vw; }
   /* 코스 고르기: 코스가 많아서 한 줄에 여럿 들어가게 조금 작게 */
-  #tracks { display: flex; gap: calc(.45 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
-  #tracks .opt { padding: .55vh calc(.85 * var(--u)); font-size: calc(1.05 * var(--u)); }
+  #tracks { display: flex; gap: calc(.4 * var(--u)); flex-wrap: wrap; flex: 1 1 0; min-width: 0; }
+  #tracks .opt { padding: .5vh calc(.7 * var(--u)); font-size: var(--u); }
   .step { display: flex; align-items: center; gap: calc(.8 * var(--u)); font-weight: 900; font-size: calc(1.6 * var(--u)); }
   .step button:disabled { opacity: .35; cursor: default; }
   .step button { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: #262936; font-size: calc(1.6 * var(--u)); font-weight: 900; }
