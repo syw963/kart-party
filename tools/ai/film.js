@@ -1,6 +1,7 @@
 // 봇이 달리는 모습을 폰으로 모는 화면 그대로 영상으로 찍음 (헤드리스 크로미움, 가짜 시계). ffmpeg 필요
 //   node tools/ai/film.js 일감.json 결과폴더      일감 = [{ n: 이름, id: 코스, s: 찍기 시작할 본 코스 거리(m, null이면 출발선부터), lap: 0 첫 바퀴 · 1 둘째 바퀴, sec: 길이(초), mask: 탈 지름길들 }, …]
-//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (첫 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지]) 를 남김
+//     기술 연습장의 시범은 { n, drill: 구역 이름(drill.js의 key), s: 찍기 시작할 자리(m), sec }
+//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (첫 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지, 불꽃(순간 부스터)]) 를 남김
 //   NET=신경망 파일     PAR=2  한꺼번에 찍는 수     CRF=25  화질 (작을수록 좋고 큼)
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), B = require('../browser.js'), FPS = 30;
@@ -9,23 +10,26 @@ async function film(J, dir, net, chk) {
   const page = await B.open({ w: 800, h: 450, dsf: 1.6 }), out = path.join(dir, J.n + '.mp4'); await page.addStyleTag({ content: HIDE });
   await page.evaluate(([J, net]) => { // 종말 봇이 이 길로 혼자 달리게
     const S = window.__practice.S, G = window.__game, L = window.Kart.BOT.LEVELS; if (net) window.Brain.setNet(net);
-    L[7].ai = Object.assign(J.mask == null ? { slot: 0 } : { slot: -1, mask: J.mask }, J.ai || {}); L[7].cut = 1; Object.assign(S, { track: J.id, bots: 0, level: 7, laps: 2, item: false, kt: 0, ta: false, line: false });
-    G.prepare(J.id, false); for (let k = 0; k < 60000 && G.preparing(); k++) window.__adv(4);
+    L[7].ai = Object.assign(J.mask == null ? { slot: 0 } : { slot: -1, mask: J.mask }, J.ai || {}); L[7].cut = 1; Object.assign(S, { track: J.drill ? 'drill' : J.id, bots: 0, level: 7, laps: 2, item: false, kt: 0, ta: false, line: false });
+    G.prepare(S.track, false); for (let k = 0; k < 60000 && G.preparing(); k++) window.__adv(4);
   }, [J, net]);
   await page.evaluate(() => window.__settle && window.__settle()).catch(() => { /* 이미 다 지음 */ });
-  await page.evaluate((look) => {
+  await page.evaluate(([look, drill]) => {
     if (look) window.__look = eval(look);
     const G = window.__game, news = document.getElementById('news'); if (news) news.hidden = true;
-    window.__practice.watch(true); const r = G.debug().renderer; window.__render = r.render.bind(r); window.__draw = false; r.render = (s, c) => { if (window.__draw) window.__render(s, c); }; window.__practice.start();
-    const lit = {}; // 부스터 · 익시드는 한순간만 누르므로 0.26초 동안 켜 둠
+    window.__practice.watch(!drill); const r = G.debug().renderer; window.__render = r.render.bind(r); window.__draw = false; r.render = (s, c) => { if (window.__draw) window.__render(s, c); }; window.__practice.start();
+    if (drill) document.head.insertAdjacentHTML('beforeend', '<style>#game .drill{display:none!important}</style>'); const lit = {}; // 부스터 · 익시드는 한순간만 누르므로 0.26초 동안 켜 둠
     window.__light = () => {
       const d = G.debug(), m = d.me, I = d.inp || {}, t = window.__vt(); if (!m) return null;
-      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if (m.ibs > 0 && !(lit.i0 > 0)) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.3) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
-      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t || lit.i > t, exceed: lit.e > t }, on = Object.assign({}, k, { boost: lit.b > t, inst: lit.i > t }); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', on[n]); } // (화면은 누른 버튼을, 적는 것(k)은 부스터 한 줄로)
-      return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2)] };
+      if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if ((m.ibs || 0) > (lit.i0 || 0) + 0.3) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.05) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
+      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }, inst = lit.i > t, on = Object.assign({ inst }, k); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) { e.classList.toggle('on', on[n]); e.classList.remove('show'); } }
+      return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2), +inst] };
     };
-  }, chk && chk.look);
-  let q = null; for (let n = 0; n < 8000 && !(q && q.ok); n++) q = await page.evaluate(([s, lap]) => { let r; for (let i = 0; i < 4; i++) { window.__adv(1000 / 60); r = window.__light(); if (r && r.go && (s == null || (r.lap >= lap && r.s >= s && r.s < s + 20))) return Object.assign(r, { ok: 1 }); } return r; }, [J.s, J.lap || 0]);
+  }, [chk && chk.look, J.drill]);
+  if (J.drill) await page.evaluate(async (key) => { // 연습장: 출발 신호가 지나면 그 구역의 시범을 틀어 둠
+    const go = () => { const d = window.__game.debug(); return d.running && d.inp.go && d.drill; }; for (let i = 0; i < 1200 && !go(); i++) window.__adv(1000 / 60); window.__game.debug().drill.go(key); window.__adv(1000 / 60); document.querySelector('#game .drill [data-d=show]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+  }, J.drill);
+  let q = null; for (let n = 0; n < 8000 && !(q && q.ok); n++) q = await page.evaluate(([s, lap]) => { let r; for (let i = 0; i < 4; i++) { window.__adv(1000 / 60); r = window.__light(); if (r && r.go && (s == null || ((r.lap || 0) >= lap && r.s >= s && r.s < s + 20))) return Object.assign(r, { ok: 1 }); } return r; }, [J.s, J.drill ? -9 : J.lap || 0]);
   if (!q || !q.ok) { console.log(J.n, '그 자리에 못 감', JSON.stringify(q)); await page.context().close(); return false; }
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', process.env.CRF || '25', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] }), log = [], seen = [], n = Math.round(J.sec * FPS);
   for (let i = 0; i < n; i++) {
