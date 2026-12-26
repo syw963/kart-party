@@ -332,7 +332,7 @@
     else for (let e = 0; e < 8; e++) out[o++] = 0;
     // 미끄러짐: 누운 각(미끄러지는 쪽이 +) · 눕는 빠르기 · 가는 방향이 도는 빠르기 · 손을 떼도 이어지는 각까지 · 저절로 펴지는 각까지 (kart.js SLIDE_*)
     const sd = c.drift || c.dd, lean = sd ? c.slip * sd : 0;
-    out[o++] = clamp(lean, -1.5, 1.5); out[o++] = sd ? (-c.w - c.pw) * m / 3 : 0; out[o++] = c.pw * m / 2; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_ON) * 4, -1, 1) : 0; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_OFF) * 4, -1, 1) : 0;
+    out[o++] = clamp(lean, -1.5, 1.5); out[o++] = sd ? (-c.w - c.pw) * m / 3 : 0; out[o++] = c.pw * m / 2; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_ON) * 4, -1, 1) : 0; out[o++] = sd ? clamp((Math.abs(lean) - P.SLIDE_END) * 4, -1, 1) : 0;
     // 드리프트 보상의 몫(굽이이거나 가는 방향을 많이 돌려야 붙음): 지금 몫 · 돈 각 · 순간 가속과 순간 부스터의 세기 · 아직 덜 받은 게이지 · 이 자리와 30m 앞이 굽이인지 (kart.js PAY_* · bend)
     { const s = c.drift || c.dd, B = p.bend || (p.bend = bends(p)); out[o++] = s ? c.pay : 0; out[o++] = clamp((c.turn * (s || m) - (s ? c.owe : 0)) / P.PAY1, -2, 2); out[o++] = c.miniT > 0 ? c.mk : 0; out[o++] = c.ibs > 0 ? c.is : 0; out[o++] = s ? Math.min(2, (c.raw - c.low) * (1 - c.pay) * 4) : 0; out[o++] = B[A.i]; out[o++] = B[(A.i + 10) % N]; }
     out[o++] = sd ? Math.min(2, c.sT) : 0; out[o++] = c.gauge >= 1 ? 1 : 0; out[o++] = Math.sin(wrap(fr - p.yaw[A.i])) * m; out[o++] = Math.cos(fr - p.yaw[A.i]); out[o++] = sd ? c.pk : 0; for (let k = 0; k < 16; k++) out[o++] = trv[k];
