@@ -1561,7 +1561,7 @@ function* worldSteps(id) {
     for (let s = c.s0 + 2; s < c.s1 + 5; s += turn ? 21 : 6.5) {
       if (th.campus) { railAt(T, s, sg); yield; continue; }
       const p = Track.posAt(T, s, sg * ((sg > 0 ? T.hl : T.hr)[((Math.round(s / T.ds) % N) + N) % N] + (turn ? 0.35 : 1.4))), q = Track.posAt(T, s - 16, 0);
-      if (inOther(T, p.x, p.z, p.y) || inPl(p.x, p.z, -2, p.y) || nearRail(p.x, p.z, 3.4) || taken(boards, p.x, p.y + SIGN_Y, p.z, sg, BW)) continue; // (레일이 지나가는 문 앞에는 안 세움)
+      if ([0, -1.5, 1.5].some((e) => inOther(T, p.x + p.nz * e, p.z - p.nx * e, p.y)) || inPl(p.x, p.z, -2, p.y) || nearRail(p.x, p.z, 3.4) || taken(boards, p.x, p.y + SIGN_Y, p.z, sg, BW)) continue; // (레일이 지나가는 문 앞에는 안 세움)
       boards.push([p.x, p.y + SIGN_Y, p.z, Math.atan2(q.x - p.x, q.z - p.z), sg]); if (th.pit && T.cl && T.cl[((Math.round(s / T.ds) % N) + N) % N] & (sg > 0 ? 1 : 2)) boards[boards.length - 1].push(p.y + th.pit.deep); // (벽 없는 굽이: 기둥이 구덩이 바닥에서 올라옴)
     }
   }
@@ -1603,10 +1603,11 @@ function* worldSteps(id) {
     const board = (text, x, y, z, ry, k, ox, oz, c) => { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.6 * k, 1.75 * k), new THREE.MeshBasicMaterial({ map: signTex(text) })); b.position.set(x, y + 1.2 + 0.9 * k, z); b.rotation.y = ry; world.add(b); names.push([b, k, y, ox, oz, c]); };
     for (const [L, i] of mouths) {
       const j = Math.min(L.N - 1, i + 3), back = Math.atan2(-L.tx[j], -L.tz[j]), k = L.road ? 1.7 : 1; // 달려오는 쪽을 보게. 갈림길 이름표는 크게
-      const overMain = (x, y, z) => { Track.locate(T, x, z, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(T, o) + 0.3 && Track.sameLevel(T, o.s, y); };
+      const overMain = (x, y, z) => { Track.locate(T, x, z, null, 0, o, atY(y)); return Math.abs(o.d) < Track.halfAt(T, o) + 0.3 && (Track.sameLevel(T, o.s, y) || Math.abs(y - Track.yAt(T, o.s)) < 5); }; // (본 코스를 뛰어넘는 지름길: 그 아래를 지나는 길 위에 판이 떠 있지 않게)
       for (const sg of [1, -1]) { // 이름판이 본 코스 위에 걸치면(비스듬히 갈라지는 어귀) 두 길이 벌어지는 데까지 안쪽으로 물림
         const off = sg * (L.half + 1.6 + 1.2 * k), w = 2.3 * k * sg, at = (q, f) => [L.xs[q] + L.nx[q] * f, L.ys[q], L.zs[q] + L.nz[q] * f];
         let q = j; while (q < Math.min(L.N - 1, j + 40) && [off - w, off, off + w].some((f) => overMain(...at(q, f)))) q++;
+        if (!th.campus && [off - w, off, off + w].some((f) => overMain(...at(q, f)))) continue; // (끝까지 본 코스 위면 이쪽 판은 안 세움)
         if (th.campus && L.mainLabel && q !== j) continue; // 비스듬히 갈라져서 어귀를 지난 자리로 밀린 판은 안 세움 (바깥쪽 판이 이미 어귀에 있음)
         const [x, y, z] = at(q, off); board(L.label, x, y, z, q === j ? back : Math.atan2(-L.tx[q], -L.tz[q]), k, L.nx[q] * sg, L.nz[q] * sg, Math.abs(off) - (sg > 0 ? L.hl : L.hr)[q]);
       }
