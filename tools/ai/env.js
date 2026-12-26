@@ -14,6 +14,7 @@ function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B7
 const REW = {
   move: 0.02,     // 길을 따라 나아간 1m마다
   wall: 0.012,    // 벽 · 지형지물에 박은 세기(m/s)마다
+  weak: 4,        // 쉬운 봇(rest 5초 이상)은 벽 벌을 이만큼 곱함: 조금 느려도 벽에 덜 박게
   fall: 0.5,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
   flat: 1.2,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
@@ -83,6 +84,7 @@ class Race {
     const A = Brain.agent({ mask, iv: at || R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < 0.5 ? 1 : -1, rnd: R, wait: 0,
       lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0,
       rest: clean || R() < 0.45 ? 0 : 0.5 + R() * 6, save: clean || R() < 0.45 ? 0 : R() * 9 });
+    if (!clean && R() < (this.opt.weak || 0)) Object.assign(A, { noDrag: 1, noIb: R() < 0.7 ? 1 : 0, noSnake: 1, rest: 5 + R() * 15, save: 9 + R() * 20, care: R() < 0.2 ? 0 : R() * 10, lag: 1 + Math.floor(R() * 3) }); // 쉬운 봇처럼: 드리프트를 거의 안 하고 굽이 앞에서 브레이크를 밟음. 벽에 덜 박는 쪽으로 배움(아래 벌이 더 큼)
     const kt = R() < 0.35 ? 0 : Math.floor(R() * Kart.TYPES.length), pet = Math.floor(R() * 4), p = Brain.pathOf(T, mask, A.iv); let x, z, y, yaw, v = 0;
     if (grid) { const g = Track.grid(T, k); x = g.x; z = g.z; yaw = g.yaw; y = T.ys[Math.round((T.len - 10) / T.ds) % T.N]; }
     else {
@@ -118,7 +120,7 @@ class Race {
       if (s % 4 === 0) for (const q of cars) Kart.wake(q.c, this.spot && this.spot.ent ? [] : list, 4 * H); // (입구 앞 연습에서는 슬립스트림도 없음: 한데 모여 출발해서 모두 너무 빨라짐)
       for (const q of cars) {
         const c = q.c; c.inf = this.inf; const h0 = c.hit; Kart.step(c, q.inp, T);
-        if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
+        if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * (q.A.rest >= 5 && q.A.noSnake ? REW.weak : 1) * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
         if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; q.fell = 1; if (!q.at) stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2) stat.mini++; if (c.ev & 65536) stat.ex++;
         c.ev = 0;
       }
