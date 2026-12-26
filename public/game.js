@@ -2604,8 +2604,8 @@ function frame(v) {
     camera.up.set(wS.ux * k, wS.uy * k + k0, wS.uz * k).normalize();
     camera.position.set((wS.x - fx * dist + wS.ux * 2.3) * k + (x - cs * dist) * k0 + sx, (wS.y - fy * dist + wS.uy * 2.3) * k + (camY + 2.3) * k0 + sy, (wS.z - fz * dist + wS.uz * 2.3) * k + (z - cc * dist) * k0);
     camera.lookAt((wS.x + fx * 9 + wS.ux * 1.25) * k + (x + cs * 9) * k0, (wS.y + fy * 9 + wS.uy * 1.25) * k + (camY * 0.5 + y * 0.5 + 1.25 + Math.sin(myKart.pitch) * 4) * k0, (wS.z + fz * 9 + wS.uz * 1.25) * k + (z + cc * 9) * k0);
-  } else if (fallCam && me.fallT > 0) { // 떨어지는 중: 카메라는 0.4초 동안 떨어진 자리 위로 올라가서 차를 내려다봄
-    const u = Math.min(1, (t - fallAt) / 400); camera.up.set(0, 1, 0); camera.position.copy(fallFrom).lerp(fallCam, u * (2 - u)); camera.lookAt(x, y + 0.6, z);
+  } else if (fallCam && me.fallT > 0) { // 떨어지는 중: 카메라는 그 자리에 남아 차가 넘어가는 것을 보다가, 0.6초까지 떨어진 자리 위로 올라가서 내려다봄
+    const u = Kart.clamp((t - fallAt - 120) / 480, 0, 1); camera.up.set(0, 1, 0); camera.position.copy(fallFrom).lerp(fallCam, u * u * (3 - 2 * u)); camera.lookAt(x, y + 0.6, z);
   } else {
     camera.up.set(0, 1, 0);
     camera.position.set(x - cs * dist + sx, camY + 2.3 + sy, z - cc * dist);
