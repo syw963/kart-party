@@ -23,7 +23,7 @@ async function check([name, w, h, touch], full) {
   const look = (n, ms = 16.7, until) => run(([n, ms, u]) => window.__watch(n, ms, u), [n, ms, until]);
   await go(); await run(() => { for (let k = 0; k < 150; k++) window.__adv(16.7); }); say('출발 전: 켜진 버튼 없이 안내가 나옴', await run(() => !Object.values(window.__lit()).some(Boolean) && /분홍색/.test(document.querySelector('#game .toast').textContent))); await shot('count');
   let r = await look(1800); say('방향키 · 드리프트 · 브레이크가 매 화면 봇이 누른 그대로 켜짐', r.k > 1500 && !r.n && r.ups.L > 5 && r.ups.R > 5 && r.ups.drift > 3 && r.ups.boost > 2, r);
-  for (const b of ['drift', 'boost', 'inst', 'ex', 'R']) { r = await look(6000, 16.7, b); say(b + ': 누를 때 켜짐', !r.n && r.cnt[b] === 1, r); await shot(b); }
+  for (const b of ['drift', 'boost', 'ex', 'R', 'inst']) { if (b === 'inst') await go({ level: 4 }); r = await look(6000, 16.7, b); say(b + ': 누를 때 켜짐', !r.n && r.cnt[b] === 1, r); await shot(b); if (b === 'inst') await go(); } // (순간 부스터는 부스터가 거의 늘 켜져 있는 종말 봇보다 지옥 봇이 자주 씀)
   { r = await run(() => { for (let k = 0; k < 6000; k++) { window.__adv(16.7); const e = document.querySelector('#game .bExceed'); if (e.classList.contains('use') && !e.classList.contains('on')) return getComputedStyle(e).boxShadow; } return '못 봄'; }); say('익시드를 쓰는 동안에는 누른 것처럼 안 보임', r === 'none', r); }
   if (touch) say('버튼에 손이 안 닿음 (전체화면 버튼만 눌림)', await run(() => [...document.querySelectorAll('#game .btn')].every((e) => (getComputedStyle(e).pointerEvents === 'none') === !e.classList.contains('bFull'))));
   else {
