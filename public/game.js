@@ -70,7 +70,7 @@ let keyL = false, keyR = false, btnL = false, btnR = false;
 let bananas = null, simT = NaN, lagMs = 0, rttMin = Infinity;
 const wakeList = [];
 let gSeen = 0, gLostAt = -1e9; // 게이지: 마지막에 그린 양, 부딪혀서 잃은 때
-let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = false, exShown = 0, exAt = 0, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
+let lapToastUntil = 0, raceStart = 0, lastHud = 0, mapAt = 0, engineAt = 0, ibShown = 0, instWant = false, stockWait = false, exShown = 0, exAt = 0, tapShown = 0, mapBg = null, mapFit = null, bestLap = null;
 const els = {};
 let items = null; // 아이템전 화면 (itemview.js)
 let attack = null; // 타임어택 (attackmode.js): 시계 · 한 스텝의 계산 · 반투명 상대 · 결과 화면을 그쪽이 맡음. 혼자 연습에만 있음
@@ -151,15 +151,35 @@ const CSS = `
 #game .bDrift.on { background: rgba(255,194,26,.6); }
 #game .bBoost { width: 84px; height: 84px; right: calc(152px + var(--sr)); bottom: calc(62px + var(--sb)); font-size: 15px; border-radius: 50%; border-color: #3fd0ff; }
 #game .bBoost.ready { background: rgba(63,208,255,.45); }
-#game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
+#game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 아이템전에서 순간 부스터를 누를 때 (스피드전은 아래의 작은 불꽃 버튼이 켜짐) */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
+/* 순간 부스터: 드리프트 버튼 왼쪽 위의 작은 불꽃. 늘 흐리게 떠 있다가 누를 수 있는 동안만 파랗게 켜짐 (카러플에서 잰 차례: 파란 원이 시계 방향으로 차오름 → 번쩍 → 켜진 채로 → 쓰거나 때가 지나면 바로 잿빛이 됐다가 흐려짐).
+   --ibk: 켜지는 그림의 빠르기 (누를 수 있는 시간이 짧으면 그림도 짧게. 누르는 것은 그림이 차는 동안에도 바로 먹음). 아이템전에서는 안 보임 (크기는 잴 수 있어야 해서 display: none을 안 씀) */
+#game .bInst { width: 52px; height: 52px; right: calc(108px + var(--sr)); bottom: calc(132px + var(--sb)); font-size: 11px; border-radius: 50%; border-width: 2px; border-color: rgba(255,255,255,.26); background: rgba(14,18,30,.36); }
+#game .bInst svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 50%; overflow: hidden; pointer-events: none; }
+#game .bInst .pie { fill: none; stroke: #1c62c8; stroke-width: 50; stroke-dasharray: 100 100; stroke-dashoffset: 100; visibility: hidden; }
+#game .bInst .fo { fill: rgba(214,220,232,.5); } #game .bInst .fi { fill: rgba(14,18,30,.5); } #game .bInst .fl { fill: #d8f6ff; opacity: 0; }
+#game .bInst.lit { border-color: #7fe6ff; background: rgba(12,34,84,.92); box-shadow: 0 0 0 2px rgba(20,60,140,.55), 0 0 12px 3px rgba(63,190,255,.6); }
+#game .bInst.lit .pie { visibility: visible; animation: kpPie calc(.17s * var(--ibk, 1)) linear calc(.1s * var(--ibk, 1)) both; }
+#game .bInst.lit .fo { fill: #8fe6fb; } #game .bInst.lit .fi { fill: #f2fdff; }
+#game .bInst.lit .fl { animation: kpFlash .09s linear calc(.27s * var(--ibk, 1)) both; }
+#game .bInst.out { animation: kpOut .12s linear; }
+#game .bInst.on { background: rgba(255,255,255,.4); }
+#game.pc .bInst.lit { opacity: 1; }
+#game .btn.bInst.show .pie, #game.replay .bInst.on .pie { visibility: hidden; } #game .bInst.show .fo, #game.replay .bInst.on .fo { fill: #fff; } /* (분홍으로 켜질 때 파란 원이 덮지 않게) */
+#game.item:not(.edit) .bInst { visibility: hidden; pointer-events: none; }
+#game.edit .bInst { border-color: #7fe6ff; background: #14499c; } #game.edit .bInst .fo { fill: #8fe6fb; } #game.edit .bInst .fi { fill: none; } #game.edit .bInst::after { content: '순간'; position: relative; top: .55em; color: #06224f; text-shadow: none; letter-spacing: -.04em; }
+@keyframes kpPie { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes kpFlash { 0%, 100% { opacity: 0; } 35% { opacity: .85; } }
+@keyframes kpOut { from { background: rgba(196,202,214,.85); border-color: rgba(236,240,248,.95); } to { background: rgba(14,18,30,.36); border-color: rgba(255,255,255,.26); } }
+#game.low .map { transform: scale(.85); transform-origin: 100% 0; } #game.low2 .map { transform: scale(.7); } /* (아주 낮은 화면: 지도 모서리가 불꽃 버튼에 안 닿게) */
 #game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기 중 다 돌았음: 반대쪽 방향키를 눌러 차를 폄 */
 #game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
 #game .bL.tap::after, #game .bR.tap::after { content: '펴기'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
 @keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
-/* 익시드: 버튼이 곧 게이지 (아래에서부터 차오름. 한 개가 다 차면 그 위로 둘째 것이 노랗게 차오르고, 아래 점 두 개가 모인 개수). 부스터 버튼 위. '순간!' 글자와 아이템전의 둘째 칸을 피한 자리 */
+/* 익시드: 버튼이 곧 게이지 (아래에서부터 차오름. 한 개가 다 차면 그 위로 둘째 것이 노랗게 차오르고, 아래 점 두 개가 모인 개수). 부스터 버튼 위. 아이템전의 '순간!' 글자와 둘째 칸을 피한 자리 */
 #game .bExceed { width: 68px; height: 68px; right: calc(158px + var(--sr)); bottom: calc(174px + var(--sb)); font-size: 14px; border-radius: 50%; overflow: hidden; }
 #game .bExceed i { position: absolute; inset: 0; background: linear-gradient(0deg, #8a3dff, #ff5edb); opacity: .55; transform-origin: center bottom; transform: scaleY(0); }
 #game .bExceed i.n2 { background: linear-gradient(0deg, #ff8a1f, #ffe14d); }
@@ -182,7 +202,7 @@ const CSS = `
 #game.replay .bExceed:not(.on) { border-color: rgba(255,255,255,.65); box-shadow: none; } #game.replay .bExceed i { opacity: .45; } #game.replay .bExceed.on i { opacity: 0; } /* (익시드는 다 찼을 때 · 쓰는 동안의 빛도 분홍이라 누른 것처럼 보임 → 게이지만 옅게) */
 #game.replay .bItem2.on { opacity: 1 !important; } /* (방금 쓴 칸은 비어서 옅어짐) */
 #game .keys { left: 50%; bottom: calc(86px + var(--sb)); transform: translateX(-50%); font-size: 12px; font-weight: 700; background: rgba(20,22,30,.5); padding: 5px 12px; border-radius: 999px; white-space: nowrap; display: none; }
-#game.pc .keys { display: block; }
+#game.pc .keys { display: block; } #game:not(.replay) .keys { box-sizing: border-box; width: max-content; max-width: calc(100% - 620px); white-space: normal; text-align: center; text-wrap: balance; border-radius: 14px; } /* (좁은 창: ▶ 버튼을 덮지 않게 두세 줄로) */ @media (max-width: 900px) { #game:not(.replay) .keys { display: none; } }
 #game .keys kbd { display: inline-block; min-width: 1em; margin: 0 2px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.18); font: inherit; text-align: center; }
 #game .keys kbd.on { background: #ff3d8b; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 @media (max-width: 1260px) { #game.replay .keys { font-size: 0; } #game.replay .keys kbd { font-size: 12px; } } /* (좁은 창: 글자를 빼고 키만. 안 그러면 줄이 ▶ 버튼 밑으로 들어감) */
@@ -225,6 +245,7 @@ const CSS = `
 }
 `;
 
+const keyLine = (s) => s.replace(/ (?!·)/g, '\u00a0').replace(/·\u00a0/g, '· '); // 키보드 안내 줄: 줄이 바뀌어도 '· ' 뒤에서만
 function buildDom() {
   const st = document.createElement('style'); st.textContent = CSS + (window.ItemView ? window.ItemView.CSS : ''); document.head.appendChild(st);
   root = document.createElement('div'); root.id = 'game'; root.hidden = true;
@@ -235,9 +256,11 @@ function buildDom() {
     '<canvas class="ui map" width="' + MAP_W + '" height="' + MAP_H + '"></canvas><div class="ui perf"></div>' +
     '<div class="ui speed"><b class="kmh">0</b><small>km/h</small><small class="ktag"></small><span class="tow"></span><div class="gauge"><i></i></div><div class="pips"><span></span><span></span></div></div>' +
     '<div class="ui big"></div><div class="ui warn">반대 방향이에요!</div>' +
-    '<div class="ui keys">← → 조향 · Shift 드리프트 · Space 부스터 · V 익시드 · ↓ 브레이크 · R 복귀</div>' +
+    '<div class="ui keys">' + keyLine('← → 조향 · Shift 드리프트 · Space 부스터 · ↑ 순간 부스터 · V 익시드 · ↓ 브레이크 · R 복귀') + '</div>' +
     '<div class="btn bL" data-k="L">◀</div><div class="btn bR" data-k="R">▶</div>' +
     '<div class="btn bDrift" data-k="drift">드리프트</div><div class="btn bBoost" data-k="boost"><span class="lb">부스터</span><div class="ic"></div><b class="cnt"></b><small class="sub"></small><div class="btn bItem2" data-k="item2"></div></div>' +
+    // 순간 부스터: 작은 불꽃 버튼 (직접 그린 그림: 불꽃 안에 위로 솟는 화살표). .pie: 켜질 때 시계 방향으로 차오르는 파란 원, .fl: 번쩍
+    '<div class="btn bInst" data-k="inst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="pie" cx="50" cy="50" r="25" pathLength="100" transform="rotate(-90 50 50)"/><path class="fo" d="M57 15C58 31 75 38 75 58C75 74 64 85 50 85C36 85 25 74 25 59C25 47 32 41 35 30C40 34 43 38 44 44C51 37 56 27 57 15Z"/><path class="fi" d="M50 47L63 62H56V74H44V62H37Z"/><circle class="fl" cx="50" cy="50" r="50"/></svg></div>' +
     '<div class="btn bExceed" data-k="exceed"><i></i><i class="n2"></i><span>익시드</span><u><b></b><b></b></u></div>' +
     '<div class="btn bBrake" data-k="brake">브레이크</div><div class="btn bReset" data-k="reset">복귀</div><div class="btn bFull">전체</div>' +
     '<div class="ui result"><div class="box"><h3></h3><p></p><div class="rows"></div><div class="rdy" hidden></div><div class="rinfo" hidden></div></div></div>' +
@@ -246,9 +269,11 @@ function buildDom() {
   document.body.appendChild(root);
   const q = (s) => root.querySelector(s);
   Object.assign(els, { pn: q('.pn'), pt: q('.pt'), lap: q('.lap'), time: q('.time'), gap: q('.gap'), toast: q('.toast'), map: q('.map'), perf: q('.perf'), kmh: q('.kmh'), tow: q('.tow'), ktag: q('.ktag'),
-    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: root.querySelectorAll('.bExceed i'), exPips: root.querySelectorAll('.bExceed u b'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), item2: q('.bItem2'), reset: q('.bReset'),
+    rear: q('.rear'), gauge: q('.gauge i'), pips: root.querySelectorAll('.pips span'), big: q('.big'), warn: q('.warn'), boost: q('.bBoost'), ex: q('.bExceed'), exFill: root.querySelectorAll('.bExceed i'), exPips: root.querySelectorAll('.bExceed u b'), keys: q('.keys'), bL: q('.bL'), bR: q('.bR'), drift: q('.bDrift'), brake: q('.bBrake'), item2: q('.bItem2'), reset: q('.bReset'), inst: q('.bInst'),
     result: q('.result'), rTitle: q('.result h3'), rSub: q('.result p'), rRows: q('.result .rows'), rReady: q('.result .rdy'), rInfo: q('.result .rinfo'), safe: q('.safe') });
   els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
+  els.inst.addEventListener('animationend', (e) => { if (e.animationName === 'kpOut') els.inst.classList.remove('out'); });
+  els.inst.style.setProperty('--ibk', Kart.clamp(P.IB_WIN / 1.8, 0.25, 1).toFixed(2)); // (카러플은 1.8초 동안 켜져 있음)
   if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
 }
 
@@ -2183,7 +2208,7 @@ const LINE = 1; let line = null; // 라인 연습 (lineview.js, 혼자 연습에
 // ---------- 조작 ----------
 // ---------- 버튼 배치 바꾸기 (폰마다 저장) ----------
 // 버튼마다 { x, y, s }: 가운데 위치(게임 화면 가로 · 세로에 대한 비율)와 크기 배율. 없는 버튼은 기본 자리.
-const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed'];
+const LAYOUT_KEY = 'kp_layout', EDITABLE = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bReset', 'bFull', 'bExceed', 'bInst'], FLIP = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed', 'bInst']; // (버튼을 더하면 server.js의 LAYOUT_KEYS에도)
 let custom = {}, savedAs = '{}', savedAt = 0, editing = false, editSel = null, editDrag = null, editDone = null; // savedAs · savedAt: 마지막으로 저장한 내용과 바꾼 때
 try { const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}'); if (v && typeof v === 'object') { custom = v; savedAs = JSON.stringify(v); } savedAt = Number(localStorage.getItem(LAYOUT_KEY + '_at')) || 0; } catch (e) { /* 저장소를 못 쓰는 브라우저 */ }
 function saveCustom() { // 버튼을 옮기거나 크기를 바꿨을 때. 바꾼 때도 같이 적어 둠 (서버에 있는 것과 어느 쪽이 나중 것인지 견줄 때 씀)
@@ -2211,14 +2236,17 @@ function applyLayout() {
     const x = Kart.clamp(c.x * gw, sl + w / 2, Math.max(sl + w / 2, gw - sr - w / 2)), y = Kart.clamp(c.y * gh, st + h / 2, Math.max(st + h / 2, gh - sb - h / 2)); // 화면 밖 · 노치 · 홈바 자리로 나가지 않게
     Object.assign(el.style, { width: w + 'px', height: h + 'px', left: (x - w / 2) + 'px', top: (y - h / 2) + 'px', right: 'auto', bottom: 'auto', fontSize: (fs * k) + 'px' });
   }
-  if (!custom.bExceed && Object.keys(custom).length) placeExceed(sl, sr, st, sb);
+  root.classList.toggle('low', gh - st - sb < 353); root.classList.toggle('low2', gh - st - sb < 320); // (지도를 조금 줄여야 불꽃 버튼과 안 닿는 높이)
+  if (!Object.keys(custom).length) return;
+  if (!custom.bExceed) placeExceed(sl, sr, st, sb); if (!custom.bInst) placeInst(sl, sr, st, sb);
 }
 // 익시드가 생기기 전에 버튼을 옮겨 둔 폰: 부스터를 옮겼거나(왼손 배치 등) 기본 자리가 다른 버튼과 겹치면 부스터 버튼 둘레의 빈자리로 (위쪽부터 돌아가며 찾음)
 function placeExceed(sl, sr, st, sb) {
   const el = els.ex, w = el.offsetWidth, h = el.offsetHeight; if (!w) return;
   const box = (e, m) => ({ x: e.offsetLeft - m, y: e.offsetTop - m, r: e.offsetLeft + e.offsetWidth + m, b: e.offsetTop + e.offsetHeight + m });
-  const busy = EDITABLE.filter((c) => c !== 'bExceed').map((c) => box(root.querySelector('.' + c), 5)); busy.push({ x: gw - sr - 146, y: 0, r: gw, b: st + 168 }, { x: gw / 2 - 80, y: gh - sb - 92, r: gw / 2 + 80, b: gh }); // 지도 · 속도계 자리도
-  const free = (x, y) => x >= sl && y >= st && x + w <= gw - sr && y + h <= gh - sb && !busy.some((q) => x < q.r && x + w > q.x && y < q.b && y + h > q.y);
+  const I = els.inst, ir = I.offsetWidth / 2, ix = I.offsetLeft + ir, iy = I.offsetTop + ir, hitI = (x, y) => custom.bInst && Math.hypot(x + w / 2 - ix, y + h / 2 - iy) < w / 2 + ir + 1; // (옮겨 둔 불꽃 버튼과는 둥근 모양 그대로 재서, 진짜로 겹칠 때만 비킴)
+  const busy = EDITABLE.filter((c) => c !== 'bExceed' && c !== 'bInst').map((c) => box(root.querySelector('.' + c), 5)); busy.push({ x: gw - sr - 146, y: 0, r: gw, b: st + 168 }, { x: gw / 2 - 80, y: gh - sb - 92, r: gw / 2 + 80, b: gh }); // 지도 · 속도계 자리도
+  const free = (x, y) => x >= sl && y >= st && x + w <= gw - sr && y + h <= gh - sb && !hitI(x, y) && !busy.some((q) => x < q.r && x + w > q.x && y < q.b && y + h > q.y);
   if (!custom.bBoost && free(el.offsetLeft, el.offsetTop)) return;
   { const Q = els.boost, w2 = Q.offsetWidth, h2 = Q.offsetHeight; busy.push({ x: Q.offsetLeft - 0.4 * w2 - 5, y: Q.offsetTop - 0.28 * h2 - 5, r: Q.offsetLeft + 0.2 * w2 + 5, b: Q.offsetTop + 0.32 * h2 + 5 }); } // 아이템전의 둘째 칸 (부스터 버튼 왼쪽 위, itemview.js의 .bItem2)
   const B = els.boost, cx = B.offsetLeft + B.offsetWidth / 2, cy = B.offsetTop + B.offsetHeight / 2, side = cx > gw / 2 ? -1 : 1;
@@ -2226,6 +2254,17 @@ function placeExceed(sl, sr, st, sb) {
     const x = cx + side * Math.sin(a) * d - w / 2, y = cy - Math.cos(a) * d - h / 2;
     if (free(x, y)) { Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); return; }
   }
+}
+// 순간 부스터 버튼이 생기기 전에 버튼을 옮겨 둔 폰: 부스터 버튼에서 본 자리가 기본 배치와 같은 곳(왼손 배치면 좌우를 뒤집은 곳)에, 거기가 막혔으면 부스터 버튼 둘레의 빈자리에. 둥근 버튼끼리는 원으로 재서 사이사이에도 들어감
+function placeInst(sl, sr, st, sb) {
+  const el = els.inst, w = el.offsetWidth, r = w / 2; if (!w) return;
+  const shape = (e) => { const x = e.offsetLeft, y = e.offsetTop, W = e.offsetWidth, H = e.offsetHeight; return getComputedStyle(e).borderRadius === '50%' ? { x: x + W / 2, y: y + H / 2, r: W / 2 } : { x0: x, y0: y, x1: x + W, y1: y + H }; };
+  const busy = EDITABLE.filter((c) => c !== 'bInst').map((c) => root.querySelector('.' + c)).filter((e) => e.offsetWidth).map(shape); busy.push({ x0: gw - sr - 144, y0: 0, x1: gw, y1: st + 166 }, { x0: gw / 2 - 80, y0: gh - sb - 92, x1: gw / 2 + 80, y1: gh }); // 지도 · 속도계 자리도
+  const gap = (q, x, y) => (q.r ? Math.hypot(x - q.x, y - q.y) - q.r : Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1))) - r;
+  const free = (x, y) => x - r >= sl && x + r <= gw - sr && y - r >= st && y + r <= gh - sb && busy.every((q) => gap(q, x, y) >= 4), put = (x, y) => Object.assign(el.style, { left: (x - r) + 'px', top: (y - r) + 'px', right: 'auto', bottom: 'auto' });
+  if (!custom.bBoost && !custom.bDrift && !custom.bExceed && free(el.offsetLeft + r, el.offsetTop + r)) return;
+  const B = shape(els.boost), k = els.boost.offsetWidth / 84, side = B.x > gw / 2 ? 1 : -1; if (free(B.x + side * 60 * k, B.y - 54 * k)) { put(B.x + side * 60 * k, B.y - 54 * k); return; }
+  for (let d = B.r + r + 6; d < gw * 0.6; d += 8) for (const a of [0.84, 0.5, 1.2, 0.2, 1.57, -0.2, -0.6, -1, -1.57, 2.1, -2.1, 2.7, 3.14]) { const x = B.x + side * Math.sin(a) * d, y = B.y - Math.cos(a) * d; if (free(x, y)) { put(x, y); return; } }
 }
 // 편집 줄(작게 · 크게 …)이 버튼을 덮으면 그 버튼을 못 잡으므로, 가장 덜 덮는 자리로 옮김 (지금 자리가 괜찮으면 그대로)
 function placeBar() {
@@ -2295,7 +2334,20 @@ function boostPress() {
     return;
   }
   if (itemOn()) { items.press(0); return; }
-  inp.boost = true;
+  inp.boost = inp.stock = true; // stock: 모아 둔 부스터부터 (열려 있던 순간 부스터는 꺼짐). 모아 둔 것이 없으면 순간 부스터로 (kart.js)
+}
+// 순간 부스터 버튼 (작은 불꽃): 파랗게 켜져 있을 때만 먹음. 모아 둔 부스터는 절대 안 씀. 꺼져 있을 때 눌러도 잃는 것은 없음
+const INST_EARLY = '조금 일러요! 반대쪽 방향키로 끊고 누르세요';
+function instPress() {
+  if (!me || !inp.go || itemOn()) return;
+  if (me.ibT > 0) { instWant = true; return; }
+  if ((me.drift || me.dd) && me.ibArm && !(me.boostT > 0.2)) { setText(els.toast, INST_EARLY); lapToastUntil = performance.now() + 1200; if (drill) drill.early(); }
+}
+// 계산 한 스텝 앞: 불꽃 버튼을 누른 것을 넣음. 공중에서는 안 나가므로 땅에 닿을 때까지 들고 있음 (그 사이에 때가 지나거나 다시 드리프트하면 없던 일로)
+// 큰 버튼과 불꽃 버튼을 거의 같이 누르면 (화면 한 장 안): 순간 부스터가 먼저, 모아 둔 부스터는 바로 다음 스텝에
+function instStep() {
+  if (stockWait) { stockWait = false; if (inp.go) inp.boost = inp.stock = true; }
+  if (!instWant) return; if (!(me.ibT > 0) || !inp.go) instWant = false; else if (!me.air) { instWant = false; stockWait = inp.boost && inp.stock; inp.boost = true; inp.stock = false; }
 }
 function exceedPress() {
   if (!me || !inp.go) return;
@@ -2310,6 +2362,7 @@ function press(k, down) {
   else if (k === 'drift') inp.drift = down;
   else if (k === 'brake') inp.brake = down;
   else if (k === 'boost') { if (down) boostPress(); }
+  else if (k === 'inst') { if (down) instPress(); }
   else if (k === 'exceed') { if (down) exceedPress(); }
   else if (k === 'item2') { if (down && itemOn()) items.press(1); }
   else if (k === 'reset') { if (down) doReset(); }
@@ -2346,13 +2399,14 @@ function bindInput() {
   const key = (e, down) => {
     if (!running) return;
     const c = e.code;
-    if (hands() && /^(Arrow(Left|Right|Down)|Key[ADSZXVECR]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) { e.preventDefault(); return; }
-    if (drill && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { if (drill.key(c)) { e.preventDefault(); return; } if (/^(Arrow(Left|Right|Down)|Key[ADSZXVE]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) drill.user(); }
+    if (hands() && /^(Arrow(Left|Right|Down|Up)|Key[ADSZXVECRW]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) { e.preventDefault(); return; }
+    if (drill && down && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { if (drill.key(c)) { e.preventDefault(); return; } if (/^(Arrow(Left|Right|Down|Up)|Key[ADSZXVEW]|Shift(Left|Right)|Space|ControlLeft)$/.test(c)) drill.user(); }
     if (c === 'ArrowLeft' || c === 'KeyA') keyL = down;
     else if (c === 'ArrowRight' || c === 'KeyD') keyR = down;
     else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyZ') inp.drift = down;
     else if (c === 'ArrowDown' || c === 'KeyS') inp.brake = down;
     else if (c === 'Space' || c === 'KeyX' || c === 'ControlLeft') { if (down && !e.repeat) boostPress(); }
+    else if (c === 'ArrowUp' || c === 'KeyW') { if (down && !e.repeat) instPress(); } // (가속은 자동이라 비어 있던 키)
     else if (c === 'KeyV' || c === 'KeyE') { if (down && !e.repeat) exceedPress(); }
     else if (c === 'KeyC') { if (down && !e.repeat && itemOn()) items.press(1); }
     else if (c === 'KeyL') { if (down && !e.repeat && line) line.toggle(); }
@@ -2377,7 +2431,7 @@ function bindInput() {
 }
 function releaseAll() {
   held.clear();
-  keyL = keyR = btnL = btnR = false; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false;
+  keyL = keyR = btnL = btnR = false; inp.steer = 0; inp.drift = false; inp.brake = false; inp.boost = false; instWant = stockWait = false;
   if (root) for (const el of root.querySelectorAll('.btn.on')) el.classList.remove('on');
 }
 // 손가락으로 누른 버튼만 모두 풂 (키보드로 누르고 있는 것은 그대로)
@@ -2470,22 +2524,22 @@ function ghostPose(o, g, dt) {
   const far = Math.hypot(c.x - me.x, c.z - me.z, c.y - me.y), v = Kart.clamp((far - 1.2) / 6, 0, 1) * 0.42; k.op = (k.op || 0) + (v - (k.op || 0)) * Math.min(1, dt * 8);
   k.body.material.opacity = k.op; k.flame.children[0].material.opacity = k.op; if (k.op < 0.03) p.t = -1;
 }
-// 1위 영상 · 봇 주행 구경: 그 사람 · 봇이 누른 버튼을 켜서 보여 줌 (b: attack.js의 버튼 숫자). 잠깐 누르는 버튼은 keyAt(누른 때: 부스터 · 익시드 · 둘째 아이템 · 복귀)부터 잠깐 켜 둠
+// 1위 영상 · 봇 주행 구경: 그 사람 · 봇이 누른 버튼을 켜서 보여 줌 (b: attack.js의 버튼 숫자). 잠깐 누르는 버튼은 keyAt(누른 때: 부스터 · 익시드 · 둘째 아이템 · 복귀 · 순간 부스터)부터 잠깐 켜 둠
 const hands = () => !!(attack && attack.watch || api && api.auto); // 다른 손이 모는 중
-const keyAt = [-1e9, -1e9, -1e9, -1e9], CAPS = { '←': 'bL', '→': 'bR', Shift: 'drift', '↓': 'brake', Space: 'boost', V: 'ex', C: 'item2', R: 'reset' }; let caps = {}, byItem2 = false; // caps: 컴퓨터의 키보드 안내 줄에서 그 버튼의 키, byItem2: 다음에 나갈 부스터는 봇이 둘째 칸으로 쓴 것
+const keyAt = [-1e9, -1e9, -1e9, -1e9, -1e9], CAPS = { '←': 'bL', '→': 'bR', Shift: 'drift', '↓': 'brake', Space: 'boost', '↑': 'inst', V: 'ex', C: 'item2', R: 'reset' }; let caps = {}, byItem2 = false; // caps: 컴퓨터의 키보드 안내 줄에서 그 버튼의 키, byItem2: 다음에 나갈 부스터는 봇이 둘째 칸으로 쓴 것
 function lightKeys(b) {
   const on = (k, v) => { els[k].classList.toggle('on', v); if (caps[k]) caps[k].classList.toggle('on', v); }; on('bL', (b & 3) === 0); on('bR', (b & 3) === 2); on('drift', !!(b & 4)); on('brake', !!(b & 8));
-  const t = performance.now(); if (b & 16) keyAt[0] = t; if (b & 32) keyAt[1] = t; on('boost', t - keyAt[0] < 180); on('ex', t - keyAt[1] < 180); on('item2', t - keyAt[2] < 180); on('reset', t - keyAt[3] < 400);
+  const t = performance.now(); if (b & 16) keyAt[0] = t; if (b & 32) keyAt[1] = t; if (b & 1024) keyAt[itemOn() ? 0 : 4] = t; on('inst', t - keyAt[4] < 180); on('boost', t - keyAt[0] < 180); on('ex', t - keyAt[1] < 180); on('item2', t - keyAt[2] < 180); on('reset', t - keyAt[3] < 400);
 }
-// 봇이 지금 누르고 있는 버튼. 부스터 · 익시드는 눌러서 나간 때만 (봇은 익시드가 덜 찬 동안에도 자꾸 눌러 봄). 둘째 칸의 부스터가 나간 것이면 큰 버튼은 안 켬
+// 봇이 지금 누르고 있는 버튼. 부스터 · 익시드는 눌러서 나간 때만 (봇은 익시드가 덜 찬 동안에도 자꾸 눌러 봄). 둘째 칸의 부스터가 나간 것이면 큰 버튼은 안 켬. 1024: 순간 부스터 (attack.js의 B.INST. 아이템전은 큰 버튼이 대신함)
 function botKeys() {
   if (!inp.go) return 1; let e = me.ev; if (byItem2 && e & 1) { byItem2 = false; e &= ~(1 | 32768); }
-  return (inp.steer < -0.3 ? 0 : inp.steer > 0.3 ? 2 : 1) | (inp.drift ? 4 : 0) | (inp.brake ? 8 : 0) | (e & (1 | 4096 | 32768) ? 16 : 0) | (e & 65536 ? 32 : 0);
+  return (inp.steer < -0.3 ? 0 : inp.steer > 0.3 ? 2 : 1) | (inp.drift ? 4 : 0) | (inp.brake ? 8 : 0) | (e & (1 | 32768) ? 16 : 0) | (e & 65536 ? 32 : 0) | (e & 4096 ? 1024 : 0);
 }
 // 컴퓨터: 키보드 안내 줄의 키마다 불이 들어오게 나눔 (구경이 아니면 도로 한 줄로)
 function capKeys() {
   caps = {}; const s = els.keys.textContent; els.keys.textContent = s; if (!PC || !api.auto) return;
-  els.keys.innerHTML = s.replace(/[←→↓]|[A-Za-z]+/g, '<kbd>$&</kbd>'); for (const k of els.keys.children) caps[CAPS[k.textContent]] = k;
+  els.keys.innerHTML = s.replace(/[←→↓↑]|[A-Za-z]+/g, '<kbd>$&</kbd>'); for (const k of els.keys.children) caps[CAPS[k.textContent]] = k;
 }
 // 다른 차 하나를 그 자리에 놓음 (back: 이만큼(초) 뒤로 당겨 그림). 말린 길 위면 true (wS0에 그 면의 축)
 function showOther(o, back, t, dt) {
@@ -2548,6 +2602,7 @@ function frame(v) {
     acc -= P.H; steps++;
     px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
     T.now = srvNow(); T.t0 = goAt || 0; // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산. t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차)
+    instStep();
     if (attack) { attack.step(me, inp); ps = attack.ps() || ps; continue; } // (타임어택: 적으면서 달리기 · 다시 달리기 · 반투명 상대까지 한 스텝)
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     if (drill) { drill.before(me, inp); const ev = me.ev; me.ev = 0; Kart.step(me, inp, T); const all = ev | me.ev; drill.after(me, inp); me.ev = all; } // (연습장: 이번 스텝에 생긴 일만 판정에 넘김)
@@ -2595,9 +2650,9 @@ function frame(v) {
     if (me.ev & 128) { sfx('mini'); setText(els.toast, '슬립스트림!'); lapToastUntil = t + 1100; } // 앞차 뒤에 붙어서 가속이 걸림
     if (me.ev & 2) sfx('mini'); // (적어 둔 기록을 다시 볼 때만: 순간 부스터 · 예전 주행의 순간 가속)
     if (me.ev & 16384) sfx('drag'); // 끌기가 걸림
-    if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 부스터 버튼을 누르면 순간 부스터 (버튼이 '순간!'으로 반짝임)
+    if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 불꽃 버튼을 누르면 순간 부스터 (버튼이 파랗게 켜짐)
     if (me.ev & 4096) { shake = Math.max(shake, 0.2); sfx('ib'); setText(els.toast, '순간 부스터!'); lapToastUntil = t + 900; }
-    if (me.ev & 32768) { setText(els.toast, '조금 일찍! 차가 펴질 때 누르세요'); lapToastUntil = t + 1200; } // 아직 미끄러지는 중에 누름
+    if (me.ev & 32768) { setText(els.toast, INST_EARLY); lapToastUntil = t + 1200; } // 아직 미끄러지는 중에 누름
     if (me.ev & 524288) { gLostAt = t; if (gSeen - me.gauge > 0.12) { setText(els.toast, '쿵! 모으던 게이지를 잃었어요'); lapToastUntil = t + 1200; } } // 드리프트하다 벽에 부딪힘 (kart.js의 bump)
     if (me.ev & 64) { // 바나나를 밟음: 내 화면에서 바로 치우고 서버에 알림 (서버가 모두에게 알리고, 잠시 뒤 다시 생김)
       shake = Math.max(shake, 0.3); sfx('spin');
@@ -2728,7 +2783,8 @@ function hud(t, now, sp) {
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', false); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
-  const ibOn = me.ibT > 0 && mine; if (ibOn !== ibShown) { ibShown = ibOn; els.boost.classList.toggle('ib', ibOn); } // 순간 부스터를 누를 때 (0.45초뿐이라 화면마다 봄)
+  const it = itemOn(), ibOn = mine && (it ? items.instOn() : me.ibT > 0) ? (it ? 2 : 1) : 0; // 순간 부스터를 누를 때 (잠깐뿐이라 화면마다 봄). 스피드전은 작은 불꽃 버튼이, 아이템전은 예전처럼 큰 버튼이 켜짐
+  if (ibOn !== ibShown) { const l = els.inst.classList; l.toggle('lit', ibOn === 1); l.toggle('out', !ibOn && ibShown === 1); els.boost.classList.toggle('ib', ibOn === 2); ibShown = ibOn; }
   // 손을 떼고 미끄러지는 동안(끌기) 반대쪽 방향키가 반짝임: 누르면 차가 펴짐 (오른쪽 드리프트면 ◀)
   const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && (tapShown === -me.dd || (drill && drill.yard() ? me.dragT > 1 : me.dd * Kart.wrap(me.yaw - roadYaw(45)) <= 0)) ? -me.dd : 0; // 차 머리가 45m 앞의 길 쪽까지 다 돌았으면 (그보다 일찍 펴면 바깥 벽, 늦으면 안쪽 벽)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }

@@ -1,17 +1,18 @@
 // 옮겨 둔 조작 버튼이 기본 자리로 돌아가지 않는지 봄 (헤드리스 크로미움, 1분쯤)
-//   node tools/layout-check.js                                  다섯을 한꺼번에
-//   node tools/layout-check.js practice|next|lobby|keep|share   하나만
+//   node tools/layout-check.js                                  여섯을 한꺼번에
+//   node tools/layout-check.js practice|next|lobby|keep|share|fit   하나만
 // practice: 연습 화면(가짜 시계). 한 판 끝난 뒤 '다시' · 결과 화면에서 폰을 돌림 · 경기 뒤에 연 편집 화면
 // next: 진짜 서버에서 결과 화면을 보는 동안 폰을 돌렸다 되돌림 → 모두 준비 → 바로 다음 판
 // lobby: 진짜 서버에서 결과 → 대기실 → 맵 밴 → 다음 판, 대기실에서 연 편집 화면
 // keep: 저장한 배치가 남는지. 컴퓨터 주소가 바뀜(127.0.0.1 → localhost = 폰의 저장 공간이 새것), 브라우저 업데이트, 연결이 끊긴 사이 · 로그인 전에 옮긴 것
 // share: 편집 화면에서 진짜로 끌리는지(위에 다른 것이 안 덮였는지), 폰 하나를 여럿이 쓸 때, 폰 시계가 앞서 있었을 때, 저장을 막아 둔 브라우저
+// fit: 여러 화면 크기에서 기본 배치 · 좌우 바꾼 배치 · 예전에 저장한 배치(순간 부스터 · 익시드가 없던 때)에 버튼끼리 안 겹치는지, 순간 부스터 버튼을 끌어 옮긴 것이 남는지
 'use strict';
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), { chromium, devices } = require('playwright'), B = require('./browser.js');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0;
 const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m + (c || x == null ? '' : ' — ' + JSON.stringify(x))); };
 const L1 = { bL: { x: 0.3, y: 0.5, s: 1.2 }, bR: { x: 0.5, y: 0.5, s: 1.2 }, bDrift: { x: 0.7, y: 0.4, s: 0.8 }, bBoost: { x: 0.8, y: 0.8, s: 1 } }, L2 = { bL: { x: 0.2, y: 0.3, s: 1 }, bDrift: { x: 0.6, y: 0.7, s: 1.1 } };
-const KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed'];
+const KEYS = ['bL', 'bR', 'bDrift', 'bBoost', 'bBrake', 'bExceed', 'bInst'];
 // 버튼이 실제로 그려진 가운데 자리 (화면 비율). 안 보이면 null
 const seen = (p) => p.evaluate((KEYS) => { const g = document.getElementById('game'), W = g.offsetWidth, H = g.offsetHeight, o = {}; for (const k of KEYS) { const e = g.querySelector('.' + k), c = getComputedStyle(e); o[k] = e.offsetWidth && c.visibility === 'visible' ? { x: (e.offsetLeft + e.offsetWidth / 2) / W, y: (e.offsetTop + e.offsetHeight / 2) / H } : null; } return o; }, KEYS);
 const near = (o, L) => Object.keys(L).every((k) => o[k] && Math.abs(o[k].x - L[k].x) < 0.004 && Math.abs(o[k].y - L[k].y) < 0.004), blank = (o) => KEYS.every((k) => !o[k]);
@@ -32,7 +33,30 @@ async function practice() {
     await tap('flip'); s = await seen(page); ok(near(s, { bDrift: { x: 1 - L1.bDrift.x, y: L1.bDrift.y } }), name + ': 거기서 좌우 바꾸기', s); await tap('done');
     const errs = page.errors.filter((e) => !/GPU stall/.test(e)); ok(!errs.length, name + ': 오류 없음', errs.slice(0, 3)); await page.context().close();
   }));
-  await B.close();
+}
+
+async function fit() {
+  const SIZES = [[568, 300], [640, 320], [667, 331], [667, 375], [780, 360], [844, 390], [932, 430], [390, 844], [1024, 768], [1366, 1024], [1280, 720]], page = await B.open({ w: 844, h: 390 }), CLS = KEYS.concat('bReset', 'bFull');
+  await page.evaluate(() => { const S = window.__practice.S; S.track = 'blue'; S.bots = 0; window.__practice.start(); const R = window.__game.debug().renderer; R.render = () => {}; for (let k = 0; k < 20; k++) window.__adv(16.7); });
+  // 서로 가장 가까운 두 버튼의 틈(px, 겹치면 -). 둥근 버튼은 원으로 잼
+  const gaps = (only) => page.evaluate(([CLS, only]) => { window.dispatchEvent(new Event('resize')); const g = document.getElementById('game'), S = (e) => { const x = e.offsetLeft, y = e.offsetTop, w = e.offsetWidth, h = e.offsetHeight; return getComputedStyle(e).borderRadius === '50%' ? { x: x + w / 2, y: y + h / 2, r: w / 2 } : { x0: x, y0: y, x1: x + w, y1: y + h }; }, rect = (q, x, y) => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1));
+    const L = CLS.map((c) => [c, S(g.querySelector('.' + c)), g.querySelector('.' + c).offsetWidth]).filter((q) => q[2]), out = [1e9, '']; const m = g.querySelector('.map'), k = m.getBoundingClientRect().width / (g.classList.contains('rot') ? m.offsetHeight : m.offsetWidth), mx = m.offsetLeft + m.offsetWidth * (1 - k), my = m.offsetTop + m.offsetHeight * k, R = 16 * k;
+    for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const [a, p] = L[i], [b, q] = L[j]; if (only && a !== only && b !== only) continue; const d = p.r && q.r ? Math.hypot(p.x - q.x, p.y - q.y) - p.r - q.r : p.r ? rect(q, p.x, p.y) - p.r : q.r ? rect(p, q.x, q.y) - q.r : Math.max(p.x0 - q.x1, q.x0 - p.x1, p.y0 - q.y1, q.y0 - p.y1); if (d < out[0]) { out[0] = +d.toFixed(1); out[1] = b + ' · ' + a; } }
+    const I = S(g.querySelector('.bInst')), cx = mx + R, cy = my - R, dm = (I.x < cx && I.y > cy ? Math.hypot(I.x - cx, I.y - cy) - R : Math.hypot(Math.max(mx - I.x, 0), Math.max(I.y - my, 0))) - I.r, W = g.offsetWidth, H = g.offsetHeight; if (dm < out[0]) { out[0] = +dm.toFixed(1); out[1] = '지도 · bInst'; } if (Math.min(I.x, I.y, W - I.x, H - I.y) < I.r) return [-99, '화면 밖']; return out; }, [CLS, only || '']);
+  const set = (L) => page.evaluate((L) => window.__game.setLayout(L, 1), L), size = async ([w, h]) => { await page.setViewportSize({ width: w, height: h }); }, D = (v) => v[0] >= 0;
+  const bad = { 기본: [], 뒤집음: [], 예전: [] }, centers = () => page.evaluate((CLS) => { const g = document.getElementById('game'), o = {}; for (const c of CLS) { const e = g.querySelector('.' + c); if (e.offsetWidth) o[c] = { x: (e.offsetLeft + e.offsetWidth / 2) / g.offsetWidth, y: (e.offsetTop + e.offsetHeight / 2) / g.offsetHeight, s: 1 }; } return o; }, CLS);
+  for (const z of SIZES) {
+    await size(z); await set({}); let v = await gaps(); if (!D(v)) bad.기본.push([z, v]);
+    const c = await centers(), flip = {}; for (const k of KEYS) flip[k] = { ...c[k], x: 1 - c[k].x }; [flip.bL, flip.bR] = [flip.bR, flip.bL]; await set(flip); v = await gaps('bInst'); if (!D(v)) bad.뒤집음.push([z, v]);
+    const no = (o, ...ks) => { const q = { ...o }; for (const k of ks) delete q[k]; return q; }, near = await (async () => { await set(no(flip, 'bInst')); return centers(); })(); if (Math.abs(near.bInst.x - flip.bInst.x) > 0.01 || Math.abs(near.bInst.y - flip.bInst.y) > 0.01) bad.예전.push([z, '왼손 배치에서 뒤집은 자리가 아님', near.bInst, flip.bInst]);
+    for (const [n, L] of [['왼손, 불꽃 없음', no(flip, 'bInst')], ['왼손, 익시드도 없음', no(flip, 'bInst', 'bExceed')], ['L1', L1], ['L2', L2], ['큰 버튼', { bDrift: { x: 0.88, y: 0.72, s: 1.4 }, bBoost: { x: 0.68, y: 0.7, s: 1.3 } }], ['그 자리에 익시드', { bExceed: { ...c.bInst, s: 1.2 } }], ['부스터를 위로', { bBoost: { x: 0.8, y: 0.35, s: 1 } }], ['방향키만 옮김', { bL: { x: 0.15, y: 0.7, s: 1.2 } }]]) { await set(L); v = await gaps('bInst'); if (!D(v)) bad.예전.push([z, n, v]); }
+  }
+  ok(!bad.기본.length || bad.기본.every((q) => !/bInst/.test(q[1][1])), '기본 배치: 순간 부스터 버튼이 다른 버튼 · 지도와 안 겹침 (화면 크기 ' + SIZES.length + '가지)', bad.기본); ok(!bad.뒤집음.length, '좌우를 바꾼 배치: 순간 부스터 버튼이 안 겹침', bad.뒤집음); ok(!bad.예전.length, '예전에 저장한 배치: 순간 부스터 버튼이 부스터 곁의 빈자리에', bad.예전);
+  await size([844, 390]); await set({}); await page.evaluate(() => { window.__practice.lobby(); document.getElementById('btnedit').click(); }); const at = await page.locator('#game .bInst').boundingBox(); await page.mouse.move(at.x + 26, at.y + 26); await page.mouse.down(); await page.mouse.move(at.x - 60, at.y - 70, { steps: 4 }); await page.mouse.up();
+  await page.evaluate(() => { for (const e of ['plus', 'plus', 'done']) document.querySelector('.editbar b[data-e=' + e + ']').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); }); const s1 = await saved(page); await page.reload(); for (let k = 0; k < 200 && !(await page.evaluate(() => !!(window.__practice && window.__game))); k++) await wait(50); await page.evaluate(() => document.getElementById('btnedit').click()); const b2 = await page.locator('#game .bInst').boundingBox();
+  ok(s1 && s1.bInst && s1.bInst.s === 1.2 && Math.abs(b2.width - 62.4) < 1 && Math.abs(b2.x + b2.width / 2 - (at.x - 60)) < 3 && Math.abs(b2.y + b2.height / 2 - (at.y - 70)) < 3, '순간 부스터 버튼을 끌어 옮기고 키운 것이 다시 열어도 남음', { s1, at, b2 });
+  { const mv = []; for (const z of SIZES) { await size(z); await set({}); const c = await centers(), e = await page.evaluate(([c, z]) => { const g = document.getElementById('game'), x = g.querySelector('.bExceed'), was = [x.offsetLeft, x.offsetTop]; window.__game.setLayout({ bInst: { ...c.bInst, x: c.bInst.x + 4 / g.offsetWidth, y: c.bInst.y + 3 / g.offsetHeight, s: 0.9 } }, 1); window.dispatchEvent(new Event('resize')); return Math.hypot(x.offsetLeft - was[0], x.offsetTop - was[1]); }, [c, z]); if (e > 1) mv.push([z, e]); } ok(!mv.length, '순간 부스터 버튼을 살짝 옮기거나 줄여도 익시드 버튼은 그대로', mv); }
+  const errs = page.errors.filter((e) => !/GPU stall/.test(e)); ok(!errs.length, 'fit: 오류 없음', errs.slice(0, 3)); await page.context().close();
 }
 
 async function server(part, PORT) {
@@ -122,5 +146,5 @@ async function server(part, PORT) {
   const c6 = await phone(ID.android); p = await enter(c6, MOVED, '도윤'); await login(p, 'login', 'doyun'); s = await saved(p); ok(s && near(await shown(p), L2), '계정: 예전 기기 이름으로 저장한 배치도 찾음', s);
   return done();
 }
-const only = process.argv[2], PARTS = { practice, next: () => server('next', 3952), lobby: () => server('lobby', 3953), keep: () => server('keep', 3954), share: () => server('share', 3955) };
-(async () => { await Promise.all(Object.keys(PARTS).filter((k) => !only || k === only).map((k) => PARTS[k]())); console.log(bad ? bad + '개가 다름' : '모두 맞음'); process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); process.exit(1); });
+const only = process.argv[2], PARTS = { practice, fit, next: () => server('next', 3952), lobby: () => server('lobby', 3953), keep: () => server('keep', 3954), share: () => server('share', 3955) };
+(async () => { await Promise.all(Object.keys(PARTS).filter((k) => !only || k === only).map((k) => PARTS[k]())); await B.close(); console.log(bad ? bad + '개가 다름' : '모두 맞음'); process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); process.exit(1); });
