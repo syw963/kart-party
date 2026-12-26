@@ -147,7 +147,7 @@
     FLAT_BACK: 16,       // 기차에 치인 뒤 다시 출발하는 자리: 건널목에서 이만큼 앞 (m)
     FLAT_GHOST: 1.5,     // 다시 출발한 뒤 이 시간 동안은 다른 차와 부딪히지 않음
     FALL_T: 1.5,         // 낭떠러지(벽 없는 가장자리, 코스의 cliffs)에서 떨어지면 이만큼 떨어지다가 다시 출발 (초)
-    FALL_BACK: 8,        // 다시 출발하는 자리: 떨어진 자리에서 이만큼 뒤쪽의 길 가운데 (m)
+    FALL_BACK: 8,        // 다시 출발하는 자리: 마지막으로 달리던 자리에서 이만큼 뒤쪽의 길 가운데 (m)
     // 길 가장자리 (벽 없는 쪽): 바퀴 네 개와 무게중심으로 실제 물리처럼 정함 (edgeStep)
     //  바깥 바퀴만 나감 → 밑바닥이 길 끝에 걸쳐 조금 기운 채 그대로 달림. 무게중심(차 가운데)까지 나감 → 길 끝을 축으로 서서히 넘어감: 그 전에 돌아오면 다시 바로 섬.
     //  바퀴가 하나도 안 닿음 → 던져진 물체처럼 날아감: 조금만 내려간 동안 길 위로 돌아오면 다시 올라탐 (빠르게 모서리를 스치는 것)
@@ -244,7 +244,7 @@
   function create(x, z, yaw, kt, pet) {
     return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragOk: 0, fast: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, mk: 0, is: 0, mT: 0, flipped: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, out: 0, outK: -1, outS: 0 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0, dragOk: 0, fast: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, mk: 0, is: 0, mT: 0, flipped: 0, pst: 0, ibArm: 0, ibT: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, wk: -1, ws: -1 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // fast: 부스터 · 발판으로 빨라졌고 그 빠르기가 아직 남아 있음 (드리프트를 놓으면 끌기로 이어지는 때. 익시드 · 슬립스트림이 끝난 직후처럼 부스터 없이 잠깐 빠른 것은 아님).
     // dragOk: 드리프트를 톡 누르고 놓았고 아직 방향키를 놓기를 기다리는 중 (놓으면 끌기). dragL: 끌기가 맞추려는 각(rad. 저절로 줄고 톡 치면 늘어남). pst: 지난 스텝의 방향키(누른 순간을 찾음).
@@ -253,7 +253,8 @@
     // ex: 익시드 게이지(0~EX_MAX, 1이 한 개), exOn: 익시드를 쓰는 중, exU: 이번에 쓸 몫에서 남은 양, exW: 벽에 부딪혀 다시 찰 수 있을 때까지 남은 시간. (복귀로 차를 새로 만들 때는 keepGauge로 옮김)
     // 길 가장자리(벽 없는 쪽. edgeStep): hang 0 = 네 바퀴 다 길 위, 1 = 바깥 바퀴가 나감(안 떨어짐), 2 = 무게중심까지 나가서 넘어가는 중, 3 = 바퀴가 하나도 안 닿음. edge: 무게중심이 길 끝에서 나간 거리(m, 안이면 -. 1m 넘게 안이거나 그쪽이 벽이면 -9),
     // (edX, edZ): 그 자리의 길 바깥 방향. tip: 바깥으로 기운 각(라디안, TIP_MAX가 되면 떨어짐), (tipX, tipZ): 기운 쪽과 각을 함께 담은 화살표, (tvX, tvZ): 그 빠르기.
-    // off: 가장자리에서 (점프가 아니라) 굴러 나가 날고 있음, offY: 그때 길 끝의 높이. lipT: 방금까지 걸쳐 있었음 (남은 시간). out: 무게중심이 길 밖에 있음, (outK, outS): 그때 벗어난 길(-1 = 본 코스, 아니면 갈림길 번호)과 그 길 위의 자리 → 떨어지면 거기서 다시 출발
+    // off: 가장자리에서 (점프가 아니라) 굴러 나가 날고 있음, offY: 그때 길 끝의 높이. lipT: 방금까지 걸쳐 있었음 (남은 시간).
+    // (wk, ws): 마지막으로 그 위에 있던 길(-1 = 본 코스, 아니면 갈림길 번호)과 그 길 위의 자리 → 떨어지면 거기서 조금 뒤에서 다시 출발 (wayMark). ws -1 = 아직 없음
     // ibk, dk: (자동 운전) 이번에 순간 부스터 · 끌기를 할지 정한 것 (1 함, -1 안 함)
   }
   // 복귀: 새로 만든 차 n에 앞의 차 c의 부스터 · 게이지를 옮김
@@ -283,11 +284,11 @@
   }
   // 바퀴가 길에 닿아 달리는 중이면 그 자리를 m에 적음 { k: 갈림길 번호(본 코스는 -1), s, d, hi }. 떠 있거나 · 떨어지거나 · 실려 가거나 · 길 밖 · 막다른 길이면 적어 둔 것을 그대로 둠
   function markRoad(c, T, m) {
-    if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0 || (T.belt && T.belt[c.hi]) || (T.rail && T.rail[c.hi])) return;
-    if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; return; }
+    if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0) return;
+    if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { if (!(T.belt && T.belt[c.hi]) && !(T.rail && T.rail[c.hi])) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; } return; }
     const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { if (!T.links[k].dead) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; } return; }
     if (Track.roomAt(T, c.x, c.z, c.ly) > 0 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당: 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
-      const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (a < 30 && a > -60) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
+      const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (m.s < 0 || (a < 30 && a > -60)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
     }
   }
   // 갈림길 k의 s가 본 코스로 치면 어디쯤인지 (갈라진 곳 ~ 다시 만나는 곳을 비례로). k가 -1이면 그대로
@@ -364,7 +365,7 @@
     const t = clamp(o.s / C.ds - i, 0, 1), half = A[i] + (A[j] - A[i]) * t, sl = (A[j] - A[i]) / C.ds, sg = o.d > 0 ? 1 : -1;
     let ov = Math.abs(o.d) - (half - P.R), nx = o.nx * sg, nz = o.nz * sg;
     if (sl) { const kk = 1 / Math.hypot(1, sl); nx = (nx + sl * o.nz) * kk; nz = (nz - sl * o.nx) * kk; ov *= kk; } // (길의 진행 방향 = (-o.nz, o.nx))
-    if (!guard && C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음 (guard: 아이템에 맞아 도는 동안은 벽이 있는 셈)
+    if (!guard && C.cl && (C.cl[i] & (sg > 0 ? 1 : 2))) { ov -= Track.RIM; if (ov < W.op) W.op = ov; return; } // 낭떠러지: 그쪽에는 벽이 없음 (guard: 아이템에 맞아 도는 동안은 벽이 있는 셈)
     addWall(ov, nx, nz);
   }
 
@@ -400,7 +401,7 @@
   function afterDriftOff(c) { c.dd = 0; c.ddT = 0; c.drag = 0; c.dragT = 0; c.dragL = 0; c.dragOk = 0; c.mT = 0; c.ibArm = 0; c.ibT = 0; }
   // 순간 가속을 켬: 세기는 이번 드리프트의 몫(pay). 더 센 것이 아직 남아 있으면 그대로 둠 (굽이를 나와 차를 펴는 드리프트가 굽이에서 받은 것을 지우지 않게. 길어지지도 않음)
   function miniOn(c, t) { if (!c.pay || (c.miniT > 0 && c.mk > c.pay)) return; c.miniT = Math.max(c.miniT, t); c.mk = c.pay; c.ev |= 2; }
-  function edgeOff(c) { c.hang = 0; c.edge = -9; c.tip = c.tipX = c.tipZ = c.tvX = c.tvZ = 0; c.off = 0; c.lipT = 0; c.out = 0; } // 길 가장자리에 걸친 상태를 지움
+  function edgeOff(c) { c.hang = 0; c.edge = -9; c.tip = c.tipX = c.tipZ = c.tvX = c.tvZ = 0; c.off = 0; c.lipT = 0; } // 길 가장자리에 걸친 상태를 지움
   function flatStep(c, inp, T) {
     inp.boost = false; c.hit *= 0.9; c.vx = 0; c.vz = 0; c.w = 0;
     c.flatT -= P.H; if (c.flatT > 0) return;
@@ -413,16 +414,16 @@
   // far: 안쪽으로 이만큼 들어와 있으면 더 안 봄 (거의 모든 스텝이 여기서 끝남)
   const pn = { nx: 0, nz: 0, e: 0 };
   const fo = { k: -1, s: 0, y: 0 }, lc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }, ed = { e: -9, nx: 0, nz: 0, open: false };
-  let eAt = 0, eKey = 0, eIn = 0, inX = 0, inZ = 0, inOpen = false, eOff = null; // eKey: 밖에서 가장 가까운 길까지, eIn: 안에서 가장 넉넉한 길의 가장자리까지
+  let eKey = 0, eIn = 0, inX = 0, inZ = 0, inOpen = false, eOff = null; // eKey: 밖에서 가장 가까운 길까지, eIn: 안에서 가장 넉넉한 길의 가장자리까지
   const offLevel = (y) => eOff !== null && Math.abs(y - eOff) > 2 * P.EDGE_LIP; // eOff: 가장자리에서 굴러 나가 날고 있으면 그때 길 끝의 높이. 그보다 뚜렷이 높거나 낮은 다른 길은 없는 셈 침 (높은 길 옆면에 박거나 아래 길로 뛰어내려 질러가지 않게: 그대로 떨어짐)
   function edgeSee(C, o, k) {
     if (eOff !== null && offLevel(Track.yAt(C, o.s))) return;
-    const gp = !!(C.gap && C.gap[o.i]), sg = o.d > 0 ? 1 : -1, ov = Math.abs(o.d) - Track.halfAt(C, o), open = !!(C.cl && (C.cl[o.i] & (sg > 0 ? 1 : 2)));
+    const gp = Track.inGap(C, o.i, o.s), sg = o.d > 0 ? 1 : -1, rim = Track.rimAt(C, o), open = rim > 0, ov = Math.abs(o.d) - Track.halfAt(C, o) - rim; // (벽 없는 쪽의 끝 = 눈에 보이는 연석의 바깥 끝)
     if (ov <= 0 && !gp) { if (-ov > eIn) { eIn = -ov; inX = o.nx * sg; inZ = o.nz * sg; inOpen = open; } return; } // (끊긴 길 위는 길 밖)
     const key = gp && ov <= 0 ? Math.min(ov, -1) : ov; if (key >= eKey) return; // (끊긴 자리의 옆 멀리는 그냥 길 밖: 그 거리로 견줌)
     eKey = key; ed.open = gp || open; fo.k = k; fo.s = o.s; fo.y = Track.yAt(C, o.s); ed.e = ov; ed.nx = o.nx * sg; ed.nz = o.nz * sg;
     if (gp) { // 끊긴 곳: 가까운 쪽 길 끝까지 (길의 진행 방향 = (-nz, nx))
-      let a = 1e9, dir = 1; for (const g of C.gaps) for (let w = C.open ? 0 : -1; w <= (C.open ? 0 : 1); w++) { const u = o.s + w * C.len, p = u - g.s0, q = g.s1 - u; if (p < -1 || q < -1) continue; if (p <= q) { a = Math.max(p, 0); dir = 1; } else { a = Math.max(q, 0); dir = -1; } }
+      let a = 1e9, dir = 1; for (const g of C.gaps) for (let w = C.open ? 0 : -1; w <= (C.open ? 0 : 1); w++) { const u = o.s + w * C.len, p = u - g.a, q = g.b - u; if (p < -1 || q < -1) continue; if (p <= q) { a = Math.max(p, 0); dir = 1; } else { a = Math.max(q, 0); dir = -1; } }
       const side = Math.max(0, ov), e = Math.hypot(a, side); ed.e = e;
       if (e > 1e-6) { ed.nx = (-o.nz * dir * a + o.nx * sg * side) / e; ed.nz = (o.nx * dir * a + o.nz * sg * side) / e; } else { ed.nx = -o.nz * dir; ed.nz = o.nx * dir; }
     }
@@ -446,8 +447,8 @@
   //  무게중심이 나가 있는 동안은 길 끝을 축으로 넘어가는 물체의 식 그대로: 각가속도 = 중력 × 무게중심이 축에서 나간 거리 ÷ (회전 관성 ÷ 무게 + 축까지의 거리²)
   const WHEEL = Math.hypot(P.WHEEL_X, P.WHEEL_Z);
   function edgeStep(q, T, x, z, sy, cy, hint, ly, fly, h) {
-    let hang = 0, sag = 0, near = false; eOff = q.off ? q.offY : null; if (guard) ed.e = -9; else edgeAt(T, x, z, hint, ly, WHEEL);
-    const e = ed.e, nx = ed.nx, nz = ed.nz, out = e > 0; q.edge = -9; eAt = e;
+    let hang = 0, sag = 0, near = false; eOff = q.off ? q.offY : null; if (guard) ed.e = -9; else edgeAt(T, x, z, hint, ly, WHEEL + Track.RIM);
+    const e = ed.e, nx = ed.nx, nz = ed.nz, out = e > 0; q.edge = -9;
     if (e > -WHEEL && e < 1e8 && (ed.open || (out && q.lipT > 0))) { // (lipT: 걸친 채 벽이 다시 시작되는 자리에 옴. 벽이 밀어 넣는 동안에도 아직 길 밖이면 그대로 걸쳐 있는 것)
       const a = nx * cy - nz * sy, b = nx * sy + nz * cy, reach = Math.abs(a) * P.WHEEL_X + Math.abs(b) * P.WHEEL_Z; // 길 바깥 방향으로 가장 멀리 나간 바퀴까지 (차의 옆 = (cy, -sy))
       q.edge = e; q.edX = nx; q.edZ = nz; near = true;
@@ -457,8 +458,8 @@
         if (edgeAt(T, x + cy * wx + sy * wz, z - sy * wx + cy * wz, hint, ly, 0)) { hang = 1; sag = P.TIP_SAG / (reach - e) * Math.min(1, (e + reach) / 0.25); }
       }
     }
+    if (near || (ed.open && !out && e > -WHEEL - Track.RIM)) q.lipT = 0.3; else if (q.lipT > 0) q.lipT -= h; // (연석 위부터: 벽이 다시 시작되거나 보호 시간이 켜지면 차 옆이 이미 벽 자리에 닿아 있음)
     q.hang = hang; if (!near && !q.tip && !(q.lipT > 0)) { eOff = null; return 0; } // (거의 모든 스텝이 여기서 끝남)
-    if (near) q.lipT = 0.3; else if (q.lipT > 0) q.lipT -= h;
     if (fly ? q.off : hang === 3) { if (q.tip) { q.tipX += q.tvX * h; q.tipZ += q.tvZ * h; } } // 굴러 나가 떠 있음: 돌던 대로 계속 돎
     else if (hang === 2 && !fly) {
       const t = q.tipX * nx + q.tipZ * nz, v = q.tvX * nx + q.tvZ * nz, H = P.TIP_H, k = Math.exp(-P.TIP_BACK * h); // t: 바깥으로 기운 각. 길 끝을 따라가는 쪽으로 기운 것(k)은 바로 섬
@@ -495,17 +496,65 @@
     for (let k = 0; k < T.areas.length; k++) { const A = T.areas[k]; if (Track.nearPoly(A, x, z, m) && !(lay && Math.abs((A.C ? Track.stripY(A, x, z) : A.y) - ly) > Track.LAYER) && Track.polyDist(A, x, z, pn) <= m) return false; }
     return best < 1e8;
   }
-  // 떨어지기 시작함: 조작이 안 되고 그대로 떨어지다가(FALL_T초) 다시 출발할 자리(떨어진 길에서 FALL_BACK m 뒤의 가운데)로 옮겨짐.
+  // 떨어지면 돌아갈 길을 적어 둠 (c.wk, c.ws). 바퀴가 길에 닿아 있으면 그 자리(markRoad), 떠 있으면 달리던 길 위를 그대로 이어서 지나는 동안만.
+  // (떨어지는 순간 가장 가까운 길로 하면: 벽을 넘거나 골짜기를 건너다 떨어졌을 때 옆을 지나는 다른 길로 가서 수백 m 앞이나 뒤에서 다시 출발하게 됨)
+  const wm = { k: -1, s: 0, d: 0, hi: 0 };
+  function wayMark(c, T) {
+    if (!c.air) { wm.k = c.wk; wm.s = c.ws; markRoad(c, T, wm); c.wk = wm.k; c.ws = wm.s; return; }
+    if (c.ws < 0 || c.hi < 0) return;
+    let k = -1, s = c.s;
+    if (Math.abs(c.d) > (c.d > 0 ? T.hl : T.hr)[c.hi] || (T.gap && T.gap[c.hi]) || !Track.sameLevel(T, s, c.ly)) {
+      k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k < 0 || T.links[k].dead || (T.links[k].gap && T.links[k].gap[cb.i])) return; s = cb.s;
+    }
+    let go = s - c.ws; if (k !== c.wk) go = mainS(T, k, s) - mainS(T, c.wk, c.ws); if (k < 0 || k !== c.wk) go -= T.len * Math.round(go / T.len);
+    let far = 12; if (k === c.wk) { const C = k < 0 ? T : T.links[k], i = clamp(Math.round(c.ws / C.ds), 0, C.N - 1); far = 3 + 1.25 * Math.hypot(c.x - C.xs[i], c.z - C.zs[i]); } // (같은 길: 끊긴 곳을 뛰어넘어 건너편 위로 왔으면 이어서. 휘돌아 온 먼 구간이면 길로는 훨씬 머니 안 침)
+    if (go > -1 && go < far) { c.wk = k; c.ws = s; }
+  }
+  // 길 C에서 s0에 있던 차를 s(그보다 뒤)에 다시 놓으려 할 때, 거기서 바로 또 떨어지거나 깔릴 자리면 더 뒤로 옮긴 s
+  function clearBack(C, T, s0, s) {
+    const near = (a) => (C.open ? a : a - C.len * Math.round((a - s0) / C.len)); // (한 바퀴 도는 길: s0와 가까운 쪽 숫자로)
+    for (let n = 0; n < 4; n++) {
+      const was = s;
+      if (C.gaps) for (const g of C.gaps) { // 끊긴 길의 앞: 달려와서 다시 뛸 수 있는 자리(back)로. 이미 건너와서 떨어졌으면 건너온 쪽에, 끝에서 조금 떨어져서 (바로 끝에 세우면 뒤로 가다가 또 떨어짐)
+        const a = near(g.a), b = a + g.b - g.a, back = a - g.a + g.back; if (s <= back || s >= b + 5) continue;
+        if (s0 >= b) return b + 5;
+        const j = s0 < a - 3 && C.jumps.find((q) => q[3] > 0 && near(q[0]) > back && near(q[0]) < a); s = j ? Math.min(s, near(j[0]) - 3) : back; // (점프대 옆으로 떨어졌고 점프대가 속도를 붙여 주면: 그 바로 앞이면 됨)
+        if (j) break;
+      }
+      for (const j of C.jumps) { const a = near(j[0]); if (s > a - 3 && s < a + j[1] - j[0] + 1) s = a - 3; } // 점프대 위: 점프대 앞으로
+      for (const R of T.presses) if (R.C === C && Math.abs(s - near(R.s)) < R.len / 2 + 3) s = near(R.s) - 10; // 프레스 · 셔터 밑, 건널목 위
+      if (C.gate && Math.abs(s - C.gate.s) < 4) s = C.gate.s - 10;
+      if (C === T) for (const R of T.trains) for (const X of R.xs) if (Math.abs(s - near(X.s)) < 8) s = near(X.s) - P.FLAT_BACK;
+      if (s === was) break;
+    }
+    return s;
+  }
+  // 길 C의 s에서 차를 세울 자리: 길 가운데(d 0. 한쪽 끝까지 5m가 안 되면 그만큼 안쪽)에서, 섬 · 지형지물에 걸리면 옆으로, 그래도 안 되면 뒤로. { x, z, y, yaw }
+  function standAt(C, T, s) {
+    let p = null;
+    for (let b = 0; b <= 40; b += 2) {
+      const u = Math.round((s - b) / C.ds), k = C.open ? clamp(u, 0, C.N - 1) : ((u % C.N) + C.N) % C.N, hl = C.hl[k], hr = C.hr[k], m = Math.min(5, (hl + hr) / 2), mid = clamp(0, m - hr, hl - m);
+      if (b && C.gap && C.gap[k]) break;
+      for (let e = 0; e <= 12; e++) for (let sg = 1; sg >= (e ? -1 : 1); sg -= 2) {
+        const d = mid + sg * e; if (e && (d > hl - 2 || d < 2 - hr)) continue;
+        const x = C.xs[k] + C.nx[k] * d, z = C.zs[k] + C.nz[k] * d, y = C.ys[k], q = { x, z, y, yaw: Math.atan2(C.tx[k], C.tz[k]) }; if (!p) p = q;
+        if (T.islands.length && Track.islandDist(T, x, z, y) < 2.2) continue;
+        if (T.obs.some((o) => !(o.mv && o.mv.lap) && Math.abs(o.y - y) < 3 && Math.hypot((o.mv ? o.mv.cx : o.x) - x, (o.mv ? o.mv.cz : o.z) - z) < o.r + (o.mv ? o.mv.R : 0) + 1.8)) continue;
+        return q;
+      }
+    }
+    return p;
+  }
+  // 떨어지기 시작함: 조작이 안 되고 그대로 떨어지다가(FALL_T초) 다시 출발할 자리(마지막으로 달리던 길에서 FALL_BACK m 뒤)로 옮겨짐.
   // 부스터 개수 · 게이지는 그대로, 부스터 · 드리프트는 꺼짐. 떨어지는 동안과 다시 출발한 뒤 FLAT_GHOST초는 다른 차와 부딪히지 않음
   // floor: 떨어지다가 멈추는 바닥 높이 (낭떠러지 · 끊긴 길은 바닥 없음, 벽을 넘어 나간 것은 땅 0m)
   function fallStart(c, T, floor) {
-    let L = fo.k >= 0 ? T.links[fo.k] : null, s = fo.s - P.FALL_BACK;
-    if (T.hasGap) { const C = L || T, g = Track.gapBack(C, fo.s); if (g !== fo.s) s = g; else s = Track.gapBack(C, s); } // (끊긴 길: 그 앞 점프대 뒤에서 다시 달려서 뛰게)
-    if (L && s < 1 && L.parent >= 0) { fo.k = L.parent; s = Math.max(1, L.pA + s); L = T.links[fo.k]; } // (갈림길에서 갈라진 길의 어귀: 원래 갈림길로)
-    if (L && s < 1) { s = L.sA + s; L = null; } // (갈림길 어귀에서 떨어짐: 갈라지기 전의 본 코스)
+    let k = c.wk, s = c.ws; if (s < 0) { k = fo.k; s = fo.s; } // (아직 길을 밟은 적이 없음: 가장 가까운 길)
+    let L = k >= 0 ? T.links[k] : null; s = clearBack(L || T, T, s, s - P.FALL_BACK);
+    if (L && s < 1 && L.parent >= 0) { k = L.parent; const at = L.pA; L = T.links[k]; s = Math.max(1, clearBack(L, T, at, at + s)); } // (갈림길에서 갈라진 길의 어귀: 원래 갈림길로)
+    if (L && s < 1) { const at = L.sA; s = clearBack(T, T, at, at + s); L = null; k = -1; } // (갈림길 어귀에서 떨어짐: 갈라지기 전의 본 코스)
     if (!L && T.warp && s > T.warp.s0 - 4 && s < T.warp.s1) s = T.warp.s1 + 2; // (웜홀 사이의 가짜 길에는 안 세움)
-    if (L) { const k = Math.max(0, Math.min(L.N - 1, Math.round(s / L.ds))); c.fx = L.xs[k]; c.fz = L.zs[k]; c.fy = L.ys[k]; c.fyaw = Math.atan2(L.tx[k], L.tz[k]); c.fl = fo.k; }
-    else { const g = Track.freeAt(T, s, 0); c.fx = g.x; c.fz = g.z; c.fy = g.y; c.fyaw = g.yaw; c.fl = -1; }
+    const g = standAt(L || T, T, s); c.fx = g.x; c.fz = g.z; c.fy = g.y; c.fyaw = g.yaw; c.fl = k;
     c.fallT = P.FALL_T; c.ghostT = P.FALL_T + P.FLAT_GHOST; c.ev |= 2048; c.ffl = floor == null ? -1e9 : floor; c.lift = 0; c.toss = 0;
     c.air = 1; c.airT = 0; c.vy = Math.max(-6, Math.min(c.vy, 0)); c.rail = 0; // (vy: 땅을 따라가던 위아래 속도가 턱에서 튀었어도 천천히 떨어지기 시작)
     c.drift = 0; c.driftT = 0; c.deep = 0; c.steer = 0; c.boostT = 0; c.padT = 0; c.miniT = 0; c.spinT = 0; c.slipT = 0; c.slipC = 0; c.ibs = 0; afterDriftOff(c);
@@ -514,7 +563,7 @@
   // 서는 줄은 그대로 똑바로 가도 다음 구멍들(되도록 멀리까지)에 안 빠지는 줄 가운데 내가 달리던 줄에 가장 가까운 것
   function holeStart(c, T, ob) {
     const lk = ob.off && ob.lk != null ? ob.lk : -1, C = lk >= 0 ? T.links[lk] : T, sOf = (o) => (lk >= 0 ? o.ls : o.s), dOf = (o) => (lk >= 0 ? o.ld : o.d), s = sOf(ob) + ob.r + P.HOLE_NEXT, was = lk >= 0 ? ob.ld : c.d;
-    fo.k = lk; fo.s = s; fo.y = ob.y; fallStart(c, T, ob.y - 9);
+    fallStart(c, T, ob.y - 9); c.fl = lk;
     const u = Math.round(s / C.ds), k = C.open ? clamp(u, 0, C.N - 1) : ((u % C.N) + C.N) % C.N;
     let lane = 0, best = 1e9;
     for (let far = 50; far > 0 && best > 1e8; far -= 15) for (let d = -C.hr[k] + 1.8; d <= C.hl[k] - 1.8; d += 0.4) {
@@ -861,7 +910,7 @@
     // --- 섬: 길 · 광장 안의 다각형 벽. 벽과 똑같이 막지만 안쪽이 아니라 바깥쪽으로 밀어냄. 섬보다 높이 떠 있으면 넘어감
     for (let m = 0; m < T.islands.length; m++) {
       const A = T.islands[m]; if (!Track.nearPoly(A, c.x, c.z, P.R + P.L) || (T.layered && Math.abs(A.y - ly) > Track.LAYER) || (c.air && c.y > A.y + A.h + 0.15)) continue;
-      if (c.air && !c.snap && Track.polyDist(A, c.x, c.z, pn) < -P.R) { fo.k = -1; fo.s = c.s; fo.y = A.y; fallStart(c, T, A.y + A.h); return; } // 뛰어서 섬 위에 내려앉음: 코스 밖에 떨어진 것과 같음
+      if (c.air && !c.snap && Track.polyDist(A, c.x, c.z, pn) < -P.R) { fallStart(c, T, A.y + A.h); return; } // 뛰어서 섬 위에 내려앉음: 코스 밖에 떨어진 것과 같음
       for (let q = 0; q < 2; q++) {
         const k = q ? -P.L : P.L, rx = sy * k, rz = cy * k, dd = Track.polyDist(A, c.x + rx, c.z + rz, pn), pen = P.R - dd; if (pen <= 0) continue;
         const nx = pn.nx, nz = pn.nz; // 섬 바깥쪽 방향
@@ -964,15 +1013,14 @@
     // 점프해서 나간 것은 길 높이보다 0.6m, 굴러 나간 것은 EDGE_LIP보다 낮아질 때까지는 그대로 날아감 (그 전에 길 위로 돌아오면 그냥 착지)
     const hang = T.hasCliff && !c.snap ? edgeStep(c, T, c.x, c.z, sy, cy, c.hi, c.ly, c.air, h) : 0, over = hang > 1, ex = c.x - c.edX * (c.edge + 0.05), ez = c.z - c.edZ * (c.edge + 0.05); // (ex, ez): 가장 가까운 길 끝
     if (over) {
-      if (!c.out) { c.out = 1; c.outK = fo.k; c.outS = fo.s; }
       if (hang === 3 && !c.air) { c.air = 1; c.airT = 0; c.off = 1; c.offY = fo.y; c.vy = clamp(c.vy, -6, 2); }
       if (c.off && Math.abs(fo.y - c.offY) < 1) c.offY = fo.y; // (비탈길: 나란히 가는 길 끝의 높이를 따라감. 훌쩍 다르면 아래로 지나가는 다른 길이므로 그대로)
-      if (c.air ? c.y < (c.off ? c.offY - P.EDGE_LIP : fo.y - 0.6) : c.tip > P.TIP_MAX) { // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
+      if (c.air ? c.y < (c.off ? c.offY - P.EDGE_LIP : fo.y - 0.6) || (c.off && c.tip > P.TIP_MAX) : c.tip > P.TIP_MAX) { // (굴러 나가 떠 있는 동안에도 다 넘어갔으면 떨어진 것: 옆으로 누운 채 길에 다시 내려앉지 않게)
+        // (fo.y: 떨어진 길의 높이. 끊어진 다리처럼 밑으로 다른 길이 지나가면 그 길을 뚫고 내려가지 않게 땅 0m에 멈춤)
         const vn = 2 - (c.vx * c.edX + c.vz * c.edZ); if (vn > 0) { c.vx += c.edX * vn; c.vz += c.edZ * vn; } // (절벽 면에 끼어 떨어지지 않게 바깥으로 조금)
-        fo.k = c.outK; fo.s = c.outS; // (날아가는 동안 다른 길이 더 가까워졌어도, 벗어난 그 길에서 다시 출발)
         fallStart(c, T, T.ledge || (T.lv && c.hi >= 0 && (T.lv[c.hi] & 1)) ? 0 : undefined); return;
       }
-    } else if (eAt <= 0) c.out = 0;
+    }
     // 점프해서 벽을 넘어 코스 밖으로 나감: 벽 꼭대기 높이 밑으로 내려오면 떨어진 것 (땅에 떨어졌다가 복귀)
     if (c.air && !over && !c.snap && overWall(T, c.x, c.z, c.hi, c.ly) && c.y < fo.y + 1.15) { fallStart(c, T, 0); return; }
 
@@ -997,6 +1045,7 @@
         c.y = gy;
       }
     }
+    if (!over) wayMark(c, T);
 
     // --- 부스터 발판: 밟는 순간 속도가 붙고 잠깐 부스터
     if (T.pads.length) {
