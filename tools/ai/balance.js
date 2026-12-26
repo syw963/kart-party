@@ -2,19 +2,19 @@
 //   node tools/ai/balance.js karts [코스id...]    카트 5종을 같은 솜씨로 몰 때 '기본' 대비 완주 시간 차(%), 코스마다 가장 빠른 카트
 //   node tools/ai/balance.js skills [코스id...]   기능 하나를 못 쓰게 했을 때 늦어지는 정도(%) = 그 기능의 이득
 //   node tools/ai/balance.js pack [코스id...]     종류를 섞은 8대가 부딪히며 달린 평균 등수
-//   LV=0,1,2  솜씨(잘하는 봇 · 기술을 거의 안 쓰는 봇 · 기술은 다 쓰지만 손이 느린 봇)   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   JOBS=동시에   ONLY='순간 부스터,끌기'  그 기능만
+//   LV=0,1,2  솜씨(잘하는 봇 · 기술을 거의 안 쓰는 봇 · 기술은 다 쓰지만 손이 느린 봇)   OUT=파일  skills · karts의 결과를 JSON으로도 적음     RUNS=4 판 수   LAPS=바퀴 수(기본 코스대로)   SET='P.MINI_T=0.5;STEP.v=0.012'  숫자를 잠깐 바꿔 봄   TYPES='[{},{"gauge":1.2},...]'   NET=신경망 파일   LINKS=links.json(갈 지름길을 신경망 파일 대신 여기서)   JOBS=동시에   ONLY='순간 부스터,끌기'  그 기능만
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P;
-if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
+if (process.env.NET || process.env.LINKS) { const net = require(process.env.NET ? path.resolve(process.env.NET) : '../../public/botnet.js'); if (process.env.LINKS) net.cut = JSON.parse(require('fs').readFileSync(process.env.LINKS, 'utf8')); Brain.setNet(net); }
 for (const q of (process.env.SET || '').split(';')) { const m = /^\s*(P|STEP)\.(\w+)\s*=\s*(-?[\d.]+)\s*$/.exec(q); if (m) (m[1] === 'P' ? P : Kart.STEP)[m[2]] = Number(m[3]); else if (q.trim()) throw new Error('SET을 못 읽음: ' + q); }
 if (process.env.BARS) JSON.parse(process.env.BARS).forEach((b, k) => { Kart.TYPES[k].bars = b; });
 Kart.TYPES.forEach(Kart.applyBars); if (process.env.TYPES) JSON.parse(process.env.TYPES).forEach((o, k) => Object.assign(Kart.TYPES[k], o));
 const RUNS = Number(process.env.RUNS) || 4, LAPS = Number(process.env.LAPS) || 0, NT = Kart.TYPES.length;
 const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, HAND = { temp: 0.3, lag: 3, hold: 2, sloppy: 0.5 }, LVS = [TOP, MID, HAND], D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
-// 못 쓰게 하는 것: ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
+// 못 쓰게 하는 것: toBend = 다음 굽이로 미리 거는 드리프트는 됨(곧은 길에서 좌우로 흔드는 것만 막음), ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
 const SKILLS = [
-  ['다 씀', {}], ['직선 드리프트', { noSnake: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
+  ['다 씀', {}], ['직선 드리프트', { noSnake: 1, toBend: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
   ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 더 묵힘)', { add: { save: 3 } }], ['빠른 반응(0.13초 더 늦음)', { add: { lag: 2 } }],
   ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
 ];
