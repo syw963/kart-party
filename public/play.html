@@ -357,7 +357,7 @@ window.__fs = (function () {
     b.classList.toggle('on', on); b.textContent = on ? '준비 완료 ✓' : '준비'; if (on) { var sm = document.createElement('small'); sm.textContent = '누르면 취소'; b.appendChild(sm); }
   }
   setInterval(function () { if (snap && snap.autoAt) renderReady(); }, 200);
-  $('ready').onclick = function () { var p = myself(); if (p) send({ t: 'ready', v: !p.ready }); };
+  $('ready').onclick = function () { var p = myself(); if (p) send({ t: 'ready', v: !p.ready }); if (p && !p.ready && 'ontouchstart' in window && window.__fs) window.__fs.enter(); }; // (폰: 전체화면은 달리기 전에 켬. 달리는 중에 켜면 누르고 있던 버튼이 풀림)
   function myLite() { return store.get(LITE_NAME) === '1'; } // 이 폰만 가벼운 그래픽
   $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
   function show(id) { var pk = !!(me && snap && snap.phase === 'pick' && !stopped); $('scr-pick').classList.toggle('on', pk); pickScreen.update(pk ? snap : null); ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }

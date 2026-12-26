@@ -21,9 +21,9 @@
     // 엔진 (2026-12-26 정우가 녹화한 카러플의 속도계에서 잼): 느릴 때는 세게 밀고, 14 → 21 m/s(화면의 90 → 134km/h) 사이에서 약해져서, 최고 속도까지 천천히 붙음. 벽에 박거나 드리프트로 느려지면 되찾는 데 1~2초 걸림
     ACC: 15, ACC_HI: 4.2, ACC_V0: 14, ACC_V1: 21, // 느릴 때의 가속, 빠를 때의 가속 (m/s²), 그 사이 속도 (m/s)
     ACC_K: 0.8,          // 최고 속도에 가까워지면 '남은 속도 × 이만큼'으로 줄어듦 (1/초)
-    BOOST_ACC: 22, BOOST_HI: 17.5, BOOST_K: 1.27, // 부스터의 가속 (위와 같은 모양). 누르는 순간 확 붙지 않고 1.5초쯤에 걸쳐 최고 속도까지 올라감
+    BOOST_ACC: 23.5, BOOST_HI: 17.5, BOOST_K: 1.27, // 부스터의 가속 (위와 같은 모양). 누르는 순간 확 붙지 않고 1.5초쯤에 걸쳐 최고 속도까지 올라감
     ACC_PAD: 50,         // 부스터 발판의 가속 (발판은 순식간에 붙음)
-    OVER_DEC: 10.5, OVER_W: 2, // 부스터가 끝나 최고 속도를 넘어 있을 때 줄어드는 빠르기 (m/s²), 넘은 것이 이보다 작으면 덜 줄어듦 (m/s)
+    OVER_DEC: 10.5, OVER_W: 7, // 부스터가 끝나 최고 속도를 넘어 있을 때 줄어드는 빠르기 (m/s²), 넘은 것이 이보다 작으면 덜 줄어듦 (m/s): 245km/h까지는 곧게 줄고 그 뒤로 부드럽게 200에 닿음. 감속 지대 · 풀밭은 2
     BRAKE: 30,           // 브레이크 감속
     STEER_IN: 18,        // 조향이 버튼을 따라가는 빠르기 (1/초): 처음에 확 붙고 끝은 부드럽게, 0.1초 남짓에 다 따라감. 드리프트 숫자를 녹화에 맞춘 식과 같은 모양 (똑바른 줄로 0.055초에 다 붙이면 톡 친 드리프트가 녹화보다 크게 돎)
     TURN: 0.92,          // 평소 회전 속도 (rad/s, 화면의 200km/h에서. 1초에 53도) — 넓게 돌아서, ㄱ자 · U턴은 드리프트를 써야 함
@@ -36,58 +36,67 @@
     // 드리프트 = 미끄러짐 하나 (2026-12-26 정우가 녹화한 카러플 화면 넷에 맞춤. 같은 버튼을 넣으면 누운 각이 대부분 3~7도 차이로 따라감)
     //   누운 각 = 차 머리와 가는 방향이 벌어진 각 (rad). 차 머리에는 '방향키가 돌리는 힘 - 도는 것을 말리는 힘 - 제자리로 서려는 힘(누운 각에 비례)'이 걸리고, 가는 방향은 누운 만큼 돎.
     //   그래서 누르고 있으면 조금씩 더 눕다가 60도 남짓에서 버티고, 손을 떼면 많이 누웠을수록 오래 미끄러지다(끌기) SLIDE_END까지 서는 순간 끝남. 반대 방향키는 더 빨리 끝냄. 드리프트를 누른 채 반대로 누르면 그쪽으로 넘어감
-    LEAN_SAME: 10.3, LEAN_OPP: 5.6, // 드리프트 + 방향키가 차 머리를 돌리는 힘 (rad/s²): 누운 쪽으로, 반대쪽으로
-    LEAN_DAMP: 1.2, LEAN_UP: 4.8, LEAN_UP3: 2.8, // 도는 것을 말리는 힘 (1/s) · 제자리로 서려는 힘: 누운 각 × LEAN_UP + 누운 각³ × LEAN_UP3 (1/s². 깊이 누울수록 확 세져서 65도쯤에서 멈춤)
+    LEAN_SAME: 9.04, LEAN_OPP: 5.81, // 드리프트 + 방향키가 차 머리를 돌리는 힘 (rad/s²): 누운 쪽으로, 반대쪽으로
+    LEAN_DAMP: 0.86, LEAN_UP: 5.21, LEAN_UP3: 1.87, // 도는 것을 말리는 힘 (1/s) · 제자리로 서려는 힘: 누운 각 × LEAN_UP + 누운 각³ × LEAN_UP3 (1/s². 깊이 누울수록 확 세져서 65도쯤에서 멈춤)
     LEAN_ZERO: 0.112,    // 이보다 얇게 누워 있으면(약 6도) 어느 쪽 방향키든 누운 쪽으로 침 (rad)
     TAP_T: 0.12,         // 드리프트 버튼을 톡 쳐도 이만큼은 누른 것으로 침 (초)
-    FREE_SAME: 1.2, FREE_OPP: 8.6,  // 드리프트 버튼을 놓은 뒤 방향키가 돌리는 힘: 누운 쪽으로(더 오래 이어짐), 반대쪽으로(바로 펴짐)
+    FREE_SAME: 1.55, FREE_OPP: 6.99,  // 드리프트 버튼을 놓은 뒤 방향키가 돌리는 힘: 누운 쪽으로(더 오래 이어짐), 반대쪽으로(바로 펴짐)
     FREE_FADE: 2.5,      // 누운 쪽 방향키를 계속 누르고 있어도 버튼을 놓은 지 1.5초부터 힘이 빠져서 이때 0이 됨 (초. 안 그러면 빙빙 돌며 끝나지 않음)
     WALL_HOLD: 0.3,      // 벽에 앞을 박으면 미끄러짐이 끝나고, 0.2초 뒤에(c.ct가 0.5에서 이만큼으로 줄면) 다시 걸림. 버튼은 누르고 있어도 됨
-    FREE_UP0: 1.45, FREE_UP1: 3.7,   // 놓은 뒤 제자리로 서려는 힘: SLIDE_ON보다 많이 누웠을 때, 덜 누웠을 때
-    SLIDE_ON: 0.95, SLIDE_W: 0.05,     // 놓은 뒤 이보다 많이 누워 있으면(약 54도) 잘 안 서고 오래 미끄러짐 (rad)
-    SLIDE_END: 0.75,     // 버튼을 놓은 뒤(또는 방향키 없이) 차가 서기 시작해 이 각(약 43도) 아래이면 그 자리에서 드리프트가 끝남 (rad). 차가 다 설 때까지 기다리지 않음. 녹화 넷이 모두 이 각
-    SLIDE_END_OPP: 0.97, // 반대 방향키를 누르고 있으면 더 일찍, 이 각(약 56도) 아래이면 끝남: 누른 지 0.2초쯤 (rad)
-    END_T: 0.3, END_GRIP: 1.4, END_BACK: 4.5, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아옴
-    END_IN: 7.3, END_IN_OPP: 2.25, // 끝난 뒤 차 머리가 돌던 것이 멈추는 빠르기 (1/초): 손을 떼고 있으면 바로 멈추고 가는 방향만 따라옴. 반대 방향키를 누르고 있으면 천천히 그쪽으로 돎
-    SLIDE_MIN_T: 0.34,   // 미끄러짐은 적어도 이만큼 이어짐 (초)
-    SHORT_T: 0.53, SHORT_ON: 0.56, // 짧은 드리프트: 버튼을 누른 지 이만큼(초) 지났을 때 버튼은 놓았고 아직 이만큼도(rad, 약 32도) 못 누웠으면, 더 눕지 않고 그 자리에서 끝남
-    SHORT_EXTRA: 0.3, SHORT_GRIP: 0.5, SHORT_BACK: 4.2, SHORT_IN: 2.3, // 그렇게 끝나면 END_T보다 이만큼(초) 더 길게, 그리고 더 부드럽게 따라붙음 (END_GRIP · END_BACK · END_IN 대신). 그래서 누른 시간만큼 매끄럽게 더 돎: 0.1초 톡 치면 30도쯤, 0.2초면 60도쯤, 0.25초부터는 끌기로 이어져 100도 남짓
+    FREE_UP0: 1.54, FREE_UP1: 2.67,   // 놓은 뒤 제자리로 서려는 힘: SLIDE_ON보다 많이 누웠을 때, 덜 누웠을 때
+    SLIDE_ON: 0.878, SLIDE_W: 0.05,     // 놓은 뒤 이보다 많이 누워 있으면(약 50도) 잘 안 서고 오래 미끄러짐 (rad)
+    SLIDE_END: 0.78,     // 버튼을 놓은 뒤(또는 방향키 없이) 차가 서기 시작해 이 각(약 45도) 아래이면 그 자리에서 드리프트가 끝남 (rad). 차가 다 설 때까지 기다리지 않음. 녹화 다섯에 맞춤
+    SLIDE_END_OPP: 0.797, // 반대 방향키를 누르고 있으면 이 각(약 46도) 아래이면 끝남: 누른 지 0.2초쯤 (rad)
+    END_T: 0.3, END_GRIP: 1.06, END_BACK: 4.07, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아옴
+    END_IN: 8.27, END_IN_OPP: 2.9, // 끝난 뒤 차 머리가 돌던 것이 멈추는 빠르기 (1/초): 손을 떼고 있으면 바로 멈추고 가는 방향만 따라옴. 반대 방향키를 누르고 있으면 천천히 그쪽으로 돎
+    SLIDE_MIN_T: 0.344,   // 미끄러짐은 적어도 이만큼 이어짐 (초)
+    SHORT_T: 0.497, SHORT_ON: 0.523, // 짧은 드리프트: 버튼을 누른 지 이만큼(초) 지났을 때 버튼은 놓았고 아직 이만큼도(rad, 약 30도) 못 누웠으면, 더 눕지 않고 그 자리에서 끝남
+    SHORT_EXTRA: 0.3, SHORT_GRIP: 0.515, SHORT_BACK: 4.45, SHORT_IN: 3.27, // 그렇게 끝나면 END_T보다 이만큼(초) 더 길게, 그리고 더 부드럽게 따라붙음 (END_GRIP · END_BACK · END_IN 대신). 그래서 누른 시간만큼 매끄럽게 더 돎: 0.1초 톡 치면 25도쯤, 0.2초면 47도쯤, 0.3초부터는 끌기로 이어져 100도 남짓
     SLIDE_T: 0.4, SLIDE_PK: 0.35,     // 이만큼 이어졌고(초) 이만큼 누웠으면(rad, 약 20도) 제대로 된 드리프트 (기술 연습장의 판정)
     LEAN_MAX: 1.5,
-    PATH_1: 1.32, PATH_2: 1.15,       // 누르고 있을 때 가는 방향이 도는 빠르기 = 누운 각 × PATH_1 × (1 + PATH_2 × 누운 각²)
-    PATH_OPP: 0.4,       // 드리프트 버튼을 누른 채 반대로 넘기는 동안은 가는 방향이 이만큼만 돎
-    PATH_F: 0.667, PATH_FO: 0.55,     // 놓은 뒤에는 PATH_1 대신 PATH_F. 놓은 뒤에 반대 방향키를 한 번이라도 누르면 거기서 이만큼만 (드리프트를 끊는 신호: 차 머리가 멈추고 더 안 감김)
+    PATH_1: 1.01, PATH_2: 1.51,       // 누르고 있을 때 가는 방향이 도는 빠르기 = 누운 각 × PATH_1 × (1 + PATH_2 × 누운 각²)
+    PATH_V: 24.2,           // 이 속도(m/s)보다 느리면 느린 만큼 덜 돎: 오래 누르고 있어 느려지면 같은 크기의 원을 그림
+    PATH_OPP: 0.514,       // 드리프트 버튼을 누른 채 반대로 넘기는 동안은 가는 방향이 이만큼만 돎
+    PATH_F: 0.795, PATH_FO: 0.657,     // 놓은 뒤에는 PATH_1 대신 PATH_F. 놓은 뒤에 반대 방향키를 한 번이라도 누르면 거기서 이만큼만 (드리프트를 끊는 신호: 차 머리가 멈추고 더 안 감김)
     DRIFT_DEEP_T: 0.8,   // 이만큼 누르고 있으면 가장 깊어짐 (초. 봇과 화면이 봄)
     LEAN_DIAL: 1.3,      // 게이지는 누운 각의 1.3배로 셈 (녹화에서 화면의 각도계로 잰 숫자라서)
     // 미끄러지는 동안의 속도: 누운 만큼(sin²) 이 속도를 향해 줄어들고, 엔진 힘도 덜 실림. 짧고 얇은 드리프트는 조금만 잃고, 누르고 있으면 화면의 102km/h까지 줄어듦. 펴진 뒤에는 엔진(ACC_*)으로 천천히 되찾음
     SLIDE_KH: 1.18, SLIDE_VH: 13.9,  // 드리프트 버튼을 누르고 있을 때 (1초에 이만큼, m/s)
     SLIDE_KF: 1.54, SLIDE_VF: 20.3,  // 놓은 뒤
-    SLIDE_KB: 0.61, SLIDE_VB: 27.1,  // 부스터 · 발판이 켜져 있을 때
+    SLIDE_KB: 0.9, SLIDE_VB: 27.1,  // 부스터 · 발판이 켜져 있을 때
     SLIDE_ENG: 1.24,     // 누울수록 엔진 힘이 덜 실림: 누운 각의 sin²이 이만큼이면 0 (60도에 40%쯤 남음)
-    DRIFT_ACC: 0.39,     // 미끄러지는 동안에는 엔진 힘이 이만큼만 전달됨 (부스터도)
-    GAUGE_V: 31.25, GAUGE_VP: 1.75, // 게이지는 빠를수록 많이 참: 화면의 200km/h에서 1배, 260km/h면 1.6배, 150km/h면 0.6배
-    GAUGE_RATE: 0.66,    // 미끄러지는 동안 게이지가 차는 빠르기 (1초에) — ㄱ자 한 번에 1/3쯤, U턴 한 번에 60%쯤 (0.8이던 것을 정우 요청 "실제 카트라이더보다 너무 빨리 참"으로 줄임)
+    DRIFT_ACC: 0.39, DRIFT_ACCB: 0.2, DRIFT_ACCL: 0.6, // 미끄러지는 동안에는 엔진 힘이 이만큼만 전달됨. B · L: 부스터 · 발판의 힘, 빠를 때와 느릴 때 (부스터를 켠 채 드리프트하면 속도가 거의 안 붙고, 길게 누르면 줄어듦)
+    // 부스터 게이지: 미끄러지는 동안 1초에 (GAUGE_0 + GAUGE_RATE × sin(누운 각의 1.3배)) × (속도 ÷ 200km/h)^GAUGE_VP 만큼 참. 얇게 눕고 짧게 쳐도 바로 차기 시작해서, 짧은 드리프트든 끌기든 한 번에 25%쯤
+    // (카러플 경기 영상 넷과 녹화 다섯의 드리프트 475번에서 잼. 경기 끝 화면의 '드리프트 94번 · 부스터 28개'와도 맞음. 전에는 누운 각에만 비례해서 짧은 드리프트가 덜 찼음)
+    GAUGE_V: 31.25, GAUGE_VP: 1.5, GAUGE_0: 0.19, GAUGE_RATE: 0.28,
     RUN_GAUGE: 0.083, RUN_V0: 21.9, RUN_V1: 28.1, // 드리프트하지 않고 달려도 게이지가 조금씩 참 (1초에 8%쯤. 화면의 140km/h부터 차기 시작해 180km/h면 다 참). 부스터 · 발판이 켜져 있는 동안은 안 참 (2026-12-26 정우 "그냥 달려도 게이지 차게 해줘 카러플 느낌": 녹화 · 경기 영상 열 토막에서 잼)
     BOOSTERS_MAX: 2,     // 부스터 최대 보관 수
     BOOST_T: 3,          // 부스터 지속 시간(초)
     PAD_T: 1.3,          // 부스터 발판을 밟으면 이만큼 부스터 (부스터 개수는 줄지 않음). 부스터를 쓰는 중에 밟으면 더 빨라짐
     PAD_KICK: 6,         // 발판을 밟는 순간 붙는 속도
-    // 드리프트의 보상(게이지 · 순간 부스터)은 굽이에서 하거나, 굽이가 아니면 '차가 실제로 방향을 바꾼 만큼' 붙음 (몫 c.pay 0~1). 곧은 길에서 좌우로 흔들기만 하면 조금만 붙어서 그냥 달리는 것보다 느림
-    //   (카러플: 짧은 드리프트를 자꾸 하면 크게 느려지고, 좌우로 게이지를 채우는 것은 부스터가 켜져 있을 때만)
+    // 드리프트의 보상(게이지 · 순간 부스터)은 굽이에서 하거나, 굽이가 아니면 '차가 실제로 방향을 바꾼 만큼' 붙음 (몫 c.pay 0~1). 곧은 길에서 좌우로 흔들기만 하면 게이지는 GAUGE_Z만큼, 반대 방향키로 끊은 순간 부스터는 약하게
     PAY0: 0.8,           // 한 번의 드리프트로 가는 방향이 이만큼(rad, 약 46도) 돌 때까지는 0,
     PAY1: 1.25,          // 이만큼(약 72도) 돌면 다 붙음. 게이지는 그동안 덜 준 몫까지 한꺼번에 채워 줌
     PAY_BACK: 1,         // 바로 앞에 반대쪽으로 돈 각은 이만큼(rad, 약 57도)까지 빼고 셈: 넓은 길에서 크게 왔다 갔다 해도 보상이 없게
     PAY_T: 1,            // 드리프트가 아닐 때 앞서 돈 각을 잊는 시간 (초)
-    GAUGE_Z: 0.12,       // 방향을 안 바꿔도 차는 게이지의 몫,
-    GAUGE_ZB: 0.4,       // 부스터 · 발판이 켜져 있을 때의 몫 (역방향 게이지)
+    // 곧은 길에서 좌우로 왔다 갔다 하는 드리프트: 게이지가 굽이에서의 GAUGE_Z만큼 참 (부스터 · 발판이 켜져 있으면 GAUGE_ZB: 다 참). 카러플 경기 다섯에서 곧은 길은 굽이의 84%였음. 대신 미끄러지는 동안 속도를 잃어서, 가장 좋은 박자로 흔들어도 그냥 달리는 것보다 4%쯤만 빠르고, 보통 박자(0.25초 누르고 0.4초 쉼)로는 느림 (tools/drill-check · README)
+    // TK: 이어서 흔들면 게이지가 줄어드는 통 (0 = 안 씀)
+    TK_MAX: 0, TK_IN: 0.03, GAUGE_Z: 0.65, GAUGE_ZB: 1,
+    // 역방향 게이지: 부스터 · 발판을 켠 채 반대쪽 드리프트를 REV_T초 넘게 누르고 있어서, REV_PK(rad, 약 25도) 넘게 누웠던 차가 일자를 넘어가면 게이지가 한꺼번에 REV_G만큼 참. 속도는 많이 잃음
+    // (카러플의 'S-Charge'. 정우가 보낸 가이드 영상의 자막에서 알고, 경기 영상 다섯에서 켜진 15번을 재서 맞춤: 한 번에 23%쯤, 누른 지 0.4~0.55초에)
+    REV_PK: 0.44, REV_T: 0.38, REV_G: 0.23,
     BEND_BACK: 20, BEND_AHEAD: 45, // 굽이 앞 45m부터 뒤 20m까지는 굽이로 침 (m)
     BEND0: 0.978, BEND1: 0.899,    // 길이 12도 넘게 휘면 조금씩, 26도 넘으면 다 (cos)
     MINI_MIN: 0.35,      // (배운 봇의 눈이 보는 값: 이만큼 이상 드리프트했는지)
     // 드리프트를 놓은 뒤의 기술: 끌기 · 순간 부스터. 그리고 브레이크 드리프트
-    IB_PK: 0.65,         // 순간 부스터: 이만큼(rad, 약 37도) 누웠던 드리프트를 반대 방향키로 끊으면 켜짐 (카러플의 'Short Drift'에는 없고, 반대 키 없이 저절로 풀린 끌기에도 안 켜짐)
+    IB_PK: 1.1,          // 순간 부스터: 이만큼(rad, 약 63도) 깊이 누웠던 끌기는 반대 방향키만으로 끊어도 켜짐 (카러플의 'Short Drift'에는 없고, 반대 키 없이 저절로 풀린 끌기에도 안 켜짐)
     IB_WIN: 1.8,         // 미끄러짐이 끝난 때부터 이 시간 안에 누르면 순간 부스터 (부스터 개수는 그대로). 카러플 녹화에서 작은 불꽃 버튼이 켜져 있던 시간. 그 사이에 새 드리프트를 하면 그 드리프트가 끝날 때까지 켜져 있음 (초)
     IB_T: 0.6,           // 순간 부스터 지속 시간
-    IB_V: 41,            // 순간 부스터 최고 속도. 가속은 부스터와 같음 (짧은 부스터): 카러플 경기 영상에서 0.5초에 177 → 218, 197 → 229km/h. 드리프트가 끝날 때 저절로 붙는 가속은 없음
+    IB_V: 41,            // 순간 부스터 최고 속도. 가속은 부스터와 같음 (짧은 부스터): 카러플 경기 영상에서 0.5초에 177 → 218, 197 → 229km/h
+    // 가장 흔한 끊기는 '반대 방향키 + 드리프트를 짧게': 이만큼(rad, 약 57도) 누웠던 차를 반대쪽 드리프트로 이만큼(초) 넘게 넘기고 버튼을 놓으면 순간 부스터가 IB_D초 뒤에 켜짐. 놓을 때 새 쪽으로 CUT_NEW보다 많이 누워 있으면 끊은 것이 아니라 새 드리프트로 봄 (경기 영상 다섯에서 불꽃 버튼이 켜진 54번을 셈)
+    CUT_PK: 1, CUT_T: 0.25, CUT_NEW: 0.45, IB_D: 0.3,
+    // 자동 순간 부스터: 이만큼(AQ_PK rad, 약 45도) 누웠던 차를 더 길게(AQ_T초) 넘겨서 차가 거의 똑바로 섰을 때(남은 각 AQ_B 아래) 버튼을 놓으면, 아무것도 안 눌러도 짧게(AQ_S초) 툭 밀어 줌. 부스터가 끝난 지 AQ_OFF초가 안 됐으면 안 나감 (경기 영상에서 0.2초에 +12~20km/h)
+    AQ_PK: 0.79, AQ_T: 0.38, AQ_B: 0.47, AQ_N: 0.1, AQ_S: 0.2, AQ_P: 0.6, AQ_OFF: 0.35,
     IB_KICK: 0,          // 순간 부스터가 터지는 순간 툭 붙는 속도 (카러플은 툭 붙지 않고 세게 가속함)
     BRAKE_DRIFT: 1.4,    // 드리프트 중 브레이크: 이만큼 더 크게 돎 (급한 굽이 · U턴). 대신 속도를 잃음
     BRAKE_DRIFT_DEC: 9,  // 드리프트 중 브레이크의 감속 (m/s², 평소 브레이크 BRAKE보다 약함)
@@ -259,16 +268,16 @@
 
   // ev: 이번 스텝들에서 일어난 일 (화면 효과 · 소리용, 읽은 쪽이 0으로 지움) — 1 부스터 사용, 4 부스터 획득, 8 착지, 16 점프, 32 부스터 발판, 64 바나나 밟음(c.ban = 몇 번째 바나나), 128 슬립스트림 걸림,
   //     256 웜홀로 옮겨짐, 512 납작해짐(기차 · 셔터), 1024 납작해졌다가(떨어졌다가) 다시 출발하는 자리로 옮겨짐, 2048 낭떠러지에서 떨어지기 시작함,
-  //     4096 순간 부스터, 8192 순간 부스터를 누를 때가 열림(반대 방향키로 끊음), 16384 끌기 시작, 32768 순간 부스터를 너무 일찍 누름(놓치지는 않음), 65536 익시드 사용, 131072 익시드를 쓸 수 있을 만큼 참, 262144 익시드 한 개가 다 참 (한 개째 · 두 개째), 524288 드리프트하다 벽에 부딪혀 이번에 모은 게이지를 잃음
+  //     4096 순간 부스터, 8192 순간 부스터를 누를 때가 열림(반대 방향키로 끊음), 16384 끌기 시작, 32768 순간 부스터를 너무 일찍 누름(놓치지는 않음), 65536 익시드 사용, 131072 익시드를 쓸 수 있을 만큼 참, 262144 익시드 한 개가 다 참 (한 개째 · 두 개째), 524288 드리프트하다 벽에 부딪혀 이번에 모은 게이지를 잃음, 1048576 반대로 끊는 순간의 불꽃(자동 순간 부스터가 붙을 때도), 2097152 역방향 게이지
   function create(x, z, yaw, kt, pet) {
     return setType({ x, z, yaw, pet: PETS[pet | 0] ? pet | 0 : 0, tow: 0, towA: 0, vx: 0, vz: 0, w: 0, steer: 0, grip: P.GRIP, drift: 0, driftT: 0, deep: 0, gauge: 0, boosters: 0, boostT: 0, miniT: 0,
       y: 0, vy: 0, air: 0, airT: 0, snap: 1, pad: 0, padT: 0, inf: 0, driftLock: 0, spinT: 0, banT: 0, ban: -1, slipC: 0, slipT: 0, ly: 0, hi: -1, s: 0, d: 0, slip: 0, hit: 0, ct: 0, ghostT: 0, rail: 0, rs: 0, rd: 0, ev: 0,
-      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0,  dh: 0, lb: 0, al: 0, sh: 0, op: 0, mt: 0, pk: 0, sq: 0, pw: 0, sT: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, g0: 0, mk: 0, is: 0, flipped: 0, pst: 0, ibArm: 0, ibT: 0, ibW: 0, ibP: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, wk: -1, ws: -1 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
+      flatT: 0, fx: 0, fz: 0, fyaw: 0, fy: 0, fl: -1, fallT: 0, ffl: -1e9, zk: 0, lift: 0, toss: 0, gd: 0, dd: 0, ddT: 0, drag: 0, dragT: 0, dragL: 0,  dh: 0, lb: 0, al: 0, sh: 0, op: 0, mt: 0, pk: 0, sq: 0, pw: 0, sT: 0, turn: 0, owe: 0, pay: 0, raw: 0, low: 0, got: 0, tk: P.TK_MAX, g0: 0, mk: 0, is: 0, flipped: 0, pst: 0, ibArm: 0, ibT: 0, ibW: 0, ibD: 0, qk: 0, cp: 0, rv: 0, aqW: 0, nb: 9, ibP: 0, ibs: 0, ibk: 0, dk: 0, guardT: 0, icy: 0, gk: 1, ex: 0, exOn: 0, exU: 0, exW: 0, hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, wk: -1, ws: -1 }, kt); // kt: 카트 종류 (없으면 기본). pet: 펫 (없으면 부엉이). tow · towA: 지금 받는 견인 (위의 tow()가 정함. 0이면 견인이 없던 때와 똑같이 달림). flatT: 납작해진 채 남은 시간. (fx, fz, fyaw): 그 뒤 다시 출발할 자리. fallT: 낭떠러지에서 떨어지는 중 남은 시간 (fy, fl: 다시 출발할 자리의 높이 · 갈림길 번호(-1 = 본 코스)). gd: (자동 운전) 셔터 지름길로 갈지 정한 것 (1 감, -1 안 감)
     // dd: 드리프트를 놓은 뒤 미끄러지는 중이면 그 드리프트의 방향(1 오른쪽, -1 왼쪽), ddT: 놓은 지. drag: 지금 끌기 중, dragT: 이번 끌기를 한 시간,
     // dh: 드리프트 버튼을 누르고 있음(0 · 1), mt: 버튼을 누른 뒤 지난 시간, sT: 이번 미끄러짐이 이어진 시간, pk: 이번에 가장 많이 누운 각(rad), sq: 누운 만큼(sin². 속도 손실과 엔진 힘에 씀), pw: 가는 방향이 도는 빠르기 (차 머리의 빠르기는 -w). slip: 누운 각(오른쪽 드리프트가 +)
     // pst: 지난 스텝의 방향키(누른 순간을 찾음).
-    // turn: 이번 드리프트로 가는 방향이 돈 각, owe: 그중 보상에서 빼는 각(바로 앞에 반대쪽으로 돈 만큼), pay: 그래서 받는 보상의 몫(0~1), raw · low · got: 이번 드리프트로 모은 게이지(다 받을 때 · 가장 적게 받을 때 · 지금까지 준 것), g0: 이번 미끄러짐을 시작할 때의 게이지(벽에 부딪히면 여기로 돌아감), mk · is: 지금 순간 부스터의 세기(0~1. 받은 때의 pay). flipped: 이번 드리프트가 누른 채 방향을 바꾼 것인지.
-    // op: 버튼을 놓은 뒤 반대 방향키를 눌렀음(0 · 1). ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (길고 깊게 누웠음. 반대 방향키로 끊어야 켜짐), ibW: 부스터가 꺼지면 켜질 것이 있음, ibP: 그 드리프트가 받은 보상의 몫, ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
+    // turn: 이번 드리프트로 가는 방향이 돈 각, owe: 그중 보상에서 빼는 각(바로 앞에 반대쪽으로 돈 만큼), pay: 그래서 받는 보상의 몫(0~1), raw · low · got: 이번 드리프트로 모은 게이지(다 받을 때 · 가장 적게 받을 때 · 지금까지 준 것), tk: 곧은 길에서도 다 받을 수 있는 남은 몫, g0: 이번 미끄러짐을 시작할 때의 게이지(벽에 부딪히면 여기로 돌아감), mk · is: 지금 순간 부스터의 세기(0~1. 받은 때의 pay). flipped: 이번 드리프트가 누른 채 방향을 바꾼 것인지.
+    // op: 버튼을 놓은 뒤 반대 방향키를 눌렀음(0 · 1). ibArm: 이번 드리프트로 순간 부스터를 받을 수 있음 (길고 깊게 누웠음. 반대 방향키로 끊어야 켜짐), ibW: 부스터가 꺼지면 켜질 것이 있음, ibD: 켜지기까지 남은 시간, qk: 지금 누운 쪽으로 가장 많이 누웠던 각, cp: 반대로 넘기기 바로 앞의 qk(깊이 누웠던 것을 끊는 중), rv: 반대로 넘기는 중이라 일자를 지나면 역방향 게이지를 받을 수 있음(0 · 1), aqW: 발판이 끝나면 자동 순간 부스터가 나감(0 · 1), nb: 부스터가 꺼진 지, ibP: 그 드리프트가 받은 보상의 몫, ibT: 순간 부스터를 누를 때가 열려 있는 남은 시간, ibs: 순간 부스터가 남은 시간.
     // ex: 익시드 게이지(0~EX_MAX, 1이 한 개), exOn: 익시드를 쓰는 중, exU: 이번에 쓸 몫에서 남은 양, exW: 벽에 부딪혀 다시 찰 수 있을 때까지 남은 시간. (복귀로 차를 새로 만들 때는 keepGauge로 옮김)
     // 길 가장자리(벽 없는 쪽. edgeStep): hang 0 = 네 바퀴 다 길 위, 1 = 바깥 바퀴가 나감(안 떨어짐), 2 = 무게중심까지 나가서 넘어가는 중, 3 = 바퀴가 하나도 안 닿음. edge: 무게중심이 길 끝에서 나간 거리(m, 안이면 -. 1m 넘게 안이거나 그쪽이 벽이면 -9),
     // (edX, edZ): 그 자리의 길 바깥 방향. tip: 바깥으로 기운 각(라디안, TIP_MAX가 되면 떨어짐), (tipX, tipZ): 기운 쪽과 각을 함께 담은 화살표, (tvX, tvZ): 그 빠르기.
@@ -421,7 +430,16 @@
     if (vn > c.hit) c.hit = vn;
     if ((c.drift || c.dd) && vn > P.WALL_LOSE && c.gauge > c.g0) { c.gauge = c.g0; c.raw = c.low = c.got = 0; c.ev |= 524288; }
   }
-  function afterDriftOff(c) { c.dh = 0; c.pw = 0; c.dd = 0; c.ddT = 0; c.drag = 0; c.dragT = 0; c.dragL = 0; c.ibArm = 0; c.ibT = c.ibW = 0; }
+  // 반대쪽 드리프트로 끊었는지: 드리프트 버튼을 놓는 순간(또는 그 전에 차가 다 섰을 때) 봄. q: 새 쪽으로 누운 각 (-면 아직 앞 드리프트 쪽)
+  function cutOff(c, q) {
+    if (c.cp >= P.AQ_PK && c.mt >= P.CUT_T && q < P.CUT_NEW) {
+      if (c.cp >= P.CUT_PK) { c.ibW = 1; c.ibD = P.IB_D; c.ibP = 1; if (!(c.boostT > 0)) c.ev |= 1048576; }
+      if (c.mt >= P.AQ_T && q > -P.AQ_B && q < P.AQ_N && c.nb > P.AQ_OFF && !(c.ibs > 0)) { if (c.padT > 0) c.aqW = 1; else autoIb(c); } // (발판 위에서 끊었으면 발판이 끝난 뒤에: 가이드 영상의 '커팅하면서 부스터존을 타면 순부가 두 개')
+    }
+    c.cp = 0;
+  }
+  function autoIb(c) { c.aqW = 0; c.ibs = c.miniT = P.AQ_S; c.is = c.mk = P.AQ_P; c.ev |= 1048576; } // 자동 순간 부스터
+  function afterDriftOff(c) { c.dh = 0; c.pw = 0; c.dd = 0; c.ddT = 0; c.drag = 0; c.dragT = 0; c.dragL = 0; c.ibArm = 0; c.ibT = c.ibW = c.ibD = c.qk = c.cp = c.rv = 0; }
   function edgeOff(c) { c.hang = 0; c.edge = -9; c.tip = c.tipX = c.tipZ = c.tvX = c.tvZ = 0; c.off = 0; c.lipT = 0; } // 길 가장자리에 걸친 상태를 지움
   function flatStep(c, inp, T) {
     inp.boost = false; c.hit *= 0.9; c.vx = 0; c.vz = 0; c.w = 0;
@@ -724,7 +742,7 @@
         c.ibT = 0; c.ibs = c.miniT = P.IB_T; c.is = c.mk = c.ibP; c.ev |= 4096;
         const kick = clamp(miniV(c) * K.v - vf, 0, P.IB_KICK * c.is); if (vf > -1) { c.vx += sy * kick; c.vz += cy * kick; vf += kick; }
       } else {
-        if (go && (c.boosters > 0 || c.inf)) { if (!c.inf) c.boosters--; c.boostT = P.BOOST_T; c.ibT = c.ibW = 0; c.ev |= 1; }
+        if (go && (c.boosters > 0 || c.inf)) { if (!c.inf) c.boosters--; c.boostT = P.BOOST_T; c.ibT = c.ibW = c.ibD = 0; c.ev |= 1; }
         else if (go && !stock && c.dd && c.ibArm && !(c.boostT > 0.2)) c.ev |= 32768; // 조금 일찍 누름 (놓치지는 않음: 풀린 뒤 다시 누르면 됨)
       }
     }
@@ -735,14 +753,19 @@
     if (!wantDrift) c.dh = 0;
     else if (!c.dh ? Math.abs(c.steer) > 0.25 && st * c.steer > 0 && sv > P.DRIFT_MIN_V : c.steer * c.drift < -0.5 && st * c.drift < 0) { // 새 드리프트. 미끄러지는 중에 반대로 누르면 차가 펴지며 그쪽으로 이어서 누움 (S자)
       const sd = c.steer > 0 ? 1 : -1; c.dh = 1; c.mt = 0; c.op = 0;
-      if (!was) { c.sT = 0; c.pk = 0; c.g0 = c.gauge; }
-      if (sd !== was) { c.ibArm = 0; c.drift = sd; payNew(c); }
+      if (!was) { c.sT = 0; c.pk = 0; c.qk = 0; c.g0 = c.gauge; }
+      if (sd !== was) { c.ibArm = 0; c.cp = was ? c.qk : 0; c.rv = c.cp >= P.REV_PK ? 1 : 0; c.qk = 0; c.drift = sd; payNew(c); }
       c.drift = sd; c.driftT = 0; c.dd = 0; c.drag = 0; c.dragT = 0;
     }
     if (c.drift || c.dd) {
       if (c.ibT > 0) c.ibT = Math.max(h, c.ibT - h); // (켜져 있던 순간 부스터는 이 드리프트가 끝날 때까지)
-      c.sT += h; c.mt += h; if (ab > c.pk) c.pk = ab;
-      if (c.drift && !c.dh && c.mt >= P.TAP_T) { c.dd = c.drift; c.ddT = 0; c.dragT = 0; c.drift = 0; } // 드리프트 버튼을 놓음
+      c.sT += h; c.mt += h; if (ab > c.pk) c.pk = ab; if (b * (c.drift || c.dd) > c.qk) c.qk = ab;
+      if (c.drift && !c.dh && c.mt >= P.TAP_T) {
+        cutOff(c, b * c.drift);
+        c.dd = c.drift; c.ddT = 0; c.dragT = 0; c.drift = 0; } // 드리프트 버튼을 놓음
+      if (c.rv && b * c.drift >= 0) { // 넘기던 차가 일자를 지남
+        c.rv = 0; if (c.drift && c.mt >= P.REV_T && (c.boostT > 0 || c.padT > 0) && !T.item) { c.gauge = Math.min(1, c.gauge + P.REV_G * K.gauge); c.ev |= 2097152; }
+      }
       if (c.drift) c.driftT += h; else { c.ddT += h; if (c.drag) c.dragT += h; if (b * c.dd < -P.LEAN_ZERO) { c.op = 0; c.drift = -c.dd; payNew(c); c.dd = c.drift; c.drift = 0; } } // (버튼 없이 반대쪽으로 넘어감)
       let end = !go || air || vf < 0 || wall || sv < P.DRIFT_MIN_V * 0.6 || (ab > P.LEAN_MAX && !c.drift), slack = 0;
       const free = !(c.drift && (st !== 0 || c.mt < P.TAP_T)), back = c.lb * b > 0 && ab < Math.abs(c.lb); c.lb = b;
@@ -754,12 +777,15 @@
       }
       c.dragL = c.dd ? ab : 0; c.ibArm = c.sT >= P.SLIDE_T && c.pk >= P.IB_PK ? 1 : 0;
       if (end) {
-        const long = c.ibArm && !air && go, cut = c.op; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); if (slack) { c.sh = slack - 1; c.grip = gripN * (c.sh ? P.SHORT_GRIP : P.END_GRIP) / P.GRIP; c.al = P.END_T + (c.sh ? P.SHORT_EXTRA : 0); }
-        if (long && c.pay && cut) { c.ibP = c.pay; c.ibW = 1; }
+        if (c.drift && !air && go && !wall) cutOff(c, b * c.drift); // (방향키를 먼저 떼서 버튼을 놓기 전에 차가 다 선 때)
+        const long = c.ibArm && !air && go, cut = c.op, iw = !air && go ? c.ibW : 0, id = c.ibD, ip = c.ibP; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); if (slack) { c.sh = slack - 1; c.grip = gripN * (c.sh ? P.SHORT_GRIP : P.END_GRIP) / P.GRIP; c.al = P.END_T + (c.sh ? P.SHORT_EXTRA : 0); }
+        if (iw) { c.ibW = 1; c.ibD = id; c.ibP = ip; } else if (long && c.pay && cut) { c.ibP = c.pay; c.ibW = 1; if (!(c.boostT > 0)) c.ev |= 1048576; }
       }
     } else if (c.ibT > 0) c.ibT -= h;
-    if (c.ibW && !(c.boostT > 0.2) && !c.drift && !c.dd) { c.ibW = 0; c.ibT = P.IB_WIN; c.ev |= 8192; } // 순간 부스터가 켜짐. 부스터를 켠 채 끊었으면 그 부스터가 끝날 때 켜짐
-    if (c.gauge >= 1 && !c.drift && !c.dd) { c.gauge = 0; c.boosters++; c.ev |= 4; } // 가득 찬 게이지는 차가 펴지는 순간 부스터가 됨 (미끄러지는 동안은 100%에서 기다림)
+    if (c.boostT > 0) { c.nb = 0; if (c.ibW) c.ibD = P.IB_D; } else { c.nb += h; if (c.ibD > 0) c.ibD -= h; }
+    if (c.ibW && !(c.ibD > 0) && !(c.boostT > 0) && !c.drift && !c.dd) { c.ibW = 0; c.ibT = P.IB_WIN; c.ev |= 8192; } // 순간 부스터가 켜짐. 부스터를 켠 채 끊었으면 그 부스터가 끝날 때 켜짐
+    if (c.aqW && !(c.padT > 0)) { if (go && !air && !c.drift && !c.dd && !(c.boostT > 0) && !(c.ibs > 0)) autoIb(c); else c.aqW = 0; }
+    if (c.gauge >= 1 && c.boosters < P.BOOSTERS_MAX && !c.drift && !c.dd) { c.gauge = 0; c.boosters++; c.ev |= 4; } // 가득 찬 게이지는 차가 펴지는 순간 부스터가 됨 (미끄러지는 동안은 100%에서 기다림. 부스터가 두 개 다 있을 때도 게이지는 계속 차고, 가득 찬 채로 기다리다가 하나를 쓰면 바로 채워짐: 카러플 녹화에서 확인)
     c.pst = st;
     const side = c.drift || c.dd, deep = c.drift ? clamp(c.driftT / P.DRIFT_DEEP_T, 0, 1) : 0;
     c.deep = deep;
@@ -768,7 +794,7 @@
     const speed = Math.hypot(c.vx, c.vz);
     let wT, fast = 1;
     if (side) {
-      const same = c.steer * b >= 0 || ab < P.LEAN_ZERO, bow = b * (1 + P.PATH_2 * b * b) * K.drift * slide * (inp.brake ? P.BRAKE_DRIFT : 1);
+      const same = c.steer * b >= 0 || ab < P.LEAN_ZERO, bow = b * (1 + P.PATH_2 * b * b) * Math.min(1, speed / P.PATH_V) * K.drift * slide * (inp.brake ? P.BRAKE_DRIFT : 1);
       let tq;
       if (c.drift && (st !== 0 || c.mt < P.TAP_T)) { tq = c.steer * (same ? P.LEAN_SAME : P.LEAN_OPP) * K.drift - P.LEAN_DAMP * wr - (P.LEAN_UP + P.LEAN_UP3 * b * b) * b; c.pw = bow * P.PATH_1 * (same ? 1 : P.PATH_OPP); }
       else { const up = P.FREE_UP1 + (P.FREE_UP0 - P.FREE_UP1) / (1 + Math.exp((ab - P.SLIDE_ON) / P.SLIDE_W)); tq = c.steer * (same ? P.FREE_SAME * clamp(P.FREE_FADE - c.ddT, 0, 1) : P.FREE_OPP) - up * b; c.pw = bow * P.PATH_F * (c.op ? P.PATH_FO : 1); }
@@ -799,16 +825,17 @@
       c.vx = Math.sin(angH + sl) * sp; c.vz = Math.cos(angH + sl) * sp;
       c.slip = sl;
       // 이번 드리프트로 가는 방향이 돈 각 → 보상의 몫 (놓은 뒤 미끄러지며 도는 동안에도 늘어남)
-      const pd = c.drift || c.dd; c.turn += slip - sl;
+      const pd = c.drift || c.dd; c.turn += slip - sl; c.tk = Math.min(P.TK_MAX, c.tk + P.TK_IN * h);
       if (pd) { const q = c.pay < 1 ? Math.max(bend(T, c), clamp((c.turn * pd - c.owe - P.PAY0) / (P.PAY1 - P.PAY0), 0, 1)) : 1; if (q > c.pay) c.pay = q; }
       else c.turn *= 1 - h / P.PAY_T;
       // 미끄러지는 동안 게이지가 참 (드리프트를 놓은 뒤 미끄러지는 동안 · 끌기 포함)
-      if (side && c.boosters < P.BOOSTERS_MAX && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
-        const g = P.GAUGE_RATE * K.gauge * h * Math.sin(Math.min(Math.abs(sl) * P.LEAN_DIAL, 1.5)) * Math.pow(sp / P.GAUGE_V, P.GAUGE_VP);
-        c.raw += g; c.low += g * (c.boostT > 0 || c.padT > 0 ? P.GAUGE_ZB : P.GAUGE_Z); const add = c.low + (c.raw - c.low) * c.pay - c.got; // (덜 준 몫은 충분히 돌면 채워 줌)
+      if (side && !T.item) { // (아이템전: 부스터는 선물 상자에서만 나옴)
+        const g = (P.GAUGE_0 + P.GAUGE_RATE * Math.sin(Math.min(Math.abs(sl) * P.LEAN_DIAL, 1.5))) * K.gauge * h * Math.pow(sp / P.GAUGE_V, P.GAUGE_VP);
+        const z = g * (c.boostT > 0 || c.padT > 0 ? P.GAUGE_ZB : P.GAUGE_Z), t = c.pay < 1 ? Math.min(c.tk, g - z) : 0; c.tk -= t;
+        c.raw += g; c.low += z + t; const add = c.low + (c.raw - c.low) * c.pay - c.got; // (덜 준 몫은 충분히 돌면 채워 줌)
         if (add > 0) { c.gauge += add; c.got += add; }
         if (c.gauge > 1) c.gauge = 1;
-      } else if (!side && go && !(c.boostT > 0 || c.padT > 0 || c.ibs > 0) && c.boosters < P.BOOSTERS_MAX && !T.item) c.gauge = Math.min(1, c.gauge + P.RUN_GAUGE * clamp((sp - P.RUN_V0) / (P.RUN_V1 - P.RUN_V0), 0, 1) * h);
+      } else if (!side && go && !(c.boostT > 0 || c.padT > 0 || c.ibs > 0) && !T.item) c.gauge = Math.min(1, c.gauge + P.RUN_GAUGE * clamp((sp - P.RUN_V0) / (P.RUN_V1 - P.RUN_V0), 0, 1) * h);
     } else if (!air) c.slip = 0;
 
     // --- 익시드: 달리면 차고, 누르면 한 개만큼 쓰는 동안 최고 속도 · 가속이 올라감. 쓰는 중에 또 누르면 다음 것이 이어짐(더 세지지는 않고 길어짐)
@@ -833,7 +860,7 @@
     const helpA = K.acc * (c.slipT > 0 ? P.SLIP_ACC : 1) * (1 + c.towA) * (c.exOn ? P.EX_ACC : 1); // 부스터 없이 붙는 가속을 키우는 것들 (카트 종류 · 슬립스트림 · 견인 · 익시드)
     const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : miniV(c)) * K.v + (slip ? P.SLIP_V : 0) + c.tow + (c.exOn ? P.EX_V : 0)) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림 · 견인 · 익시드: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
     const vref = vf > 0 ? Math.max(vf, sp) : vf; // 미끄러지는 중에도 '전체 속도'가 한계를 넘지 않게
-    let a, stop = false; // stop: 네 바퀴로 서는 중 (드리프트 버튼을 뗀 브레이크는 가는 쪽 속도를 통째로 줄임. 차 머리 쪽만 줄이면 옆으로 누운 차가 옆으로 계속 미끄러짐)
+    let a, stop = false, eng = P.DRIFT_ACC; // stop: 네 바퀴로 서는 중 (드리프트 버튼을 뗀 브레이크는 가는 쪽 속도를 통째로 줄임. 차 머리 쪽만 줄이면 옆으로 누운 차가 옆으로 계속 미끄러짐)
     if (!go) { // 출발 전 · 결승 후: 서서히 멈춤
       const k = sp > 0.01 && !air ? Math.max(0, sp - 16 * h) / sp : 1;
       c.vx *= k; c.vz *= k; a = 0;
@@ -844,12 +871,12 @@
       stop = !c.drift && sp > 1 && (vf > 0.5 || (vf > -0.5 && sp > 2));
       a = vf > 0.5 || stop ? -(c.drift ? P.BRAKE_DRIFT_DEC : P.BRAKE) * icy(P.ICE_BRAKE) : (vf > -P.VREV ? -P.ACC * 0.6 : 0); // (드리프트 중 브레이크는 약하게: 브레이크 드리프트)
     } else if (vref < vmax) {
-      const u = clamp((vref - P.ACC_V0) / (P.ACC_V1 - P.ACC_V0), 0, 1), left = vmax - vref, burn = Math.min(lerp(P.BOOST_ACC, P.BOOST_HI, u), P.BOOST_K * left);
+      const u = clamp((vref - P.ACC_V0) / (P.ACC_V1 - P.ACC_V0), 0, 1), left = vmax - vref, burn = Math.min(lerp(P.BOOST_ACC, P.BOOST_HI, u), P.BOOST_K * left); if (boosting) eng = lerp(P.DRIFT_ACCL, P.DRIFT_ACCB, u);
       a = c.padT > 0 ? P.ACC_PAD * clamp(left / (0.2 * vmax), 0, 1) : boosting ? burn : Math.min(lerp(P.ACC, P.ACC_HI, u), P.ACC_K * left) * helpA; // 발판 · 부스터 · 평소
       if (ib && !boosting) a = lerp(a, Math.max(a, burn), c.is);
-    } else a = -(zk === 2 ? P.SLOW_DEC : zk === 4 ? P.GRASS_DEC : P.OVER_DEC) * clamp((vref - vmax) / P.OVER_W, 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
+    } else a = -(zk === 2 ? P.SLOW_DEC : zk === 4 ? P.GRASS_DEC : P.OVER_DEC) * clamp((vref - vmax) / (zk === 2 || zk === 4 ? 2 : P.OVER_W), 0, 1); // 부스터가 끝나면 서서히 평소 속도로 (감속 지대는 빨리 줄어듦)
     if (c.hang === 2 && a > 0) a *= P.TIP_GRIP;
-    if (side && a > 0) a *= P.DRIFT_ACC * clamp(1 - c.sq / P.SLIDE_ENG, 0, 1); // 미끄러지는 동안, 그리고 많이 누울수록 엔진 힘이 바퀴에 덜 실림
+    if (side && a > 0) a *= eng * clamp(1 - c.sq / P.SLIDE_ENG, 0, 1); // 미끄러지는 동안, 그리고 많이 누울수록 엔진 힘이 바퀴에 덜 실림
     if ((stop || (side && a > 0)) && sp > 1) { const q = Math.max(0, 1 + a * h / Math.hypot(c.vx, c.vz)); c.vx *= q; c.vz *= q; } else { c.vx += sy * a * h; c.vz += cy * a * h; } // 미끄러지는 동안 엔진은 가는 쪽으로 밂 (길이 도는 빠르기는 위에서 정한 대로)
     if (c.boostT > 0) c.boostT -= h;
     if (c.padT > 0) c.padT -= h;
@@ -1129,10 +1156,8 @@
     return inside;
   }
 
-  // 출발 부스터: 출발 신호에 맞춰 부스터 버튼을 누르면 받음. level 2 = 딱 맞춤, 1 = 조금 어긋남
+  // 출발 부스터: 출발 신호에 맞춰 부스터 버튼을 누르면 받음. level 2 = 딱 맞춤, 1 = 조금 어긋남. 확 튀어 나가지 않고 0에서부터 부스터의 힘으로 붙음 (카러플과 같음: 1.3초쯤에 200km/h)
   function startBoost(c, level) {
-    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), kick = level >= 2 ? 6 : 3;
-    c.vx += sy * kick; c.vz += cy * kick;
     c.boostT = Math.max(c.boostT, level >= 2 ? 1.35 : 0.6);
     c.ev |= 1;
   }
@@ -1313,7 +1338,7 @@
     for (let t = 0; t < end; t += H) {
       let path; const ab = Math.abs(b);
       if (sl) {
-        const up = P.FREE_UP1 + (P.FREE_UP0 - P.FREE_UP1) / (1 + Math.exp((ab - P.SLIDE_ON) / P.SLIDE_W)); path = b * (1 + P.PATH_2 * b * b) * P.PATH_F * (c.op ? P.PATH_FO : 1) * (c.icy ? P.ICE_DRIFT : 1);
+        const up = P.FREE_UP1 + (P.FREE_UP0 - P.FREE_UP1) / (1 + Math.exp((ab - P.SLIDE_ON) / P.SLIDE_W)); path = b * (1 + P.PATH_2 * b * b) * Math.min(1, v / P.PATH_V) * P.PATH_F * (c.op ? P.PATH_FO : 1) * (c.icy ? P.ICE_DRIFT : 1);
         w -= up * b * H; v += (Math.min(v, P.SLIDE_VF) - v) * P.SLIDE_KF * Math.sin(b) * Math.sin(b) * H;
         const short = c.mt + t > P.SHORT_T && ab < P.SHORT_ON;
         if (short || (ab < P.SLIDE_END && (w - path) * b < 0 && c.mt + t > P.SLIDE_MIN_T)) { sl = false; k = g * (short ? P.SHORT_GRIP : P.END_GRIP) / P.GRIP; end = t + (short ? 0.6 : 0.35); wd = short ? P.SHORT_IN : P.END_IN; }

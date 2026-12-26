@@ -587,7 +587,7 @@ const book = window.SkillBook ? window.SkillBook.create({
 }) : null;
 $('bookb').hidden = !book; $('bookb').onclick = () => { ta.cancel(); book.open(); };
 $('btnedit').onclick = () => { ta.cancel(); game.editLayout(); };
-$('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; startRace(); };
+$('go').onclick = () => { if (Sfx) Sfx.unlock(); watch = false; if ('ontouchstart' in window && window.__fs) window.__fs.enter(); startRace(); }; // (폰: 전체화면은 달리기 전에 켬. 달리는 중에 켜면 누르고 있던 버튼이 풀림)
 $('watch').onclick = () => { if (Sfx) Sfx.unlock(); watch = true; startRace(); };
 $('redo').onclick = ta.again; $('again').onclick = startRace; $('back').onclick = toLobby; $('quit').onclick = toLobby;
 if (Sfx && Sfx.supported) { document.addEventListener('pointerup', Sfx.unlock); document.addEventListener('keydown', Sfx.unlock); }
