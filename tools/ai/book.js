@@ -11,19 +11,20 @@ const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./e
 if (process.env.LINKS) NET.cut = JSON.parse(fs.readFileSync(process.env.LINKS, 'utf8')); Brain.setNet(NET);
 const KMH = 6.4, kmh = (v) => Math.round(v * KMH), wrap = Kart.wrap, mod = (a, n) => ((a % n) + n) % n, mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), r1 = (x) => Math.round(x * 10) / 10, IDS = Track.list().filter((x) => !x.drill).map((x) => x.id), cutOf = (id) => ((NET.cut && NET.cut[id]) || [0])[0];
 const BEST = { temp: 0.3 }, BASE = 1; // 견주는 두 봇: 배운 대로 다 쓰는 봇(종말), 보통 봇(BOT.LEVELS의 번호)
+const names = { a: '종말 봇', b: Kart.BOT.LEVELS[BASE].name + ' 봇' };
 
 // ---------- 기술: 이름 · 연습장 구역 · balance.js의 이름 · 따라 하는 차례 ----------
 // 끌기는 k가 비어 있음: 억지로 못 하게 하면 봇이 벽에 부딪혀 몇 초 이득인지 공평하게 잴 수 없음. 대신 봇이 두 손을 떼고 미끄러진 횟수를 세어, 1분에 두 번이 넘을 때만 카드로 넣음
 const f1 = (x) => x.toFixed(1), TECH = [
   { id: 'start', name: '출발 부스터', zone: 'start', k: '출발 부스터', steps: ['출발 신호가 뜨기 직전부터 부스터 버튼에 손을 올려요.', 'GO가 뜨는 순간 한 번만 눌러요. 0.1초 전부터 0.3초 뒤까지 돼요.'], why: '너무 일찍 누르면 아예 안 걸려요. 여러 번 눌러도 처음 누른 것만 쳐요.', meas: '출발할 때 한 번이에요. 여러 바퀴를 돌아도 이득은 그대로예요.', hard: ['쉬움', '0.4초 안에만 누르면 돼요.'] },
   { id: 'stack', name: '발판과 부스터 겹치기', zone: 'stack', k: '겹치기(효과만)', steps: ['바닥의 부스터 발판을 밟으러 가요.', '밟기 직전이나 밟은 바로 뒤에 부스터를 켜요.', `${f1(P.PAD_T)}초 동안 가장 빠른 속도가 나와요.`], why: `부스터만 켜면 ${kmh(P.VBOOST)}km/h, 발판과 겹치면 ${kmh(P.VSTACK)}km/h까지 올라가요. 익시드까지 겹치면 더 빨라요.` },
-  { id: 'ex', name: '익시드', zone: 'exceed', k: '익시드', steps: ['익시드 버튼이 다 차면 곧은 길을 기다려요.', '부스터를 켜고 바로 이어서 익시드를 눌러요.', '두 개가 모였으면 이어서 한 번 더 눌러요.'], why: `${f1(P.EX_T)}초 동안 최고 속도가 ${kmh(P.EX_V)}km/h 올라가요. 두 개가 다 찬 채로 두면 더 안 모여요.` },
-  { id: 'use', name: '부스터 묵히지 않기', zone: 'use', k: '부스터 바로 쓰기(3초 더 묵힘)', steps: ['게이지가 가득 차면 드리프트를 놓아요. 드리프트가 풀리는 순간 부스터가 생겨요.', '생기자마자 바로 눌러요. 굽이 안이어도 괜찮아요.', '버튼이 순간!으로 반짝일 때 누르면 순간 부스터가 먼저 나가요. 한 번 더 눌러야 부스터가 켜져요.'], why: '부스터를 켠 동안에 드리프트하면 다음 게이지가 더 빨리 차요. 3초씩 아껴 두었다가 쓰는 봇과 견준 값이에요.' },
-  { id: 'ib', name: '순간 부스터', zone: 'corner', k: '순간 부스터', steps: [`굽이에서 ${f1(P.SLIDE_T)}초보다 길게 드리프트하고 드리프트 버튼을 놓아요.`, '반대쪽 방향키를 0.4초쯤 눌러 드리프트를 풀어요.', `드리프트가 풀리면 부스터 버튼이 순간!으로 반짝여요. ${P.IB_WIN}초 안에 눌러요.`], why: '드리프트로 잃은 속도를 바로 되찾아요. 모아 둔 부스터는 줄지 않아요. 부스터가 켜져 있는 동안에는 안 나와요.' },
+  { id: 'ex', name: '익시드', zone: 'exceed', k: '익시드', steps: ['익시드 버튼이 3분의 1쯤 차면 쓸 수 있어요. 봇은 다 찰 때까지 안 기다리고 그때마다 써요.', '부스터가 켜져 있거나 발판을 밟아서 빠를 때 눌러 겹쳐요.', '두 개를 모았으면 첫 번째가 켜진 동안 한 번 더 눌러요. 너무 빨리 두 번 누르면 한 번으로 쳐요.'], why: `한 개를 다 채워 쓰면 ${f1(P.EX_T)}초 동안 최고 속도가 ${kmh(P.EX_V)}km/h 올라가요. 덜 찼으면 그만큼 짧아요. 두 개가 다 찬 채로 두면 더 안 모여요.` },
+  { id: 'use', name: '부스터 묵히지 않기', zone: 'use', k: '부스터 바로 쓰기(3초 더 묵힘)', steps: ['게이지가 가득 차면 드리프트를 놓아요. 드리프트가 풀리는 순간 부스터가 생겨요.', '켜진 부스터가 없으면 굽이 안에서도 바로 눌러요. 이미 켜져 있으면 끝나자마자 눌러요. 겹쳐 누르면 남은 시간이 사라져요.', '버튼이 순간!으로 반짝일 때 누르면 순간 부스터가 먼저 나가요. 한 번 더 눌러야 부스터가 켜져요.'], why: '부스터를 켠 동안에 드리프트하면 다음 게이지가 더 빨리 차요. 3초씩 아껴 두었다가 쓰는 봇과 견준 값이에요.', hard: ['쉬움', '조금 늦게 눌러도 괜찮아요. 1초 늦으면 한 바퀴에 0.4초쯤 손해예요.'] },
+  { id: 'ib', name: '순간 부스터', zone: 'corner', k: '순간 부스터', steps: [`굽이에서 ${f1(P.SLIDE_T)}초보다 길게 드리프트하고 드리프트 버튼을 놓아요.`, '반대쪽 방향키를 0.4초쯤 눌러 드리프트를 풀어요.', `드리프트가 풀리면 부스터 버튼이 순간!으로 반짝여요. ${P.IB_WIN}초 안에 눌러요.`], why: '드리프트로 잃은 속도를 바로 되찾아요. 모아 둔 부스터는 줄지 않아요. 부스터가 켜져 있는 동안에는 안 나와요. 영상의 봇은 드리프트가 풀리자마자 눌러서 순간! 글자가 안 보여요.' },
   { id: 'flip', name: '드리프트 뒤집기', zone: 'flip', k: '드리프트 뒤집기', steps: ['첫 굽이를 드리프트로 돌아요.', '드리프트를 놓지 말고 방향키만 반대로 눌러요.', '차가 다음 굽이 쪽으로 넘어가면서 드리프트가 이어져요.'], why: '드리프트가 풀린 뒤에 다시 누르면 처음부터 다시 눕혀야 해요. 뒤집으면 미끄러짐과 게이지가 끊기지 않아요.' },
   { id: 'drag', name: '끌기', zone: 'drag', k: '', steps: ['방향키와 드리프트를 0.4초쯤 눌러 차를 깊게 눕혀요.', '두 손을 다 떼요. 누운 채로 1초 남짓 쭉 미끄러져요.', '더 일찍 끝내려면 반대쪽 방향키를 눌러서 풀어요.'], why: '누르고 있을 때보다 덜 느려지고, 미끄러지는 동안 게이지가 계속 차요. 0.4초쯤 누르고 떼서 그대로 두면 150도쯤 돌아요. 긴 굽이와 U턴에 좋아요.' },
-  { id: 'zig', name: '부스터 켜고 좌우 드리프트', zone: 'zig', k: '직선 드리프트', steps: ['곧은 길에서 부스터를 켜요.', '부스터가 켜져 있는 동안 드리프트를 좌우로 짧게 이어요.', '게이지가 차면 드리프트를 풀고 바로 다음 부스터를 켜요.'], why: '부스터 없이 곧은 길에서 흔들면 느려지기만 해요. 부스터가 켜져 있을 때만 게이지가 제대로 차요.' },
-  { id: 'brake', name: '브레이크 드리프트', zone: 'brake', k: '브레이크', steps: ['급한 굽이에 드리프트로 들어가요.', '덜 돌 것 같으면 드리프트를 누른 채 브레이크를 0.5초쯤 같이 눌러요.', '차 머리가 나갈 길을 보면 바로 떼요.'], why: '조금 더 돌고, 느려지는 만큼 작게 돌아요. 0.5초 누르면 15km/h쯤 느려져서, 벽에 닿을 것 같을 때만 쓰는 게 좋아요.' },
+  { id: 'zig', name: '부스터 켜고 좌우 드리프트', zone: 'zig', k: '직선 드리프트', steps: ['곧은 길에서 부스터를 켜요.', '부스터가 켜져 있는 동안만 드리프트를 좌우로 짧게 이어요. 부스터 하나에 게이지가 3분의 1쯤 차요.', '게이지가 다 차면 드리프트를 풀고, 지금 부스터가 끝나자마자 다음 부스터를 켜요.'], why: '부스터 없이 곧은 길에서 흔들면 느려지기만 해요. 부스터가 켜져 있을 때만 게이지가 제대로 차요.' },
+  { id: 'brake', name: '브레이크 드리프트', zone: 'brake', k: '브레이크', steps: ['급한 굽이에 드리프트로 들어가요.', '덜 돌 것 같으면 드리프트를 누른 채 브레이크를 0.5초쯤 같이 눌러요.', '차 머리가 나갈 길을 보면 바로 떼요.'], why: '조금 더 돌고, 느려지는 만큼 작게 돌아요. 0.5초 누르면 드리프트만 할 때보다 15km/h쯤 더 느려져서, 벽에 닿을 것 같을 때만 쓰는 게 좋아요.' },
   { id: 'cut', name: '지름길', zone: 'cut', k: '지름길', steps: ['갈림길 앞에서 미리 지름길 쪽으로 붙어요.', '입구에서는 드리프트를 짧게 써서 똑바로 들어가요.', '좁은 길에서는 속도보다 벽에 안 닿는 게 먼저예요.'], why: '코스마다 달라요. 본길이 더 빠른 곳도 있어서 코스 공략에서 확인하세요.' },
 ];
 
@@ -40,7 +41,9 @@ function lap(id, mask, o, seed) {
   for (const q of run(id, mask, o, seed)) { const c = q.c, p = q.A.P; T = q.T; if (!T.p2p && q.lap === 0 && q.next === 1) { t1 = q.t; rec = []; } rec.push({ t: q.t, u: p.cs[q.A.i] + q.A.a, v: Math.hypot(c.vx, c.vz) * KMH, dr: c.drift || c.dd, sl: c.slip, pa: Math.atan2(c.vx, c.vz), up: c.dd ? 1 : 0, st: q.I.steer, br: q.I.brake && (c.drift || c.dd) ? 1 : 0, b: c.boostT > 0 ? 1 : 0, pad: c.padT > 0 ? 1 : 0, ex: c.exOn ? 1 : 0, ib: q.ev & 4096 ? 1 : 0 }); if (q.over) { done = 1; end = q.t; } }
   return done ? { T, time: end - t1, rec } : null;
 }
-const fastest = (id, mask, o, n) => { let b = null; for (let k = 1; k <= n; k++) { const r = lap(id, mask, o, k); if (r && (!b || r.time < b.time)) b = r; } return b; };
+const runs = (id, mask, o, n) => { const a = []; for (let k = 1; k <= n; k++) { const r = lap(id, mask, o, k); if (r) a.push(r); } return a.length > n / 2 ? a.sort((x, y) => x.time - y.time) : null; }; // 빠른 바퀴부터
+const tight = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return b[Math.floor(n * 0.75)] - b[Math.floor(n * 0.25)] < 25; }; // 가운데 절반이 25m 안에 모였는지 (바퀴마다 제각각인 자리를 '몇 m 앞'이라고 적으면 틀린 말이 됨)
+const med = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n ? (b[(n - 1) >> 1] + b[n >> 1]) / 2 : 0; };
 function corners(p) { // 길의 굽이들: 30도 넘게 꺾이는 곳
   const N = p.N, y = Array.from({ length: N }, (_, i) => { const a = mod(i - 2, N), b = mod(i + 2, N); return Math.atan2(p.x[b] - p.x[a], p.z[b] - p.z[a]); }), out = []; let c = null;
   for (let i = 0; i < N + 30; i++) { const k = wrap(y[mod(i + 2, N)] - y[mod(i - 2, N)]) / 12, on = Math.abs(k) > 0.0125 ? Math.sign(k) : 0; if (!on) continue; if (c && c.g === on && i - c.b <= 4) c.b = i; else { if (c) out.push(c); c = { a: i, b: i, g: on }; } } if (c) out.push(c);
@@ -49,40 +52,54 @@ function corners(p) { // 길의 굽이들: 30도 넘게 꺾이는 곳
 const near = (x, L) => (x < -L / 2 ? x + L : x > L / 2 ? x - L : x);
 const when = (rec, L, u, t0) => { for (let i = 1; i < rec.length; i++) { if (rec[i].t <= t0) continue; const a = near(rec[i - 1].u - u, L), b = near(rec[i].u - u, L); if (a <= 0 && b > 0 && b - a < 30) return rec[i - 1].t + (rec[i].t - rec[i - 1].t) * (-a / (b - a)); } return null; }; // 길의 거리 u를 (t0 뒤에) 지난 때
 const ring = (T, X) => (T.p2p ? X.rec : X.rec.concat(X.rec.map((r) => Object.assign({}, r, { t: r.t + X.time })))); // 같은 바퀴를 한 번 더 이어 붙인 것 (출발선을 지나는 구간도 재려고)
+function zoneOf(z, C, X, L) { // 한 바퀴(X: ring)가 구간 z를 어떻게 지났는지
+  const a = when(X, L, z.s, -1), b = a === null ? null : when(X, L, z.e, a); if (b === null) return null;
+  const q = X.filter((r) => r.t >= a && r.t <= b), sec = (f) => q.filter(f).length * H; let on = null, flip = 0, half = 0, opp = 0;
+  if (z.c) { // on: 이 굽이를 정말 도는 드리프트(잠깐 놓았다가 0.5초 안에 다시 이은 것까지 한 묶음. 굽이에 들어선 뒤에도 이어지고 굽은 각의 20%는 도는 첫 묶음)가 시작된 자리, opp: 그 묶음에서 드리프트 버튼을 놓고 반대쪽 방향키로 푼 시간, flip: 굽이를 반 넘게 돈 뒤 0.5초 안에 반대쪽으로 넘어가 누웠는지
+    const dir = z.c.left ? -1 : 1, w = mod(z.c.b - z.c.a, L), nx = C[(C.indexOf(z.c) + 1) % C.length], mine = (r) => r.dr === dir || (r.dr && r.sl * dir > 0.1), G = []; half = z.c.a + w / 2; // (반대쪽 키로 잠깐 푸는 동안에도 아직 이쪽으로 누워 있으면 같은 드리프트)
+    let k = X.findIndex((r) => r.t >= a); while (k > 0 && mine(X[k]) && mine(X[k - 1])) k--;
+    for (; k < X.length && X[k].t <= b; k++) { if (!mine(X[k])) continue; let e = k, turn = 0; while (e + 1 < X.length && mine(X[e + 1])) { e++; turn -= wrap(X[e].pa - X[e - 1].pa) * dir * 57.3; } let g = G[G.length - 1]; if (!g || X[k].t - X[g.e].t > 0.5) G.push(g = { turn: 0, at: -1 }); if (g.at < 0 && turn >= 8) g.at = k; g.turn += turn; g.e = e; k = e; }
+    const g = G.find((g) => g.at >= 0 && g.turn > z.c.deg * 0.2 && near(X[g.e].u - z.c.a, L) > 0 && near(X[g.at].u - z.c.a, L) < w && near(X[g.at].u - z.c.a, L) > -120); if (g) { on = -near(X[g.at].u - z.c.a, L); for (let i = g.at; i <= g.e; i++) if (X[i].up && X[i].st * dir < -0.5 && X[i].sl * dir > 0.35) opp += H; }
+    if (nx.left !== z.c.left && mod(nx.a - z.c.b, L) < 120) { let t = -9; for (const r of X) { if (r.t < a || r.t > b + 1) continue; if (r.sl * dir > 0.3 && near(r.u - half, L) > 0) t = r.t; else if (r.sl * dir < -0.3 && r.dr === -dir && r.t - t < 0.5) flip = 1; } }
+  }
+  return { t: b - a, flip, on, opp, br: sec((r) => r.br), stack: sec((r) => r.pad && r.b), boost: sec((r) => r.b) / Math.max(H, b - a), ib: q.some((r) => r.ib && (!z.c || near(r.u - half, L) > 0)), ex: q.some((r, i) => i && r.ex && !q[i - 1].ex), low: Math.min(...q.map((r) => r.v)) };
+}
 function course(id) {
-  const [m, link] = linkOf(id), B = fastest(id, m, BEST, 8), R = fastest(id, m, Kart.BOT.LEVELS[BASE].ai, 6); if (!B || !R) return { id, bad: 1 };
-  const T = B.T, p = Brain.pathOf(T, m, 0), L = p.len, RB = ring(T, B), RR = ring(T, R), C = corners(p), Z = [];
+  const [m, link] = linkOf(id), A = runs(id, m, BEST, 16), Q = runs(id, m, Kart.BOT.LEVELS[BASE].ai, 12); if (!A || !Q) return { id, bad: 1 };
+  const [B, R] = [A[0], Q[0]], T = B.T, p = Brain.pathOf(T, m, 0), L = p.len, RB = A.map((X) => ring(T, X)), RR = Q.map((X) => ring(T, X)), C = corners(p), Z = [];
   C.forEach((c, i) => { const pv = C[mod(i - 1, C.length)], nx = C[(i + 1) % C.length], one = C.length === 1 ? L - mod(c.b - c.a, L) : 0, ga = one || mod(c.a - pv.b, L), gb = one || mod(nx.a - c.b, L); Z.push({ c, s: mod(c.a - Math.min(45, ga / 2), L), e: mod(c.b + Math.min(45, gb / 2), L) }); if (gb > 200) Z.push({ len: gb - 90, s: mod(c.b + 45, L), e: mod(nx.a - 45, L) }); });
-  for (const z of Z) {
-    const a = when(RB, L, z.s, -1), b = a === null ? null : when(RB, L, z.e, a), a2 = when(RR, L, z.s, -1), b2 = a2 === null ? null : when(RR, L, z.e, a2); if (b === null || b2 === null) { z.gain = 0; continue; }
-    const i0 = RB.findIndex((r) => r.t >= a), q = RB.filter((r) => r.t >= a && r.t <= b), sec = (f) => q.filter(f).length * H; z.gain = b2 - a2 - (b - a); let on = null, flip = 0, half = 0, opp = 0;
-    if (z.c) { // on: 이 굽이를 정말 도는 드리프트(굽이에 들어선 뒤에도 이어지고 굽은 각의 20%는 도는 첫 드리프트)가 시작된 자리, opp: 드리프트 버튼을 놓고 반대쪽 방향키로 편 시간, flip: 굽이를 반 넘게 돈 뒤 0.5초 안에 반대쪽으로 넘어가 누웠는지
-      const dir = z.c.left ? -1 : 1, w = mod(z.c.b - z.c.a, L), nx = C[(C.indexOf(z.c) + 1) % C.length], mine = (r) => r.dr === dir || (r.dr && r.sl * dir > 0.1); half = z.c.a + w / 2; // (반대쪽 키로 잠깐 펴는 동안에도 아직 이쪽으로 누워 있으면 같은 드리프트)
-      let k = i0; while (k > 0 && mine(RB[k]) && mine(RB[k - 1])) k--;
-      for (; k < RB.length && RB[k].t <= b; k++) { if (!mine(RB[k])) continue; let e = k, turn = 0; while (e + 1 < RB.length && mine(RB[e + 1])) { e++; turn -= wrap(RB[e].pa - RB[e - 1].pa) * dir; } const d0 = near(RB[k].u - z.c.a, L); if (d0 < w && d0 > -120 && near(RB[e].u - z.c.a, L) > 0 && turn * 57.3 > z.c.deg * 0.2) { on = -d0; for (let i = k; i <= e; i++) if (RB[i].up && RB[i].st * dir < -0.5 && RB[i].sl * dir > 0.35) opp += H; break; } k = e; }
-      if (nx.left !== z.c.left && mod(nx.a - z.c.b, L) < 120) { let t = -9; for (const r of RB) { if (r.t < a || r.t > b + 1) continue; if (r.sl * dir > 0.3 && near(r.u - half, L) > 0) t = r.t; else if (r.sl * dir < -0.3 && r.dr === -dir && r.t - t < 0.5) flip = 1; } }
-    }
-    Object.assign(z, { flip, on, opp, br: sec((r) => r.br), stack: sec((r) => r.pad && r.b), boost: sec((r) => r.b) / Math.max(H, b - a), ib: q.some((r) => r.ib && (!z.c || near(r.u - half, L) > 0)), ex: q.some((r, i) => i && r.ex && !q[i - 1].ex), low: Math.min(...q.map((r) => r.v)) });
+  const head = (u) => { const i = p.cs.findIndex((v, k) => k < p.N && v >= u), k = i < 0 ? 0 : i, a = mod(k - 2, p.N), b = mod(k + 2, p.N); return Math.atan2(p.x[b] - p.x[a], p.z[b] - p.z[a]); };
+  for (const z of Z) { // 요령은 종말 봇의 여러 바퀴 가운데 절반 넘게 한 것만, 숫자는 가운데 값으로 (가장 빠른 한 바퀴에서만 우연히 한 것을 안 적으려고)
+    if (!z.c) { z.turn = 0; let h = head(z.s); for (let d = 6; d <= z.len; d += 6) { const g = head(mod(z.s + d, L)); z.turn += wrap(g - h) * 57.3; h = g; } }
+    const a = RB.map((X) => zoneOf(z, C, X, L)).filter(Boolean), b = RR.map((X) => zoneOf(z, C, X, L)).filter(Boolean); if (a.length < A.length / 2 || b.length < Q.length / 2) { z.gain = 0; continue; }
+    const on = a.filter((q) => q.on !== null).map((q) => q.on), most = (f) => a.filter(f).length > a.length / 2; z.gain = med(b.map((q) => q.t)) - med(a.map((q) => q.t));
+    Object.assign(z, { on: on.length > a.length / 2 && tight(on) ? med(on) : null, slide: on.length > a.length / 2, flip: most((q) => q.flip), ib: most((q) => q.ib), ex: most((q) => q.ex) }); for (const k of ['opp', 'br', 'stack', 'boost', 'low']) z[k] = med(a.map((q) => q[k]));
   }
   const line = []; const step = Math.max(1, Math.round(p.N / 260)); for (let i = 0; i < p.N; i += step) line.push([r1(-p.x[i]), r1(p.z[i])]); if (!T.p2p && p.brk < 0) line.push(line[0]);
   const part = (s, e) => { const a = []; for (let u = 0; u <= mod(e - s, L); u += 6) { const c = mod(s + u, L); let lo = 0, hi = p.N; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p.cs[m] <= c) lo = m; else hi = m; } a.push([r1(-p.x[lo]), r1(p.z[lo])]); } return a; };
   const z = Z.filter((z) => z.gain >= 0.1).sort((a, b) => b.gain - a.gain).slice(0, 3).sort((a, b) => a.s - b.s).map((z) => ({ name: nameOf(z), tip: tipOf(z), gain: +z.gain.toFixed(2), p: part(z.s, z.e) }));
-  return { id, name: T.name, best: B.time, base: R.time, mask: m, p: line, z, link, slides: slides(B.rec) };
+  return { id, name: T.name, best: B.time, base: R.time, mask: m, p: line, z, link, slides: mean(A.map((X) => slides(X.rec))) };
 }
 const slides = (rec) => { let n = 0, t = 0; for (const r of rec) { if (r.up && Math.abs(r.st) < 0.1 && Math.abs(r.sl) > 0.35) { t += H; if (t >= 0.3 && t < 0.3 + H) n++; } else t = 0; } return n; }; // 두 손을 다 떼고 깊게 누운 채 0.3초 넘게 미끄러진 횟수 (끌기)
-function linkOf(id) { // → [가장 빠른 길, 지름길 한 줄]. 지름길마다 넣고 빼며 달려 보고 정말 빠른지 · 비슷한지 · 느린지 · 봇이 입구를 놓쳐서 못 재는지 나눠 적음 (놓친 것을 '본길이 빨라요'로 적으면 틀린 말이 됨)
-  const T = Track.build(id), us = T.links.map((l, k) => (Brain.usable(l) ? k : -1)).filter((k) => k >= 0), all = us.length, laps = T.p2p ? 1 : 2, memo = new Map(), real = (m) => Brain.pathOf(T, m, 0).mask, N = 12; let m = real(cutOf(id)); if (!all) return [m, ''];
-  const go = (mask) => { if (!memo.has(mask)) { const t = [], n = {}; for (let r = 0; r < N; r++) { const q = race(id, [{ t: 'x', name: 'net', opt: { mask, temp: 0.3, start: 2 } }], 70 + r, laps, [0])[0]; t.push(q.t); for (const k of us) n[k] = (n[k] || 0) + Math.min(laps, q.took[k] || 0) / laps / N; } const a = mean(t); memo.set(mask, { t: a, v: mean(t.map((x) => (x - a) ** 2)) / (N - 1), n }); } return memo.get(mask); };
-  const cls = (k) => { const w = real(m | (1 << k)), o = real(m & ~(1 << k)); if (!((w >>> k) & 1) || ((o >>> k) & 1)) return 'slow'; const a = go(w), b = go(o), d = b.t - a.t; return a.n[k] < 0.9 ? 'miss' : Math.abs(d) < Math.max(b.t * 0.004, 2 * Math.sqrt(a.v + b.v)) ? 'same' : d > 0 ? 'fast' : 'slow'; };
+function linkOf(id) { // → [가장 빠른 길, 지름길 한 줄]. 지름길마다 넣고 빼며 달려 보고 정말 빠른지 · 비슷한지 · 느린지 · 봇이 입구를 놓치거나 안 가는 길이라 못 재는지 나눠 적음 (못 잰 것을 '본길이 빨라요'로 적으면 틀린 말이 됨)
+  const T = Track.build(id), us = T.links.map((l, k) => (Brain.usable(l) ? k : -1)).filter((k) => k >= 0), all = us.length, laps = T.p2p ? 1 : 3, real = (m) => Brain.pathOf(T, m, 0).mask; let m = real(cutOf(id)); if (!all) return [m, ''];
+  for (let s = 0; s < 1 << all; s++) real(us.reduce((a, k, i) => a | (s >> i & 1 ? 1 << k : 0), 0)); // 길을 미리 다 만들어 둠 (달리는 중에 급히 만든 길은 덜 다듬어져서 느림)
+  const rank = (opt, memo = new Map()) => { const go = (mask, N) => { let e = memo.get(mask); if (!e) memo.set(mask, e = { t: [], n: {} }); while (e.t.length < N) { const q = race(id, [{ t: 'x', name: 'net', opt: { ...opt, mask, start: 2 } }], 70 + e.t.length, laps, [0])[0]; e.t.push(q.t); for (const k of us) e.n[k] = (e.n[k] || 0) + Math.min(laps, q.took[k] || 0) / laps; } const n = e.t.length, a = mean(e.t); return { t: a, v: mean(e.t.map((x) => (x - a) ** 2)) / (n - 1), took: (k) => e.n[k] / n }; };
+  return (k) => { // 차이가 뚜렷해지거나, 차이가 있어도 0.4%가 안 된다는 것이 뚜렷해질 때까지 판을 늘림 (60판까지)
+    const w = real(m | (1 << k)), o = real(m & ~(1 << k)); if (!((w >>> k) & 1) || ((o >>> k) & 1)) return 'none';
+    for (let n = 12; ; n += 12) { const a = go(w, n), b = go(o, n), d = b.t - a.t, e = 2.3 * Math.sqrt(a.v + b.v), lim = b.t * 0.004; if (a.took(k) < 0.9) return 'miss'; if (Math.abs(d) > Math.max(lim, e)) return d > 0 ? 'fast' : 'slow'; if (e < lim || n >= 60) return 'same'; }
+  }; };
+  const cls = rank(BEST), low = rank(Kart.BOT.LEVELS[BASE].ai);
   for (let i = 0; i < 2; i++) for (const k of us) { const c = cls(k), has = (m >>> k) & 1, to = c === 'fast' && !has ? m | (1 << k) : (c === 'slow' || c === 'miss') && has ? m & ~(1 << k) : m; if (to !== m && real(to) !== m) { console.log(`${id}: 갈 길을 ${m.toString(2)}에서 ${real(to).toString(2)}로 바꿈 (${k}번 지름길 ${c}. links.js를 다시 돌릴 것)`); m = real(to); } }
-  const R = us.map(cls), n = (x) => R.filter((r) => r === x).length, [fast, same, slow, miss] = ['fast', 'same', 'slow', 'miss'].map(n);
-  if (all === 1) return [m, { fast: '지름길을 타는 게 빨라요.', same: '지름길과 본길이 거의 똑같이 빨라요.', slow: '지름길보다 본길이 빨라요.', miss: '지름길은 봇도 입구를 자주 놓쳐서 못 쟀어요. 지도와 기록은 본길이에요.' }[R[0]]];
-  if (fast === all) return [m, `지름길 ${all}곳을 다 타는 게 빨라요.`]; if (slow === all) return [m, '지름길보다 본길이 빨라요.']; if (same === all) return [m, `지름길 ${all}곳 모두 본길과 비슷하게 빨라요.`];
-  return [m, `지름길 ${all}곳 가운데 ` + [fast && `${fast}곳은 지름길이 빨라요.`, slow && `${slow}곳은 본길이 빨라요.`, same && `${same}곳은 어느 쪽으로 가도 비슷해요.`, miss && `${miss}곳은 봇도 입구를 자주 놓쳐서 못 쟀어요.`].filter(Boolean).join(' ')];
+  const R = us.map(cls), n = (x) => R.filter((r) => r === x).length, [fast, same, slow, miss, none] = ['fast', 'same', 'slow', 'miss', 'none'].map(n);
+  const back = us.filter((k, i) => (R[i] === 'slow' && low(k) === 'fast') || (R[i] === 'fast' && low(k) === 'slow')).length, but = !back ? '' : all === 1 ? ` 그런데 ${names.b}은 ${slow ? '지름길' : '본길'}이 더 빨랐어요.` : ` 그런데 ${names.b}은 ${back}곳에서 반대였어요.`; // 실력에 따라 빠른 길이 다른 곳
+  if (all === 1) return [m, { fast: '지름길을 타는 게 빨라요.', same: '지름길과 본길이 거의 똑같이 빨라요.', slow: '지름길보다 본길이 빨라요.', miss: '지름길은 봇도 입구를 자주 놓쳐서 못 쟀어요. 지도와 기록은 본길이에요.', none: '지름길은 봇이 안 가는 길이라 못 쟀어요. 지도와 기록은 본길이에요.' }[R[0]] + but];
+  if (fast === all) return [m, `지름길 ${all}곳을 다 타는 게 빨라요.` + but]; if (slow === all) return [m, '지름길보다 본길이 빨라요.' + but]; if (same === all) return [m, `지름길 ${all}곳 모두 본길과 비슷하게 빨라요.`];
+  return [m, `지름길 ${all}곳 가운데 ` + [fast && `${fast}곳은 지름길이 빨라요.`, slow && `${slow}곳은 본길이 빨라요.`, same && `${same}곳은 어느 쪽으로 가도 비슷해요.`, miss && `${miss}곳은 봇도 입구를 자주 놓쳐서 못 쟀어요.`, none && `${none}곳은 봇이 안 가는 길이라 못 쟀어요.`].filter(Boolean).join(' ') + but];
 }
-function nameOf(z) { if (!z.c) return `곧은 길 ${Math.round(z.len / 10) * 10}m`; const d = z.c.deg; return (z.c.left ? '왼쪽 ' : '오른쪽 ') + (d > 270 ? '고리 길' : d > 150 ? 'U턴' : d > 110 ? '급한 굽이' : d > 65 ? 'ㄱ자 굽이' : '완만한 굽이'); }
+function nameOf(z) { if (!z.c) return `${Math.abs(z.turn) > 30 ? (z.turn > 0 ? '왼쪽' : '오른쪽') + '으로 크게 휘는 길' : '곧은 길'} ${Math.round(z.len / 10) * 10}m`; const d = z.c.deg; return (z.c.left ? '왼쪽 ' : '오른쪽 ') + (d > 225 ? '고리 길' : d > 150 ? 'U턴' : d > 110 ? '급한 굽이' : d > 65 ? 'ㄱ자 굽이' : '완만한 굽이'); }
 function tipOf(z) {
-  const t = []; if (z.c && z.on !== null) t.push(z.on >= 3 ? `${Math.round(z.on)}m 앞에서 드리프트 시작` : z.on > -4 ? '굽이에 들어서면서 드리프트' : `굽이에 들어서고 ${Math.round(-z.on)}m 뒤에 드리프트`); if (z.flip) t.push('다음 굽이로 드리프트 뒤집기'); if (z.br > 0.3) t.push(`브레이크를 ${f1(z.br)}초쯤 같이 누르기`);
+  const t = []; if (z.c && z.slide && z.on === null) t.push('드리프트로 돌기'); if (z.c && z.on !== null) t.push(z.on >= 3 ? `${Math.round(z.on)}m 앞에서 드리프트 시작` : z.on > -4 ? '굽이에 들어서면서 드리프트' : `굽이에 들어서고 ${Math.round(-z.on)}m 뒤에 드리프트`); if (z.flip) t.push('다음 굽이로 드리프트 뒤집기'); if (z.br > 0.3) t.push(`브레이크를 ${f1(z.br)}초쯤 같이 누르기`);
   if (z.stack > 0.3) t.push('발판 위에서 부스터 겹치기'); else if (z.boost > 0.75) t.push('부스터를 켠 채로 통과'); if (z.c && z.opp > 0.25) t.push('드리프트를 놓고 반대쪽 방향키로 풀기'); if (z.ib) t.push(z.c ? '나오면서 순간 부스터' : '순간 부스터 쓰기'); if (z.ex) t.push('익시드 켜기');
   return (t.length ? t.slice(0, 3).join(', ') + '. ' : '') + `가장 느릴 때 ${Math.round(z.low)}km/h`;
 }
@@ -94,14 +111,14 @@ const marks = (R) => { R.forEach((r, i) => { const p = R[i - 1] || r; r.ib = r.i
 const turn = (q) => { let s = 0, a = 0; for (let i = 1; i < q.length; i++) { const d = wrap(q[i].yaw - q[i - 1].yaw); s += d; a += Math.abs(d); } return [Math.abs(s), a]; }, first = (q, f, a, b) => { const h = q.findIndex(f); return h < W(a - slack) || h > W(b + slack) ? -1 : h; }; let slack = 0; // (slack: 영상은 0.1초쯤 늦게 시작하므로 찍은 뒤에 볼 때는 조금 봐줌)
 const cross = (q, th) => { let n = 0, last = 0, at = 0; q.forEach((r, i) => { if (!r.dr || Math.abs(r.sl) < th) return; const g = Math.sign(r.sl); if (last && g !== last && i - at < W(0.5)) n++; last = g; at = i; }); return n; }; // 0.5초 안에 반대쪽으로 넘어가 누운 횟수
 const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼마나 잘 보여 주는지 (안 보이면 null)]
-  flip: [5, (q) => { const [n, a] = turn(q), k = cross(q, 0.3); return k < 1 || k > 3 || a < 1.8 ? null : a - n - Math.abs(k - 2) * 0.3; }],
+  flip: [5, (q) => { const [n, a] = turn(q), k = cross(q, 0.3); return k < 1 || k > 3 || a < 1.8 || sec(q, (r) => r.br) > 0.2 ? null : a - n - Math.abs(k - 2) * 0.3; }],
   stack: [5, (q) => { const t = sec(q, (r) => r.b && r.pad); return t < 0.5 ? null : t + sec(q, (r) => r.b && r.pad && r.ex) * 1.5 - Math.abs(q.findIndex((r) => r.pad) - 45) / 60; }],
   ex: [5, (q) => { const h = first(q, (r) => r.ex, 0.7, 1.4); return h < 0 ? null : (q[q.length - 30].v - q[h].v) / 30 + sec(q, (r) => r.ex && r.b); }],
   use: [6, (q) => { let n = 0; q.forEach((r, i) => { if (r.got && q.slice(i, i + 15).some((x) => x.use)) n++; }); return n ? n + sec(q, (r) => r.b && r.dr) / 3 : null; }],
   ib: [4, (q) => { const h = first(q, (r) => r.ib, 1.6, 2.6); return h < 0 ? null : turn(q.slice(0, h))[0] - sec(q.slice(0, h + 20), (r) => r.b || r.pad) * 4; }], // (다른 부스터가 안 켜진 자리)
-  drag: [5, (q) => { const h = first(q, (r) => r.free, 0.8, 2), t = longest(q, (r) => r.free); return h < 0 || t < 0.3 || cross(q, 0.3) ? null : t * 3 + turn(q)[0] / 3; }],
+  drag: [5, (q) => { let b = null; for (let i = Math.max(1, W(0.8 - slack)); i < W(2.2 + slack); i++) { if (!q[i].free || q[i - 1].free) continue; let e = i, h = i, m = 0; while (e < q.length && q[e].free) m = Math.max(m, Math.abs(q[e++].sl)); while (h && q[h - 1].held && q[h - 1].dr) h--; const v = (e - i) / FPS * m * 5; if (e - i >= W(0.4) - 1 && i - h >= W(0.25) && i - h <= W(0.75) && (b === null || v > b)) b = v; } return b; }], // 0.25초 넘게 눌러 누인 뒤 손을 다 떼고 0.4초 넘게, 많이 누운 채 미끄러지는 곳
   zig: [6, (q) => { const k = cross(q, 0.2), on = sec(q, (r) => (r.b || r.pad) && r.dr), no = sec(q, (r) => !(r.b || r.pad) && r.dr); return k < 3 || on < (on + no) * (0.8 - slack / 2) || sec(q, (r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) > 0.2 ? null : on - no * 2 - Math.abs(k - 6) * 0.2; }], // (따라 할 수 있는 빠르기인 곳으로. 길 방향은 이음매에서 한두 장면 튈 수 있어 0.2초까지는 봐줌)
-  brake: [5, (q) => { const [n] = turn(q), t = longest(q, (r) => r.br); return n < 1.2 || t < 0.3 || t > 0.9 ? null : Math.min(0.6, t) * 2 + n * 0.3 - Math.max(0, sec(q, (r) => r.br) - t) * 2; }],
+  brake: [5, (q) => { const [n] = turn(q), t = longest(q, (r) => r.br); return n < 1.2 || t < 0.3 || t > 0.9 || q.slice(-W(1 - slack)).some((r) => r.br) ? null : Math.min(0.6, t) * 2 + n * 0.3 - Math.max(0, sec(q, (r) => r.br) - t) * 2; }],
   cut: [7, (q) => (first(q, (r) => r.link, 1.2, 2.2) < 0 ? null : Math.min(4, sec(q, (r) => r.link)) + (q[q.length - 1].link ? 0 : 1))], // (들어갔다가 나오는 것까지 보이는 곳으로)
   hero: [9, (q) => sec(q, (r) => r.b) / 3 + turn(q)[1] / 3 + sec(q, (r) => r.ex) / 2 + cross(q, 0.3) / 4 + q.filter((r) => r.ib).length / 2],
 };
@@ -139,7 +156,7 @@ function skills() { // 기술마다 이득(초)과 난이도. 코스마다 가�
   for (const t of TECH) {
     if (!t.k) { const C = get('courses.json'), n = C.reduce((s, c) => s + c.slides, 0) / C.reduce((s, c) => s + c.best, 0) * 60, ok = n > 2 && fs.existsSync(at(`clips/${t.id}.mp4`)); console.log(`${ok ? '○' : '×'} ${t.name} 1분에 ${f1(n)}번`); if (ok) last.push({ id: t.id, name: t.name, zone: t.zone, gain: null, big: `봇이 1분에 ${Math.round(n)}번 써요`, meas: '깊은 드리프트마다 이어지는 기술이라 몇 초 빨라지는지는 따로 못 쟀어요.', steps: t.steps, why: t.why, hard: '쉬움', hardWhy: '드리프트를 조금 더 길게 눌렀다가 손만 떼면 돼요.' }); else rare.push(t); continue; }
     const a = of(0, t.k), h = of(2, t.k), ok = a.sec > 0.05 && a.sec > 2 * a.se; if (ok && !fs.existsSync(at(`clips/${t.id}.mp4`))) throw new Error(`${t.name}: 이득은 있는데 영상이 없음. jobs.json에 자리를 직접 적고 ONLY=${t.id}로 찍을 것`); console.log(`${ok ? '○' : '×'} ${t.name.padEnd(14)} 잘하는 봇 ${a.sec.toFixed(2)}±${a.se.toFixed(2)}초 | 손이 느린 봇 ${h.sec.toFixed(2)}±${h.se.toFixed(2)}초`); if (!ok) { no.push(t); continue; }
-    const p = press(t.id), some = h.sec > Math.max(0.05, h.se), k = some ? h.sec / a.sec : 0, hard = t.hard || (p >= 5 && k < 0.7 ? ['어려움', `버튼을 1초에 ${f1(p)}번쯤 바꿔 눌러요. 손이 빨라야 해요.`] : k >= 0.7 ? ['쉬움', '손이 조금 늦어도 이득이 대부분 남아요.'] : k >= 0.45 ? ['보통', '손이 늦으면 이득이 꽤 줄어요.'] : ['어려움', '누르는 때가 조금만 늦어도 이득이 많이 줄어요.']);
+    const p = press(t.id), some = h.sec > Math.max(0.05, h.se), k = some ? h.sec / a.sec : 0, hard = t.hard || (p >= 5 && k < 0.7 ? ['어려움', `버튼을 1초에 ${f1(p)}번쯤 바꿔 눌러요. 손이 빨라야 해요.`] : k >= 0.7 ? ['쉬움', '손이 조금 늦어도 이득이 대부분 남아요.'] : k >= 0.45 ? ['보통', '반응이 느린 봇은 이득이 꽤 줄었어요.'] : ['어려움', '반응이 느린 봇은 이득이 많이 줄었어요.']);
     out.push({ id: t.id, name: t.name, zone: t.zone, gain: +a.sec.toFixed(3), big: `${t.id === 'start' ? '한 판에' : '한 바퀴에'} ${sec(a.sec)}초 빨라져요`, meas: t.meas || (some ? `사람처럼 반응이 0.2초 늦은 봇으로 재면 ${sec(h.sec)}초 빨라요.` : '반응이 0.2초 늦은 봇에게는 이득이 거의 없었어요. 손에 익은 뒤에 써 보세요.'), steps: t.steps, why: t.why, hard: hard[0], hardWhy: hard[1] });
   }
   const lap = mean(ids.map((id) => avg(0, id, all))); return { how: `${ids.length}개 코스에서 그 기술만 빼고 달렸을 때 한 바퀴에 늦어진 시간의 평균이에요. 한 바퀴는 평균 ${f1(lap)}초예요. 출발 부스터는 판마다 한 번만 이득이에요.`, none: [no.length && `${no.map((t) => t.name).join(' · ')}도 재 봤지만, 빨라진 시간이 잴 때마다 달라지는 폭보다 작아서 뺐어요.`, ...rare.map((t) => `두 손을 다 떼고 미끄러지는 ${t.name}는 봇이 거의 안 써서 카드가 없어요. 봇은 드리프트를 놓은 뒤 반대쪽 방향키로 바로 풀어요. ${t.name}는 기술 연습장에서 연습할 수 있어요.`)].filter(Boolean).join(' '), tech: out.sort((a, b) => b.gain - a.gain).concat(last) };
@@ -147,7 +164,7 @@ function skills() { // 기술마다 이득(초)과 난이도. 코스마다 가�
 function write() {
   const D = skills(), C = get('courses.json'), pub = path.join(__dirname, '../../public/book'), sh = (a) => { const r = spawnSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', ...a], { stdio: 'inherit' }); if (r.status) throw new Error('ffmpeg가 멈춤'); };
   const keys = (n) => get(`clips/${n}.json`).map((k) => String.fromCharCode(48 + k.slice(0, 6).reduce((s, b, i) => s + (b ? 1 << i : 0), 0))).join(''), whole = (a) => a.map((q) => q.map(Math.round));
-  const names = { a: '종말 봇', b: Kart.BOT.LEVELS[BASE].name + ' 봇' }, note = `${names.a}과 ${names.b}이 기본 카트로 혼자 달린 한 바퀴 가운데 가장 빠른 기록이에요. 달리던 속도 그대로 시작하는 둘째 바퀴로 쟀고, 한 방향 코스는 출발부터 쟀어요. 번호 옆 시간은 그 구간에서 ${names.a}이 ${names.b}보다 빨랐던 시간이에요.`;
+  const note = `${names.a}과 ${names.b}이 기본 카트로 혼자 달린 한 바퀴 가운데 가장 빠른 기록이에요. 달리던 속도 그대로 시작하는 둘째 바퀴로 쟀고, 한 방향 코스는 출발부터 쟀어요. 번호 옆 시간은 그 구간에서 ${names.a}이 ${names.b}보다 빨랐던 시간이고, 요령은 ${names.a}이 여러 바퀴에서 자주 한 운전이에요.`;
   for (const f of fs.readdirSync(pub)) if (/\.(mp4|jpg)$/.test(f) && !D.tech.some((t) => f.startsWith(t.id + '.'))) fs.unlinkSync(path.join(pub, f)); // 이제 없는 기술의 영상
   for (const t of D.tech) { sh(['-i', at(`clips/${t.id}.mp4`), '-vf', 'scale=854:480:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(pub, t.id + '.mp4')]); sh(['-i', at(`clips/${t.id}.jpg`), '-vf', 'scale=640:-2:flags=lanczos', '-q:v', '6', path.join(pub, t.id + '.jpg')]); }
   fs.writeFileSync(path.join(pub, 'book.json'), JSON.stringify({ how: D.how, none: D.none, tech: D.tech.map((t) => Object.assign({}, t, { keys: keys(t.id) })), a: names.a, b: names.b, note, courses: C.map((c) => ({ id: c.id, best: +c.best.toFixed(2), base: +c.base.toFixed(2), p: whole(c.p), z: c.z.map((z) => ({ name: z.name, tip: z.tip, gain: z.gain, p: whole(z.p) })), link: c.link || undefined })) }));
