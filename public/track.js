@@ -2812,9 +2812,9 @@
   //  areas: [{ pts | at, link, y }] 달릴 수 있는 바닥. 둘레는 벽이고, 길 · 다른 광장과 겹치는 자리는 뚫려 있음. y(바닥 높이)를 빼면 그 안을 지나는 길의 높이
   //  islands: [{ pts | at, link, h }] 달릴 수 없는 섬. 둘레가 벽이고 h는 벽 높이 (빼면 1.1m = 보통 벽)
   function* polysOf(T, def) {
-    // 길을 좁힌 코스(road): 광장 · 섬의 꼭짓점도 길 가운데 쪽으로 옮김. 옛 길 안에 있던 점은 같은 배율로, 길 밖의 점은 벽이 들어온 만큼만
+    // 길을 좁힌 코스(road): 광장 · 섬의 꼭짓점도 길 가운데 쪽으로 옮김. 옛 길 안에 있던 점은 같은 배율로, 길 밖과 벽 옆 1m 안의 점은 벽이 들어온 만큼만(벽과의 거리가 그대로라 벽 두 장이 어긋나지 않음)
     const lo = {}, rk = def.road && def.road !== 1 ? def.road : 0, warp = (P) => (!rk ? P : P.map((p) => {
-      locate(T, p[0], p[1], null, 0, lo); const h = halfAt(T, lo), h0 = h > 6.01 ? h / rk : h, a = Math.abs(lo.d), a1 = a <= h0 ? a * h / h0 : a - (h0 - h); if (h0 === h) return p;
+      locate(T, p[0], p[1], null, 0, lo); const h = halfAt(T, lo), h0 = h > 6.01 ? h / rk : h, a = Math.abs(lo.d), a1 = a <= h0 - 1 ? a * (h - 1) / (h0 - 1) : a - (h0 - h); if (h0 === h) return p;
       const m = (a - a1) * (lo.d > 0 ? 1 : -1), i = lo.i; return [p[0] - T.nx[i] * m, p[1] - T.nz[i] * m];
     }));
     const place = (q) => warp(place0(q)), place0 = (q) => {
