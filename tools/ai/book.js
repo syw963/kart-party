@@ -100,7 +100,7 @@ function linkOf(id) { // → [가장 빠른 길, 지름길 한 줄]. 지름길�
 function nameOf(z) { if (!z.c) return `${Math.abs(z.turn) > 30 ? (z.turn > 0 ? '왼쪽' : '오른쪽') + '으로 크게 휘는 길' : '곧은 길'} ${Math.round(z.len / 10) * 10}m`; const d = z.c.deg; return (z.c.left ? '왼쪽 ' : '오른쪽 ') + (d > 225 ? '고리 길' : d > 150 ? 'U턴' : d > 110 ? '급한 굽이' : d > 65 ? 'ㄱ자 굽이' : '완만한 굽이'); }
 function tipOf(z) {
   const t = []; if (z.c && z.slide && z.on === null) t.push('드리프트로 돌기'); if (z.c && z.on !== null) t.push(z.on >= 3 ? `${Math.round(z.on)}m 앞에서 드리프트 시작` : z.on > -4 ? '굽이에 들어서면서 드리프트' : `굽이에 들어서고 ${Math.round(-z.on)}m 뒤에 드리프트`); if (z.flip) t.push('다음 굽이로 드리프트 뒤집기'); if (z.br > 0.3) t.push(`브레이크를 ${f1(z.br)}초쯤 같이 누르기`);
-  if (z.stack > 0.3) t.push('발판 위에서 부스터 겹치기'); else if (z.boost > 0.75) t.push('부스터를 켠 채로 통과'); if (z.c && z.opp > 0.25) t.push('드리프트를 놓고 반대쪽 방향키로 풀기'); if (z.ib) t.push(z.c ? '나오면서 순간 부스터' : '순간 부스터 쓰기'); if (z.ex) t.push('익시드 켜기');
+  if (z.stack > 0.3) t.push('발판 위에서 부스터 겹치기'); else if (z.boost > 0.75) t.push('부스터를 켠 채로 통과'); const opp = z.c && z.opp > 0.15; if (opp && z.ib) t.push('반대쪽 방향키로 끊고 순간 부스터'); else if (opp) t.push('드리프트를 놓고 반대쪽 방향키로 풀기'); else if (z.ib) t.push(z.c ? '나오면서 순간 부스터' : '순간 부스터 쓰기'); if (z.ex) t.push('익시드 켜기'); if (!t.length && z.boost > 0.35) t.push('부스터를 켜고 달리기');
   return (t.length ? t.slice(0, 3).join(', ') + '. ' : '') + `가장 느릴 때 ${Math.round(z.low)}km/h`;
 }
 // ---------- 기술이 잘 보이는 자리 ----------
