@@ -112,7 +112,7 @@ class Race {
       if ((q.save === 1 ? q.no && p && this.spot && pmod(T.links[this.spot.k].sA - q.s1 + 60, T.len) < q.far + 60 : q.on) && canBoost(q) && !(q.c.ibT > 0)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) { act[k0 + k] = v - NACT; q.mod = 1; } } }
     // use: 1 배움, 2 학습장이 고친 행동, 4 · 8 부스터 · 익시드를 누르면 정말 나감
     for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : (q.mod ? 3 : 1) + (q.A.lag || canBoost(q) ? 4 : 0) + (q.A.lag || (!q.c.air && q.c.ex - q.c.exU >= P.EX_MIN) ? 8 : 0); q.mod = 0; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]); if (!q.A.lag && (q.A.ovr || q.c.spinT > HOLD * H)) use[k0 + k] = 0; // (낀 차를 대신 빼 주는 동안 · 바나나를 밟고 도는 동안은 누른 것이 아무 일도 안 하니 안 배움)
-      if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; if (c.hang > 1 && !(c.fallT > 0)) q.r -= REW.tip; }
+      if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; if (q.c.hang > 1 && !(q.c.fallT > 0)) q.r -= REW.tip; }
     for (let s = 0; s < HOLD; s++) {
       T.now = this.t0 + this.t * 1000;
       if (s % 4 === 0) for (const q of cars) Kart.wake(q.c, this.spot && this.spot.ent ? [] : list, 4 * H); // (입구 앞 연습에서는 슬립스트림도 없음: 한데 모여 출발해서 모두 너무 빨라짐)
