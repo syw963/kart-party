@@ -30,11 +30,11 @@ function go(T, C, i, sg, e, v, out, sec, back) {
   r.v = Math.hypot(c.vx, c.vz); r.key = c.x + c.z * 7 + c.yaw * 31 + c.tip * 131; return r;
 }
 // 달리다가 바깥으로 out(m/s)만큼 나감: 떨어지는 순간 기운 각, 무게중심이 나간 뒤 떨어질 때까지 걸린 시간, 같은 차를 초당 60번 자리만 받아 그리는 화면에서 그때 기운 각
-function lean(T, C, i, sg, out) {
+function lean(T, C, i, sg, out, k) {
   const v = 28, w = sg * ((sg > 0 ? C.hl : C.hr)[i] + Track.RIM - 1.2), yaw = Math.atan2(C.tx[i], C.tz[i]) + sg * Math.asin(out / v), c = Kart.create(C.xs[i] + C.nx[i] * w, C.zs[i] + C.nz[i] * w, yaw), inp = Kart.newInput(), o = {}, q = { hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, fly: false };
-  c.snap = 0; c.y = c.ly = C.ys[i]; Track.locate(T, C.xs[i], C.zs[i], null, 0, o, c.ly); c.hi = o.i; c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; let at = -1;
+  c.snap = 0; c.y = c.ly = C.ys[i]; Track.locate(T, C.xs[i], C.zs[i], null, 0, o, c.ly); c.hi = o.i; c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; let at = -1, lost = false; // lost: 넘어가는 동안 타임어택의 '마지막으로 달린 길'이 다른 길로 바뀜
   for (let n = 0; n < 240; n++) {
-    inp.go = true; Kart.step(c, inp, T); if (c.hang > 1 && at < 0) at = n; if (c.fallT > 0) return { tip: c.tip, see: q.tip, t: (n - at) * H };
+    inp.go = true; Kart.step(c, inp, T); if (c.hang > 1 && at < 0) at = n; if (c.hang > 1 && !(c.fallT > 0)) { const m = { k, s: i * C.ds, d: 0, hi: c.hi }; Kart.markRoad(c, T, m); if (m.k !== k) lost = true; } if (c.fallT > 0) return { tip: c.tip, see: q.tip, t: (n - at) * H, lost };
     if (n % 2) Kart.edgeLook(q, T, c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), c.hi, c.y, !!c.air, 2 * H);
   }
   return null;
@@ -119,7 +119,7 @@ for (const id of ids) {
     const b = go(T, C, i, sg, 0.15, V, 0, 1.1, 0.25); want('back', b.fell < 0 && b.hang === 2 && b.end < 2, b);
     const c = go(T, C, i, sg, 0.2, V, 0, 1.2); want('stay', c.fell > 0.2, c); tFall += Math.max(0, c.fell);
     const d = go(T, C, i, sg, -1, V, 14, 1.2); want('off', d.fell > 0 && d.fell < 0.8, d); tOff += Math.max(0, d.fell);
-    for (const u of [3, 6, 10]) { const f = lean(T, C, i, sg, u); if (!f || f.t > 0.7) continue; /* (길 끝을 타고 가다 다른 데서 떨어짐) */ if (f.tip < 0.7 || f.see < 0.5 || f.t < 0.25) no.push(['기울지 않고 떨어짐', at + ' ' + u + 'm/s', f]); lt = Math.min(lt, f.tip); ls = Math.min(ls, f.see); lm = Math.min(lm, f.t); }
+    for (const u of [3, 6, 10, 18, 25]) { const f = lean(T, C, i, sg, u, T.links.indexOf(C)); if (!f || f.t > 0.7) continue; /* (길 끝을 타고 가다 다른 데서 떨어짐) */ if (f.lost) no.push(['다른 길로 적힘', at + ' ' + u + 'm/s', f]); if (f.tip < (u > 15 ? 0.6 : 0.7) || f.see < 0.5 || f.t < (u > 15 ? 0.2 : 0.25)) no.push(['기울지 않고 떨어짐', at + ' ' + u + 'm/s', f]); lt = Math.min(lt, f.tip); ls = Math.min(ls, f.see); lm = Math.min(lm, f.t); }
     const e = go(T, C, i, sg, 0.15, V, 0, 1.1, 0.25); if (e.key !== b.key) no.push(['같은 버튼인데 다름', at, e]);
   }
   const n = S.length; if (!n) { console.log(id.padEnd(11), '곧은 가장자리가 없어 건너뜀 (굽은 가장자리 · 끊긴 길뿐)'); continue; }

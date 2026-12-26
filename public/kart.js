@@ -162,10 +162,11 @@
     TRIP: 20,            // 바깥 바퀴가 다 빠지면 밑바닥이 길 끝에 걸려서, 바깥으로 나가던 빠르기가 줄며 그 힘으로 차가 넘어감: 줄어드는 빠르기 (1/초).
                          //  (이것이 없으면 빠르게 나간 차는 0.1초 만에 바퀴가 다 빠져서, 기울 새 없이 똑바로 선 채 떨어짐)
     TRIP_U: 0.8,         // 이보다 느리게 나가면 안 걸림 (m/s)
-    TRIP_MAX: 22,        // 이보다 빠르게 나가면 걸리지 않고 그대로 날아감 (m/s. 끊긴 길을 빠르게 건너는 차는 그대로). 14부터 차츰 덜 걸림
+    TRIP_MAX: 22,        // 끊긴 길의 앞 끝에서는 이보다 빠르면 걸리지 않고 그대로 날아감 (m/s. 달려서 건너는 차). 14부터 차츰 덜 걸림. 길 옆은 언제나 걸림
     TRIP_ROLL: 0.13,     // 줄어든 빠르기 가운데 차를 넘어뜨리는 데 쓰이는 몫
     TIP_W: 5,            // 걸려서 넘어가는 빠르기의 한계 (라디안/초)
-    TIP_OFF: 1.5,        // 바퀴가 다 빠져 날아갈 때 적어도 이 빠르기로는 바깥으로 넘어감 (라디안/초): 앞으로 곧장 뛰쳐나가도 코부터 기울며 떨어짐
+    TIP_OFF: 3.5,        // 바퀴가 다 빠져 날아갈 때 적어도 이 빠르기로는 바깥으로 넘어감 (라디안/초): 모서리에서 한꺼번에 뛰쳐나가도 기울며 떨어짐
+    TIP_DIVE: 1.5,       // 끊긴 길의 앞 끝에서는 이만큼 (코부터 조금 숙임. 건너편에 닿을 수도 있어서 작게)
     TIP_DROP: 24,        // 바깥 바퀴가 길 끝에서 빠질 때 내려앉는 빠르기 (1/초)
     TIP_GRIP: 0.75,      // 무게중심이 나가 있는 동안의 접지력 · 엔진 힘 배율 (안쪽 바퀴만 닿아 있음)
     TIP_SCRAPE: 3,       // 밑바닥이 길 끝에 긁히며 잃는 속도 (m/s²). 바퀴만 나갔을 때는 절반까지
@@ -295,7 +296,8 @@
     if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0) return;
     if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { if (!(T.belt && T.belt[c.hi]) && !(T.rail && T.rail[c.hi])) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; } return; }
     const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { if (!T.links[k].dead) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; } return; }
-    if (Track.roomAt(T, c.x, c.z, c.ly) > -0.5 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당 (그 끝에 걸쳐 있어도): 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
+    const room = Track.roomAt(T, c.x, c.z, c.ly); if (room <= 0 && T.links.length && Track.linkAt(T, c.x, c.z, cb, 0.3, c.ly) >= 0) return; // (지름길 끝을 막 넘어 기우는 중: 달리던 지름길 그대로)
+    if (room > -0.5 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당 (그 끝에 걸쳐 있어도): 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
       const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (m.s < 0 || (a < 30 && a > -60)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
     }
   }
@@ -426,17 +428,21 @@
   const offLevel = (y) => eOff !== null && Math.abs(y - eOff) > 2 * P.EDGE_LIP; // eOff: 가장자리에서 굴러 나가 날고 있으면 그때 길 끝의 높이. 그보다 뚜렷이 높거나 낮은 다른 길은 없는 셈 침 (높은 길 옆면에 박거나 아래 길로 뛰어내려 질러가지 않게: 그대로 떨어짐)
   function edgeSee(C, o, k) {
     if (eOff !== null && offLevel(Track.yAt(C, o.s))) return;
-    const gp = Track.inGap(C, o.i, o.s), sg = o.d > 0 ? 1 : -1, rim = Track.rimAt(C, o), open = rim > 0, ov = Math.abs(o.d) - Track.halfAt(C, o) - rim; // (벽 없는 쪽의 끝 = 눈에 보이는 연석의 바깥 끝)
-    if (ov <= 0 && !gp) { if (-ov > eIn) { eIn = -ov; inX = o.nx * sg; inZ = o.nz * sg; inOpen = open; } return; } // (끊긴 길 위는 길 밖)
+    const gp = Track.inGap(C, o.i, o.s), sg = o.d > 0 ? 1 : -1, rim = Track.rimAt(C, o), open = rim > 0; let ov = Math.abs(o.d) - Track.halfAt(C, o) - rim, ex = o.nx * sg, ez = o.nz * sg; // (벽 없는 쪽의 끝 = 눈에 보이는 연석의 바깥 끝)
+    if (open && !gp && ov > -WHEEL) { // 폭이 변하는 자리: 길 끝이 비스듬함 → 그 선까지의 거리와, 그 선에 곧은 방향 (가운데 선의 옆 방향으로 치면 비스듬히 나가는 차가 천천히 나가는 것으로 보임)
+      const A = sg > 0 ? C.hl : C.hr, j = o.i + 1 < C.N ? o.i + 1 : (C.open ? o.i : 0), m = (A[j] - A[o.i]) / C.ds;
+      if (Math.abs(m) > 0.1) { const q = 1 / Math.sqrt(1 + m * m); ov *= q; ex = (o.nx * sg + o.nz * m) * q; ez = (o.nz * sg - o.nx * m) * q; }
+    }
+    if (ov <= 0 && !gp) { if (-ov > eIn) { eIn = -ov; inX = ex; inZ = ez; inOpen = open; } return; } // (끊긴 길 위는 길 밖)
     const key = gp && ov <= 0 ? Math.min(ov, -1) : ov; if (key >= eKey) return; // (끊긴 자리의 옆 멀리는 그냥 길 밖: 그 거리로 견줌)
-    eKey = key; ed.open = gp || open; fo.k = k; fo.s = o.s; fo.y = Track.yAt(C, o.s); ed.e = ov; ed.nx = o.nx * sg; ed.nz = o.nz * sg;
+    eKey = key; ed.open = gp || open; ed.gap = gp; fo.k = k; fo.s = o.s; fo.y = Track.yAt(C, o.s); ed.e = ov; ed.nx = ex; ed.nz = ez;
     if (gp) { // 끊긴 곳: 가까운 쪽 길 끝까지 (길의 진행 방향 = (-nz, nx))
       let a = 1e9, dir = 1; for (const g of C.gaps) for (let w = C.open ? 0 : -1; w <= (C.open ? 0 : 1); w++) { const u = o.s + w * C.len, p = u - g.a, q = g.b - u; if (p < -1 || q < -1) continue; if (p <= q) { a = Math.max(p, 0); dir = 1; } else { a = Math.max(q, 0); dir = -1; } }
       const side = Math.max(0, ov), e = Math.hypot(a, side); ed.e = e;
       if (e > 1e-6) { ed.nx = (-o.nz * dir * a + o.nx * sg * side) / e; ed.nz = (o.nx * dir * a + o.nz * sg * side) / e; } else { ed.nx = -o.nz * dir; ed.nz = o.nx * dir; }
     }
   }
-  const edgeIn = () => { ed.e = -eIn; ed.nx = inX; ed.nz = inZ; ed.open = inOpen; return false; };
+  const edgeIn = () => { ed.gap = false; ed.e = -eIn; ed.nx = inX; ed.nz = inZ; ed.open = inOpen; return false; };
   function edgeAt(T, x, z, hint, ly, far) {
     const lay = T.layered; eKey = 1e9; eIn = -1; ed.e = 1e9; ed.open = false;
     Track.locate(T, x, z, hint, 12, lc);
@@ -472,18 +478,19 @@
     if (fly ? q.off : hang === 3) { if (q.tip) { q.tipX += q.tvX * h; q.tipZ += q.tvZ * h; } } // 굴러 나가 떠 있음: 돌던 대로 계속 돎
     else if (hang === 2 && !fly) {
       const t = q.tipX * nx + q.tipZ * nz, v = q.tvX * nx + q.tvZ * nz, H = P.TIP_H, k = Math.exp(-P.TIP_BACK * h); // t: 바깥으로 기운 각. 길 끝을 따라가는 쪽으로 기운 것(k)은 바로 섬
-      if (u > P.TRIP_U) q.trip = (u - P.TRIP_U) * (1 - Math.exp(-P.TRIP * clamp((P.TRIP_MAX - u) / 8, 0, 1) * h));
+      if (u > P.TRIP_U) q.trip = (u - P.TRIP_U) * (1 - Math.exp(-P.TRIP * (ed.gap ? clamp((P.TRIP_MAX - u) / 8, 0, 1) : 1) * h));
       const w = Math.min(Math.max(v, P.TIP_W), v + q.trip * P.TRIP_ROLL * H / (P.TIP_I + H * H + e * e)) + P.TIP_G * (T.grav || 1) * (e * Math.cos(t) + H * Math.sin(t)) / (P.TIP_I + H * H + e * e) * h, n = t + w * h;
       q.tipX = nx * n + (q.tipX - nx * t) * k; q.tipZ = nz * n + (q.tipZ - nz * t) * k; q.tvX = nx * w + (q.tvX - nx * v) * k; q.tvZ = nz * w + (q.tvZ - nz * v) * k;
     } else if (q.tip || sag) { // 무게중심이 길 위: 걸친 만큼만 기운 자리로 돌아감. 점프해서 뜬 동안은 바로 섬 (기운 채 점프대를 떠나도 뒤집혀 내려앉지 않게)
-      if (fly) sag = 0; const B = sag > q.tip ? P.TIP_DROP : P.TIP_BACK; q.tvX += (B * B * (nx * sag - q.tipX) - 2 * B * q.tvX) * h; q.tvZ += (B * B * (nz * sag - q.tipZ) - 2 * B * q.tvZ) * h; q.tipX += q.tvX * h; q.tipZ += q.tvZ * h;
+      if (fly) sag = 0; const B = sag > q.tip ? P.TIP_DROP : P.TIP_BACK; const k = Math.exp(-B * h), X = nx * sag, Z = nz * sag, a = q.tipX - X, b = q.tipZ - Z, ca = (q.tvX + B * a) * h, cb = (q.tvZ + B * b) * h; // (용수철을 식 그대로 풂: 화면이 느린 폰에서 한 칸이 길어도 안 떨림)
+      q.tipX = X + (a + ca) * k; q.tipZ = Z + (b + cb) * k; q.tvX = (q.tvX - B * ca) * k; q.tvZ = (q.tvZ - B * cb) * k;
       if (!sag && Math.abs(q.tipX) + Math.abs(q.tipZ) + Math.abs(q.tvX) + Math.abs(q.tvZ) < 0.004) q.tipX = q.tipZ = q.tvX = q.tvZ = 0;
     }
     q.tip = Math.hypot(q.tipX, q.tipZ); eOff = null;
     return hang;
   }
-  // 바퀴가 다 빠져 날아가기 시작함: 넘어가던 빠르기가 TIP_OFF보다 느리면 그만큼으로
-  function tipOff(q) { const w = P.TIP_OFF - (q.tvX * q.edX + q.tvZ * q.edZ); if (w > 0) { q.tvX += q.edX * w; q.tvZ += q.edZ * w; } }
+  // 바퀴가 다 빠져 날아가기 시작함: 넘어가던 빠르기가 TIP_OFF(끊긴 길은 TIP_DIVE)보다 느리면 그만큼으로
+  function tipOff(q) { const w = (ed.gap ? P.TIP_DIVE : P.TIP_OFF) - (q.tvX * q.edX + q.tvZ * q.edZ); if (w > 0) { q.tvX += q.edX * w; q.tvZ += q.edZ * w; } }
   // 자리만 받는 차(다른 폰의 차 · 봇 · 중계 · 이은 영상)의 기운 모습. 내 차의 보호 시간(guard)은 안 보고, 떨어졌다는 소식이 늦어도 떨어지기 직전 각(TIP_MAX)에서 멈춤
   function edgeLook(q, T, x, z, sy, cy, hint, ly, fly, h) {
     const g = guard, e0 = q.edge; guard = false; if (!fly) q.off = 0; edgeStep(q, T, x, z, sy, cy, hint, ly, fly, h, q.u || 0); guard = g;
