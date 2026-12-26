@@ -6,16 +6,16 @@
 'use strict';
 const os = require('os'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), P = Kart.P;
-if (process.env.NET || process.env.LINKS) { const net = require(process.env.NET ? path.resolve(process.env.NET) : '../../public/botnet.js'); if (process.env.LINKS) net.cut = JSON.parse(require('fs').readFileSync(process.env.LINKS, 'utf8')); Brain.setNet(net); }
+if (process.env.NET || process.env.LINKS) { const net = require(process.env.NET ? path.resolve(process.env.NET) : '../../public/botnet.js'); if (process.env.LINKS) { net.cut = JSON.parse(require('fs').readFileSync(process.env.LINKS, 'utf8')); net.cutLevel = null; } Brain.setNet(net); }
 for (const q of (process.env.SET || '').split(';')) { const m = /^\s*(P|STEP)\.(\w+)\s*=\s*(-?[\d.]+)\s*$/.exec(q); if (m) (m[1] === 'P' ? P : Kart.STEP)[m[2]] = Number(m[3]); else if (q.trim()) throw new Error('SET을 못 읽음: ' + q); }
 if (process.env.BARS) JSON.parse(process.env.BARS).forEach((b, k) => { Kart.TYPES[k].bars = b; });
 Kart.TYPES.forEach(Kart.applyBars); if (process.env.TYPES) JSON.parse(process.env.TYPES).forEach((o, k) => Object.assign(Kart.TYPES[k], o));
 const RUNS = Number(process.env.RUNS) || 4, LAPS = Number(process.env.LAPS) || 0, NT = Kart.TYPES.length;
-const TOP = { temp: 0.3 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, HAND = { temp: 0.3, lag: 3, hold: 2, sloppy: 0.5 }, LVS = [TOP, MID, HAND], D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
+const TOP = { temp: 0.3, level: 7 }, MID = { temp: 0.3, lag: 2, hold: 1, sloppy: 0.5, noDrag: 1, noIb: 1, noSnake: 1, rest: 2, save: 2 }, HAND = { temp: 0.3, lag: 3, hold: 2, sloppy: 0.5 }, LVS = [TOP, MID, HAND], D = (o) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: 'best', start: 2 }, o) });
 // 못 쓰게 하는 것: toBend = 다음 굽이로 미리 거는 드리프트는 됨(곧은 길에서 좌우로 흔드는 것만 막음), ban = 그 버튼을 아예 안 누름, set = 그 효과만 0으로
 const SKILLS = [
   ['다 씀', {}], ['직선 드리프트', { noSnake: 1, toBend: 1 }], ['끌기', { noDrag: 1 }], ['순간 부스터', { noIb: 1 }], ['익시드', { ban: 'exceed' }], ['브레이크', { ban: 'brake' }], ['부스터', { ban: 'boost' }], ['드리프트 뒤집기', { ban: 'flip' }],
-  ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 더 묵힘)', { add: { save: 3 } }], ['빠른 반응(0.13초 더 늦음)', { add: { lag: 2 } }],
+  ['지름길', { mask: 'none' }], ['출발 부스터', { start: 0 }], ['부스터 바로 쓰기(3초 더 묵힘)', { add: { save: 3 } }], ['부스터 1초 늦게', { add: { save: 1 } }], ['빠른 반응(0.13초 더 늦음)', { add: { lag: 2 } }],
   ['겹치기(효과만)', { set: { VSTACK: P.VBOOST } }],
 ];
 function job(m) {
