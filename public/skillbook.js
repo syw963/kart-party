@@ -22,6 +22,7 @@
   #book .bkkeys { background: #282b38; border-radius: 0 0 12px 12px; padding: 9px 12px; } #book .bkkeys svg { width: 100%; display: block; } #book .bkkeys text { font: 12px sans-serif; fill: #c9cde0; }
   #book .bkctl { display: flex; gap: 8px; margin-top: 8px; } #book .bkctl button { height: 38px; padding: 0 16px; border-radius: 999px; background: #3a3e4e; font-size: 14px; font-weight: 800; } #book .bkctl button[aria-pressed=true] { background: #f4f5fa; color: #14151c; }
   #book .bkgain { font-size: 19px; font-weight: 900; color: #ff8fbc; margin: 0 0 2px; } #book ol { margin: 12px 0; padding-left: 1.35em; font-size: 15px; line-height: 1.5; } #book ol li { margin: 5px 0; } #book .bkhard { margin-top: 10px; font-size: 14px; } #book .bkhard b { margin-right: 6px; }
+  #book .bktips { margin: 10px 0 0; font-size: 15px; line-height: 1.55; } #book .bktips dt { font-weight: 800; margin-top: 12px; } #book .bktips dd { margin: 2px 0 0; color: #d3d6e2; max-width: 46em; word-break: keep-all; }
   #book footer { flex: none; display: flex; gap: 8px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: #1d1f29; } #book footer[hidden] { display: none; }
   #book footer button { height: 48px; border-radius: 14px; background: #282b38; font-size: 15px; font-weight: 800; padding: 0 16px; white-space: nowrap; } #book footer .go { flex: 1; min-width: 0; background: #ff3d8b; font-size: 17px; font-weight: 900; }
   #book select { font: inherit; font-size: 16px; font-weight: 800; color: inherit; background: #282b38; border: 0; border-radius: 12px; height: 46px; padding: 0 12px; width: 100%; max-width: 340px; }
@@ -35,8 +36,8 @@
   @media (max-height: 440px) and (max-width: 620px) { #book .bkone { grid-template-columns: minmax(0, 1fr); } }`;
   const E = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), V = () => window.__kpV || '', sec = (x, n = 1) => x.toFixed(n) + '초';
   const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // 버튼 줄: 영상 1초에 30칸. 한 칸은 글자 하나 (48 + 왼 1 · 오 2 · 드리프트 4 · 브레이크 8 · 부스터 16 · 익시드 32)
-  const ROWS = [['방향', (k) => k & 3, ['', '#dfe3ee', '#9fa7bd', '#dfe3ee']], ['드리프트', (k) => k & 4, '#ffc21a'], ['부스터', (k) => k & 16, '#27b9f2'], ['익시드', (k) => k & 32, '#f05bd6'], ['브레이크', (k) => k & 8, '#ff6b4a']];
+  // 버튼 줄: 영상 1초에 30칸. 한 칸은 글자 하나 (48 + 왼 1 · 오 2 · 드리프트 4 · 브레이크 8 · 부스터 16 · 익시드 32 · 불꽃 256)
+  const ROWS = [['방향', (k) => k & 3, ['', '#dfe3ee', '#9fa7bd', '#dfe3ee']], ['드리프트', (k) => k & 4, '#ffc21a'], ['부스터', (k) => k & 16, '#27b9f2'], ['불꽃', (k) => k & 256, '#8fe3ff'], ['익시드', (k) => k & 32, '#f05bd6'], ['브레이크', (k) => k & 8, '#ff6b4a']];
   function strip(svg, video, keys) {
     const K = Array.from(keys, (c) => c.charCodeAt(0) - 48), n = K.length, rows = ROWS.filter((r, i) => i < 3 || K.some(r[1])), h = rows.length * 20 + 2, x0 = 58; let head = null, w = 0;
     svg.style.height = h + 'px';
@@ -83,9 +84,10 @@
       if (tab === 'courses') return courses(box, foot);
       if (one) return detail(one, box, foot);
       const own = new Set(D.tech.map((t) => t.zone)), rest = zones().filter((z) => !own.has(z.key));
-      box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
+      box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.${D.tech.some((t) => t.demo) ? ' 봇이 이득을 거의 못 본 기술은 뒤에 연습장 시범으로 넣었어요.' : ''}</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
         (rest.length ? `<h3>기본기 연습</h3><p class="soft">영상은 없지만 연습장에서 시범을 볼 수 있어요. 누르면 바로 그 구역으로 가요.</p><div class="bkbase" style="margin-top:10px">${rest.map((z) => `<button data-b="drill" data-v="${z.key}"><b>${E(z.name)}</b><small>${E(won(z.key) || z.goal || '마음껏 달리기')}</small></button>`).join('')}</div>` : '') +
-        `<p class="soft" style="margin-top:20px">${E(D.how)}</p><p class="soft" style="margin-top:8px">${E(D.none)}</p>`;
+        (D.tips && D.tips.length ? `<h3>드리프트 요령</h3><p class="soft">기본 카트로 200km/h에서 버튼을 넣어 재 본 요령이에요. 영상은 없어요.</p><dl class="bktips">${D.tips.map((t) => `<dt>${E(t[0])}</dt><dd>${E(t[1])}</dd>`).join('')}</dl>` : '') +
+        `<p class="soft" style="margin-top:20px">${E(D.how)}</p>${D.none ? `<p class="soft" style="margin-top:8px">${E(D.none)}</p>` : ''}`;
     }
     function detail(t, box, foot) {
       const z = zones().find((q) => q.key === t.zone);
@@ -102,9 +104,10 @@
     function courses(box, foot) {
       const c = D.courses.find((q) => q.id === course) || D.courses.find((q) => q.id === host.track()) || D.courses[0]; course = c.id;
       const xs = c.p.map((q) => q[0]), zs = c.p.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), W = 400, H = 250, k = Math.min((W - 48) / (x1 - x0), (H - 48) / (z1 - z0)), X = (x) => (W / 2 + (x - (x0 + x1) / 2) * k).toFixed(1), Y = (z) => (H / 2 - (z - (z0 + z1) / 2) * k).toFixed(1), L = (a) => a.map((q) => X(q[0]) + ',' + Y(q[1])).join(' ');
-      const spot = (a) => { const m = a.length >> 1, far = (q) => Math.hypot(X(q[0]) - X(c.p[0][0]), Y(q[1]) - Y(c.p[0][1])) > 18; for (let i = 0; i <= m; i++) for (const j of [m + i, m - i]) if (a[j] && far(a[j])) return a[j]; return a[m]; }; // 번호는 구간 가운데에. 출발선의 흰 점을 덮으면 옆으로 비킴
+      const px = (q) => [+X(q[0]), +Y(q[1])], put = [], free = (x, y) => Math.hypot(x - px(c.p[0])[0], y - px(c.p[0])[1]) > 18 && put.every((p) => Math.hypot(x - p[0], y - p[1]) > 23) && x > 12 && y > 12 && x < W - 12 && y < H - 12;
+      const spot = (a) => { const m = a.length >> 1, L = []; for (let i = 0; i <= m; i++) for (const j of [m + i, m - i]) if (a[j]) L.push(px(a[j])); for (let k = 0; k < 12; k++) L.push([L[0][0] + 24 * Math.cos(k * 0.524), L[0][1] + 24 * Math.sin(k * 0.524)]); const r = L.find((q) => free(...q)) || L[0]; put.push(r); return r; }; // 번호는 구간 가운데에. 출발선의 흰 점이나 먼저 놓은 번호를 덮으면 길을 따라, 그래도 덮으면 길 옆으로 비킴
       const line = (a, color) => `<polyline points="${L(a)}" fill="none" stroke="${color}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`;
-      box.innerHTML = `<select id="bkcourse" aria-label="코스 고르기">${D.courses.map((q) => `<option value="${q.id}"${q === c ? ' selected' : ''}>${E(host.name(q.id))}</option>`).join('')}</select><div class="bkone" style="margin-top:12px"><svg class="bkmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(host.name(c.id))} 지도">${line(c.p, '#4a5060')}${c.z.map((z) => line(z.p, '#ff3d8b')).join('')}<circle cx="${X(c.p[0][0])}" cy="${Y(c.p[0][1])}" r="5" fill="#fff"/>${c.z.map((z, i) => { const q = spot(z.p); return `<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="11" fill="#ff3d8b" stroke="#1d1f29" stroke-width="2"/><text x="${X(q[0])}" y="${+Y(q[1]) + 4.5}">${i + 1}</text>`; }).join('')}</svg>
+      box.innerHTML = `<select id="bkcourse" aria-label="코스 고르기">${D.courses.map((q) => `<option value="${q.id}"${q === c ? ' selected' : ''}>${E(host.name(q.id))}</option>`).join('')}</select><div class="bkone" style="margin-top:12px"><svg class="bkmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(host.name(c.id))} 지도">${line(c.p, '#4a5060')}${c.z.map((z) => line(z.p, '#ff3d8b')).join('')}<circle cx="${X(c.p[0][0])}" cy="${Y(c.p[0][1])}" r="5" fill="#fff"/>${c.z.map((z, i) => { const [x, y] = spot(z.p); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="#ff3d8b" stroke="#1d1f29" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 4.5).toFixed(1)}">${i + 1}</text>`; }).join('')}</svg>
         <div><p class="bktime"><span>${E(D.a)} <b>${sec(c.best)}</b></span><span>${E(D.b)} <b>${sec(c.base)}</b></span></p>${c.link ? `<p class="bknote">${E(c.link)}</p>` : ''}${c.z.map((z, i) => `<div class="bkspot"><i>${i + 1}</i><span>${E(z.name)}<small>${E(z.tip)}</small></span><b>−${sec(z.gain)}</b></div>`).join('')}</div></div>
         <p class="soft" style="margin-top:14px">번호는 봇이 시간을 많이 버는 자리예요. 흰 점은 출발선이에요. ${E(D.note)}</p>`;
       foot.hidden = false; foot.innerHTML = `<button data-b="pick" data-v="${c.id}">이 코스 고르기</button><button class="go" data-b="line" data-v="${c.id}">봇의 길을 보며 달리기</button>`;
