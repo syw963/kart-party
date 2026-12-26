@@ -2,7 +2,7 @@
 //   node tools/cast-check.js [코스 ...]        (없으면 모든 코스)
 //   ITEM=1 아이템전   LEVEL=3 봇 실력   LAPS=1   MEN=3 (봇 가운데 이만큼을 사람인 척)   NET=0 (사람인 척하는 차의 소식을 폰처럼 초당 20번 · 늦게 받는 흉내를 끔)
 //   REC=폴더 (받아 적은 경기를 두는 곳. 있으면 다시 달리지 않음)   PICS=폴더 (장면마다 사진 한 장씩)   VERBOSE=1 (장면 목록)
-// 표: 가림 = 카메라와 보는 차 사이가 막힌 화면의 비율, 벗어남 = 보는 차가 화면 밖(다시 보기에서는 결과에 덮인 쪽도), 묻힘 = 카메라가 벽 · 집에 붙음, 부딪힘 = 카메라 2m 안으로 차가 지나감,
+// 표: 가림 = 카메라와 보는 차 사이가 막힌 화면의 비율, 벗어남 = 보는 차가 화면 밖(다시 보기에서는 결과에 덮인 쪽도), 묻힘 = 카메라가 벽 · 집에 붙음, 부딪힘 = 카메라 바로 앞(차 크기에 맞춘 0.9m)으로 차가 지나감,
 //     떨림 = 차가 한 화면 사이에 앞뒤로 튀는 정도(cm, 95%), 돌기 = 카메라가 도는 빠르기(도/초, 95%)
 'use strict';
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), http = require('http'), WebSocket = require('ws'), { chromium } = require('playwright'), { initScript, MIME, ROOT } = require('./browser.js'), Track = require('../public/track.js');
@@ -82,7 +82,7 @@ function report(r) {
   const nm = Object.fromEntries(r.extra.names), part = (list) => {
     const seg = []; for (const q of list) { if (!seg.length || seg[seg.length - 1].key !== q.key) seg.push({ key: q.key, type: q.type, a: q.a, b: q.b, clip: q.clip, cap: '', rows: [] }); const s = seg[seg.length - 1]; s.rows.push(q); s.cap = q.cap; }
     const turn = []; for (const s of seg) for (let i = 1; i < s.rows.length; i++) { const a = s.rows[i - 1], b = s.rows[i]; const w = Math.acos(Math.max(-1, Math.min(1, a.fx * b.fx + a.fy * b.fy + a.fz * b.fz))) * 57.3 * FPS; turn.push(w); if (w > (s.top || 0)) { s.top = w; s.topAt = b.t; } }
-    const mean = (k) => 100 * list.reduce((s, q) => s + q[k], 0) / Math.max(1, list.length); return { seg, block: mean('block'), off: mean('off'), bury: mean('bury'), hit: list.filter((q) => q.near < 2).length, turn: pct(turn, 0.95), turnMax: Math.max(0, ...turn) };
+    const mean = (k) => 100 * list.reduce((s, q) => s + q[k], 0) / Math.max(1, list.length); return { seg, block: mean('block'), off: mean('off'), bury: mean('bury'), hit: list.filter((q) => q.near < 2 * require('../public/kart.js').P.SIZE).length, turn: pct(turn, 0.95), turnMax: Math.max(0, ...turn) };
   };
   const liveRows = r.rows.filter((q) => !q.res), live = part(liveRows), rep = part(r.rows.filter((q) => q.res && q.clip >= 0)), jit = []; // 떨림: 앞 두 화면의 자리와 속도로 어림한 자리에서 벗어난 만큼
   for (let i = 2; i < liveRows.length; i++) { const A = liveRows[i - 2], B = liveRows[i - 1], C = liveRows[i]; for (const c of C.cars) { const a = A.cars.find((x) => x[0] === c[0]), b = B.cars.find((x) => x[0] === c[0]); if (!a || !b || Math.hypot(c[3], c[4]) < 10) continue; const ex = c[1] - 2 * b[1] + a[1], ez = c[2] - 2 * b[2] + a[2], v = Math.hypot(c[3], c[4]); jit.push(Math.abs(ex * c[3] + ez * c[4]) / v * 100); } }

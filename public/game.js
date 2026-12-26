@@ -13,6 +13,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
 const Track = window.Track, Kart = window.Kart, P = Kart.P, F = Kart.F, Sfx = window.Sfx || null;
+const CAR = P.SIZE; // 차 크기 (kart.js). 차 그림 · 바퀴 자국 · 카메라가 모두 이만큼 작아짐
 const sfx = (name) => { if (Sfx) Sfx.play(name); };
 const SEND_MS = 16;          // 내 차 상태를 서버에 알리는 가장 짧은 간격 (초당 60번까지). 폰이 많으면 서버가 더 긴 간격을 알려 줌(net)
 let sendMs = SEND_MS;
@@ -52,7 +53,8 @@ const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, hel
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
 let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
 // 달리는 화면의 카메라: 서 있을 때(0)와 최고 속도일 때 더해지는 만큼(1), 부스터일 때 더해지는 만큼(B). FOV: 위아래로 보이는 각(도), D: 차 뒤 거리(m), H: 높이(m), P: 내려다보는 기울기
-const CAM = { FOV0: 56, FOV1: 4, FOVB: 11, D0: 6, D1: 2.7, DB: 0.4, H0: 2.2, H1: 1.3, P0: 0.16, P1: 0.075 };
+const CAM = { FOV0: 56, FOV1: 4, FOVB: 11, D0: 6 * CAR, D1: 2.7 * CAR, DB: 0.4 * CAR, H0: 2.2 * CAR, H1: 1.3 * CAR, P0: 0.16, P1: 0.075 };
+let snapT = 0, snapK = 0; // 반대 방향키로 드리프트를 끊는 중(1)이면 화면이 차 머리를 빨리 따라잡고, 차도 가는 쪽으로 조금 더 돌려 그림
 let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camK = 9, camFov = 72, camY = 0, camBoost = 0, camV = 0, camRoll = 0, rearA = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
@@ -499,7 +501,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
   const sk = skinParts((skin | 0) % SKIN_NAMES.length, color), ghost = !!(tier && tier.ghost);
   if (ghost) for (const [x, z] of [[-0.68, 0.72], [0.68, 0.72], [-0.7, -0.74], [0.7, -0.74]]) sk.parts.push({ geo: wheelGeo.clone(), color: '#23252e', m: mat4(x, 0.3 * sk.wheel, z, 0, sk.wheel, sk.wheel, sk.wheel) }); // (반투명 차는 바퀴까지 한 덩어리로)
   const body = new THREE.Mesh(merge(sk.parts), ghost ? new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false }) : vcMat);
-  const g = new THREE.Group();
+  const g = new THREE.Group(); g.scale.setScalar(CAR); // (차 모양의 숫자는 모두 CAR가 1일 때의 m. 바퀴 · 그림자 · 불꽃 · 펫 · 날개도 이 묶음의 자리 · 크기를 따라감)
   if (ghost) { const deep = new THREE.Mesh(body.geometry, ghostDeep); deep.renderOrder = 3; body.renderOrder = 4; body.add(deep); } // 깊이만 먼저 그려서 차 속이 겹쳐 비치지 않게
   g.add(body);
   // 바퀴 · 그림자 · 불꽃은 자리만 들고 있고, 그리는 것은 drawFleet이 모든 차의 것을 한꺼번에 함 (차마다 따로 그리면 한 대에 그리기 명령이 여덟 번)
@@ -518,7 +520,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
       for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(boltGeos[i], bm); b.visible = false; g.add(b); bolts.push(b); }
     }
   }
-  const shadow = spot(0, 0.03, 0, 0.75, 1, 1.1);
+  const shadow = spot(0, 0.03 / CAR, 0, 0.75, 1, 1.1);
   let label = null;
   if (name) { // 다른 사람 차 위에 이름표
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -527,7 +529,7 @@ function makeKart(color, name, skin, tier) { // tier: 참가자 정보(tierC · 
     c.lineWidth = 7; c.strokeStyle = 'rgba(20,22,30,.85)'; const fit = tw > 246 ? 246 : undefined; c.strokeText(name, nx, 34, fit); c.fillStyle = '#fff'; c.fillText(name, nx, 34, fit); // (긴 이름은 좁혀서 다 보이게)
     if (badge) { const bx = nx - tw / 2 - 17; c.beginPath(); c.moveTo(bx, 21); c.lineTo(bx + 11, 34); c.lineTo(bx, 47); c.lineTo(bx - 11, 34); c.closePath(); c.lineWidth = 5; c.stroke(); c.fillStyle = tc; c.fill(); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34, 0.085, 1); label.position.y = 2.2; label.renderOrder = 5; /* (라인 연습의 화살표보다 위에) */ g.add(label);
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, sizeAttenuation: false })); label.scale.set(0.34 / CAR, 0.085 / CAR, 1); label.position.y = 2.2; label.renderOrder = 5; /* (라인 연습의 화살표보다 위에) */ g.add(label);
   }
   if (ghost) { const f = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: fm, transparent: true, opacity: 0.4, depthWrite: false })); f.renderOrder = 4; flame.add(f); g.add(flame); }
   return { ghost, group: g, body, wheels, flame, sparks, label, shadow, fx, fm, sm, ring, pillar, bolts, boltSeq: -1, lx: 0, ly: 0, lz: 0, pitch: 0 };
@@ -556,11 +558,12 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   k.fallA = flags & F.FALL ? (k.fallA || 0) + (dt || 0.016) : 0; // 떨어지는 동안 앞으로 고꾸라지며 굴러감 (보이는 모습만)
   const fa = k.fallA ? Math.min(1, k.fallA / 1.2) * (k.rollOn ? 0.3 : 1) : 0; // (rollOn: 길 끝에서 기울어 넘어간 것이면 그쪽으로 굴러가므로(leanKart) 앞으로는 조금만)
   if (k.fallA && T && T.theme.pit) y = Math.max(y, 0.5 - T.theme.pit.deep); // 얕은 구덩이(발굴장): 바닥에 내려앉아 있다가 다시 출발
+  const lift = flags & F.FALL || alt > 0.4 ? 0 : liftAt(x, y, z); k.lift = mh > 6 ? lift : (k.lift || 0) + (lift - (k.lift || 0)) * Math.min(1, (dt || 0.016) * (lift > (k.lift || 0) ? 30 : 10)); y += k.lift;
   k.group.position.set(x, y, z); k.group.rotation.set(k.spin ? 0 : -k.pitch + fa * 1.3, yaw + sa, fa * 0.8 + bankOf(k, yaw, dt || 0.016), 'YXZ');
   // 기차 · 셔터에 깔리면 납작해짐 (다시 출발할 때 뿅 하고 부풂)
   const fl = flags & F.FLAT ? 1 : 0; k.flat = (k.flat || 0) + (fl - (k.flat || 0)) * Math.min(1, (dt || 0.016) * (fl ? 30 : 9));
-  if (k.flat > 0.004) k.group.scale.set(1 + 0.4 * k.flat, 1 - 0.87 * k.flat, 1 + 0.4 * k.flat); else if (k.flat) { k.flat = 0; k.group.scale.set(1, 1, 1); }
-  k.shadow.position.y = 0.03 - Math.max(0, alt || 0); // 그림자는 땅에 남음
+  if (k.flat > 0.004) k.group.scale.set(CAR * (1 + 0.4 * k.flat), CAR * (1 - 0.87 * k.flat), CAR * (1 + 0.4 * k.flat)); else if (k.flat) { k.flat = 0; k.group.scale.setScalar(CAR); }
+  k.shadow.position.y = (0.03 - Math.max(0, alt || 0)) / CAR; // 그림자는 땅에 남음
   const drift = flags & (F.DRIFT_L | F.DRIFT_R), drag = flags & F.DRAG, boost = flags & (F.BOOST | F.MINI | F.EX); k.exF = flags & F.EX; // drag: 끌기
   k.wheels[0].rotation.y = k.wheels[1].rotation.y = -steer * 0.45;
   { const to = drift ? (flags & F.DRIFT_R ? -0.11 : 0.11) : drag && mh > 0.02 && mh < 6 ? -0.17 * Kart.clamp(Kart.wrap(Math.atan2(mx, mz) - yaw) / 0.35, -1, 1) : drag ? k.lean || 0 : -steer * 0.03; // 끌기: 방향키를 안 눌러도 미끄러지는 만큼 드리프트 쪽으로, 드리프트보다 더 눕는 모습
@@ -574,7 +577,7 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
   if (k.fx === 'rainbow') { const h = (t * 0.0004) % 1; k.fm.setHSL(h, 1, 0.6); k.sm.setHSL((h + 0.33) % 1, 1, 0.7); }
   if (k.ring) { // 상위 티어 꾸미기 (겉모습만)
     if (k.fx === 'rainbow') { const h = (t * 0.0004) % 1; k.ring.material.color.setHSL((h + 0.5) % 1, 1, 0.6); k.pillar.material.color.setHSL((h + 0.5) % 1, 1, 0.7); }
-    k.ring.position.y = 0.05 - Math.max(0, alt || 0); k.ring.rotation.y = t * 0.0012; k.ring.material.opacity = 0.7 + 0.2 * Math.sin(t * 0.005); // 고리는 그림자처럼 땅에 남음
+    k.ring.position.y = (0.04 - Math.max(0, alt || 0)) / CAR; k.ring.rotation.y = t * 0.0012; k.ring.material.opacity = 0.7 + 0.2 * Math.sin(t * 0.005); // 고리는 그림자처럼 땅에 남음
     // 출발선 빛기둥: 출발을 기다리는 동안 서 있다가 '1' 전에 가늘어지며 사라짐 (출발 부스터 맞추는 데 방해 안 되게)
     const pa = fxLeft > 1300 ? Math.min(1, (fxLeft - 1300) / 900) : 0;
     k.pillar.visible = pa > 0;
@@ -591,10 +594,10 @@ function showKart(k, x, y, z, yaw, flags, steer, t, alt, dt) {
 // ---------- 길 가장자리에 걸친 차 (벽 없는 쪽): 기운 모습 · 땅에 남는 그림자 · 긁히는 불꽃 ----------
 // 규칙은 kart.js의 edgeStep. 내 차는 계산한 상태(real = me)를 그대로 쓰고, 자리만 받는 차(다른 폰 · 봇 · 반투명 상대 · 중계 · 다시 보기)는 여기서 같은 식으로 셈.
 // showKart가 차를 놓은 뒤(기울어진 굽이의 기울기까지 넣은 뒤)에 부름
-const SCRAPE = new THREE.Color(0xffb53a), LEAN_BODY = 0.2, LEAN_MID = 0.45; // LEAN_BODY: 밑바닥의 높이, LEAN_MID: 굴러 떨어질 때 도는 가운데의 높이 (m)
+const SCRAPE = new THREE.Color(0xffb53a), LEAN_BODY = 0.2 * CAR, LEAN_MID = 0.45 * CAR; // LEAN_BODY: 밑바닥의 높이, LEAN_MID: 굴러 떨어질 때 도는 가운데의 높이 (m)
 const leanV = new THREE.Vector3(), leanQ = new THREE.Quaternion(), leanI = new THREE.Quaternion(), leanE = new THREE.Euler();
 const leanNew = () => ({ hang: 0, edge: -9, edX: 0, edZ: 0, tip: 0, tipX: 0, tipZ: 0, tvX: 0, tvZ: 0, off: 0, offY: 0, lipT: 0, fly: false });
-function leanOff(k) { k.eg = k.at = null; k.drop = 0; k.reach = 0; k.roll = 0; k.rollOn = false; k.scr = null; if (k.leaned) { k.leaned = false; k.shadow.visible = true; k.shadow.position.set(0, 0.03, 0); k.shadow.quaternion.identity(); } }
+function leanOff(k) { k.eg = k.at = null; k.drop = 0; k.reach = 0; k.roll = 0; k.rollOn = false; k.scr = null; if (k.leaned) { k.leaned = false; k.shadow.visible = true; k.shadow.position.set(0, 0.03 / CAR, 0); k.shadow.quaternion.identity(); } }
 function leanKart(k, real, x, y, z, gy, yaw, flags, hi, t, dt) { // gy: 땅 높이 (떠 있는 동안 그림자가 남는 곳)
   const fall = !!(flags & F.FALL), air = !!(flags & F.AIR); dt = Math.min(0.05, dt || 0.016);
   if (!T || !T.hasCliff || flags & (F.FLAT | F.RAIL) || (k.fell && !fall)) { k.fell = fall; if (k.eg || k.leaned || k.drop) leanOff(k); return; }
@@ -619,12 +622,12 @@ function leanKart(k, real, x, y, z, gy, yaw, flags, hi, t, dt) { // gy: 땅 높�
     if (k.roll) { const h = LEAN_MID * (Math.sin(a0) - Math.sin(a)); g.position.x += h * dx; g.position.z += h * dz; g.position.y += LEAN_MID * (Math.cos(a0) - Math.cos(a)); }
   }
   leanI.copy(g.quaternion).invert();
-  const put = (o, wx, wy, wz) => o.position.set(wx - g.position.x, wy - g.position.y, wz - g.position.z).applyQuaternion(leanI), n = Kart.clamp(q.edge + 0.7, 0, 1); // 땅(세계)의 자리를 기운 차 기준으로
+  const put = (o, wx, wy, wz) => o.position.set(wx - g.position.x, wy - g.position.y, wz - g.position.z).applyQuaternion(leanI).divideScalar(CAR), n = Kart.clamp(q.edge + 0.7 * CAR, 0, CAR); // 땅(세계)의 자리를 기운 차 기준으로
   k.shadow.visible = hang < 3; if (k.shadow.visible) { put(k.shadow, x - q.edX * n, (air ? Math.min(y, gy) : y) + 0.03, z - q.edZ * n); k.shadow.quaternion.copy(leanI).multiply(leanQ.setFromEuler(leanE.set(0, yaw, 0))); } // 그림자는 길 위에 평평하게, 길 끝 안쪽으로 당겨서
   const mv = Math.hypot(k.vx || 0, k.vz || 0);
   if (hang && hang < 3 && !air && mv > 5 && a > 0.07) { // 밑바닥이 길 끝에 긁히는 불꽃: 닿은 자리에서 뒤로 튐
     if (!k.scr) k.scr = [new THREE.Object3D(), new THREE.Object3D()];
-    for (const s of k.scr) { const b = 0.5 + Math.random() * 1.1, r = Math.random() * 0.3, e = q.edge + r * 0.6 - 0.1; put(s, x - q.edX * e - k.vx / mv * b, y + 0.05 + r, z - q.edZ * e - k.vz / mv * b); s.quaternion.copy(leanI).multiply(leanQ.setFromEuler(leanE.set(0.2 + Math.random() * 0.7, Math.atan2(k.vx, k.vz) + (Math.random() - 0.5) * 0.7, 0, 'YXZ'))); s.scale.set(0.45, 0.45, 0.4 + Math.random() * 0.9); }
+    for (const s of k.scr) { const b = (0.5 + Math.random() * 1.1) * CAR, r = Math.random() * 0.3 * CAR, e = q.edge + r * 0.6 - 0.1 * CAR; put(s, x - q.edX * e - k.vx / mv * b, y + 0.05 * CAR + r, z - q.edZ * e - k.vz / mv * b); s.quaternion.copy(leanI).multiply(leanQ.setFromEuler(leanE.set(0.2 + Math.random() * 0.7, Math.atan2(k.vx, k.vz) + (Math.random() - 0.5) * 0.7, 0, 'YXZ'))); s.scale.set(0.45, 0.45, 0.4 + Math.random() * 0.9); }
   } else k.scr = null;
 }
 
@@ -699,7 +702,7 @@ const fleetCount = (n) => fleet.list.forEach((m, j) => { m.count = n[j]; m.visib
 // 띠 조각 SKID_N개를 한 덩어리로 돌려 씀(그리기는 한 번). head · tail · sent = 지금까지 찍은 · 사라진 · 그래픽 카드로 보낸 조각 수(자리는 % SKID_N). 옅어지는 것은 조각마다 찍힌 때(born)를 두고 셰이더가 셈
 // 바퀴마다 지난 끝 모서리를 기억해 두고 SKID_STEP m마다 이어 붙임. 바퀴 자리는 차 그림(group)에서 구해서, 기울어진 굽이 · 말린 길에서도 길 면에 붙음
 const SKID_KEEP = 4, SKID_FADE = 2; // (초)
-const SKID_N = 9000, SKID_HW = 0.12, SKID_STEP = 0.8, skP = new THREE.Vector3(); // SKID_N: 가장 센 봇 8대가 6초 동안 남기는 것(5300쯤)보다 넉넉히 (모자라면 옅어지기 전에 덮어써서 뚝 끊김. 16383까지)
+const SKID_N = 9000, SKID_HW = 0.12 * CAR, SKID_STEP = 0.8, skP = new THREE.Vector3(); // SKID_N: 가장 센 봇 8대가 6초 동안 남기는 것(5300쯤)보다 넉넉히 (모자라면 옅어지기 전에 덮어써서 뚝 끊김. 16383까지)
 let skid = null;
 function skidInit() {
   skid = null; if (lite) return; // (가벼운 그래픽: 자국 없음)
@@ -727,7 +730,7 @@ function skidCar(k, on) {
   const e = k.group.matrixWorld.elements, ul = Math.hypot(e[4], e[5], e[6]) || 1, ux = e[4] / ul, uy = e[5] / ul, uz = e[6] / ul; // 차의 '위'
   if (!k.sk) k.sk = [null, null]; const t = performance.now(); if (skid.head === 0) skid.t0 = t; // (남은 자국이 없을 때 시계를 새로 잡음: 셰이더의 작은 숫자로도 정확하게)
   for (let i = 0; i < 2; i++) {
-    skP.set(i ? 0.7 : -0.7, 0.03, -0.74).applyMatrix4(k.group.matrixWorld);
+    skP.set(i ? 0.7 : -0.7, 0.03 / CAR, -0.74).applyMatrix4(k.group.matrixWorld);
     if (k.at && k.at.hang && (k.at.hang > 1 || k.at.edge + (skP.x - e[12]) * k.at.edX + (skP.z - e[14]) * k.at.edZ > -SKID_HW)) { k.sk[i] = null; continue; } // 길 끝 밖으로 나간 바퀴 · 들린 바퀴
     const q = k.sk[i];
     if (!q) { k.sk[i] = { x: skP.x, y: skP.y, z: skP.z, t, e: null }; continue; } // t: 여기를 지난 때 (화면 시계 ms)
@@ -943,6 +946,31 @@ function roundGeo(tr) {
     const v = tr.pads ? r * 0.3 : H * 0.38 * r / R; ring(x, y, z, 0, -v, r * 0.85, -v * 0.4, 6, lo, lo); ring(x, y, z, r * 0.85, -v * 0.4, r * 0.8, v * 0.45, 6, lo, hi); ring(x, y, z, r * 0.8, v * 0.45, 0, v, 6, hi, hi); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); return g;
 }
+// 갈림길 어귀 · 광장처럼 바닥 두 장이 겹친 자리: 보이는 바닥이 계산의 길보다 높으면(+) 차가 파묻히고 낮으면(−) 떠 보이므로, 그 자리에서 차 그림만 그만큼 옮김 (달리는 계산은 그대로)
+// 한 조각 = [x0, z0, x1, z1, 길 높이, 처음 차이, 끝 차이, 옆으로 닿는 거리]. node tools/lift.js가 재서 뽑음 (코스의 길 높이 · 광장 · 갈림길을 고쳤으면 다시 뽑을 것)
+const LIFT = {
+  amberquay: [[480.4,-101.2,478.4,-104.7,10.7,-0.21,-0.2,2.7],[478.4,-104.7,477.5,-106.5,10.8,-0.2,-0.15,2.7],[476.2,-98.9,475.2,-100.6,10.6,-0.38,-0.32,2.7]],
+  bazaar: [[51.9,297,45.9,297,2.8,0.1,0.2,2.1],[51.9,300,47.9,300,2.6,0.2,0.4,2.1],[43.9,300,41.9,299.9,3.9,-0.45,-0.31,2.4],[51.9,303.6,49.9,303.9,2.6,0.3,0.31,2.1]],
+  canyon: [[-144.1,75.9,-145.5,74.5,1.8,-0.48,-0.86,1.5],[-145.5,74.5,-146.9,73,1.1,-0.86,0.17,1.5],[-145.7,77.5,-147.1,76,1.9,-0.17,-0.4,1.5]],
+  clayfort: [[109.8,86.9,121.1,88.4,0,0.21,0.21,2.9],[121.1,88.4,129.4,92.4,0,0.21,0.19,3.7],[129.4,92.4,132.6,95.4,0.1,0.19,0.1,4.5],[137.2,100.2,138.5,101.7,0.5,-0.23,-0.36,4.9],[164.9,131.7,170.7,138,4.6,0.56,0.11,4.9],[109.6,82,125.5,82.7,0,0.21,0.21,2.9],[125.5,82.7,136.4,87.5,0,0.21,0.14,3.9],[136.4,87.5,138,88.8,0.1,0.14,0.1,4.7],[143.6,94.5,144.9,96,0.5,-0.23,-0.36,4.9],[172.7,127.5,176.7,131.9,4.7,0.41,0.11,4.9],[111.6,77,122.1,75.8,0,0.21,0.21,3],[122.1,75.8,134.3,77.7,0,0.21,0.2,3.7],[134.3,77.7,143.4,82.1,0.1,0.2,0.1,4.3],[150,88.8,151.4,90.3,0.5,-0.23,-0.36,4.9],[179.1,121.8,182.7,125.9,4.7,0.41,0.11,4.9]],
+  icesea: [[-514.5,-168,-512.8,-169.8,89.3,0.17,0.25,4.3],[-462.4,-169,-455,-164.3,86.1,0.11,0.1,4.2],[-396.5,-0.1,-398.6,-3.6,168.5,0.27,0.83,4],[-42.1,-398.9,-40.2,-399.6,9.2,0.11,0.11,3.9],[-391.9,-3.6,-395.9,-3.5,168.6,0.51,0.72,2.9],[-395.9,-3.5,-397.9,-3.2,168.4,0.72,0.75,3.3],[-403.6,-2.4,-405.5,-2.2,167.7,-0.22,-0.4,3.3],[-405.5,-2.2,-411.1,-1.9,167.2,-0.4,-0.58,3.3],[-411.1,-1.9,-412.9,-1.9,166.6,-0.58,-0.41,3.3],[-457.1,-16.5,-461.6,-18.4,144.3,0.8,0.4,3.3],[-461.6,-18.4,-466.3,-19.7,143.9,0.4,0.14,3.3],[-401,2.7,-403,3,168.7,-0.21,-0.48,3.3],[-408.9,3.5,-410.9,3.6,167.1,-0.76,-0.22,3.3],[-463.5,-13.1,-467.3,-14.2,143.3,0.84,0.27,3.3],[-400.1,8.4,-402.2,8.7,169.4,-0.17,-0.63,3.3],[-461.1,-5.5,-462.5,-6.5,145.1,0.11,0.15,3.3],[-462.5,-6.5,-463.9,-7.1,144.5,0.15,0.4,3.3],[-466.9,-8.2,-468.4,-8.5,142.6,0.85,0.38,3.3],[-468.4,-8.5,-469.9,-8.7,142.5,0.38,0.52,3.3],[-469.9,-8.7,-478.9,-11.6,142.1,0.52,0.18,3.3],[-465.2,-154.1,-463.6,-155.2,86.4,0.1,0.11,3.4],[-463.6,-155.2,-460.3,-157.4,86.2,0.11,0.31,3.4],[-460.3,-157.4,-458.8,-158.4,86,0.31,0.17,3.4],[-458.8,-158.4,-454.2,-161.5,85.9,0.17,0.11,3.4],[-470.5,-158.5,-467.1,-160.7,86.4,0.15,0.33,3.4],[-467.1,-160.7,-458.5,-165.8,86.2,0.33,0.12,3.4],[-458.5,-165.8,-456.7,-166.8,86,0.12,0.11,3.4],[-519.4,-173.1,-513.7,-167.4,89.3,0.16,0.18,2.9],[-473.3,-162.7,-462.8,-169.4,86.4,0.18,0.1,3.4],[-388.5,-423.6,-381.1,-425.4,4.6,0.11,0.13,2.9],[-55,-399,-53.1,-398.2,9.4,0.1,0.1,2.9],[-40.5,-395.6,-36.1,-396.1,9.2,0.12,0.14,2.2],[-66.1,-408.8,-64.2,-408,8.4,0.2,0.78,2.9],[-64.2,-408,-62.4,-407.3,8.6,0.78,0.76,2.9],[-62.4,-407.3,-60.5,-406.5,8.8,0.76,0.62,2.9],[-60.5,-406.5,-56.8,-405,9.2,0.62,0.12,2.9],[-56.8,-405,-49.4,-402,9.3,0.12,0.12,2.9],[-49.4,-402,-35.9,-398.6,9.2,0.12,0.11,2.9],[-64.2,-413.3,-62.4,-412.5,8.4,0.1,0.33,2.9],[-62.4,-412.5,-51.3,-408,8.9,0.33,0.14,2.9],[-51.3,-408,-44.2,-405.2,9.2,0.14,0.11,2.9]],
+  kmla2: [[-234,230.8,-235,226.9,26.8,-0.2,-0.36,3],[-237.7,235.8,-239.1,230,26.6,-0.14,-0.28,3],[-242.9,237.2,-244.3,231.3,26.6,-0.14,-0.28,3],[-566.9,-338.1,-566.8,-340.1,131.1,0.16,0.25,3.7],[-566.8,-340.1,-566.7,-342.1,131.6,0.25,0.21,3.7],[-625.3,-344.9,-625.4,-342.9,130.5,0.11,0.13,3.5],[-566.3,-341.6,-570.1,-344.3,132.1,0.16,0.28,2.2],[-570.1,-344.3,-572.2,-345.4,132.3,0.28,0.62,2.2],[-618.2,-347.4,-620.4,-346.6,130.9,0.19,0.47,2.2],[-620.4,-346.6,-622.5,-345.6,131.1,0.47,0.28,2.2],[-622.5,-345.6,-626.5,-343,130.6,0.28,0.1,2.2],[-567.2,-337.6,-570.2,-340.1,131,0.1,0.63,2.2],[-570.2,-340.1,-571.9,-341.2,131.5,0.63,0.72,2.2],[-571.9,-341.2,-573.7,-342.1,131.7,0.72,0.57,2.2],[-617.2,-343.9,-619,-343.3,130.5,0.13,0.73,2.2],[-619,-343.3,-622.6,-341.4,130.2,0.73,0.57,2.2],[-622.6,-341.4,-624.1,-340.2,129.7,0.57,0.25,2.2],[-569.8,-335.1,-571,-336.2,130.2,0.16,0.59,2.2],[-571,-336.2,-572.3,-337.2,130.6,0.59,0.59,2.2],[-572.3,-337.2,-573.6,-338.1,131.2,0.59,0.32,2.2],[-573.6,-338.1,-575.1,-338.8,131.6,0.32,0.24,2.2],[-617.7,-340,-619.1,-339.3,130.2,0.3,0.38,2.2],[-619.1,-339.3,-620.5,-338.4,129.7,0.38,0.72,2.2],[-620.5,-338.4,-621.9,-337.4,129.1,0.72,0.39,2.2],[-402.6,-79.5,-402.4,-77.9,71.4,-0.41,-0.17,2.2],[-402.4,-77.9,-401.9,-76.2,71.2,-0.17,-0.14,2.2]],
+  kmla3: [[317.7,-212.8,318.2,-214.8,79.1,-0.45,-0.18,3.2],[318.2,-214.8,319.5,-220.6,79.1,-0.18,-0.2,3.2],[-332.8,-166.2,-329.4,-168.2,88,-0.16,-0.2,3.1],[-322.5,-172.3,-305.8,-182,88,-0.2,-0.2,3.1],[-305.8,-182,-298.6,-183.1,88,-0.2,-0.2,3.1],[-298.6,-183.1,-293,-181.4,88,-0.2,-0.2,3.1],[-201.2,-152.3,-192.3,-155,87.9,0.25,0.11,3],[-192.3,-155,-184.9,-154.4,88,0.11,0.14,3],[-184.9,-154.4,-180.9,-152.4,87.9,0.14,0.16,3],[312.5,-214,312.9,-216,79.1,-0.45,-0.18,3.2],[312.9,-216,314.3,-221.8,79.1,-0.18,-0.2,3.2],[-335.5,-170.8,-333.8,-171.8,88,-0.16,-0.19,3.1],[-325.2,-176.8,-306,-187.5,88,-0.2,-0.2,3.1],[-306,-187.5,-296.1,-188,88,-0.2,-0.2,3.1],[-296.1,-188,-287.2,-183.7,88,-0.2,-0.2,3.1],[-202.7,-157.1,-193.1,-160,87.9,0.28,0.11,3],[-193.1,-160,-183.2,-159.2,88,0.11,0.14,3],[-183.2,-159.2,-179.6,-157.5,87.9,0.14,0.15,3],[174.3,254,156.3,254,17.6,0.1,0.12,3.5],[156.3,254,144.6,251.8,17.6,0.12,0.1,3.5],[307.2,-215.2,307.6,-217.2,79.1,-0.75,-0.18,3.2],[307.6,-217.2,309,-223,79.1,-0.18,-0.2,3.2],[-338.2,-175.3,-334.8,-177.4,88,-0.16,-0.2,3.1],[-327.9,-181.4,-309.9,-191.7,88,-0.2,-0.2,3.1],[-309.9,-191.7,-300.1,-193.7,88,-0.2,-0.2,3.1],[-300.1,-193.7,-290.2,-191.7,88,-0.2,-0.2,3.1],[-290.2,-191.7,-283.8,-187.7,88,-0.2,-0.2,3.1],[-204.2,-161.9,-193.9,-164.9,87.9,0.29,0.11,3],[-193.9,-164.9,-184,-164.6,88,0.11,0.13,3],[-184,-164.6,-177.1,-161.8,87.9,0.13,0.15,3],[181.3,259.1,162.1,260.4,17.6,0.11,0.17,3.5],[162.1,260.4,143,257.6,17.6,0.17,0.15,3.5],[143,257.6,119.8,251.5,17.6,0.15,0.1,3.5]],
+  kmla: [[279.6,-194.2,281.3,-195.9,74.9,-0.38,-0.15,3.7],[281.3,-195.9,283.2,-197.3,76.3,-0.15,-0.15,3.7],[-171.7,-158.6,-179.2,-165,88,0.14,0.11,2.8],[-179.2,-165,-189.1,-167.4,88,0.11,0.1,3.2],[-189.1,-167.4,-198.2,-166.3,88,0.1,0.13,3.2],[-198.2,-166.3,-208,-164.3,87.8,0.13,0.37,3.2],[-282.5,-188.1,-291.2,-193.1,88,-0.2,-0.2,3.2],[-291.2,-193.1,-301.2,-194.4,88,-0.2,-0.2,3.2],[-301.2,-194.4,-311,-191.6,88,-0.2,-0.2,3.2],[-311,-191.6,-328.5,-181.6,88,-0.2,-0.2,3.2],[-342.4,-173.6,-344.1,-172.6,87,-0.75,-0.7,3.2],[-175.1,-155.5,-183.4,-160.9,88,0.14,0.11,2.8],[-183.4,-160.9,-193.2,-161.8,88,0.11,0.1,3.2],[-193.2,-161.8,-206.9,-159,87.8,0.1,0.29,3.2],[-287.6,-185.3,-296.9,-188.9,88,-0.2,-0.2,3.2],[-296.9,-188.9,-306.7,-187.6,88,-0.2,-0.2,3.2],[-306.7,-187.6,-325.8,-176.9,88,-0.2,-0.2,3.2],[-339.7,-168.9,-341.5,-167.9,87,-0.75,-0.7,3.2],[-493.3,-152.1,-493.4,-156.1,87.9,-0.74,-0.75,2.8],[121.5,-368.4,120,-367.1,102,0.12,0.14,2.9],[-179.7,-153.3,-188,-156.5,88,0.12,0.1,2.9],[-188,-156.5,-194.1,-156.1,88,0.1,0.11,3.2],[-194.1,-156.1,-205.9,-153.7,87.8,0.11,0.23,3.2],[-292,-181.7,-299,-183.6,88,-0.2,-0.2,3.2],[-299,-183.6,-306,-182,88,-0.2,-0.2,3.2],[-306,-182,-323.2,-172.2,88,-0.2,-0.2,3.2],[-337,-164.2,-338.8,-163.2,87,-0.34,-0.73,3.2],[128.1,-368.3,126.1,-368.4,102.6,0.3,0.55,2.4],[126.1,-368.4,124.1,-368.5,102.3,0.55,0.2,2.4],[124.1,-368.5,122.1,-368.6,102.1,0.2,0.12,2.4],[129.9,-364.3,126,-364.5,102.7,0.12,0.44,2.4],[126,-364.5,120,-364.8,102,0.44,0.24,2.4],[127.8,-360.5,125.8,-360.6,102.6,0.14,0.12,2.4],[121.8,-360.8,119.8,-360.9,101.7,0.18,0.36,2.4],[119.8,-360.9,117.8,-361,101.5,0.36,0.14,2.4],[-272.6,-210.7,-297.2,-197.3,88,-0.2,-0.2,2.5],[-15,-250.1,-16.5,-251.4,86.9,0.1,0.18,2.5],[-270.6,-207,-295.2,-193.6,88,-0.2,-0.2,2.5],[-268.6,-203.3,-293.2,-189.9,88,-0.2,-0.2,2.5]],
+  neon: [[-176.7,104.9,-178.1,103.5,0.5,-0.3,-0.17,1.6],[-178.1,103.5,-179.5,102.1,0.2,-0.17,0.37,1.6],[-178.4,106.6,-179.8,105.2,1,-0.3,-0.58,1.6],[-179.8,105.2,-182.6,102.4,0.6,-0.58,0.15,1.6],[-181.5,106.9,-182.9,105.5,1.5,-0.21,-0.3,1.6]],
+  skybell: [[-357.9,-257.9,-355.9,-258,33.4,0.2,0.28,1.8],[-358.1,-260.7,-356.1,-260.8,33.3,0.14,0.26,1.8],[-356.1,-260.8,-352.1,-261.1,33.3,0.26,0.2,1.8],[-356.2,-263.7,-348.3,-264.3,33.3,0.12,0.11,1.8],[-225,-263.6,-232.9,-264.3,21.4,0.1,0.11,1.8],[-225.1,-260.8,-229.1,-261,21.4,0.2,0.23,1.8],[-225.3,-257.9,-227.3,-258,21.5,0.27,0.15,1.8]],
+  tunnel: [[-339.2,52.6,-337,50.8,8.4,0.11,0.19,3],[-339.3,56.3,-337.3,56.3,8.4,0.13,0.28,3.4],[-337.3,56.3,-335.3,56.3,8.4,0.28,-0.25,3.4],[-335.3,56.3,-333.3,56.3,8.4,-0.25,-0.28,3.4],[-329.3,56.3,-325.3,56.3,8,0.11,0.1,3.4],[-331.3,50.4,-329.3,50.4,8.4,-0.18,-0.18,3.4],[-311.4,50.4,-309.4,50.4,8,0.13,0.11,3.4],[-413.2,31,-411.8,32.5,8.3,-0.16,0.17,2.1],[-411.8,32.5,-410.4,33.9,8.1,0.17,0.28,2.1],[-410.4,33.9,-407.6,36.8,8,0.28,0.22,2.1],[-410.7,28.7,-403.8,36,8,0.13,0.13,2.1]],
+};
+function liftAt(x, y, z) {
+  const L = T && LIFT[T.id]; if (!L) return 0; let best = 0;
+  for (const q of L) {
+    const dx = q[2] - q[0], dz = q[3] - q[1], l = Math.hypot(dx, dz), a = ((x - q[0]) * dx + (z - q[1]) * dz) / l, side = Math.abs((x - q[0]) * dz - (z - q[1]) * dx) / l - q[7]; // a: 조각을 따라간 거리, side: 옆으로 벗어난 거리
+    const u = Math.max(0, Math.min(1, a / l)), e = Math.max(-a, a - l, side * 2.5); if (e > (q[5] + q[6] < 0 ? 0 : 5) || Math.abs(y - q[4]) > 1.6) continue; // (파묻히는 것은 5m 앞뒤로 서서히 이어 주고, 떠 보이는 것은 딱 그 자리에서만)
+    const v = (q[5] + (q[6] - q[5]) * u) * (e > 0 ? 1 - e / 5 : 1); if (v > 0 ? v > best : best <= 0 && v < best) best = v;
+  }
+  return best;
+}
+const BANANA = 1.5; // 바나나를 그리는 크기: 차 옆구리가 껍질 끝에 닿을 때가 딱 밟히는 거리(Kart.P.BAN_R)
 function bananaGeo() { // 바나나 껍질 (코스의 것 · 아이템전에서 떨어뜨린 것)
   const flap = () => { const g = new THREE.BoxGeometry(0.26, 0.07, 0.62); g.translate(0, 0, 0.4); g.rotateX(0.36); return g; };
   const bparts = [
@@ -983,6 +1011,31 @@ function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+// 무늬 없는 길바닥(색만 칠한 아스팔트 · 흙길 · 눈길)에 얹는 자잘한 결: 바닥이 뒤로 흐르는 것이 보여야 빠르게 느껴짐. 길 모양과 상관없이 땅 자리(x, z)로 붙이므로 점마다 더 드는 것이 없고, 그림 한 장(GRAIN m짜리 타일)을 모든 코스가 같이 씀
+const GRAIN = 14; let grain = null;
+function grainTex() {
+  if (grain) return grain;
+  let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647; // (늘 같은 무늬)
+  grain = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = 'rgb(128,128,128)'; c.fillRect(0, 0, w, h);
+    const wrap = (x, y, r, f) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) if (x + dx > -r && x + dx < w + r && y + dy > -r && y + dy < h + r) f(x + dx, y + dy); }; // (가장자리가 이어지게)
+    const tone = (v, a) => { c.fillStyle = v > 0 ? 'rgba(255,255,255,' + a + ')' : 'rgba(0,0,0,' + a + ')'; };
+    for (let k = 0; k < 26; k++) { const x = rnd() * w, y = rnd() * h, R = 22 + rnd() * 46, sq = 0.5 + rnd() * 0.5, an = rnd() * 3; tone(rnd() - 0.5, 0.075); wrap(x, y, R, (X, Y) => { c.beginPath(); c.ellipse(X, Y, R, R * sq, an, 0, 7); c.fill(); }); } // 얼룩
+    for (let k = 0; k < 620; k++) { const x = rnd() * w, y = rnd() * h, R = 1.6 + rnd() * rnd() * 7.5, n = 4 + Math.floor(rnd() * 3), an = rnd() * 6; tone(rnd() - 0.45, 0.14 + rnd() * 0.24); wrap(x, y, R, (X, Y) => { c.beginPath(); for (let i = 0; i < n; i++) c.lineTo(X + Math.cos(an + i * 6.283 / n) * R, Y + Math.sin(an + i * 6.283 / n) * R); c.fill(); }); } // 알갱이
+    c.lineCap = 'round'; for (let k = 0; k < 7; k++) { let x = rnd() * w, y = rnd() * h, an = rnd() * 6.3; const seg = []; for (let i = 0; i < 6; i++) { seg.push([x, y]); an += (rnd() - 0.5) * 1.3; x += Math.cos(an) * 16; y += Math.sin(an) * 16; } c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2.2; wrap(seg[0][0], seg[0][1], 110, (X, Y) => { c.beginPath(); for (const [a, b] of seg) c.lineTo(X + a - seg[0][0], Y + b - seg[0][1]); c.stroke(); }); } // 금
+  });
+  grain.colorSpace = THREE.NoColorSpace; grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return grain;
+}
+function roadMat() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); if (lite) return m; // ('가벼운 그래픽'에서는 색만)
+  m.userData.grain = { map: grainTex(), size: GRAIN }; // (민사고 맵은 재질을 campus.js 것으로 바꾸므로 거기서도 쓰게)
+  m.onBeforeCompile = (q) => {
+    q.uniforms.grain = { value: grainTex() };
+    q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGr = position.xz / ' + GRAIN.toFixed(1) + ';');
+    q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGr;\nuniform sampler2D grain;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat gr = texture2D(grain, vGr).r - 0.5; diffuseColor.rgb = max(diffuseColor.rgb * (1.0 + 1.7 * gr) + 0.03 * gr, 0.0);');
+  };
+  return m;
 }
 // 코스 하나를 짓는 일. 큰 코스는 느린 폰에서 몇 초가 걸리므로 'yield'마다 쉬었다 갈 수 있게 나눔: 대기실에서는 prepare가 7ms씩 조금씩 돌리고,
 // 다 못 지은 채로 경기가 시작되면 start가 남은 것을 한 번에 끝냄. (새 그림을 더할 때: 오래 걸리는 반복문 안에 yield를 하나 넣으면 됨)
@@ -1306,7 +1359,7 @@ function* worldSteps(id) {
       const y0 = Track.yAt(C, o.s), y = gy(x, z, y0) + 0.05, at = (f, d) => { const X = x + R.tx[i] * f + R.nx[i] * d, Z = z + R.tz[i] * f + R.nz[i] * d; return [X, T.ledge ? gy(X, Z, y0) + 0.05 : y, Z]; };
       for (const sg of [1, -1]) quad(at(1.6, 0), at(0.5, 0), at(0, sg * 1.5), at(-1.1, sg * 1.5), ar);
     } }
-  yield; yield* addCut('road', new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), { position: [pos, 3], color: [cols, 3] });
+  yield; yield* addCut('road', roadMat(), { position: [pos, 3], color: [cols, 3] });
   if (pave.p.length) { const tex = canvasTex(512, 512, BE.PAVE); tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); yield* addCut('road', new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide }), { position: [pave.p, 3], uv: [pave.u, 2], color: [pave.c, 3] }); }
   if (plank.p.length) { const tex = canvasTex(512, 512, BE.PLANK); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); yield* addCut('road', new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide }), { position: [plank.p, 3], uv: [plank.u, 2], color: [plank.c, 3] }); }
   for (const k in fills) { const tex = canvasTex(512, 512, BE.FLOOR[k].draw); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); yield* addCut('road', new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), { position: [fills[k].p, 3], uv: [fills[k].u, 2] }); }
@@ -1594,7 +1647,7 @@ function* worldSteps(id) {
   bananas = null;
   if (T.bananas.length) {
     const bgeo = bananaGeo();
-    const im = new THREE.InstancedMesh(bgeo, instMat, T.bananas.length), at = T.bananas.map((b, i) => mat4(b.x, b.y + 0.03, b.z, i * 1.3, 2.1, 2.1, 2.1));
+    const im = new THREE.InstancedMesh(bgeo, instMat, T.bananas.length), at = T.bananas.map((b, i) => mat4(b.x, b.y + 0.03, b.z, i * 1.3, BANANA, BANANA, BANANA));
     at.forEach((q, i) => im.setMatrixAt(i, q)); im.computeBoundingSphere(); im.name = 'bananas'; world.add(im); bananas = { im, at, gone: new Uint8Array(at.length) };
   }
 
@@ -2068,14 +2121,14 @@ function makeRear() {
     } };
 }
 function drawRear(x, y, z, yaw, t) {
-  // 뒤 2~30m, 옆 13m 안에 달리는 차가 있는지
+  // 뒤 2~24m, 옆 13m 안에 달리는 차가 있는지
   let near = false;
   if (inp.go && !finished) {
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
     for (const o of others.values()) {
       if (o.p.t < 0 || (o.p.flags & F.DONE)) continue;
       const rx = o.p.dx - x, rz = o.p.dz - z, back = -(rx * sy + rz * cy), side = rx * cy - rz * sy;
-      if (back > 2 && back < 30 && Math.abs(side) < 13 && Math.abs(o.p.y - y) < 6) { near = true; break; }
+      if (back > 2 * CAR && back < 24 && Math.abs(side) < 13 && Math.abs(o.p.y - y) < 6) { near = true; break; }
     }
   }
   if (itemOn() && items.threat) near = true; // 뒤에서 로켓이 옴
@@ -2087,7 +2140,7 @@ function drawRear(x, y, z, yaw, t) {
   const w = Math.round(Math.min(300, gw * 0.3)), h = Math.round(w * 0.44), top = 48, fog = scene.fog, n0 = fog.near, n1 = fog.far, cam = rear.cam;
   if (els.rear.style.width !== w + 'px') { els.rear.style.width = w + 'px'; els.rear.style.height = h + 'px'; }
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
-  cam.position.set(x - sy * 0.6, y + 1.7, z - cy * 0.6); cam.lookAt(x - sy * 12, y + 0.9, z - cy * 12);
+  cam.position.set(x - sy * 0.6 * CAR, y + 1.7 * CAR, z - cy * 0.6 * CAR); cam.lookAt(x - sy * 12 * CAR, y + 0.9 * CAR, z - cy * 12 * CAR);
   [fog.near, fog.far] = (lite ? SEE.lite : SEE.full).rear; cam.far = fog.far + 5; if (campus) { [fog.near, fog.far] = [n0, n1]; cam.far = lite ? 260 : 520; } cam.updateProjectionMatrix();
   cam.projectionMatrix.elements[0] *= -1; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); // 거울처럼
   const kv = myKart.group.visible, sf = speedFx.obj.visible; myKart.group.visible = false; speedFx.obj.visible = false; fleetCount(fleet.back); // (내 차는 빼고)
@@ -2118,9 +2171,9 @@ function initRenderer() {
   scene.traverse((o) => { if (o.isLight) o.layers.enable(WARM); }); // (미리 그려 볼 때도 같은 빛이라야 같은 셰이더가 만들어짐)
   sharedMats();
   makeSpeedFx(); makeFleet();
-  if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, watch: () => watching, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
+  if (window.Items && window.ItemView) items = window.ItemView.make({ THREE, merge, mat4, bananaGeo, BANANA, scene, root, els, others, inp, sfx, now: srvNow, me: () => me, T: () => T, watch: () => watching, myId: () => { const q = api && api.me(); return q ? q.id : null; }, myTotal: () => Track.total(T, ps, myS()), finished: () => finished,
     send: (m) => api.send(m), shake: (v) => { shake = Math.max(shake, v); }, toast: (s, ms) => { setText(els.toast, s); lapToastUntil = performance.now() + ms; }, auto: () => !!api.auto, lit: (n, k) => { keyAt[n ? 2 : 0] = performance.now(); byItem2 = !!n && k === 'boost'; } });
-  if (window.LineView && !castEl) line = window.LineView.make({ THREE, Track, scene, camera, root, layer: LINE });
+  if (window.LineView && !castEl) line = window.LineView.make({ THREE, Track, scene, camera, root, layer: LINE, liftAt });
 }
 const itemOn = () => !!(items && items.on);
 const LINE = 1; let line = null; // 라인 연습 (lineview.js, 혼자 연습에만 있음): 가장 빠른 봇이 달린 길을 바닥 화살표로. LINE: 앞 화면 카메라만 보는 층(layers) 번호 (뒷거울에는 안 나오게)
@@ -2525,7 +2578,7 @@ function frame(v) {
     if (me.ev & 512) { shake = Math.max(shake, 0.5); sfx('squash'); setText(els.toast, '납작!'); lapToastUntil = t + 1300; } // 기차 · 셔터에 깔림
     if (me.ev & 2048) { // 낭떠러지에서 떨어짐: 카메라가 떨어진 자리 바로 위로 올라가 골짜기로 떨어지는 차를 내려다봄
       const sp = Math.hypot(me.vx, me.vz), dx = sp > 2 ? me.vx / sp : Math.sin(me.yaw), dz = sp > 2 ? me.vz / sp : Math.cos(me.yaw);
-      fallFrom = camera.position.clone(); const fx = me.x - dx * 3, fz = me.z - dz * 3; fallCam = new THREE.Vector3(fx, me.y + Math.min(9, roadAbove(fx, me.y, fz) - 2.2), fz); fallAt = t;
+      fallFrom = camera.position.clone(); const fx = me.x - dx * 2, fz = me.z - dz * 2; fallCam = new THREE.Vector3(fx, me.y + Math.min(5, roadAbove(fx, me.y, fz) - 1), fz); fallAt = t;
       shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, me.ffl > -1e8 && !T.ledge && !(T.gap && me.hi >= 0 && T.gap[me.hi]) ? '코스 밖!' : '추락!'); lapToastUntil = t + 1500;
     }
     if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
@@ -2565,9 +2618,13 @@ function frame(v) {
 
   // --- 그리기: 계산 스텝 사이를 이어서 부드럽게
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
+  const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw, sliding = me.drift || me.dd;
+  let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
+  const snap = (me.dd && !me.drift && me.steer * me.slip < -0.1) || me.al > 0 ? 1 : 0; snapT = Math.max(0, Math.min(1, snapT + (snap ? dt / 0.12 : -dt / 0.3))); snapK = snapT * snapT * (3 - 2 * snapT); // 부드럽게 시작하고 부드럽게 끝남 (화면이 툭 튀지 않게)
+  const yawV = yaw + slipV * 0.25 * snapK;
   fxLeft = phase === 'race' ? goAt - srvNow() : NaN;
-  showKart(myKart, x, y, z, yaw, Kart.flagsOf(me) & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
-  warpedNow = warpKart(myKart.group, x, z, me.hi, yaw, me.air ? y - me.ly : 0, wS);
+  showKart(myKart, x, y, z, yawV, Kart.flagsOf(me) & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
+  warpedNow = warpKart(myKart.group, x, z, me.hi, yawV, me.air ? y - me.ly : 0, wS);
   if (bananas) drawBananas();
   moveDevices(dt, t);
   camera.userData.rear = rearOn; if (townView) townView(camera, myKart.group.position); // (rear: 뒷거울을 켜 두었는지. cabledeco.js가 뒤쪽 객실도 놓을지 볼 때 씀)
@@ -2579,26 +2636,24 @@ function frame(v) {
   }
 
   // --- 카메라: 차 뒤에서 조금 높이 떠서 길을 넓게 내려다봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
-  //     (카러플 녹화를 재서 맞춤: 달릴 때 지평선은 화면 위에서 30%, 차 바퀴는 66% 자리, 차의 폭은 화면 높이의 16%. 서 있으면 가까이, 부스터면 시야가 넓어져 차가 작아짐)
-  const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw;
-  let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
-  const sliding = me.drift || me.dd; camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 펴지면 조금씩 예전 빠르기로
-  camYaw += Kart.wrap(yaw + slipV * 0.3 - camYaw) * (1 - Math.exp(-dt * camK));
+  //     (카러플 녹화를 재서 맞춤: 달릴 때 지평선은 화면 위에서 30%, 차 바퀴는 66% 자리, 차의 폭은 화면 높이의 16%. 서 있으면 가까이, 부스터면 시야가 넓어져 차가 작아짐. 차에 견준 거리라서 차 크기(CAR)를 곱함: 카메라가 낮고 가까울수록 바닥이 빨리 흘러 빨라 보임)
+  camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 반대 방향키로 끊거나 드리프트가 끝나면 0.3초 만에 따라잡아서 차가 똑바로 보임 (녹화 넷에서 잰 것)
+  camYaw += Kart.wrap(yaw + slipV * 0.3 * (1 - snapK) - camYaw) * (1 - Math.exp(-dt * (camK + (18 - camK) * snapK)));
   const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
   camFov += (CAM.FOV0 + vk * CAM.FOV1 + camBoost * CAM.FOVB + fly * Kart.clamp((sp - 50) / 80, 0, 1) * 9 - camFov) * (1 - Math.exp(-dt * 8));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
-  camY += (y - camY) * (1 - Math.exp(-dt * (me.air ? 5 : 11))); // 점프하면 차가 화면 위로 떠오름
+  camY += (y + Math.max(0, myKart.lift || 0) - camY) * (1 - Math.exp(-dt * (me.air ? 10 : 24))); // 점프하면 차가 화면 위로 떠오름
   const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(Track.bankAt(T, me.s)) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
   camRoll += (Kart.clamp(slipV * 0.07, -0.05, 0.05) - bankA * 0.75 + fly * Kart.clamp(me.w * 0.24, -0.28, 0.28) + (me.fallT > 0 ? 0 : 0.22 * (me.tipX * Math.cos(yaw) - me.tipZ * Math.sin(yaw))) - camRoll) * (1 - Math.exp(-dt * 6));
   if (!warpedNow) myKart.group.rotation.z = bankA;
-  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yaw, Kart.flagsOf(me), me.hi, t, dt);
+  myKart.vx = me.vx; myKart.vz = me.vz; if (!warpedNow) leanKart(myKart, me, x, y, z, me.ly, yawV, Kart.flagsOf(me), me.hi, t, dt);
   if (me.hang && me.hang < 3 && !me.air && sp > 5 && me.tip > 0.07) { sfx('scrape'); shake = Math.max(shake, 0.05); } // 길 끝에 걸쳐 밑바닥이 긁힘
   skidCar(myKart, inp.go && sp > 4 && !me.air && !me.rail && !(me.fallT > 0) && !(me.flatT > 0) && (me.drift || me.dd || me.spinT > 0 || Math.abs(me.slip) > 0.4)); // 내 차: 드리프트를 놓은 뒤 미끄러지는 동안도. 얼음 · 부딪힘으로 크게 미끄러질 때도 (방향키만으로 도는 17도쯤은 뺌)
   skidFlush(t);
   shake *= Math.exp(-dt * 9);
-  const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
+  const sx = shake ? (Math.random() - 0.5) * shake * CAR : 0, sy = shake ? (Math.random() - 0.5) * shake * CAR : 0;
   camV += (vk - camV) * (1 - Math.exp(-dt * 3)); // 빨라지면 천천히 물러나며 올라감
   const dist = CAM.D0 + camV * CAM.D1 + camBoost * CAM.DB, up = CAM.H0 + camV * CAM.H1, look = up - (CAM.P0 + camV * CAM.P1) * (dist + 9), cs = Math.sin(camYaw), cc = Math.cos(camYaw); // up: 카메라 높이, look: 9m 앞에서 바라보는 높이
   if (warpedNow) { // 말린 길: 카메라도 그 면을 따라 돌아감 (면의 '위'가 화면의 위)
@@ -2609,7 +2664,7 @@ function frame(v) {
     camera.position.set((wS.x - fx * dist + wS.ux * up) * k + (x - cs * dist) * k0 + sx, (wS.y - fy * dist + wS.uy * up) * k + (camY + up) * k0 + sy, (wS.z - fz * dist + wS.uz * up) * k + (z - cc * dist) * k0);
     camera.lookAt((wS.x + fx * 9 + wS.ux * look) * k + (x + cs * 9) * k0, (wS.y + fy * 9 + wS.uy * look) * k + (camY * 0.5 + y * 0.5 + look + Math.sin(myKart.pitch) * 4) * k0, (wS.z + fz * 9 + wS.uz * look) * k + (z + cc * 9) * k0);
   } else if (fallCam && me.fallT > 0) { // 떨어지는 중: 카메라는 그 자리에 남아 차가 넘어가는 것을 보다가, 0.6초까지 떨어진 자리 위로 올라가서 내려다봄
-    const u = Kart.clamp((t - fallAt - 120) / 480, 0, 1); camera.up.set(0, 1, 0); camera.position.copy(fallFrom).lerp(fallCam, u * u * (3 - 2 * u)); camera.lookAt(x, y + 0.6, z);
+    const u = Kart.clamp((t - fallAt - 120) / 480, 0, 1); camera.up.set(0, 1, 0); camera.position.copy(fallFrom).lerp(fallCam, u * u * (3 - 2 * u)); camera.lookAt(x, y + 0.6 * CAR, z);
   } else {
     camera.up.set(0, 1, 0);
     camera.position.set(x - cs * dist + sx, camY + up + sy, z - cc * dist);
@@ -2617,9 +2672,9 @@ function frame(v) {
   }
   camera.rotateZ(camRoll);
   updateSpeedFx(sp, camBoost, dt);
-  for (const o of others.values()) { // 이름표: 카메라 바로 앞(8m 안)이나 아주 먼 차는 숨김
+  for (const o of others.values()) { // 이름표: 카메라 바로 앞이나 아주 먼 차는 숨김
     const ex = o.p.dx - camera.position.x, ez = o.p.dz - camera.position.z, dd = ex * ex + ez * ez;
-    o.kart.label.visible = dd > 64 && dd < 110 * 110;
+    o.kart.label.visible = dd > 64 * CAR * CAR && dd < 90 * 90;
   }
 
   hud(t, now, sp);
@@ -3048,4 +3103,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, acc, lite, skid }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, CAM, acc, lite, skid }; }

@@ -46,6 +46,7 @@
     FREE_UP0: 1.2, FREE_UP1: 2.6,   // 놓은 뒤 제자리로 서려는 힘: SLIDE_ON보다 많이 누웠을 때, 덜 누웠을 때
     SLIDE_ON: 0.9, SLIDE_W: 0.11,     // 놓은 뒤 이보다 많이 누워 있으면(약 52도) 잘 안 서고 오래 미끄러짐 (rad)
     SLIDE_END: 0.69,     // 버튼을 놓은 뒤(또는 방향키 없이) 차가 서기 시작해 이 각(약 40도) 아래이면 그 자리에서 드리프트가 끝남 (rad). 차가 다 설 때까지 기다리지 않음. 녹화 넷이 모두 이 각
+    SLIDE_END_OPP: 0.9,  // 반대 방향키를 누르고 있으면 더 일찍, 이 각(약 52도) 아래이면 끝남: 누른 지 0.3초쯤 (rad)
     END_T: 0.3, END_GRIP: 1.5, END_BACK: 4.8, END_IN: 3.9, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아오고, 차 머리가 돌던 것은 END_IN으로 잦아듦
     SLIDE_MIN_T: 0.34,   // 미끄러짐은 적어도 이만큼 이어짐 (초)
     SLIDE_T: 0.4, SLIDE_PK: 0.35,     // 이만큼 이어졌고(초) 이만큼 누웠으면(rad, 약 20도) 끝날 때 순간 부스터가 열림
@@ -96,7 +97,7 @@
     SPIN_KEEP: 0.7,      // 밟는 순간 남는 속도 비율 (그 뒤 도는 동안 계속 느려짐)
     BAN_R: 1.5,          // 바나나에 이만큼 가까이 가면 밟은 것 (m)
     BAN_SAFE: 0.6,       // 돌고 난 뒤 이 시간 동안은 다시 밟지 않음
-    SLIP_NEAR: 2.5,      // 슬립스트림: 앞차 뒤 이 거리부터
+    SLIP_NEAR: 2.5,      // 슬립스트림: 앞차 뒤 이 거리부터 (SIZE가 1일 때. 두 차가 닿는 거리보다 조금 짧아서, 앞차에 바짝 붙어도 끊기지 않음)
     SLIP_FAR: 16,        // 이 거리까지, 앞차가 지나간 자리(바람이 갈라진 곳)에 붙어 달리면 걸림
     SLIP_W: 1.5,         // 바람길의 반폭 (멀수록 조금 넓어짐)
     SLIP_CHARGE: 0.7,    // 이만큼 붙어 달려야 걸리기 시작
@@ -128,7 +129,7 @@
     // 옆으로 부딪히면 여기에 '통' 하고 더 튕김 (2026-12-26 정우 "서로 부딪칠 때 살짝만 과하게 튕기게").
     // 위의 튕김만으로는 접지력이 곧바로 붙잡아서 틈이 2cm만 벌어지고 두 차가 붙은 채 비비기만 했음
     BUMP_W: 0.09,        // 부딪힌 자리에 따라 차가 도는 세기 (도는 빠르기가 TURN_IN으로 천천히 잦아들어서, 이보다 크면 살짝 닿아도 가는 쪽이 확 바뀜)
-    CAR_POP: 6,          // 옆으로 부딪혔을 때 더 벌어지는 빠르기 (두 차 합쳐서, m/s. 무게에 따라 나뉨). 0이면 예전처럼 거의 안 튕김
+    CAR_POP: 3.5,          // 옆으로 부딪혔을 때 더 벌어지는 빠르기 (두 차 합쳐서, m/s. 무게에 따라 나뉨. 차를 줄이면서 6에서 내림). 0이면 예전처럼 거의 안 튕김
     CAR_POP_V: 2,        // 이보다 빠르게 다가가다 부딪히면 다 튕기고, 살살 닿으면 조금만 (m/s)
     CAR_SLIDE: 0.4,      // 튕긴 순간 접지력이 이 비율만큼 빠져서 옆으로 미끄러져 나감 (GRIP_BACK의 빠르기로 돌아옴). 0.4보다 크면 미끄러지는 동안 드리프트 게이지가 참
     OBS_E: 0.25,         // 지형지물 튕김
@@ -183,7 +184,14 @@
     ICE_DRIFT: 0.55,     // 드리프트 · 끌기 중 접지력 (얼음에서는 드리프트로도 확 꺾이지 않고 크게 밀리며 돎)
     ICE_LOSS: 0.3,       // 옆으로 미끄러질 때 잃는 속도 (얼음에서는 속도가 안 죽고 주르륵 밀림)
     ICE_BRAKE: 0.3,      // 브레이크 힘 (얼음에서는 멈추는 거리가 긺)
+    // 차의 크기 (1 = 폭 1.45m). 2026-12-26 정우 "실제 속도는 비슷한데 왜 속도감이 떨어지게 느껴지지", "모두 바꾸는거 어때": 카러플 녹화를 재 보니 같은 200km/h에 1초 동안 차 폭의 48~54배를 달리는데 우리는 21.5배였음.
+    //  속도와 코스를 똑같은 배수로 키우는 것과 차 · 카메라만 줄이는 것은 똑같은 게임이 됨 → 코스 · 주행 숫자 · 한 바퀴 시간은 그대로 두고 차를 줄임 (200km/h로 길 폭만큼 가는 시간은 전부터 카러플과 같은 0.7~0.8초).
+    //  차 그림 · 카메라(game.js) · 중계(cast.js)도 이 값을 곱함
+    SIZE: 0.45,
   };
+  // 위 표에서 차의 몸에 달린 길이는 SIZE가 1일 때의 값: 여기서 한꺼번에 줄임. 기우는 시간(초)은 차 크기와 상관없이 같게 (길이가 k배면 중력도 k배, 회전 관성은 k²배)
+  for (const k of ['R', 'L', 'WHEEL_X', 'WHEEL_Z', 'TIP_SAG', 'TIP_H', 'TIP_G', 'TRIP_ROLL', 'HOLE_RIM', 'SLIP_NEAR']) P[k] *= P.SIZE;
+  P.TIP_I *= P.SIZE * P.SIZE; P.TRIP /= P.SIZE;
   // ---------- 카트 종류 (성능) ----------
   // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
   // 능력치는 막대 네 개 [최고 속도, 가속, 코너링, 무게] (1~5칸, 다섯 카트 모두 합이 12)로 정하고, 막대 한 칸이 주행 계산의 배율을 STEP만큼 바꿈.
@@ -463,7 +471,7 @@
       if (out) hang = e < reach ? 2 : 3;
       else if (e > -reach) { // 바깥 바퀴 자리에 정말 길이 없는지 (다른 길이 이어져 있을 수 있음)
         const wx = (a > 0 ? 1 : -1) * P.WHEEL_X, wz = (b > 0 ? 1 : -1) * P.WHEEL_Z;
-        if (edgeAt(T, x + cy * wx + sy * wz, z - sy * wx + cy * wz, hint, ly, 0)) { hang = 1; sag = P.TIP_SAG / (reach - e) * Math.min(1, (e + reach) / 0.25); }
+        if (edgeAt(T, x + cy * wx + sy * wz, z - sy * wx + cy * wz, hint, ly, 0)) { hang = 1; sag = P.TIP_SAG / (reach - e) * Math.min(1, (e + reach) / (0.25 * P.SIZE)); }
       }
     }
     if (near || (ed.open && !out && e > -WHEEL - Track.RIM)) q.lipT = 0.3; else if (q.lipT > 0) q.lipT -= h; // (연석 위부터: 벽이 다시 시작되거나 보호 시간이 켜지면 차 옆이 이미 벽 자리에 닿아 있음)
@@ -729,7 +737,7 @@
       const free = !(c.drift && (st !== 0 || c.mt < P.TAP_T)), back = c.lb * b > 0 && ab < Math.abs(c.lb); c.lb = b;
       if (free && !end) {
         if (ab > P.SLIDE_END && !c.drag) { c.drag = 1; c.ev |= 16384; }
-        if (back && ab < P.SLIDE_END && c.mt >= P.SLIDE_MIN_T) { end = true; slack = 1; }
+        if (back && ab < (c.steer * b < -0.5 * ab ? P.SLIDE_END_OPP : P.SLIDE_END) && c.mt >= P.SLIDE_MIN_T) { end = true; slack = 1; }
       }
       c.dragL = c.dd ? ab : 0; c.ibArm = c.sT >= P.SLIDE_T && c.pk >= P.SLIDE_PK ? 1 : 0;
       if (end) {
@@ -975,8 +983,8 @@
         Track.locate(L, c.x, c.z, null, 0, lk);
         if (lk.end || Math.abs(lk.d) > L.half + 0.5) continue;
         const ds = lk.s - G.s, ext = P.L + P.R; // ext: 차 가운데에서 앞 끝까지
-        if (ds <= -ext || ds >= 1.3) continue;
-        if (gs.since < 0.25 && ds > -1.3) { // 막 닫힘: 밑에 깔림
+        if (ds <= -ext || ds >= ext) continue;
+        if (gs.since < 0.25) { // 막 닫힘: 밑에 깔림
           const k = Math.max(0, Math.round((G.s - 14) / L.ds)), d = clamp(lk.d, -(L.half - 1.5), L.half - 1.5);
           squash(c, L.xs[k] + L.nx[k] * d, L.zs[k] + L.nz[k] * d, Math.atan2(L.tx[k], L.tz[k])); return;
         }
@@ -1006,7 +1014,7 @@
       // --- 기차: 닿으면 납작해짐 (건널목 조금 앞에서 다시 출발)
       for (let m = 0; m < T.trains.length; m++) {
         const R = T.trains[m], ax = c.x - R.x0, az = c.z - R.z0, u = ax * R.tx + az * R.tz;
-        if (u < 0 || u > R.len || Math.abs(ax * R.tz - az * R.tx) > R.hw + 1 || !Track.trainOn(R, u - 1, u + 1, rt)) continue;
+        if (u < 0 || u > R.len || Math.abs(ax * R.tz - az * R.tx) > R.hw + 0.74 * (P.L + P.R) || !Track.trainOn(R, u - 1, u + 1, rt)) continue;
         let sk = c.s; // 다시 출발할 자리: 내가 지나던 건널목의 앞
         for (let q = 0; q < R.xs.length; q++) { let dk = R.xs[q].s - c.s; if (dk < -T.len / 2) dk += T.len; else if (dk > T.len / 2) dk -= T.len; if (Math.abs(dk) < 30) sk = R.xs[q].s; }
         const lim = Math.max(0, T.hw[c.hi >= 0 ? c.hi : 0] - 2.5), g = Track.freeAt(T, sk - P.FLAT_BACK, clamp(c.d, -lim, lim));
@@ -1266,7 +1274,7 @@
         b.vx += ox; b.vz += oz;
         if (b.bumpT < 0 || now - b.bumpT > 60) { b.bumpT = now; b.bvx = ox; b.bvz = oz; } else { b.bvx += ox; b.bvz += oz; }
         // 맞은 자리가 차 앞쪽인지 뒤쪽인지에 따라 차가 살짝 돎
-        a.w += clamp(P.BUMP_W * (acy * ka * jx - asy * ka * jz), -4 * P.BUMP_W, 4 * P.BUMP_W);
+        a.w += clamp(P.BUMP_W / P.SIZE * (acy * ka * jx - asy * ka * jz), -4 * P.BUMP_W, 4 * P.BUMP_W);
         res.hit = true; res.jx += jx; res.jz += jz; res.ox += ox; res.oz += oz;
       }
     }
@@ -1704,10 +1712,10 @@
       { name: '쉬움', start: 0, cut: 0, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 20, save: 99, care: 9, noDrag: 1, noIb: 1, noSnake: 1 } },
       { name: '보통', start: 0, cut: 0.4, ai: { risk: 0.3, lag: 3, hold: 2, sloppy: 0.6, rest: 12, save: 30, care: 4, noDrag: 1, noIb: 1, noSnake: 1 } },
       { name: '어려움', start: 1, cut: 0.7, ai: { risk: 0.3, lag: 2, hold: 2, sloppy: 0.6, rest: 7, save: 14, care: 1, noDrag: 1, noSnake: 1 } },
-      { name: '최강', start: 1, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 5, save: 8, noSnake: 1 } },
-      { name: '지옥', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 3, save: 4.5, noSnake: 1 } },
-      { name: '신', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 1.8, save: 2.5, noSnake: 1 } },
-      { name: '초월', start: 2, cut: 1, ai: { risk: 0.3, lag: 1, hold: 1, sloppy: 0.4, rest: 1.2, save: 1.8 } },
+      { name: '최강', start: 1, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 4, save: 7, noSnake: 1 } },
+      { name: '지옥', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, rest: 1, save: 4.5, noSnake: 1 } },
+      { name: '신', start: 2, cut: 1, ai: { risk: 0.3, lag: 2, hold: 1, sloppy: 0.5, save: 4, noSnake: 1 } },
+      { name: '초월', start: 2, cut: 1, ai: { risk: 0.3, lag: 1, hold: 1, sloppy: 0.4, save: 1.8 } },
       { name: '종말', start: 2, cut: 1, ai: { } },
     ],
     brain: null, // botbrain.js가 불리면 { agent, drive }를 넣음. 없으면 규칙으로 짠 옛 운전(script)으로 달림
@@ -1742,8 +1750,8 @@
       if (vn < 0) {
         clash(-vn, nx, nz, asy, acy, bsy, bcy, pop); const jx = jv.x * wa, jz = jv.z * wa, ox = -jv.x * wb, oz = -jv.z * wb;
         shove(a, jx, jz); shove(b, ox, oz);
-        a.w += clamp(P.BUMP_W * (acy * ka * jx - asy * ka * jz), -4 * P.BUMP_W, 4 * P.BUMP_W);
-        b.w += clamp(P.BUMP_W * (bcy * kb * ox - bsy * kb * oz), -4 * P.BUMP_W, 4 * P.BUMP_W);
+        a.w += clamp(P.BUMP_W / P.SIZE * (acy * ka * jx - asy * ka * jz), -4 * P.BUMP_W, 4 * P.BUMP_W);
+        b.w += clamp(P.BUMP_W / P.SIZE * (bcy * kb * ox - bsy * kb * oz), -4 * P.BUMP_W, 4 * P.BUMP_W);
         res.hit = true; res.jx += jx; res.jz += jz; res.ox += ox; res.oz += oz;
       }
     }

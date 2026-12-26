@@ -115,10 +115,10 @@ function packCourse(id, races, seed0) {
 function pushTest() {
   const rows = [];
   for (let a = 0; a < NT; a++) for (let b = 0; b < NT; b++) {
-    const A = Kart.create(0, 0, 0, a), B = Kart.create(1.55, 0, 0, b), p = Kart.proxyNew(), res = {};
+    const A = Kart.create(0, 0, 0, a), B = Kart.create(1.55 * P.SIZE, 0, 0, b), p = Kart.proxyNew(), res = {};
     A.vz = 25; A.vx = 1.5; Object.assign(p, { x: B.x, z: B.z, dx: B.x, dz: B.z, yaw: 0, dyaw: 0, vx: -1.5, vz: 25, y: 0, flags: 0, m: B.K.mass, t: 0 });
     Kart.collide(A, p, res, 0); const side = [Math.hypot(res.jx, res.jz), Math.hypot(res.ox, res.oz)];
-    const C = Kart.create(0, 0, 0, a), q = Kart.proxyNew(); C.vz = 30; Object.assign(q, { x: 0, z: 2.6, dx: 0, dz: 2.6, yaw: 0, dyaw: 0, vx: 0, vz: 22, y: 0, flags: 0, m: Kart.TYPES[b].mass, t: 0 });
+    const C = Kart.create(0, 0, 0, a), q = Kart.proxyNew(); C.vz = 30; Object.assign(q, { x: 0, z: 2.6 * P.SIZE, dx: 0, dz: 2.6 * P.SIZE, yaw: 0, dyaw: 0, vx: 0, vz: 22, y: 0, flags: 0, m: Kart.TYPES[b].mass, t: 0 });
     Kart.collide(C, q, res, 0); const rear = [C.vz, q.vz];
     rows.push({ a, b, side, rear });
   }
@@ -151,7 +151,7 @@ function feelRows() {
       r: v150 / (P.TURN * K.turn * Math.pow(P.TURN_V / Math.max(v150, 14), P.TURN_VP)), // 150km/h에서 방향키만으로 도는 원의 반지름 (m)
       dw: K.drift, grip: K.grip, drag: K.drag, gauge: gaugeTime(k), // 드리프트 회전 · 접지 · 미끄럼 손실 배율, 게이지 한 칸을 채우는 시간(초)
       wall: 1 - Math.min(0.5, 15 * 0.03) * K.sturdy, ban: K.sturdy === 1 ? P.SPIN_KEEP : 1 - (1 - P.SPIN_KEEP) * K.sturdy, // 벽에 15m/s로 박은 뒤 · 바나나를 밟은 순간 남는 속도
-      push: sp.side[0], // 기본 카트와 옆으로 붙었을 때 내가 받는 속도 변화 (기본끼리 5.0)
+      push: sp.side[0], // 기본 카트와 옆으로 붙었을 때 내가 받는 속도 변화 (기본끼리 3.7)
     };
   });
 }
@@ -189,7 +189,7 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const f = (v) => +v.toFixed(3);
   console.log('카트 종류 (막대 [최고 속도, 가속, 코너링, 무게] → 배율):\n' + Kart.TYPES.map((t, k) => `  ${k} ${t.name} [${t.bars}] 속도 ${f(t.v)} 가속 ${f(t.acc)} 회전 ${f(t.turn)} 드리프트 ${f(t.drift)} 미끄럼 손실 ${f(t.drag)} 접지 ${f(t.grip)} 게이지 ${f(t.gauge)} 무게 ${f(t.mass)}`).join('\n'));
   if (mode === 'feel' || mode === 'all') {
-    console.log('\n[손에 느껴지는 차이] 출발: 0→150km/h(초) · 회복: 80→150km/h(초) · 도는 크기: 150km/h에서 방향키만으로 도는 원의 반지름 · 게이지: 한 칸 채우는 데 미끄러지는 시간 · 벽: 15m/s로 박은 뒤 남는 속도 · 밀림: 기본 카트와 옆으로 붙을 때 받는 충격(기본끼리 5.0)');
+    console.log('\n[손에 느껴지는 차이] 출발: 0→150km/h(초) · 회복: 80→150km/h(초) · 도는 크기: 150km/h에서 방향키만으로 도는 원의 반지름 · 게이지: 한 칸 채우는 데 미끄러지는 시간 · 벽: 15m/s로 박은 뒤 남는 속도 · 밀림: 기본 카트와 옆으로 붙을 때 받는 충격(기본끼리 3.7)');
     console.log(pad('', 10) + ['최고 속도', '부스터', '출발', '회복', '도는 크기', '드리프트', '접지', '미끄럼 손실', '게이지', '벽', '바나나', '밀림'].map((h) => pad(h, 13)).join(''));
     for (const r of feelRows()) console.log(pad(r.name, 10) + [r.top.toFixed(0) + 'km/h', r.boost.toFixed(0) + 'km/h', r.start.toFixed(2) + '초', r.back.toFixed(2) + '초', r.r.toFixed(1) + 'm', '×' + r.dw.toFixed(2), '×' + r.grip.toFixed(2), '×' + r.drag.toFixed(2), r.gauge.toFixed(2) + '초', Math.round(r.wall * 100) + '%', Math.round(r.ban * 100) + '%', r.push.toFixed(1)].map((v) => pad(v, 13)).join(''));
   }
