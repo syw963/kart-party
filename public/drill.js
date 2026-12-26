@@ -29,7 +29,7 @@
       moves: [{ k: 'turn', at: 624.873, d: 1.572, dir: -1, to: 674, lead: -0.188, ib: 1, brake: [0.64, 0.85] }] },
     { key: 'flip', name: 'S자 이어 드리프트', sp: 700, g0: 722, g1: 985, parts: [[735, 858], [858, 985]], hold: [0.3, 1.7],
       how: '드리프트를 누른 채로 방향키만 반대쪽으로 바꾸면 그대로 이어져요.', goal: 'S자 두 곳에서 드리프트 방향 바꾸기',
-      moves: [{ k: 'flip', at: 764.7, d: -5.09, dir: 1, to: 795, lead: 0.335, to2: 834, lead2: 0.883, ib: 1 }, { k: 'flip', at: 887.23, d: 8.66, dir: -1, to: 924, lead: 0.559, to2: 959, lead2: 0.51, ib: 1 }] },
+      moves: [{ k: 'flip', at: 765.322, d: -5.179, dir: 1, to: 795, lead: 0.338, to2: 834, lead2: 0.879, ib: 1 }, { k: 'flip', at: 890.176, d: 9.005, dir: -1, to: 924, lead: 0.537, to2: 959, lead2: 0.669, ib: 1 }] },
     { key: 'cut', name: '지름길', sp: 962, g0: 1000, g1: 1386, parts: [[1000, 1386]], link: 0, main: 9.6,
       how: '갈림길 앞에서 미리 오른쪽으로 붙어 좁은 길로 들어가세요. 빠르기보다 벽에 안 닿는 게 먼저예요.', goal: '벽에 안 닿고 지름길로 지나가기',
       moves: [{ k: 'cut', link: 0, d: -5.572, out: 4.555 }] },
@@ -41,7 +41,7 @@
       moves: [{ k: 'turn', at: 1626.93, d: 1.27, dir: -1, to: 1668, lead: 0.582 }, { k: 'turn', at: 1708.16, d: 4.51, dir: 1, to: 1740, lead: 1.349 }, { k: 'turn', at: 1809.79, d: -8.23, dir: 1, to: 1858, lead: -0.247 }, { k: 'turn', at: 1829.44, d: -3.44, dir: -1, to: 1890, lead: 0.185 }] },
     { key: 'zig', name: '직선 지그재그', sp: 1935, g0: 1980, g1: 2237, parts: [[1970, 2237]], fill: 1, gg: 0.35, hold: [0.1, 1],
       how: '부스터가 켜져 있는 동안 좌우로 드리프트하면 다음 부스터 게이지가 차요. 방향키는 쉬지 말고 바로 반대로! 부스터 없이 하면 게이지가 훨씬 덜 차고 느려져요.', goal: '부스터 하나로 다음 게이지 35% 넘게 모으기',
-      moves: [{ k: 'boost', at: 2045.576 }, { k: 'zig', at: 2004.806, end: 2170, d: -7.234, dir: 1, hold: 0.264, ang: -0.041, gap: 0.056 }] },
+      moves: [{ k: 'boost', at: 2077.841 }, { k: 'zig', at: 2012.177, end: 2170, d: -0.762, dir: 1, hold: 0.123, ang: -0.195, gap: 0.392 }] },
     { key: 'stack', name: '부스터 겹치기', sp: 2195, g0: 2241, g1: 2460, parts: [[2241, 2460]], fill: 1,
       how: '첫 발판 바로 앞에서 부스터를 켜세요. 발판과 겹치는 동안 가장 빨라요.', goal: '발판과 부스터를 1.6초 넘게 겹치기',
       moves: [{ k: 'boost', at: 2265 }] },
@@ -193,7 +193,7 @@
       // 순간 부스터
       if (c.ev & 4096) { this.ibT = 0; if (a && q >= 0) { a.ib = (a.ib || 0) + 1; if (st.key === 'corner') a.ok[q] = true; } this.say('ok', '순간 부스터 성공!'); }
       else if (c.ev & 32768) { this.ibT = 0; if (st.key === 'corner') this.say('bad', EARLY); }
-      else { if (this.ibT > 0 && !(c.ibT > 0) && !c.drift && !c.drag && st.key === 'corner') this.say('bad', c.ev & 1 ? '큰 부스터를 쓰면 순간 부스터는 꺼져요. 불꽃 버튼을 먼저 눌러 보세요' : '순간 부스터를 놓쳤어요. 불꽃 버튼이 파랗게 켜져 있을 때 누르세요'); this.ibT = c.ibT; }
+      else { if (this.ibT > 0 && !(c.ibT > 0) && !c.ibW && !c.drift && !c.drag && st.key === 'corner') this.say('bad', c.ev & 1 ? '큰 부스터를 쓰면 순간 부스터는 꺼져요. 불꽃 버튼을 먼저 눌러 보세요' : '순간 부스터를 놓쳤어요. 불꽃 버튼이 파랗게 켜져 있을 때 누르세요'); this.ibT = c.ibT; }
       // 벽
       if (this.hitT > 0) this.hitT -= H;
       if (c.hit > SLOW && this.hitT <= 0) {
