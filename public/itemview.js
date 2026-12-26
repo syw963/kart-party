@@ -34,12 +34,12 @@ const CSS = `
 #game.item .bItem2 svg { grid-area: 1 / 1; width: 68%; height: 68%; margin: auto; }
 #game.item:not(.edit) .bItem2.none { opacity: .45; }
 #game .rear.alarm { border-color: #ff3d3c; box-shadow: 0 0 16px 3px rgba(255,61,60,.9); }
-#game .rear.alarm span { font-size: 14px; background: #ff3d3c; padding: 3px 10px; border-radius: 999px; text-shadow: none; left: 5px; top: 5px; }
+#game .rear.alarm span { font-size: 13px; background: #ff3d3c; padding: 2px 9px; border-radius: 999px; text-shadow: none; left: 4px; top: 4px; }
 `;
 
 function make(K) {
-  const { THREE, merge, mat4, scene, root, els, others } = K, Items = window.Items, Kart = window.Kart, Track = window.Track, F = Kart.F;
-  const MAX_BOX = 48, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
+  const { THREE, merge, mat4, scene, root, els, others, BANANA } = K, Items = window.Items, Kart = window.Kart, Track = window.Track, F = Kart.F;
+  const Z = Kart.P.SIZE, MAX_BOX = 72, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
   const NAME = Items.KINDS, KINDS = Object.keys(NAME), mix = (a, b, k) => a + (b - a) * k;
   let on = false, boxes = [], gone = [], drops = [], rockets = new Map(), slots = [], seq = 0, shUntil = 0, safeUntil = 0, pend = false, aim = null, threat = null, beepAt = 0, shown = '', autoAt = 0, booms = [];
 
@@ -85,7 +85,7 @@ function make(K) {
     on = !!use; root.classList.toggle('item', on);
     boxes = on ? Items.boxes(K.T()) : []; gone = boxes.map(() => 0); // gone[i]: 이때(서버 시각)까지 사라져 있음
     drops = []; rockets.clear(); slots = []; seq = 0; evTm = -Infinity; shUntil = 0; safeUntil = 0; pend = false; aim = null; threat = null; shown = ''; booms = [];
-    setText(els.keys, on ? '← → 조향 · Shift 드리프트 · Space 아이템 · C 둘째 아이템 · V 익시드 · ↓ 브레이크 · R 복귀' : keysText);
+    setText(els.keys, on ? keysText.replace(/Space[^·]*· ↑[^·]*·/, 'Space\u00a0아이템 · C\u00a0둘째\u00a0아이템 ·') : keysText);
     if (!on) for (const m of [giftM, dropM, rockM, bubM, boomM]) show(m, 0);
     aimS.visible = false;
   }
@@ -155,12 +155,14 @@ function make(K) {
     return best;
   }
   const guardAt = () => (threat && !(shUntil > K.now()) ? slots.findIndex((q) => q.k === 'shield' && q.at <= K.now()) : -1); // 지금 누르면 막을 수 있는 방패 칸
+  // 아이템전에는 작은 순간 부스터 버튼(불꽃)이 없고, 차가 펴진 뒤 0.45초 동안 큰 버튼이 대신함. 스피드전의 누를 수 있는 시간(P.IB_WIN)이 길어져도 여기는 그대로: 길면 아이템을 쓰려던 누름을 삼킴
+  const instOn = () => { const me = K.me(); return !!me && me.ibT > Math.max(0, Kart.P.IB_WIN - 0.45); };
   // 버튼을 누름. n: 0 큰 버튼, 1 왼쪽 위 작은 버튼(둘째 칸)
   function press(n) {
     const me = K.me(), inp = K.inp, t = K.now(); if (!on || !me || !inp.go || K.finished()) return;
     const g = n ? -1 : guardAt(); if (g >= 0) { use(g); return; } // 로켓이 오는 중이면 방패부터
-    if (!n && me.ibT > 0 && !me.air) { inp.boost = true; return; } // 차가 펴지는 순간: 순간 부스터 (아이템은 그대로)
-    const q = slots[n]; if (!q) { if (!n) inp.boost = true; return; } // (빈 칸: '조금 일찍' 같은 순간 부스터 안내만)
+    if (!n && instOn() && !me.air) { inp.boost = true; return; } // 차가 펴지는 순간: 순간 부스터 (아이템은 그대로)
+    const q = slots[n]; if (!q) { if (!n) inp.boost = true; return; } // (빈 칸: 순간 부스터를 일찍 눌렀다는 안내만)
     if (q.at > t) return; // 아직 뭐가 나올지 도는 중
     use(n);
   }
@@ -202,19 +204,19 @@ function make(K) {
     }
     // 상자: 둥둥 떠서 돎. 다시 생길 때는 작게 시작해서 커짐
     let n = 0; const cx = cam.position.x, cz = cam.position.z, A = giftM.instanceMatrix.array; // (매 화면 수십 개라 행렬을 바로 적음: 위로 돌고 고르게 커지기만 하므로 자리는 여덟뿐)
-    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; const o = n++ * 16, s = 1.08 * Math.min(1, 0.2 - g / 300), w = b.yaw + t * 0.0011 + i * 0.4, c = Math.cos(w) * s, d = Math.sin(w) * s; A[o] = A[o + 10] = c; A[o + 2] = -d; A[o + 8] = d; A[o + 5] = s; A[o + 12] = b.x; A[o + 13] = b.y + 1.45 + Math.sin(t * 0.003 + i) * 0.12; A[o + 14] = b.z; A[o + 15] = 1; }
+    for (let i = 0; i < boxes.length && n < MAX_BOX; i++) { const b = boxes[i], g = gone[i] - now; if (g > 0 || Math.abs(b.x - cx) > SEE || Math.abs(b.z - cz) > SEE) continue; const o = n++ * 16, s = 0.62 * Math.min(1, 0.2 - g / 300), w = b.yaw + t * 0.0011 + i * 0.4, c = Math.cos(w) * s, d = Math.sin(w) * s; A[o] = A[o + 10] = c; A[o + 2] = -d; A[o + 8] = d; A[o + 5] = s; A[o + 12] = b.x; A[o + 13] = b.y + 0.78 + Math.sin(t * 0.003 + i) * 0.07; A[o + 14] = b.z; A[o + 15] = 1; }
     show(giftM, n);
-    n = 0; for (const q of drops) if (n < dropM.instanceMatrix.count) put(dropM, n++, q.x, q.y + 0.03, q.z, q.id * 1.3, 2.1 * Math.min(1, 0.3 + (t - q.a) / 200)); show(dropM, n);
+    n = 0; for (const q of drops) if (n < dropM.instanceMatrix.count) put(dropM, n++, q.x, q.y + 0.03, q.z, q.id * 1.3, BANANA * Math.min(1, 0.3 + (t - q.a) / 200)); show(dropM, n);
     // 로켓: 받은 자리 · 속도로 지금 자리를 이어 계산하고, 튀지 않게 부드럽게 따라감
     n = 0; const f = 1 - Math.exp(-dt * 22);
-    for (const r of rockets.values()) { if (n >= 8) break; const a = Math.min(0.12, Math.max(0, (now - r.t) / 1000)); r.dx = mix(r.dx + r.vx * dt, r.x + r.vx * a, f); r.dy = mix(r.dy + r.vy * dt, r.y + r.vy * a, f); r.dz = mix(r.dz + r.vz * dt, r.z + r.vz * a, f); if (Math.hypot(r.dx - r.x, r.dz - r.z) > 14) { r.dx = r.x; r.dy = r.y; r.dz = r.z; } put(rockM, n++, r.dx, r.dy + 0.15, r.dz, r.yaw, 1.15); }
+    for (const r of rockets.values()) { if (n >= 8) break; const a = Math.min(0.12, Math.max(0, (now - r.t) / 1000)); r.dx = mix(r.dx + r.vx * dt, r.x + r.vx * a, f); r.dy = mix(r.dy + r.vy * dt, r.y + r.vy * a, f); r.dz = mix(r.dz + r.vz * dt, r.z + r.vz * a, f); if (Math.hypot(r.dx - r.x, r.dz - r.z) > 14) { r.dx = r.x; r.dy = r.y; r.dz = r.z; } put(rockM, n++, r.dx, r.dy - 0.25, r.dz, r.yaw, 0.65); }
     show(rockM, n);
     n = 0; const pulse = 1 + 0.05 * Math.sin(t * 0.02); // 방패
-    if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75, me.z, 0, pulse);
-    for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75, o.p.dz, 0, pulse);
+    if (shUntil > now && !K.watch()) put(bubM, n++, me.x, me.y + 0.75 * Z, me.z, 0, pulse * Z);
+    for (const o of others.values()) if (o.p.t >= 0 && (o.p.flags & F.SHIELD) && n < 9) put(bubM, n++, o.p.dx, o.p.y + 0.75 * Z, o.p.dz, 0, pulse * Z);
     show(bubM, n);
-    n = 0; if (booms.length) booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0.6 : 0.8), q.z, t * 0.01, (q.small ? 1.1 : 2.6) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
-    aimS.visible = !!aim; if (aim) { aimS.position.set(aim.o.p.dx, aim.o.p.y + 0.7, aim.o.p.dz); const s = 0.17 + 0.012 * Math.sin(t * 0.012); aimS.scale.set(s, s, 1); }
+    n = 0; if (booms.length) booms = booms.filter((q) => t - q.t < (q.small ? 180 : 380)); for (const q of booms) { const u = (t - q.t) / (q.small ? 180 : 380); if (n < 6) put(boomM, n++, q.x, q.y + (q.small ? 0 : 0.4), q.z, t * 0.01, (q.small ? 0.7 : 1.5) * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.75))); } show(boomM, n);
+    aimS.visible = !!aim; if (aim) { aimS.position.set(aim.o.p.dx, aim.o.p.y + 0.8 * Z, aim.o.p.dz); const s = 0.17 + 0.012 * Math.sin(t * 0.012); aimS.scale.set(s, s, 1); }
     hud(t, now, live);
   }
   function hud(t, now, live) {
@@ -240,7 +242,7 @@ function make(K) {
   }
   // 중계 화면(메인 화면의 cast.js): 소식을 차례로 받지 않고, 보고 있는 시각의 상자 · 바나나 · 로켓을 통째로 받음
   function set(s) { gone = s.gone; drops = s.drops; rockets = s.rockets; }
-  return { start, events, world, press, step, frame, map, set, boom, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
+  return { start, events, world, press, instOn, step, frame, map, set, boom, get on() { return on; }, get threat() { return threat; }, state: () => ({ on, slots, drops, rockets: [...rockets.values()], boxes, gone, aim, threat, shUntil, safeUntil, seq }) };
 }
 window.ItemView = { CSS, make, ICON };
 })();

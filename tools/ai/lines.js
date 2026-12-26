@@ -17,7 +17,7 @@ const DR_L = 1, DR_R = 2, BRAKE = 4, OFF = 8, BOOST = 16, IB = 32, EX = 64, ON =
 function ride(T, seed, laps, clear) { // clear: 바나나를 치우고
   const g = Track.grid(T, 0), c = Kart.create(g.x, g.z, g.yaw, 0), I = Kart.newInput(), ps = Track.newProgress(), rnd = rng(seed * 7919 + 17), rec = [], out = Object.assign([], { rec }), maxT = T.len * laps / 12 + 60;
   T.banGone.fill(clear ? 1 : 0); T.t0 = 0; T.item = 0; T.drops = null; Kart.startBoost(c, 2); c.y = Track.groundAt(T, g.x, g.z, null, {}, null);
-  const A = Brain.agent({ slot: seed % 6, cut: true, mir: seed % 2 ? -1 : 1, temp: [0, 0.3, 0.7, 0.15, 1][seed % 5], sloppy: seed % 4 === 3 ? 0.3 : 0, rnd }); // (판마다 조금씩 다르게 달리게)
+  const A = Brain.agent({ slot: seed % 6, cut: true, level: 7, mir: seed % 2 ? -1 : 1, temp: [0, 0.3, 0.7, 0.15, 1][seed % 5], sloppy: seed % 4 === 3 ? 0.3 : 0, rnd }); // (판마다 조금씩 다르게 달리게)
   I.go = true;
   let from = 0, bad = 0, slip = 0, s0 = null, sx = c.x, sz = c.z, sAt = 0; const stock = () => c.boosters + c.gauge + Math.max(0, c.boostT) * 0.4 + (c.ex || 0) * 0.35;
   for (let i = 0; i * H < maxT; i++) {

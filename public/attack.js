@@ -24,8 +24,9 @@
   const MAX_MS = 20 * 60 * 1000;      // 이보다 오래 걸린 것은 기록으로 안 침
 
   // ---------- 한 스텝 (달릴 때 · 다시 달릴 때 · 확인할 때 모두 이 함수로만 나아감) ----------
-  // 버튼을 숫자 하나로: 아래 두 자리 = 방향(0 왼쪽, 1 안 누름, 2 오른쪽), 4 드리프트, 8 브레이크, 16 부스터(누른 순간), 32 익시드(누른 순간), 64 복귀, 128 · 256 출발 부스터(1 조금 어긋남, 2 딱 맞춤)
-  const B = { DRIFT: 4, BRAKE: 8, BOOST: 16, EXCEED: 32, RESET: 64, LEVEL: 128 };
+  // 버튼을 숫자 하나로: 아래 두 자리 = 방향(0 왼쪽, 1 안 누름, 2 오른쪽), 4 드리프트, 8 브레이크, 16 부스터(누른 순간), 32 익시드(누른 순간), 64 복귀, 128 · 256 출발 부스터(1 조금 어긋남, 2 딱 맞춤), 512 그 부스터가 큰 버튼에서 온 것(kart.js의 inp.stock. 이것이 생기기 전 기록에는 없고, 없으면 예전 그대로 순간 부스터부터)
+  // INST는 적지 않고 화면에 켤 버튼을 알려 줄 때만 씀 (작은 순간 부스터 버튼)
+  const B = { DRIFT: 4, BRAKE: 8, BOOST: 16, EXCEED: 32, RESET: 64, LEVEL: 128, STOCK: 512, INST: 1024 };
   const NONE = 1; // 아무것도 안 누름
 
   // 출발선에 선 차. 신호 전에 화면이 몇 장 그려졌든 똑같은 차로 시작하게, 새로 만들어서 땅에 내려앉힘
@@ -45,8 +46,9 @@
     const c = R.c, i = R.inp, lv = b >> 7 & 3;
     if (lv && !R.boosted && R.n <= START_LATE) { R.boosted = true; Kart.startBoost(c, Math.min(2, lv)); }
     if (b & B.RESET && canReset(R)) { R.resetAt = R.n; Kart.markRoad(c, R.T, R.road); const n = Kart.comeback(c, R.T, R.road); n.ev = c.ev | 1024; Object.assign(c, n); }
-    i.go = true; i.steer = (b & 3) - 1; i.drift = !!(b & B.DRIFT); i.brake = !!(b & B.BRAKE); i.boost = !!(b & B.BOOST); i.exceed = !!(b & B.EXCEED); i.hold = false;
+    i.go = true; i.steer = (b & 3) - 1; i.drift = !!(b & B.DRIFT); i.brake = !!(b & B.BRAKE); i.boost = !!(b & B.BOOST); i.stock = !!(b & B.STOCK); i.exceed = !!(b & B.EXCEED); i.hold = false;
     live(R);
+    if (R.seen & 2048 && c.ws >= 0) { R.road.k = c.wk; R.road.s = c.ws; } // (끊긴 길을 건넌 뒤 떨어졌으면 건너온 쪽에서)
     if (R.seen & 2048 && ahead(R) > 30) { const n = Kart.comeback(c, R.T, R.road); c.fx = n.x; c.fz = n.z; c.fy = n.y; c.fyaw = n.yaw; c.fl = R.road.k; } // (떨어져서 앞쪽 다른 길로 옮겨지는 것도 막음)
     if (R.n % ROAD === 0) Kart.markRoad(c, R.T, R.road);
   }
@@ -141,14 +143,23 @@
   }
 
   // ---------- 다시 달리기 (반투명 상대 · 1위 영상) ----------
+  // 적어 둔 자리만으로 다시 보여 줄 때: 부스터 누름 가운데 순간 부스터였던 것(몇 번째 스텝). 0.2초 토막 안에 짧은 부스터가 새로 켜졌고, 누른 수가 쓴 부스터보다 많으면 큰 버튼 표시가 없는 첫 누름이 순간 부스터
+  function smallTaps(D) {
+    const out = new Set(), by = new Map(); let n = 0;
+    for (let k = 0; k < D.I.length; k += 2) { const b = D.I[k + 1]; if (b & B.BOOST) for (let m = 0; m < D.I[k]; m++) { const q = Math.floor((n + m) / CK); if (!by.has(q)) by.set(q, []); by.get(q).push([n + m, b]); } n += D.I[k]; }
+    for (const [q, L] of by) { const a = D.C[q], w = D.C[q + 1]; if (!w || a[6] & F.MINI || !(w[6] & F.MINI) || L.length <= a[8] - w[8]) continue; const p = L.find((x) => !(x[1] & B.STOCK)); if (p) out.add(p[0]); }
+    return out;
+  }
   // same: 그 기록을 낸 때와 주행 계산이 같은지 (phys). 같으면 버튼만으로 똑같이 달리고, 다르면(또는 달리다 어긋나면) 적어 둔 자리를 부드럽게 이어서 보여 줌
-  function follow(T, run, same, pet, car) {
-    const D = decode(run.d), R = open(T, run.kt, run.laps, pet, car), G = { R, D, b: NONE, loose: !same, end: D.n, off: 0 }; let k = 0, left = D.I.length ? D.I[0] : 0;
+  // inst: 이번 스텝에 누른 부스터가 순간 부스터로 나갔는지 (화면에 켤 버튼을 고를 때 씀)
+  function follow(T, run, same, pet, car) { // (적어 둔 자리로만 이을 때는 smallTaps가 어림함)
+    const D = decode(run.d), R = open(T, run.kt, run.laps, pet, car), G = { R, D, b: NONE, inst: false, loose: !same, end: D.n, off: 0 }; let k = 0, left = D.I.length ? D.I[0] : 0, small = null;
     G.step = () => {
       if (R.n >= D.n) return false;
       while (left <= 0) { k += 2; left = D.I[k]; } left--; G.b = D.I[k + 1];
-      if (G.loose) { glide(R, D, G.b); return true; }
-      step(R, G.b);
+      G.inst = false;
+      if (G.loose) { if (G.b & B.BOOST) G.inst = (small || (small = smallTaps(D))).has(R.n); glide(R, D, G.b); return true; }
+      step(R, G.b); G.inst = !!(G.b & B.BOOST && R.seen & 4096) && !(G.b & B.STOCK);
       if (R.n % CK === 0) { const v = D.C[R.n / CK]; G.off = Math.max(Math.abs(v[0] / QX - R.c.x), Math.abs(v[1] / QX - R.c.z)); if (G.off > NEAR) { G.loose = true; } }
       return true;
     };
@@ -171,12 +182,13 @@
     const c = R.c, T = R.T, was = Kart.flagsOf(c); R.n++; between(D, R.n, at);
     const v = at.v, f = v[6], on = (m) => !!(f & m), up = (m) => on(m) && !(was & m), hold = (m, t) => (on(m) ? Math.max(t, 0.05) : 0), far = Math.hypot(at.x - c.x, at.z - c.z) > 3;
     c.x = at.x; c.z = at.z; c.yaw = at.yaw; c.vx = at.vx; c.vz = at.vz; c.w = at.w; c.steer += Kart.clamp((b & 3) - 1 - c.steer, -8 * H, 8 * H);
-    c.drift = on(F.DRIFT_R) ? 1 : on(F.DRIFT_L) ? -1 : 0; c.drag = on(F.DRAG) ? 1 : 0; c.boostT = hold(F.BOOST, 0); c.padT = 0; c.miniT = hold(F.MINI, 0); c.mk = on(F.MINI) ? 1 : 0; c.spinT = hold(F.SPIN, 0); c.ghostT = hold(F.GHOST, 0); c.flatT = hold(F.FLAT, 0); c.fallT = hold(F.FALL, 0); c.rail = on(F.RAIL) ? c.rail || 1 : 0; c.exOn = on(F.EX) ? 1 : 0; c.air = on(F.AIR) ? 1 : 0;
+    c.drift = on(F.DRIFT_R) ? 1 : on(F.DRIFT_L) ? -1 : 0; c.boostT = hold(F.BOOST, 0); c.padT = 0; c.miniT = hold(F.MINI, 0); c.mk = on(F.MINI) ? 1 : 0; c.spinT = hold(F.SPIN, 0); c.ghostT = hold(F.GHOST, 0); c.flatT = hold(F.FLAT, 0); c.fallT = hold(F.FALL, 0); c.rail = on(F.RAIL) ? c.rail || 1 : 0; c.exOn = on(F.EX) ? 1 : 0; c.air = on(F.AIR) ? 1 : 0;
     c.gauge = v[7] / QG; c.boosters = v[8]; c.ex = v[9] / QG; c.ct = 0; c.hit = 0;
-    const sp = Math.hypot(c.vx, c.vz); c.slip = sp > 4 && !c.air ? Kart.clamp(wrap(Math.atan2(c.vx, c.vz) - c.yaw), -1.2, 1.2) : 0; if (Math.abs(c.slip) > 1.19) c.slip = 0;
+    const sp = Math.hypot(c.vx, c.vz); c.slip = sp > 4 && !c.air ? wrap(Math.atan2(c.vx, c.vz) - c.yaw) : 0; if (Math.abs(c.slip) > Kart.P.LEAN_MAX) c.slip = 0; // (뒤로 가는 중)
+    const drag = c.drag; c.dd = !on(F.DRAG) || c.drift ? 0 : Math.abs(c.slip) > 0.05 ? Math.sign(c.slip) : c.dd; c.drag = c.dd && (drag || Math.abs(c.slip) > Kart.P.SLIDE_END) ? 1 : 0; // 버튼을 놓고 미끄러지는 중(누운 쪽) · 그중 끌기: 기울기 · 불꽃 · 자국 · 게이지 빛이 이것을 봄
     c.ly = Track.rideY(T, c.x, c.z, at.y, Track.groundAt(T, c.x, c.z, far ? null : c.hi, L1, at.y), L1); c.hi = L1.i; c.s = L1.s; c.d = L1.d; c.y = c.air || c.fallT ? at.y : c.ly; c.snap = 0;
     if (far || c.flatT || c.rail || (was & F.FALL && !c.fallT)) Kart.edgeOff(c); else if (T.hasCliff && !c.fallT) Kart.edgeLook(c, T, c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw), c.hi, c.ly, c.air, H); // 길 끝에 걸쳐 기운 모습 (다시 출발하면 바로 섬)
-    c.ev |= (up(F.BOOST) ? 1 : 0) | (up(F.MINI) && !on(F.BOOST) ? 2 : 0) | (up(F.EX) ? 65536 : 0) | (up(F.AIR) ? 16 : 0) | (was & F.AIR && !on(F.AIR) ? 8 : 0) | (up(F.FALL) ? 2048 : 0) | (up(F.FLAT) ? 512 : 0) | (up(F.RAIL) ? 32 : 0) | (far ? 1024 : 0);
+    c.ev |= (up(F.BOOST) ? 1 : 0) | (up(F.MINI) && !on(F.BOOST) ? 2 : 0) | (up(F.EX) ? 65536 : 0) | (up(F.AIR) ? 16 : 0) | (was & F.AIR && !on(F.AIR) ? 8 : 0) | (up(F.FALL) ? 2048 : 0) | (up(F.FLAT) ? 512 : 0) | (up(F.RAIL) ? 32 : 0) | (c.drag && !drag ? 16384 : 0) | (far ? 1024 : 0);
   }
 
   // ---------- 진짜로 달린 기록인지 ----------
@@ -198,7 +210,7 @@
       }
     } else {
       const g = Track.grid(T, 0), dt = CK * H; if (Math.hypot(D.C[0][0] / QX - g.x, D.C[0][1] / QX - g.z) > 3) return { ok: false, why: '출발 자리가 다름' };
-      let odd = 0, jump = 0, skip = 0, last = T.len - 9, lastN = 0, moved = false; const w = T.warp, W0 = w && Track.posAt(T, w.s0, 0), W1 = w && Track.posAt(T, w.s1, 0), fine = new Map(); // 적힌 속도와 움직인 거리가 안 맞는 토막(벽에 부딪히면 조금 생김) · 건너뛴 토막(웜홀 · 복귀 · 추락)
+      let odd = 0, jump = 0, skip = 0, last = T.len - 9, lastN = 0, moved = false, fly = 0, px = g.x, pz = g.z; const w = T.warp, W0 = w && Track.posAt(T, w.s0, 0), W1 = w && Track.posAt(T, w.s1, 0), fine = new Map(); // 적힌 속도와 움직인 거리가 안 맞는 토막(벽에 부딪히면 조금 생김) · 건너뛴 토막(웜홀 · 복귀 · 추락)
       const off = (v, x, z, y) => Math.hypot(v[0] / QX - x, v[1] / QX - z, v[5] / QY - y);
       for (let k = 1; k * CK <= D.n; k++) {
         const a = D.C[k - 1], b = D.C[k], bx = b[0] / QX, bz = b[1] / QX, dx = bx - a[0] / QX, dz = bz - a[1] / QX, far = Math.hypot(dx, dz), rail = (a[6] | b[6]) & F.RAIL, sp = Math.max(Math.hypot(a[2], a[3]), Math.hypot(b[2], b[3])) / QV;
@@ -208,12 +220,13 @@
       }
       if (odd > 5 + D.C.length * 0.06 || jump > 4 + D.C.length * 0.1 || skip > 120) return { ok: false, why: '움직임이 이상함', odd, jump, skip };
       while (R.n < D.n + 3 && R.fin == null) {
-        const wait = T.p2p && R.ps.lap < 0, k = Math.floor((R.n + 1) / CK), v = D.C[Math.min(k, D.C.length - 1)], v2 = D.C[Math.min(k + 1, D.C.length - 1)]; R.n++; between(D, R.n, at);
+        const wait = T.p2p && R.ps.lap < 0, k = Math.floor((R.n + 1) / CK), v = D.C[Math.min(k, D.C.length - 1)], v2 = D.C[Math.min(k + 1, D.C.length - 1)]; R.n++; between(D, R.n, at); if (!at.jump) fly += Math.hypot(at.x - px, at.z - pz); px = at.x; pz = at.z; // fly: 마지막 '달리던 자리'를 떠나 떠 있는 동안 지나온 거리
         const land = at.jump && at.v === v2 && !moved; if (land) R.hi = null; judge(R, at.x, at.z, at.y); if (R.n % 240 === 0) yield;
         if (land) { // 옮겨진 자리가 달리던 자리보다 앞이면 안 됨 (복귀 · 추락은 뒤로만. 지나온 곳 가까이면, 갈림길에서 진행 거리가 조금 튀는 것까지는 봐줌)
-          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); if (a > lim || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
+          const lim = fine.get(k + 1) || 40, go = R.s - last + (wait ? T.len : 0), a = T.p2p ? go : go - T.len * Math.round(go / T.len); if (check.log) check.log.push([Math.round(a), lim, Math.round(R.s), Math.round(last)]); // (떠 있던 동안 날아온 거리 fly만큼은 더 앞이어도 됨: 끊긴 길을 뛰어 건너자마자 떨어지면 건너온 쪽에서 다시 출발함)
+          if (a > lim + (lim === 120 ? fly : 0) || (lim === 40 && a < -300)) return { ok: false, why: '길을 건너뜀', at: R.n * H, from: last, to: R.s };
         }
-        moved = at.jump && at.v === v2; if (moved || (!at.jump && (R.n - lastN > AGO * CK || !((v[6] | v2[6]) & (F.FALL | F.FLAT | F.AIR | F.RAIL))))) { last = R.s; lastN = R.n; } // (떠 있거나 떨어지는 동안의 자리는 아래쪽 다른 길로 잡힐 수 있어서 '달리던 자리'로 안 침. 너무 오래 떠 있으면 침)
+        moved = at.jump && at.v === v2; if (moved || (!at.jump && (R.n - lastN > AGO * CK || !((v[6] | v2[6]) & (F.FALL | F.FLAT | F.AIR | F.RAIL))))) { last = R.s; lastN = R.n; fly = 0; } // (떠 있거나 떨어지는 동안의 자리는 아래쪽 다른 길로 잡힐 수 있어서 '달리던 자리'로 안 침. 너무 오래 떠 있으면 침)
       } // (적어 둔 자리는 2cm 단위라, 끝 선에 살짝 못 미쳐 보일 수 있어서 3스텝 더)
     }
     if (R.fin == null) return { ok: false, why: '완주하지 않음' };
@@ -238,5 +251,9 @@
   const WEEK = 7 * 864e5, MON = 313200000; // 1970년 1월 5일(월) 0시 KST
   const weekOf = (ms) => Math.floor((ms - MON) / WEEK), weekStart = (w) => w * WEEK + MON;
 
-  return { GO, CK, MS, B, NONE, START_LATE, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
+  // 순위판 이름: 코스 + 기본 바퀴 수(바뀌면 새 순위판). 주행이 크게 달라져 옛 기록과 견줄 수 없으면 앞머리를 바꿔 새로 시작함(옛 기록은 저장소에 그대로 남음).
+  // d2 = 2026-12-27 카러플 녹화에 맞춘 드리프트부터. 저장소 규칙이 받는 글자는 영어 소문자와 숫자뿐(firestore.rules)
+  const SEASON = 'd2', board = (id) => { const m = Track.meta(id); return SEASON + id + '-' + (m.p2p ? 1 : m.laps); }, boardId = (k) => k.slice(SEASON.length).replace(/-\d+$/, ''); // boardId: 순위판 이름에서 코스 id
+
+  return { GO, CK, MS, B, NONE, START_LATE, board, boardId, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
 });

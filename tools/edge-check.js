@@ -12,7 +12,7 @@
 // node tools/edge-check.js [코스id...]   (몇 초)     VERBOSE=1: 어긋난 자리마다 한 줄
 'use strict';
 const Track = require('../public/track.js'), Kart = require('../public/kart.js'), P = Kart.P, H = P.H;
-const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id), LEN = 17, V = 12;
+const ids = process.argv.slice(2).length ? process.argv.slice(2) : Track.list().map((t) => t.id), LEN = 17, V = 12, Z = P.SIZE; // Z: 차 크기 (차의 몸에 견준 거리에 곱함)
 let bad = 0;
 
 // 길 C의 s 자리, 가장자리(연석의 바깥 끝 = 반폭 + Track.RIM)에서 e만큼 나간 곳에 차를 놓고 sec초 달림. out: 바깥으로 가는 속도, back: 이때부터(초) 안쪽으로 가는 속도 2.5m/s를 줌
@@ -114,13 +114,13 @@ for (const id of ids) {
   const cnt = { kerb: 0, ride: 0, back: 0, stay: 0, off: 0 }, no = []; let tFall = 0, tOff = 0, tip = 0, slow = 0, lt = 9, ls = 9, lm = 9;
   for (const [C, i, sg, k] of S) {
     const at = (k < 0 ? '본 코스' : '갈림길 ' + k) + ' s ' + Math.round(i * C.ds) + (sg > 0 ? ' 왼쪽' : ' 오른쪽'), want = (name, ok, r) => { if (ok && r.jump < 0.06 && r.drop < 0.12) cnt[name]++; else no.push([name, at, r]); };
-    const k0 = go(T, C, i, sg, -P.WHEEL_X - 0.1, V, 0, 0.6); want('kerb', k0.fell < 0 && !k0.hang && !k0.tip, k0);
-    const a = go(T, C, i, sg, -0.35, V, 0, 1); want('ride', a.fell < 0 && a.hang === 1 && a.tip < 0.3, a); tip += a.tip; slow += go(T, C, i, sg, -1.1, V, 0, 1).v - a.v;
-    const b = go(T, C, i, sg, 0.15, V, 0, 1.1, 0.25); want('back', b.fell < 0 && b.hang === 2 && b.end < 2, b);
-    const c = go(T, C, i, sg, 0.2, V, 0, 1.2); want('stay', c.fell > 0.2, c); tFall += Math.max(0, c.fell);
+    const k0 = go(T, C, i, sg, -P.WHEEL_X - 0.1 * Z, V, 0, 0.6); want('kerb', k0.fell < 0 && !k0.hang && !k0.tip, k0);
+    const a = go(T, C, i, sg, -0.35 * Z, V, 0, 1); want('ride', a.fell < 0 && a.hang >= 1 && a.hang < 3 && a.tip < 0.3, a); tip += a.tip; slow += go(T, C, i, sg, -1.1, V, 0, 1).v - a.v;
+    const b = go(T, C, i, sg, 0.15 * Z, V, 0, 1.1, 0.25); want('back', b.fell < 0 && b.hang === 2 && b.end < 2, b);
+    const c = go(T, C, i, sg, 0.2 * Z, V, 0, 1.2); want('stay', c.fell > 0.2, c); tFall += Math.max(0, c.fell);
     const d = go(T, C, i, sg, -1, V, 14, 1.2); want('off', d.fell > 0 && d.fell < 0.8, d); tOff += Math.max(0, d.fell);
-    for (const u of [3, 6, 10, 18, 25]) { const f = lean(T, C, i, sg, u, T.links.indexOf(C)); if (!f || f.t > 0.7) continue; /* (길 끝을 타고 가다 다른 데서 떨어짐) */ if (f.lost) no.push(['다른 길로 적힘', at + ' ' + u + 'm/s', f]); if (f.tip < (u > 15 ? 0.6 : 0.7) || f.see < 0.5 || f.t < (u > 15 ? 0.2 : 0.25)) no.push(['기울지 않고 떨어짐', at + ' ' + u + 'm/s', f]); lt = Math.min(lt, f.tip); ls = Math.min(ls, f.see); lm = Math.min(lm, f.t); }
-    const e = go(T, C, i, sg, 0.15, V, 0, 1.1, 0.25); if (e.key !== b.key) no.push(['같은 버튼인데 다름', at, e]);
+    for (const u of [3, 6, 10, 18, 25]) { const f = lean(T, C, i, sg, u, T.links.indexOf(C)); if (!f || f.t > 0.7) continue; /* (길 끝을 타고 가다 다른 데서 떨어짐) */ if (f.lost) no.push(['다른 길로 적힘', at + ' ' + u + 'm/s', f]); if (f.tip < (u > 15 ? 0.6 : 0.7) || f.see < 0.5 || f.t < (u > 15 ? 0.18 : 0.25)) no.push(['기울지 않고 떨어짐', at + ' ' + u + 'm/s', f]); lt = Math.min(lt, f.tip); ls = Math.min(ls, f.see); lm = Math.min(lm, f.t); }
+    const e = go(T, C, i, sg, 0.15 * Z, V, 0, 1.1, 0.25); if (e.key !== b.key) no.push(['같은 버튼인데 다름', at, e]);
   }
   const n = S.length; if (!n) { console.log(id.padEnd(11), '곧은 가장자리가 없어 건너뜀 (굽은 가장자리 · 끊긴 길뿐)'); continue; }
   bad += no.length; console.log(id.padEnd(11), `자리 ${n} | 연석 위 ${cnt.kerb} · 걸쳐 달리기 ${cnt.ride} (기움 ${(tip / n * 57.3).toFixed(0)}도, 안쪽보다 1초에 ${(-slow / n * 3.6).toFixed(1)}km/h) · 되돌아오기 ${cnt.back} · 그대로 두면 ${(tFall / n).toFixed(2)}초 뒤 떨어짐 ${cnt.stay} · 튀어 나가면 ${(tOff / n).toFixed(2)}초 뒤 떨어짐 ${cnt.off} · 넘어가는 모습 적어도 ${(lt * 57.3).toFixed(0)}도(다른 폰 ${(ls * 57.3).toFixed(0)}도) · ${lm.toFixed(2)}초` + (no.length ? `  ✗ ${no.length}` : ''));

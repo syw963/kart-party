@@ -14,7 +14,7 @@ function drive(id, kt, wild, seed = 8) {
   let stuck = { x: c.x, z: c.z, n: 0 }, mad = 0, mb = Attack.NONE;
   for (let n = 0; n < 120 * 60 * 12; n++) {
     inp.go = true; const w = T.now, z = T.t0, g = T.banGone; T.now = Attack.GO + n * Attack.MS; T.t0 = Attack.GO; T.banGone = R.ban; Kart.autoDrive(c, inp, T, o); T.now = w; T.t0 = z; T.banGone = g;
-    let b = (Math.abs(inp.steer) < 0.3 ? 1 : Math.sign(inp.steer) + 1) | (inp.drift ? B.DRIFT : 0) | (inp.brake || inp.hold ? B.BRAKE : 0) | (inp.boost ? B.BOOST : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.exceed = false;
+    let b = (Math.abs(inp.steer) < 0.3 ? 1 : Math.sign(inp.steer) + 1) | (inp.drift ? B.DRIFT : 0) | (inp.brake || inp.hold ? B.BRAKE : 0) | (inp.boost ? B.BOOST | (wild ? B.STOCK : 0) : 0) | (inp.exceed ? B.EXCEED : 0); inp.boost = inp.exceed = false;
     if (n === 0) b |= B.LEVEL * 2;
     if (wild) { if (mad > 0) { mad--; if (n % 20 === 0) mb = Math.floor(rnd() * 3) | (rnd() < 0.4 ? B.DRIFT : 0) | (rnd() < 0.2 ? B.BRAKE : 0); b = mb; } else if (rnd() < 1 / 1800) mad = 180; if (seed % 2 && c.air && rnd() < 1 / 60 && Attack.canReset(R)) b |= B.RESET; } // (뛰는 중의 복귀도)
     if (Math.hypot(c.x - stuck.x, c.z - stuck.z) > 4 || inp.hold || c.flatT > 0 || c.fallT > 0) stuck = { x: c.x, z: c.z, n }; else if (n - stuck.n > 360 && Attack.canReset(R)) { b |= B.RESET; stuck.n = n; }
@@ -47,7 +47,7 @@ if (process.argv[2] === 'math') { // track.js의 똑같은 수학: 브라우저(
   const see = (k, a, b, lim) => { const e = Math.abs(a - b) / Math.max(1e-300, Math.abs(b) < 1e-3 && k !== 'exp' ? 1e-3 : Math.abs(b)); if (!(e <= (worst[k] || 0))) worst[k] = e; if (!(e < lim)) { ok = false; console.log('✗', k, a, b); } };
   for (let n = 0; n < 2e6; n++) {
     const s = [1, 10, 1000][n % 3], x = (rnd() - 0.5) * 2 * s, y = (rnd() - 0.5) * 2 * s, e = (rnd() - 0.9) * 20;
-    see('sin', M.sin(x), Math.sin(x), 1e-12); see('cos', M.cos(x), Math.cos(x), 1e-12); see('atan2', M.atan2(y, x), Math.atan2(y, x), 1e-14); see('exp', M.exp(e), Math.exp(e), 1e-14); see('hypot', M.hypot(x, y), Math.hypot(x, y), 1e-14);
+    see('sin', M.sin(x), Math.sin(x), 1e-12); see('cos', M.cos(x), Math.cos(x), 1e-12); see('atan2', M.atan2(y, x), Math.atan2(y, x), 1e-14); see('exp', M.exp(e), Math.exp(e), 1e-14); see('hypot', M.hypot(x, y), Math.hypot(x, y), 1e-14); const p = 0.05 + rnd() * 6, q = (rnd() - 0.4) * 5; see('log', M.log(p), Math.log(p), 1e-14); see('pow', M.pow(p, q), Math.pow(p, q), 1e-13);
   }
   for (const [y, x] of [[0, 1], [-0, 1], [0, -1], [-0, -1], [1, 0], [-1, 0], [0, 0], [-0, 0], [0, -0], [-0, -0], [1, -1], [-1, -1], [1e-300, -1], [5, 1e-300]]) if (!Object.is(M.atan2(y, x), Math.atan2(y, x)) && Math.abs(M.atan2(y, x) - Math.atan2(y, x)) > 1e-15) { ok = false; console.log('✗ atan2', y, x, M.atan2(y, x), Math.atan2(y, x)); }
   console.log(worst, ok ? '맞음' : '틀림'); process.exit(ok ? 0 : 1);
@@ -64,7 +64,8 @@ for (const id of ids) {
     if (!v.ok) { console.log(line); fail(`${id}: 진짜 기록인데 '${v.why}' ${JSON.stringify(v)}`); continue; }
     // 계산이 바뀐 뒤: 적어 둔 자리만으로 이은 길
     const v2 = Attack.verify(T, run, false); if (!v2.ok) fail(`${id}: 적어 둔 길만으로는 '${v2.why}' ${JSON.stringify(v2)}`);
-    const a = Attack.follow(T, run, true), b = Attack.follow(T, run, false); let far = 0, sum = 0, n = 0; while (a.step() && b.step()) { const d = Math.hypot(a.R.c.x - b.R.c.x, a.R.c.z - b.R.c.z); if (d < 3) { sum += d; n++; if (d > far) far = d; } }
+    const a = Attack.follow(T, run, true), b = Attack.follow(T, run, false); let far = 0, sum = 0, n = 0, ia = 0, ib = 0, wrong = 0; while (a.step() && b.step()) { if (a.inst) ia++; if (b.inst) ib++; if (a.inst !== b.inst) wrong++; const d = Math.hypot(a.R.c.x - b.R.c.x, a.R.c.z - b.R.c.z); if (d < 3) { sum += d; n++; if (d > far) far = d; } }
+    line += ` · 순간 부스터 ${ia}번 (적어 둔 자리만으로 ${ib}번)`; if (wrong > 1 + ia * 0.1) fail(`${id}: 화면에 켤 순간 부스터 버튼이 다름 ${ia} · ${ib} · 어긋난 것 ${wrong}`);
     if (a.loose) fail(`${id}: 다시 달리다 어긋남 ${a.off}`);
     line += ` · 이은 길 평균 ${(sum / n * 100).toFixed(1)}cm 최대 ${far.toFixed(2)}m`;
     if (wild) continue;
@@ -74,10 +75,11 @@ for (const id of ids) {
       try1('시간만 0.2초 줄임', Object.assign({}, run, { ms: run.ms - 200 }), same); try1('시간을 절반으로', Object.assign({}, run, { ms: run.ms / 2 | 0 }), same);
       try1('바퀴 수를 늘려 적음', Object.assign({}, run, { laps: run.laps + 1 }), same && !T.p2p); if (T.p2p) try1('편도에 두 바퀴', Object.assign({}, run, { laps: 2 }), same);
       { const C = D.C.filter((_, k) => k % 2 === 0), I = [(C.length - 1) * Attack.CK, 1]; let r; try { r = Object.assign({}, run, { ms: Math.round(run.ms / 2), d: Attack.encode(I, C, D.sp.map((x) => x / 2), D.lap.map((x) => x / 2)) }); } catch (e) { r = null; } if (r) try1('두 배 빠르게', r, same); }
-      if (!same) for (const [from, len] of [[1, 50], [1, 100], [1, 150], [D.C.length >> 2, 50], [D.C.length >> 1, 50], [D.C.length * 3 >> 2, 50]]) { const C = D.C.slice(0, from).concat(D.C.slice(from + len)), n = (C.length - 1) * Attack.CK, q = Object.assign({}, run, { ms: Math.round(n * Attack.MS), d: Attack.encode([n, 1], C, D.sp, D.lap) }), z = Attack.verify(T, q, false); if (z.why === '시간이 다름') q.ms -= Math.round(z.gap); if (z.best) q.lap = Math.round(z.best); try1(`${from}째 자리부터 ${len / 5}초를 잘라 냄`, q, false); }
+      if (!same) for (const [from, len] of [[1, 50], [1, 100], [1, 150], [D.C.length >> 2, 50], [D.C.length >> 1, 50], [D.C.length * 3 >> 2, 50]]) { const C = D.C.slice(0, from).concat(D.C.slice(from + len)), n = (C.length - 1) * Attack.CK, q = Object.assign({}, run, { ms: Math.round(n * Attack.MS), d: Attack.encode([n, 1], C, D.sp, D.lap) }), z = Attack.verify(T, q, false); if (z.why === '시간이 다름') q.ms -= Math.round(z.gap); if (z.best) q.lap = Math.round(z.best); Attack.check.log = []; const z2 = Attack.verify(T, q, false), loop = Attack.check.log.some((m) => m[0] < -30); Attack.check.log = null; if (z2.ok && loop) { line += ` · (못 거름: ${from}째부터 ${len / 5}초는 길을 놓쳐 되돌아온 토막)`; continue; } try1(`${from}째 자리부터 ${len / 5}초를 잘라 냄`, q, false); } // (길을 놓쳐 헛돈 토막을 잘라 내면 진짜 추락 뒤 복귀와 자리만으로는 못 가름. 앞질러 간 것은 아님)
       { const cut = Math.floor(D.C.length / 3), C = D.C.slice(0, 1).concat(D.C.slice(cut)), n = (C.length - 1) * Attack.CK; try1('앞의 1/3을 건너뜀', Object.assign({}, run, { ms: Math.round(n * Attack.MS), d: Attack.encode([n, 1], C, D.sp, D.lap) }), same); }
     }
-    { const I = D.I.slice(); let k = 2 * Math.floor(I.length / 4); while (I[k] < 20) k += 2; I[k + 1] = I[k + 1] & ~3 | ((I[k + 1] & 3) + 1) % 3; try1('버튼 하나를 고침', Object.assign({}, run, { d: Attack.encode(I, D.C, D.sp, D.lap) }), true); }
+    { const I = D.I.slice(), idle = [], fo = Attack.follow(T, run, true); while (fo.step()) idle.push(fo.R.c.fallT > 0 || fo.R.c.flatT > 0 || fo.R.c.rail || fo.R.c.air); let k = 2 * Math.floor(I.length / 4), t = 0; for (let q = 0; q < k; q += 2) t += I[q]; while (I[k] < 20 || idle.slice(t, t + I[k]).filter((v) => !v).length < 20) { t += I[k]; k += 2; } // (떨어지는 중 · 자동 이동 · 공중에서는 버튼이 원래 안 먹으니 땅 위에서 누른 것을 고침)
+      I[k + 1] = I[k + 1] & ~3 | ((I[k + 1] & 3) + 1) % 3; try1('버튼 하나를 고침', Object.assign({}, run, { d: Attack.encode(I, D.C, D.sp, D.lap) }), true); }
     try1('카트를 바꿔 적음', Object.assign({}, run, { kt: 4 }), true); for (const same of [true, false]) try1('최고 바퀴만 줄임', Object.assign({}, run, { lap: 5000 }), same);
   }
   // 떨어짐 · 복귀가 섞인 진짜 기록이 계산이 바뀐 뒤에도 안 버려지는지

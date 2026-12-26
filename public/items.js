@@ -17,7 +17,7 @@
   const F = Kart.F;
   const I = {
     ROW_GAP: 280,      // 상자 줄 사이의 거리 (m)
-    BOX_R: 2.1,        // 상자를 집는 거리 (m)
+    BOX_R: 1.4,        // 상자를 집는 거리 (m)
     BOX_BACK: 1000,    // 집힌 상자가 다시 생기기까지 (ms)
     BOX_SHARE: 250,    // 집힌 뒤 이 시간(ms) 안에 지나간 차도 같이 받음 (나란히 달리다 간발의 차로 못 받는 일이 없게)
     SLOTS: 2,          // 아이템 칸
@@ -28,7 +28,7 @@
     RK_MIN: 1500, RK_MAX: 2700, RK_PER_M: 14, // 로켓이 날아가는 시간 (ms) = RK_MIN + 거리 × RK_PER_M. 방패 시간보다 짧아서, 경고를 보고 바로 켜면 늘 막음
     RK_HOLD: 120,      // 닿은 뒤 맞은 것으로 치기까지 (ms): 그 사이에 도착한 '방패' 소식을 받아 줌
     RK_WAIT: 3000,     // 점프 중 · 끊긴 길 앞에서는 이만큼까지 뒤따라가며 기다림 (ms)
-    DROP_BACK: 3.4,    // 바나나를 차 뒤 이만큼에 떨어뜨림 (m)
+    DROP_BACK: 2.4,    // 바나나를 차 뒤 이만큼에 떨어뜨림 (m)
     DROP_LIFE: 45000, DROP_MAX: 24, // 떨어뜨린 바나나가 남아 있는 시간 (ms) · 한꺼번에 놓일 수 있는 개수
     DROP_OWN: 1200,    // 떨어뜨린 사람은 이 시간(ms) 동안 안 밟힘
     GUARD: 0.7,        // 맞은 뒤 다 돌고 나서도 이만큼(초)은 낭떠러지에 안 떨어짐
@@ -83,7 +83,7 @@
       for (let k = 0; k <= gap * 0.5 && k < best; k += 2) { for (const s of k ? [want + k, want - k] : [want]) { if (s - last < 120) continue; const c = cost(s) + k; if (c < best) { best = c; at = s; } } if (++tries % 8 === 0) yield; } // (k < best: 더 멀리 가면 멀어진 값만으로도 지금 것보다 나쁨)
       if (best === Infinity) continue;
       last = at;
-      const i = Math.round(at / T.ds) % T.N, hl = T.hl[i], hr = T.hr[i], w = hl + hr, m = w < 11 ? 3 : 5, mid = (hl - hr) / 2, step = Math.min(3.8, (w - 4) / (m - 1));
+      const i = Math.round(at / T.ds) % T.N, hl = T.hl[i], hr = T.hr[i], w = hl + hr, m = w < 14.8 ? 3 : w < 20.2 ? 5 : 7, mid = (hl - hr) / 2, step = Math.min(2.7, (w - 4) / (m - 1)); // (상자 사이로 지나가도 하나는 집히게: 간격 < 집는 거리 × 2)
       for (let k = 0; k < m; k++) {
         const d = mid + (k - (m - 1) / 2) * step, g = Track.posAt(T, at, d);
         out.push({ x: g.x, z: g.z, y: Track.groundAt(T, g.x, g.z, null, gOut, g.y), yaw: g.yaw, s: at, d, row: r });

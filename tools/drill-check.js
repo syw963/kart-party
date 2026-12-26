@@ -42,13 +42,27 @@ const Z = (key) => Drill.LIST.find((q) => q.key === key), won = (r) => !!(r.res 
   const st = Z('start'); for (const back of [9, 23, 37]) for (const [lv, dt] of [[2, 0], [0, 0]]) { const r = run(st, 0, Object.assign((c, inp, m) => demo(c, inp, m), { go: [lv, dt] }), (c) => { const p = Track.posAt(T, T.len - back, 0); c.x = p.x; c.z = p.z; c.yaw = p.yaw; }); if (!r.res || won(r) !== (lv === 2)) fail('출발 부스터: ' + back + 'm 뒤에서 출발하면 판정이 틀림 ' + (r.res ? r.res.why : '판정 없음')); }
 }
 { // '무한 부스터'를 켠 방: 게이지가 안 차도 누르면 성공
-  const at = [1754, 1890], r = run(Z('use'), 0, (c, inp, m) => { c.inf = 1; c.boosters = Kart.P.BOOSTERS_MAX; demo(c, inp, m); inp.boost = !!at.length && c.s >= at[0]; if (inp.boost) at.shift(); }); if (!won(r)) fail('무한 부스터: 부스터 바로 쓰기가 성공이 안 됨 ' + (r.res ? r.res.why : ''));
+  const at = [1745, 1870], r = run(Z('use'), 0, (c, inp, m) => { c.inf = 1; c.boosters = Kart.P.BOOSTERS_MAX; demo(c, inp, m); inp.boost = !!at.length && c.s >= at[0]; if (inp.boost) at.shift(); }); if (!won(r)) fail('무한 부스터: 부스터 바로 쓰기가 성공이 안 됨 ' + (r.res ? r.res.why : ''));
 }
 { // 지름길에 들어갔다가 뒤로 나와서 다시 들어가도 판정함
   let ph = 0; const r0 = {}, r = run(Z('cut'), 0, (c, inp, m) => { const v = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); demo(c, inp, m); if (!ph && r0.co && r0.co.a && r0.co.a.lin) ph = 1; if (ph === 1) { inp.steer = 0; inp.brake = true; if (c.s < 1035 && v < 0) ph = 2; } else inp.brake = false; }, null, (co) => { r0.co = co; }); if (!r.res) fail('지름길: 뒤로 나왔다 다시 들어가면 판정이 없음');
 }
+{ // 짧은 드리프트: 카드에 적힌 대로(0.2 ~ 0.3초 누르고 떼고, 차 앞이 다음 길을 보면 반대쪽 방향키로 펴기) 하면 벽에 거의 안 닿음
+  let n = 0, hit = 0;
+  for (const at of [92, 98, 104, 110]) for (const d of [-9, -6, -3]) for (const hold of [0.2, 0.3]) {
+    const p = Track.posAt(T, at, d), c = Kart.create(p.x, p.z, p.yaw), inp = Kart.newInput(); c.vx = Math.sin(p.yaw) * 31; c.vz = Math.cos(p.yaw) * 31; inp.go = true; let w = 0, on = 0;
+    for (let t = 0; t < 3 && c.s < 172; t += H) {
+      inp.drift = t < hold; inp.steer = t < hold ? 1 : 0;
+      if (t >= hold) { if (!on && -Kart.wrap(c.yaw - p.yaw) > 0.785) on = 1; if (on === 1) inp.steer = -1; if (!c.drift && !c.dd) on = 2; }
+      if (on === 2) { Kart.autoDrive(c, inp, T, { lane: 0 }); inp.drift = false; inp.boost = false; }
+      Kart.step(c, inp, T); w = Math.max(w, c.hit);
+    }
+    n++; if (w > 1.5) hit++;
+  }
+  console.log(`짧은 드리프트를 카드에 적힌 대로: ${n}번 가운데 벽 ${hit}번`); if (hit > n / 5) fail('짧은 드리프트: 카드에 적힌 대로 하면 벽에 자주 닿음');
+}
 { // 가까이 이어진 굽이에서 벽에 닿으면 그 굽이의 안쪽 · 바깥쪽을 말함 (오른쪽 굽이의 오른쪽 벽 = 안쪽)
-  for (const [s, side, word] of [[1756, -1, '안쪽'], [1777, 1, '바깥'], [1899, 1, '안쪽']]) { const says = [], co = new Drill.Coach(T, { say: (k, t) => says.push(t) }), p = Track.posAt(T, s, side * 9), c = Kart.create(p.x, p.z, p.yaw), st = Z('use'); co.begin(Drill.LIST.indexOf(st)); c.s = s; c.d = side * 9; c.hit = 9; co.watch(c, Kart.newInput(), st, co.a, 1); if (!says.some((t) => t.startsWith(word))) fail('벽 말이 틀림: ' + s + 'm에서 ' + says.join(' | ')); }
+  for (const [s, side, word, z, dr] of [[1756, -1, '안쪽'], [1777, 1, '바깥'], [1899, 1, '안쪽'], [150, -1, '안쪽', 'mini'], [168, -1, '안쪽', 'mini'], [205, 1, '안쪽', 'mini'], [166, 1, '안쪽', 'mini', -1], [812, 1, '안쪽', 'flip', -1], [830, -1, '바깥', 'flip', -1]]) { const says = [], co = new Drill.Coach(T, { say: (k, t) => says.push(t) }), p = Track.posAt(T, s, side * 9), c = Kart.create(p.x, p.z, p.yaw), st = Z(z || 'use'); co.begin(Drill.LIST.indexOf(st)); c.s = s; c.d = side * 9; c.hit = 9; if (dr) c.drift = co.dr = co.sl = dr; co.watch(c, Kart.newInput(), st, co.a, 1); if (!says.some((t) => t.startsWith(word))) fail('벽 말이 틀림: ' + s + 'm에서 ' + says.join(' | ')); }
 }
 console.log(bad ? `\n문제 ${bad}개` : '\n모두 통과'); process.exit(bad ? 1 : 0);
 }

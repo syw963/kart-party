@@ -13,5 +13,5 @@ for (;;) {
   if (c === 'q') break;
   if (c === 't') { fs.writeSync(1, JSON.stringify(F.stat) + '\n'); F.clear(); continue; }
   fs.readSync(fa, ba, 0, N, 0); F.step(act, obs, rew, cut, use);
-  fs.writeSync(fo, bo, 0, bo.length, 0); fs.writeSync(fr, br, 0, br.length, 0); fs.writeSync(fr, bc, 0, N, br.length); fs.writeSync(fr, bu, 0, N, br.length + N); fs.writeSync(1, ok);
+  fs.writeSync(fo, bo, 0, bo.length, 0); fs.writeSync(fr, br, 0, br.length, 0); fs.writeSync(fr, bc, 0, N, br.length); fs.writeSync(fr, bu, 0, N, br.length + N); fs.writeSync(fa, ba, 0, N, 0); fs.writeSync(1, ok); // (고친 행동도 돌려줌)
 }
