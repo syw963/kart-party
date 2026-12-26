@@ -97,7 +97,7 @@
     SPIN_KEEP: 0.7,      // 밟는 순간 남는 속도 비율 (그 뒤 도는 동안 계속 느려짐)
     BAN_R: 1.5,          // 바나나에 이만큼 가까이 가면 밟은 것 (m)
     BAN_SAFE: 0.6,       // 돌고 난 뒤 이 시간 동안은 다시 밟지 않음
-    SLIP_NEAR: 2.5,      // 슬립스트림: 앞차 뒤 이 거리부터
+    SLIP_NEAR: 2.5,      // 슬립스트림: 앞차 뒤 이 거리부터 (SIZE가 1일 때. 두 차가 닿는 거리보다 조금 짧아서, 앞차에 바짝 붙어도 끊기지 않음)
     SLIP_FAR: 16,        // 이 거리까지, 앞차가 지나간 자리(바람이 갈라진 곳)에 붙어 달리면 걸림
     SLIP_W: 1.5,         // 바람길의 반폭 (멀수록 조금 넓어짐)
     SLIP_CHARGE: 0.7,    // 이만큼 붙어 달려야 걸리기 시작
@@ -190,7 +190,7 @@
     SIZE: 0.45,
   };
   // 위 표에서 차의 몸에 달린 길이는 SIZE가 1일 때의 값: 여기서 한꺼번에 줄임. 기우는 시간(초)은 차 크기와 상관없이 같게 (길이가 k배면 중력도 k배, 회전 관성은 k²배)
-  for (const k of ['R', 'L', 'WHEEL_X', 'WHEEL_Z', 'TIP_SAG', 'TIP_H', 'TIP_G', 'TRIP_ROLL', 'HOLE_RIM']) P[k] *= P.SIZE;
+  for (const k of ['R', 'L', 'WHEEL_X', 'WHEEL_Z', 'TIP_SAG', 'TIP_H', 'TIP_G', 'TRIP_ROLL', 'HOLE_RIM', 'SLIP_NEAR']) P[k] *= P.SIZE;
   P.TIP_I *= P.SIZE * P.SIZE; P.TRIP /= P.SIZE;
   // ---------- 카트 종류 (성능) ----------
   // 차마다 하나를 골라 탐 (c.kt = 번호, c.K = 아래 표의 한 줄).
@@ -983,8 +983,8 @@
         Track.locate(L, c.x, c.z, null, 0, lk);
         if (lk.end || Math.abs(lk.d) > L.half + 0.5) continue;
         const ds = lk.s - G.s, ext = P.L + P.R; // ext: 차 가운데에서 앞 끝까지
-        if (ds <= -ext || ds >= 1.3) continue;
-        if (gs.since < 0.25 && ds > -1.3) { // 막 닫힘: 밑에 깔림
+        if (ds <= -ext || ds >= ext) continue;
+        if (gs.since < 0.25) { // 막 닫힘: 밑에 깔림
           const k = Math.max(0, Math.round((G.s - 14) / L.ds)), d = clamp(lk.d, -(L.half - 1.5), L.half - 1.5);
           squash(c, L.xs[k] + L.nx[k] * d, L.zs[k] + L.nz[k] * d, Math.atan2(L.tx[k], L.tz[k])); return;
         }
@@ -1014,7 +1014,7 @@
       // --- 기차: 닿으면 납작해짐 (건널목 조금 앞에서 다시 출발)
       for (let m = 0; m < T.trains.length; m++) {
         const R = T.trains[m], ax = c.x - R.x0, az = c.z - R.z0, u = ax * R.tx + az * R.tz;
-        if (u < 0 || u > R.len || Math.abs(ax * R.tz - az * R.tx) > R.hw + 1 || !Track.trainOn(R, u - 1, u + 1, rt)) continue;
+        if (u < 0 || u > R.len || Math.abs(ax * R.tz - az * R.tx) > R.hw + 0.74 * (P.L + P.R) || !Track.trainOn(R, u - 1, u + 1, rt)) continue;
         let sk = c.s; // 다시 출발할 자리: 내가 지나던 건널목의 앞
         for (let q = 0; q < R.xs.length; q++) { let dk = R.xs[q].s - c.s; if (dk < -T.len / 2) dk += T.len; else if (dk > T.len / 2) dk -= T.len; if (Math.abs(dk) < 30) sk = R.xs[q].s; }
         const lim = Math.max(0, T.hw[c.hi >= 0 ? c.hi : 0] - 2.5), g = Track.freeAt(T, sk - P.FLAT_BACK, clamp(c.d, -lim, lim));

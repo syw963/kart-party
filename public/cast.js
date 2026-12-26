@@ -206,6 +206,7 @@ const roadOk = (T, s) => { // 앞에서 돌아보는 카메라가 달릴 수 있
 };
 
 const NEAR = 0.8, HELI = 11; // NEAR: 앞에서 돌아보는 카메라가 차의 옆 자리를 따라가는 비율 (차에 가까이 붙어서, 길 가운데로 많이 당기면 비스듬히 보임), HELI: 하늘에서 보는 거리 (m)
+const heliBack = (A, B) => HELI + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0); // 두 차를 같이 찍을 때는 벌어진 만큼 더 물러남
 const CAM = {
   // 뒤따라가기: 차 뒤에서 낮게. b(앞차)가 있으면 그쪽도 조금 봄. 떨어지면 그 자리에 멈춰 골짜기를 내려다봄
   chase: {
@@ -253,13 +254,13 @@ const CAM = {
   heli: {
     aim(s, cam, dt, first) {
       const T = T_(), p = car(s.a).p, A = P(s.a), B = pack(s), M = v1.copy(A); if (B) M.lerp(B, 0.5); const i = clamp(p.hi, 0, T.N - 1), dir = p.sp > 5 ? Math.atan2(p.vx, p.vz) : Math.atan2(T.tx[i], T.tz[i]);
-      if (first) { s.M = M.clone(); s.yaw = dir + s.side * 0.5; s.back = HELI + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0); s.fwd = B ? 0.5 : 2.5; }
-      s.M.x += p.vx * dt; s.M.z += p.vz * dt; s.M.lerp(M, ease(dt, 3)); s.yaw += wrap(dir + s.side * 0.5 - s.yaw) * ease(dt, 1.1); s.back += (HELI + (B ? Math.min(30, A.distanceTo(B)) * 0.6 : 0) - s.back) * ease(dt, 1.4); s.fwd += ((B ? 0.5 : 2.5) - s.fwd) * ease(dt, 1.4);
+      if (first) { s.M = M.clone(); s.yaw = dir + s.side * 0.5; s.back = heliBack(A, B); s.fwd = B ? 0.5 : 2.5; }
+      s.M.x += p.vx * dt; s.M.z += p.vz * dt; s.M.lerp(M, ease(dt, 3)); s.yaw += wrap(dir + s.side * 0.5 - s.yaw) * ease(dt, 1.1); s.back += (heliBack(A, B) - s.back) * ease(dt, 1.4); s.fwd += ((B ? 0.5 : 2.5) - s.fwd) * ease(dt, 1.4);
       cam.up.set(0, 1, 0); cam.position.set(s.M.x - Math.sin(s.yaw) * s.back, s.M.y + s.back * 0.62, s.M.z - Math.cos(s.yaw) * s.back); v2.copy(s.M); v2.x += Math.sin(s.yaw) * s.fwd; v2.z += Math.cos(s.yaw) * s.fwd; cam.lookAt(v2); zoom(cam, 46, dt, first);
     },
     ok: (s) => !car(s.a).rolled && !(car(s.a).p.flags & F.FALL) && !inCabin(T_(), car(s.a).p.rs),
     ahead(s, memo = {}) { // 앞으로 2.4초 동안 다리 · 지붕 · 언덕에 안 가리는지. 한쪽이 막히면 반대쪽에서
-      const T = T_(), p = car(s.a).p, clear = (side) => (memo[side] !== undefined ? memo[side] : memo[side] = [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); if (inCabin(T, at)) return false; const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9 * Z, z: q.z }, q.x - Math.sin(a) * HELI, q.y + HELI * 0.62, q.z - Math.cos(a) * HELI); }));
+      const T = T_(), p = car(s.a).p, D = heliBack(P(s.a), pack(s)), key = (side) => 'heli' + side + (D > HELI + 1 ? s.b : ''), clear = (side) => (memo[key(side)] !== undefined ? memo[key(side)] : memo[key(side)] = [0, 0.8, 1.6, 2.4].every((k) => { let at = p.rs + p.sp * k; if (T.p2p) at = Math.min(at, T.len - 2); if (inCabin(T, at)) return false; const q = Track.posAt(T, at, 0), a = q.yaw + side * 0.5; return see({ x: q.x, y: q.y + 0.9 * Z, z: q.z }, q.x - Math.sin(a) * D, q.y + D * 0.62, q.z - Math.cos(a) * D); }));
       const side = s.side || (Math.random() < 0.5 ? -1 : 1); s.side = clear(side) ? side : clear(-side) ? -side : 0; return s.side !== 0;
     },
   },
@@ -403,7 +404,7 @@ class Director {
       else if (!S || (age > LEN[S.type] && !soon) || !S.type || (S.type !== 'chase' && !CAM[S.type].ok(S, t) && age > 300) || (S.type === 'launch') || (this.done(S.a, t) && next != null && t - rec.fin.get(S.a).ms > 900) || this.hidden > 0.4) this.pick(t);
       else if (this.rocket) { const h = this.rocket; this.rocket = null; if (age > MIN_MS && alive(h.to) && alive(h.by) && S.a !== h.to) { const q = { type: 'front', a: h.to, b: h.by }; this.cut(t, CAM.front.ok(q, t) && inView(q, t) ? q : { type: 'chase', a: h.to, b: null }); } }
       else if (this.news && t - this.news.t > 500) this.news = null;
-      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; const q = { type: 'heli', a: n.a, b: n.b }; this.cut(t, n.kind === 'pass' && CAM.heli.ok(q) && CAM.heli.ahead(q) ? q : { type: 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text); if (n.kind === 'pass') this.said.set(Math.min(n.a, n.b) + ',' + Math.max(n.a, n.b), this.saidAt = t); }
+      else if (this.news && age > MIN_MS && alive(this.news.a)) { const n = this.news; this.news = null; const q = { type: 'heli', a: n.a, b: n.b }; this.cut(t, n.kind === 'pass' && CAM.heli.ok(q) && CAM.heli.ahead(q) && inView(q, t) ? q : { type: 'chase', a: n.a, b: n.kind === 'pass' ? n.b : null }); flash(n.text); if (n.kind === 'pass') this.said.set(Math.min(n.a, n.b) + ',' + Math.max(n.a, n.b), this.saidAt = t); }
       else if (S.b != null && total(S.a) !== undefined && alive(S.b) && Math.abs(total(S.a) - total(S.b)) > FIGHT * 1.8 && age > MIN_MS) this.pick(t); // 다툼이 끝남
     }
     const s = this.shot; if (!s) return; aimShot(s, cam, dt, this.fresh, t); this.fresh = false; eye = car(s.a).p; if (s.type !== 'grid' && s.type !== 'launch') this.seen.set(s.a, (this.seen.get(s.a) || 0) + dt * 1000);

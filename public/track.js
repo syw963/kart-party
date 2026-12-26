@@ -2593,7 +2593,7 @@
     //  ob.cn: 묶음에 든 개수, ob.cd: 묶음 가운데의 d, ob.open: 1 = 왼쪽(d가 큰 쪽)으로만 지나갈 수 있음, -1 = 오른쪽으로만, 0 = 양쪽 다
     //  ob.lx, ob.lz: 그 자리에서 길의 왼쪽 방향
     yield;
-    { const PASS = 1.9, O = T.obs.filter((q) => Number.isFinite(q.s) && !q.mv), par = O.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    { const PASS = 0.8, O = T.obs.filter((q) => Number.isFinite(q.s) && !q.mv), par = O.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
       for (let i = 0; i < O.length; i++) for (let j = i + 1; j < O.length; j++) if (Math.abs(O[i].y - O[j].y) < 2 && Math.hypot(O[i].x - O[j].x, O[i].z - O[j].z) - O[i].r - O[j].r < PASS) par[find(i)] = find(j);
       for (const q of T.obs) { q.cn = 1; q.cd = q.d; q.open = 0; q.lx = 0; q.lz = 0; }
       for (let i = 0; i < O.length; i++) {
