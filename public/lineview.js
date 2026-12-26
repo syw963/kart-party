@@ -114,7 +114,7 @@
     const words = dress(new THREE.Mesh(wg, new THREE.MeshBasicMaterial(Object.assign({ map: wordsTex(THREE) }, over))), 4, 'line-word'); K.camera.layers.enable(K.layer);
     const colors = LOOKS.map((q) => new THREE.Color(q.color)), marks = MARKS.map((q) => q && new THREE.Color(q.color));
 
-    let T = null, L = null, frames = null, done = null, on = false, shown = true, covered = false, loop = false, at = -1, from = 0, drawn = null, far = 0, lookAt = 0, run = 0, light = false, placeAt = 0;
+    let T = null, L = null, frames = null, done = null, on = false, shown = true, covered = false, loop = false, at = -1, from = 0, drawn = null, far = 0, lookAt = 0, run = 0, light = false, plain = false, placeAt = 0;
     const loc = {}, lk = {}, s0 = {}, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3();
     const say = (t) => { if (said !== t) { said = t; label.textContent = t; } };
     const hits = () => { const a = guide.getBoundingClientRect(); return [...K.root.querySelectorAll('.btn')].some((e) => { const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }); };
@@ -181,13 +181,13 @@
       far = best; at = bi;
     }
     function open(data) {
-      L = null; if (data && data.k === sign(T, Track.DEFS[T.id])) { L = unpack(data.d); frames = new Float32Array(L.n * 12); done = new Uint8Array(L.n); loop = !T.p2p; at = -1; drawn = null; lookAt = 0; }
+      L = null; if (data && data.k === sign(T, Track.DEFS[T.id])) { L = unpack(data.d); if (plain) L.mark = L.mark.map((m) => (m === 3 ? 0 : m)); frames = new Float32Array(L.n * 12); done = new Uint8Array(L.n); loop = !T.p2p; at = -1; drawn = null; lookAt = 0; }
       else if (data) win.console.warn('라인을 뽑은 뒤에 코스 모양이 바뀌었어요. node tools/ai/lines.js ' + T.id);
       face(); paint();
     }
     return {
-      start(t, want, lite) { // 판이 시작될 때마다. want: 이번 판에 라인을 보여 줄지
-        T = t; L = null; on = !!want; shown = true; covered = false; light = !!lite; at = -1; placeAt = 0; const mine = ++run; box.hidden = !on; box.classList.remove('fold'); if (!on) { paint(); return; } // (달리다가 끈 것은 그 판에서만)
+      start(t, want, lite, noEx) { // 판이 시작될 때마다. want: 이번 판에 라인을 보여 줄지, noEx: 익시드를 끈 판 (익시드를 누르는 자리 표시를 뺌)
+        T = t; L = null; plain = !!noEx; on = !!want; shown = true; covered = false; light = !!lite; at = -1; placeAt = 0; const mine = ++run; box.hidden = !on; box.classList.remove('fold'); if (!on) { paint(); return; } // (달리다가 끈 것은 그 판에서만)
         if (book) open(book[T.id]); else { face(); paint(); load().then(() => { if (mine === run && on) open(book[T.id]); }, () => { if (mine === run && on) say('라인을 못 불러왔어요'); }); }
       },
       frame(c, t, since, ps, laps) { // 매 화면. since: 출발하고 지난 시간 (ms, 출발 전이면 음수), ps: 내가 달린 바퀴 { lap, next } (Track.advance), laps: 모두 몇 바퀴
