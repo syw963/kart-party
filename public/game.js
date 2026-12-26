@@ -54,8 +54,8 @@ let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', 
 let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
 // 달리는 화면의 카메라: 서 있을 때(0)와 최고 속도일 때 더해지는 만큼(1), 부스터일 때 더해지는 만큼(B). FOV: 위아래로 보이는 각(도), D: 차 뒤 거리(m), H: 높이(m), P: 내려다보는 기울기
 // TURN: 화면이 차를 따라 도는 빠르기(1/초), SLIP: 가는 방향 쪽으로 옮겨 보는 몫. WIDE: 부스터를 켤 때 · 끝날 때 시야가 바뀌는 빠르기(1/초), GO: 속도가 바뀔 때 카메라가 물러나는 빠르기(1/초), VTOP: 최고 속도의 몇 배까지 물러나는지
-const CAM = { TURN: 9.45, SLIP: 0.34, FOV0: 53, FOV1: 10, FOVB: 13, WIDE: 12, WIDE_OFF: 1, D0: 6.3 * CAR, D1: 2.7 * CAR, GO: 1.2, VTOP: 1.4, H0: 3 * CAR, H1: 0.35 * CAR, P0: 0.25, P1: 0 };
-let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camWide = 0, camV = 0, camRoll = 0, rearA = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
+const CAM = { TURN: 9.45, SLIP: 0.34, FOV0: 53, FOV1: 10, FOVB: 13, WIDE: 12, WIDE_OFF: 1, D0: 6.3 * CAR, D1: 2.7 * CAR, GO: 1.2, VTOP: 1.4, TILT: 14, TILT_AIR: 2.8, H0: 3 * CAR, H1: 0.35 * CAR, P0: 0.25, P1: 0 };
+let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camFov = 72, camY = 0, camBoost = 0, camWide = 0, camV = 0, camTilt = 0, camTiltV = 0, lyWas = 0, yWas = 0, camAir = 0, camHill = 0, camRoll = 0, rearA = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
 // probe: 올려 보는 중(back = 되돌아갈 값), from: 낮추기 시작했을 때의 값과 속도, hold: 이때까지는 낮추지 않음
@@ -179,16 +179,16 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 아이템전에서 순간 부스터를 누를 때 (스피드전은 아래의 작은 불꽃 버튼이 켜짐) */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
-/* 순간 부스터: 드리프트 버튼 왼쪽 위의 작은 불꽃. 늘 흐리게 떠 있다가 누를 수 있는 동안만 파랗게 켜짐 (카러플에서 잰 차례: 파란 원이 시계 방향으로 차오름 → 번쩍 → 켜진 채로 → 쓰거나 때가 지나면 바로 잿빛이 됐다가 흐려짐).
-   --ibk: 켜지는 그림의 빠르기 (누를 수 있는 시간이 짧으면 그림도 짧게. 누르는 것은 그림이 차는 동안에도 바로 먹음). 아이템전에서는 안 보임 (크기는 잴 수 있어야 해서 display: none을 안 씀) */
+/* 순간 부스터: 드리프트 버튼 왼쪽 위의 작은 불꽃. 늘 흐리게 떠 있다가 누를 수 있는 동안만 파랗게 켜짐 (카러플에서 잰 차례: 드리프트를 끊자마자 파란 원이 시계 방향으로 차오름(.arm) → 0.27초에 번쩍 → 켜진 채로(.lit) → 쓰거나 때가 지나면 바로 잿빛이 됐다가 흐려짐).
+   원이 차는 동안 누른 것은 들고 있다가 켜지는 순간 나감 (instStep). 아이템전에서는 안 보임 (크기는 잴 수 있어야 해서 display: none을 안 씀) */
 #game .bInst { width: 52px; height: 52px; right: calc(108px + var(--sr)); bottom: calc(132px + var(--sb)); font-size: 11px; border-radius: 50%; border-width: 2px; border-color: rgba(255,255,255,.26); background: rgba(14,18,30,.36); }
 #game .bInst svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 50%; overflow: hidden; pointer-events: none; }
 #game .bInst .pie { fill: none; stroke: #1c62c8; stroke-width: 50; stroke-dasharray: 100 100; stroke-dashoffset: 100; visibility: hidden; }
 #game .bInst .fo { fill: rgba(214,220,232,.5); } #game .bInst .fi { fill: rgba(14,18,30,.5); } #game .bInst .fl { fill: #d8f6ff; opacity: 0; }
 #game .bInst.lit { border-color: #7fe6ff; background: rgba(12,34,84,.92); box-shadow: 0 0 0 2px rgba(20,60,140,.55), 0 0 12px 3px rgba(63,190,255,.6); }
-#game .bInst.lit .pie { visibility: visible; animation: kpPie calc(.17s * var(--ibk, 1)) linear calc(.1s * var(--ibk, 1)) both; }
+#game .bInst.arm .pie { visibility: visible; animation: kpPie .17s linear .05s both; } #game .bInst.lit .pie { visibility: visible; stroke-dashoffset: 0; }
 #game .bInst.lit .fo { fill: #8fe6fb; } #game .bInst.lit .fi { fill: #f2fdff; }
-#game .bInst.lit .fl { animation: kpFlash .09s linear calc(.27s * var(--ibk, 1)) both; }
+#game .bInst.arm .fl { animation: kpFlash .09s linear .22s both; }
 #game .bInst.out { animation: kpOut .12s linear; }
 #game .bInst.on { background: rgba(255,255,255,.4); }
 #game.pc .bInst.lit { opacity: 1; }
@@ -305,7 +305,6 @@ function buildDom() {
   els.rReady.onclick = () => { const s = api && api.snap && api.snap(), my = s && api.me(), p = my && s.players.find((q2) => q2.id === my.id); if (p) api.send({ t: 'ready', v: !p.ready }); }; // 다음 판 준비 (모두 누르면 서버가 저절로 시작)
   els.rTeam.onclick = () => { if (api && api.send) api.send({ t: 'team' }); }; // 팀전: 다음 판은 반대 팀으로
   els.inst.addEventListener('animationend', (e) => { if (e.animationName === 'kpOut') els.inst.classList.remove('out'); });
-  els.inst.style.setProperty('--ibk', Kart.clamp(P.IB_WIN / 1.8, 0.25, 1).toFixed(2)); // (카러플은 1.8초 동안 켜져 있음)
   if (!castEl) bindInput(); // (중계 화면에는 조작이 없음)
 }
 
@@ -2182,7 +2181,7 @@ function makeSpeedFx() {
 function updateSpeedFx(sp, boostK, dt) {
   const slipK = me.slipT > 0 ? 1 : me.slipC / P.SLIP_CHARGE * 0.5; // 슬립스트림: 걸리는 중에는 옅게, 걸리면 진한 하늘색 줄
   const towK = Math.min(1, me.tow / 3) * (1 - slipK); // 견인: 옅은 연두색 줄
-  const k = Kart.clamp((sp - P.VMAX * 0.8) / (P.VBOOST - P.VMAX * 0.8), 0, 1) * 0.4 + boostK * 0.12 + slipK * 0.3 + towK * 0.18, f = speedFx;
+  const k = Kart.clamp((sp - P.VMAX * 0.8) / (P.VBOOST - P.VMAX * 0.8), 0, 1) * 0.08 + boostK * 0.03 + slipK * 0.3 + towK * 0.18, f = speedFx;
   if (me.exOn) f.obj.material.color.setRGB(1, 0.62, 1); else f.obj.material.color.setRGB(1 - 0.55 * slipK - 0.35 * towK, 1 - 0.12 * slipK, 1 - 0.35 * towK); // 익시드: 분홍
   f.obj.visible = k > 0.03;
   if (!f.obj.visible) return;
@@ -2439,14 +2438,14 @@ function boostPress() {
 const INST_EARLY = '조금 일러요! 반대쪽 방향키로 끊고 누르세요';
 function instPress() {
   if (!me || !inp.go || itemOn()) return;
-  if (me.ibT > 0) { instWant = true; return; }
+  if (me.ibT > 0 || me.ibW && !(me.boostT > 0)) { instWant = true; return; }
   if ((me.drift || me.dd) && me.ibArm && !(me.boostT > 0.2)) { setText(els.toast, INST_EARLY); lapToastUntil = performance.now() + 1200; if (drill) drill.early(); }
 }
 // 계산 한 스텝 앞: 불꽃 버튼을 누른 것을 넣음. 공중에서는 안 나가므로 땅에 닿을 때까지 들고 있음 (그 사이에 때가 지나거나 다시 드리프트하면 없던 일로)
 // 큰 버튼과 불꽃 버튼을 거의 같이 누르면 (화면 한 장 안): 순간 부스터가 먼저, 모아 둔 부스터는 바로 다음 스텝에
 function instStep() {
   if (stockWait) { stockWait = false; if (inp.go) inp.boost = inp.stock = true; }
-  if (!instWant) return; if (!(me.ibT > 0) || !inp.go) instWant = false; else if (!me.air) { instWant = false; stockWait = inp.boost && inp.stock; inp.boost = true; inp.stock = false; }
+  if (!instWant) return; if (!(me.ibT > 0) && me.ibW && !(me.boostT > 0) && inp.go) return; if (!(me.ibT > 0) || !inp.go) instWant = false; else if (!me.air) { instWant = false; stockWait = inp.boost && inp.stock; inp.boost = true; inp.stock = false; }
 }
 function exceedPress() {
   if (!me || !inp.go) return;
@@ -2807,7 +2806,14 @@ function frame(v) {
   camWide += (boostK - camWide) * (1 - Math.exp(-dt * (boostK > camWide ? CAM.WIDE : CAM.WIDE_OFF)));
   camFov += (CAM.FOV0 + vk * CAM.FOV1 + camWide * CAM.FOVB + fly * Kart.clamp((sp - 50) / 80, 0, 1) * 9 - camFov) * (1 - Math.exp(-dt * 8));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
-  camY += (y + Math.max(0, myKart.lift || 0) - camY) * (1 - Math.exp(-dt * (me.air ? 10 : 24))); // 점프하면 차가 화면 위로 떠오름
+  // 비탈 · 점프대: 카메라가 차 둘레로 길 기울기만큼 통째로 돌아서(0.13초쯤 늦게), 오르막 · 내리막에서도 차와 길이 평지와 같은 자리에 보임. 떠 있는 동안에는 바로 아래 땅의 기울기 쪽으로 천천히만 돌아옴
+  // (카러플 녹화 셋에서 화면의 숙임과 땅의 기울기를 따로 재서 맞춤: 따라가는 몫 1.0, 늦음 0.07 ~ 0.16초. 전에는 0.3만 따라가서, 내리막에서는 카메라가 땅에 붙고 오르막에서는 내려다봤음)
+  const rise0 = me.air ? me.ly - lyWas : camAir ? NaN : y - yWas, hill = sp > 2 && dt > 0 ? rise0 / (sp * dt) * Math.cos(velAng - camYaw) : 0; lyWas = me.ly; yWas = y; camAir = me.air; // hill: 땅의 기울기 (점프대 끝처럼 뚝 끊긴 곳과 막 내려앉은 화면은 뺌)
+  const hillOk = Math.abs(hill) < 0.8 ? Kart.clamp(hill, -0.35, 0.35) * (1 - 0.7 * Math.min(1, myKart.wing || 0)) : me.air || !(sp > 2) ? 0 : camHill;
+  if (Number.isFinite(hillOk)) camHill = hillOk; // 다가갈 기울기
+  const tw = me.air ? CAM.TILT_AIR : CAM.TILT, td = camTilt - camHill, tq = (camTiltV + tw * td) * dt, te = Math.exp(-dt * tw); camTilt = camHill + (td + tq) * te; camTiltV = (camTiltV - tw * tq) * te; // 빠르기까지 이어지는 따라가기(뜰 때 · 내려앉을 때 화면이 튀지 않음)
+  if (!me.air && Math.abs(camHill) > 0.01) camY += sp * Math.sin(camTilt) * dt; // (비탈을 따라 오르내리는 만큼은 늦지 않게)
+  camY += (y + Math.max(0, myKart.lift || 0) - camY) * (1 - Math.exp(-dt * (me.air && y > camY ? 10 : 24))); // 점프하면 차가 화면 위로 떠오름
   const bankA = !warpedNow && T.bk && me.hi >= 0 ? Math.atan(Track.bankAt(T, me.s)) : 0; // 기울어진 굽이: 화면과 차도 길을 따라 기울어짐
   camRoll += (-bankA + fly * Kart.clamp(me.w * 0.24, -0.28, 0.28) + (me.fallT > 0 ? 0 : 0.22 * (me.tipX * Math.cos(yaw) - me.tipZ * Math.sin(yaw))) - camRoll) * (1 - Math.exp(-dt * 6));
   if (!warpedNow) myKart.group.rotation.z = bankA;
@@ -2818,20 +2824,20 @@ function frame(v) {
   shake *= Math.exp(-dt * 9);
   const sx = shake ? (Math.random() - 0.5) * shake * CAR : 0, sy = shake ? (Math.random() - 0.5) * shake * CAR : 0;
   camV += (Math.min(CAM.VTOP, sp / P.VMAX) - camV) * (1 - Math.exp(-dt * CAM.GO)); // 빨라지면 천천히 물러남: 부스터를 켜면 차가 1초쯤 앞으로 달아나 보임
-  const dist = CAM.D0 + camV * CAM.D1, up = CAM.H0 + camV * CAM.H1, look = up - (CAM.P0 + camV * CAM.P1) * (dist + 9), cs = Math.sin(camYaw), cc = Math.cos(camYaw); // up: 카메라 높이, look: 9m 앞에서 바라보는 높이
+  const dist = CAM.D0 + camV * CAM.D1, up = CAM.H0 + camV * CAM.H1, look = up - (CAM.P0 + camV * CAM.P1) * (dist + 9), cs = Math.sin(camYaw), cc = Math.cos(camYaw), tc = Math.cos(camTilt), ts = Math.sin(camTilt), back = dist * tc + up * ts, rise = Math.max(up * tc - dist * ts, up * 0.15), fwd = 9 * tc - look * ts, aim = look * tc + 9 * ts; // up: 카메라 높이, look: 9m 앞에서 바라보는 높이
   if (warpedNow) { // 말린 길: 카메라도 그 면을 따라 돌아감 (면의 '위'가 화면의 위)
     const a = camYaw - wS.ta, ca = Math.cos(a), sa = Math.sin(a), fx = wS.tx * ca + wS.lx * sa, fy = wS.ty * ca + wS.ly * sa, fz = wS.tz * ca + wS.lz * sa;
     // 어귀 16m는 평평한 길의 카메라(아래 else와 같은 식)와 섞음: 0 = 평평한 길, 1 = 말린 면
     const e = Math.min(1, wS.ed / 16), k = e * e * (3 - 2 * e), k0 = 1 - k;
     camera.up.set(wS.ux * k, wS.uy * k + k0, wS.uz * k).normalize();
-    camera.position.set((wS.x - fx * dist + wS.ux * up) * k + (x - cs * dist) * k0 + sx, (wS.y - fy * dist + wS.uy * up) * k + (camY + up) * k0 + sy, (wS.z - fz * dist + wS.uz * up) * k + (z - cc * dist) * k0);
-    camera.lookAt((wS.x + fx * 9 + wS.ux * look) * k + (x + cs * 9) * k0, (wS.y + fy * 9 + wS.uy * look) * k + (camY * 0.5 + y * 0.5 + look + Math.sin(myKart.pitch) * 4) * k0, (wS.z + fz * 9 + wS.uz * look) * k + (z + cc * 9) * k0);
+    camera.position.set((wS.x - fx * dist + wS.ux * up) * k + (x - cs * back) * k0 + sx, (wS.y - fy * dist + wS.uy * up) * k + (camY + rise) * k0 + sy, (wS.z - fz * dist + wS.uz * up) * k + (z - cc * back) * k0);
+    camera.lookAt((wS.x + fx * 9 + wS.ux * look) * k + (x + cs * fwd) * k0, (wS.y + fy * 9 + wS.uy * look) * k + (camY * 0.5 + y * 0.5 + aim) * k0, (wS.z + fz * 9 + wS.uz * look) * k + (z + cc * fwd) * k0);
   } else if (fallCam && me.fallT > 0) { // 떨어지는 중: 카메라는 그 자리에 남아 차가 넘어가는 것을 보다가, 0.6초까지 떨어진 자리 위로 올라가서 내려다봄
     const u = Kart.clamp((t - fallAt - 120) / 480, 0, 1); camera.up.set(0, 1, 0); camera.position.copy(fallFrom).lerp(fallCam, u * u * (3 - 2 * u)); camera.lookAt(x, y + 0.6 * CAR, z);
   } else {
     camera.up.set(0, 1, 0);
-    camera.position.set(x - cs * dist + sx, camY + up + sy, z - cc * dist);
-    camera.lookAt(x + cs * 9, camY * 0.5 + y * 0.5 + look + Math.sin(myKart.pitch) * 4, z + cc * 9);
+    camera.position.set(x - cs * back + sx, camY + rise + sy, z - cc * back);
+    camera.lookAt(x + cs * fwd, camY * 0.5 + y * 0.5 + aim, z + cc * fwd);
   }
   camera.rotateZ(camRoll);
   updateSpeedFx(sp, camBoost, dt); puffDraw(x, y + (myKart.lift || 0), z, yaw, sp, dt, me.boostT > 0 || me.padT > 0 || me.ibs > 0);
@@ -2896,8 +2902,8 @@ function hud(t, now, sp) {
   if (finished && !big) big = myPlace ? myPlace + '등!' : '완주!';
   if (els.big.textContent !== big) { els.big.textContent = big; els.big.classList.toggle('small', / 팀$/.test(big)); if (big === 'GO!') sfx('go'); else if (/^[123]$/.test(big)) sfx('count'); }
   const mine = inp.go && !api.auto; // (구경 중에는 '지금 누르세요' 표시를 안 함: 봇이 누른 것처럼 보임)
-  const it = itemOn(), ibOn = mine && (it ? items.instOn() : me.ibT > 0) ? (it ? 2 : 1) : 0; // 순간 부스터를 누를 때 (잠깐뿐이라 화면마다 봄). 스피드전은 작은 불꽃 버튼이, 아이템전은 예전처럼 큰 버튼이 켜짐
-  if (ibOn !== ibShown) { const l = els.inst.classList; l.toggle('lit', ibOn === 1); l.toggle('out', !ibOn && ibShown === 1); els.boost.classList.toggle('ib', ibOn === 2); ibShown = ibOn; }
+  const it = itemOn(), ibOn = mine && (it ? items.instOn() : me.ibT > 0) ? (it ? 2 : 1) : mine && !it && me.ibW && !(me.boostT > 0) ? 3 : 0; // 순간 부스터를 누를 때 (잠깐뿐이라 화면마다 봄). 스피드전은 작은 불꽃 버튼이, 아이템전은 예전처럼 큰 버튼이 켜짐
+  if (ibOn !== ibShown) { const l = els.inst.classList; l.toggle('lit', ibOn === 1); l.toggle('arm', ibOn === 3); l.toggle('out', !ibOn && ibShown === 1); els.boost.classList.toggle('ib', ibOn === 2); ibShown = ibOn; }
   // 손을 떼고 미끄러지는 동안(끌기) 반대쪽 방향키가 반짝임: 누르면 차가 펴짐 (오른쪽 드리프트면 ◀)
   const tapOn = mine && me.drag && Math.abs(me.steer) < 0.2 && (tapShown === -me.dd || (drill && drill.yard() ? me.dragT > 1 : me.dd * Kart.wrap(me.yaw - roadYaw(45)) <= 0)) ? -me.dd : 0; // 차 머리가 45m 앞의 길 쪽까지 다 돌았으면 (그보다 일찍 펴면 바깥 벽, 늦으면 안쪽 벽)
   if (tapOn !== tapShown) { tapShown = tapOn; els.bL.classList.toggle('tap', tapOn < 0); els.bR.classList.toggle('tap', tapOn > 0); }
@@ -3302,4 +3308,4 @@ function warpKart(group, x, z, hi, yaw, airH, out) {
   return true;
 }
 export function reset() { doReset(); } // 길 가운데로 복귀 (복귀 버튼과 같음)
-export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camRoll, CAM, acc, lite, skid }; }
+export function debug() { return { items: items && items.state(), rearOn, me, inp, ps, T, attack, drill, others, renderer, scene, camera, running, finished, phase, gw, gh, rotated, quality, srvNow, goAt, api, simT, lagMs, myKart, shake, camYaw, camY, camTilt, camRoll, CAM, acc, lite, skid }; }
