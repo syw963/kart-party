@@ -76,6 +76,7 @@ let items = null; // 아이템전 화면 (itemview.js)
 let attack = null; // 타임어택 (attackmode.js): 시계 · 한 스텝의 계산 · 반투명 상대 · 결과 화면을 그쪽이 맡음. 혼자 연습에만 있음
 let drill = null, drillGo = 0; // 기술 연습장의 연습 카드 · 시범 · 판정 (drill.js). drillGo: 출발 부스터를 연습할 때 내 화면에서만 다시 세는 출발 신호 (srvNow 기준 ms, 0 = 없음)
 const goNow = () => Math.max(goAt, drillGo), drillCount = (ms) => { drillGo = ms > 0 ? srvNow() + ms : 0; startTap = startLevel = 0; };
+let exOff = false; // 익시드를 끈 판: 게이지가 안 차고(T.noEx) 버튼도 안 보임. 메인 화면 · 혼자 연습의 설정 (연습장과 타임어택은 늘 켬)
 let towOn = false, towMax = 0, towGone = 0, towTold = false; // 견인: 메인 화면 설정, 결승까지의 거리, 풀린 지(ms 시각), 이번 판에 알려 줬는지
 let castEl = null, castAt = NaN, castEye = null, maxPixels = 0; // 중계 화면(메인 화면, 아래 stage): 그림을 넣을 칸 · 보고 있는 시각 · 보고 있는 차 · 점의 수 상한
 let cast = null, watching = false, castOn = false, finAt = 0, myMs = 0; // 폰의 중계 · 다시 보기(cast.js): 지금 그 화면인지 · 중계 그림을 그리는 중인지 · 내가 결승선을 넘은 때(화면 시계) · 내 기록
@@ -194,6 +195,7 @@ const CSS = `
 #game .bExceed.full { box-shadow: 0 0 12px 3px rgba(255,94,219,.8); }
 #game .bExceed.max { border-color: #ffe14d; box-shadow: 0 0 16px 5px rgba(255,200,60,.9); }
 #game .bExceed.use { border-color: #fff; box-shadow: 0 0 0 4px rgba(255,94,219,.7), 0 0 22px 7px rgba(190,80,255,.8); }
+#game.noex:not(.edit) .bExceed { visibility: hidden !important; } /* 익시드를 끈 판. (display: none이 아닌 까닭은 아래 중계 쪽 설명) */
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
 #game .bReset { width: 58px; height: 34px; right: calc(152px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -1109,7 +1111,7 @@ function* worldSteps(id) {
   const quad = (a, b, c, d, color, P = pos, K = cols) => { for (const q of [a, b, c, b, d, c]) { P.push(q[0], q[1], q[2]); K.push(color.r, color.g, color.b); } };
   const inPl = (x, z, m, y) => T.plazas.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.r - m) || inArea(T, x, z, m, y); // 둥근 마당 · 다각형 광장 안인지
   const atY = (y) => (T.ledge ? y : undefined); // 떠 있는 길(ledge)로 여러 층이 겹친 코스: 자리를 찾을 때 그 높이의 층에서만 찾음
-  const openA = T.areas.filter((A) => !A.C), covered = (i) => openA.length > 0 && [1, -1].every((sg) => { const k = ((i % N) + N) % N, h = (sg > 0 ? T.hl : T.hr)[k]; return openA.some((A) => Math.abs(A.y - T.ys[k]) < 3 && Track.polyDist(A, T.xs[k] + T.nx[k] * sg * h, T.zs[k] + T.nz[k] * sg * h, pdO) < 0); }); // 길이 통째로 광장 안: 광장 바닥만 그림
+  const openA = T.areas.filter((A) => !A.C), covered = (i) => openA.length > 0 && [1, -1].every((sg) => { const k = ((i % N) + N) % N, h = (sg > 0 ? T.hl : T.hr)[k]; return openA.some((A) => A.y - T.ys[k] < 3 && T.ys[k] - A.y < 0.15 && Track.polyDist(A, T.xs[k] + T.nx[k] * sg * h, T.zs[k] + T.nz[k] * sg * h, pdO) < 0); }); // 길이 통째로 광장 안: 광장 바닥만 그림 (길이 광장보다 높이 올라간 비탈은 그대로 그림)
   // 곧은 곳은 1m마다 끊지 않고 길게 한 장으로 그림: 길의 점 가운데, 앞뒤 점을 곧은 선으로 이어도 본래 자리에서 옆으로 1.5cm · 위아래로 4mm 안에 드는 점은 건너뜀 (길과 벽의 세모가 절반쯤으로 줄어듦. 주행 계산은 이 그림을 안 봄)
   //  길바닥 · 연석 · 선 · 벽이 모두 같은 '꺾는 점'을 쓰고, 그 사이에서 색이 바뀌는 자리도 그 곧은 선 위에 놓음(along) → 이웃한 조각에 틈이 안 생기고, 층층이 겹친 것(연석은 길바닥보다 1cm 위)의 높이 차도 그대로
   const LONG = th.campus ? 1 : 12, folds = new Map(), nth = (C, i) => (C.open ? Math.min(C.N - 1, Math.max(0, i)) : ((i % C.N) + C.N) % C.N); // LONG: 가장 긴 한 장 (m). 원본 캠퍼스는 세모마다 '실내인지 바깥인지'를 골라 빛을 받으므로(campus.js VS_ROAD) 1m 그대로. folds: 길 → { from, to } = 점마다 바로 앞 · 뒤의 꺾는 점 (꺾는 점 자신은 둘 다 자기)
@@ -2372,6 +2374,7 @@ function instStep() {
 }
 function exceedPress() {
   if (!me || !inp.go) return;
+  if (exOff) { setText(els.toast, '이번 판은 익시드를 꺼 뒀어요'); lapToastUntil = performance.now() + 1200; return; } // (키보드로 눌렀을 때)
   const now = performance.now(); if (me.exOn && (now - exAt < 400 || me.ex - me.exU < P.EX_MIN)) return; // 쓰는 중에 누르면 다음 것이 이어짐 (한 번 누르려다 두 번 눌린 것은 빼고)
   if (me.ex < P.EX_MIN) { setText(els.toast, '익시드가 아직 덜 찼어요'); lapToastUntil = now + 900; return; }
   inp.exceed = true;
@@ -2624,6 +2627,7 @@ function frame(v) {
     px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
     T.now = srvNow(); T.t0 = goAt || 0; // (빙빙 도는 지형지물의 자리를 모든 폰이 같은 시각으로 계산. t0: 경기 시계의 0초 = 출발 신호 → 기차 · 셔터 · 화물차)
     instStep();
+    T.noEx = exOff;
     if (attack) { attack.step(me, inp); ps = attack.ps() || ps; continue; } // (타임어택: 적으면서 달리기 · 다시 달리기 · 반투명 상대까지 한 스텝)
     if (api.auto) api.auto.before(me, inp, T); // (연습 화면의 '봇 주행 구경': 내 차를 봇이 운전)
     if (drill) { drill.before(me, inp); const ev = me.ev; me.ev = 0; Kart.step(me, inp, T); const all = ev | me.ev; drill.after(me, inp); me.ev = all; } // (연습장: 이번 스텝에 생긴 일만 판정에 넘김)
@@ -2645,6 +2649,7 @@ function frame(v) {
     }
     if (inp.go && !Track.linkPass(T, ps, me.x, me.z, me.ly, me.s, me.d) && Track.advance(T, ps, myS())) { /* 출발선 통과: 표시는 서버의 lap 소식으로 */ }
   }
+  T.noEx = false; // (T는 혼자 연습의 기록 확인도 같이 쓰는 것이라, 주행 계산이 끝나면 되돌림)
   if (attack) { if (acc > P.H) attack.lost(acc * 1000); if (attack.ban) T.banGone.set(attack.ban); for (const [id, o] of others) ghostPose(o, attack.ghosts.get(id), dt); if (attack.watch) lightKeys(attack.keys); }
   if (api.auto) lightKeys(botKeys());
   if (acc > P.H) acc = 0; // 너무 밀렸으면 버림 (아주 느린 순간)
@@ -2923,7 +2928,7 @@ function syncOthers(snap) {
 }
 function applyGrid(m) {
   setWatch(false); skidClear();
-  me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = me.pet; myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
+  me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = m.pet == null ? null : me.pet; /* (null: 견인을 꺼서 펫이 안 나오는 판) */ myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
@@ -2934,8 +2939,8 @@ function applyGrid(m) {
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   if (drill) { drill.close(); drill = null; } drillGo = 0; if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx, first: api.drillAt && api.drillAt(), count: drillCount, counting: () => drillGo > srvNow(), late: () => srvNow() - goNow() > 1000 }); // (구경 중에는 봇이 몰아서 카드가 없음)
   root.classList.toggle('mid', !!attack || !!T.drill); els.time.classList.remove('hurry'); rearAt = null; // (hurry: 앞 판에서 '리타이어까지'가 나온 채 나갔으면 남아 있음)
-  T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
-  if (line) line.start(T, !!(api.line && api.line()) && !m.item && !T.drill, lite);
+  T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (exOff) setText(els.keys, els.keys.textContent.replace(/ · V\s익시드/, '')); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
+  if (line) line.start(T, !!(api.line && api.line()) && !m.item && !T.drill, lite, exOff);
   resultOn(false);
 }
 export function onMessage(m) {
@@ -2992,6 +2997,7 @@ export function onMessage(m) {
 function applyState(snap) {
   sendMs = Math.max(SEND_MS, Math.min(100, Number(snap.net) || SEND_MS));
   phase = snap.phase; goAt = snap.goAt; lapsTotal = snap.laps; bumpOn = !!snap.settings.bump; infOn = !!snap.settings.inf; basicOn = !!snap.settings.basic;
+  exOff = snap.settings.ex === false && !snap.drill; root.classList.toggle('noex', exOff);
   syncOthers(snap);
   finishedBefore(snap);
   if (phase === 'race' && !finished) setWatch(false); // (출발 자리 소식과 이 소식 사이에 화면이 한 장 그려지면, 아직 결과인 줄 알고 다시 보기로 돌아가 있음 → 그대로 두면 다음 판 내내 버튼 없이 중계만 보임)

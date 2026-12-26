@@ -127,7 +127,7 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → (맵 밴이면 pick) → race → result → (모두 준비하면) pick · race …
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, tow: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). tow: 견인 (1등과 벌어지면 조금씩 빨라짐, 펫이 더 키워 줌. 끄면 펫은 모습만). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, tow: true, ex: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). tow: 견인 (1등과 벌어지면 조금씩 빨라짐, 펫이 더 키워 줌. 끄면 펫도 안 나옴). ex: 익시드 (끄면 모두 게이지가 안 참: 폰은 버튼을 숨기고 봇도 못 씀. 연습장은 익시드 구역이 있어서 늘 켜 둠). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
 // veto: 맵 밴 (후보 10개에서 하나씩 빼고 남은 맵에서 추첨) · random: 코스 랜덤 (시작할 때 서버가 고름). 둘 다 끄면 메인 화면에서 고른 코스 · bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
@@ -172,8 +172,8 @@ function ktOf(p) {
   if (p.bot) return null;
   return settings.basic ? 0 : p.kt | 0;
 }
-// 플라잉펫: 차 옆에서 날아서 누구에게나 보임 (카트 종류와 달리 안 숨김). 경기 중에는 그 판에 데리고 나온 것
-const petIdOf = (p) => (phase !== 'lobby' && p.racing && p.rpet != null ? p.rpet : p.bot ? undefined : p.pet | 0);
+// 플라잉펫: 차 옆에서 날아서 누구에게나 보임 (카트 종류와 달리 안 숨김). 경기 중에는 그 판에 데리고 나온 것. 견인을 끄면 아무도 안 데리고 나옴 (고른 것은 기억해 두었다가 켜면 다시 나옴)
+const petIdOf = (p) => (!settings.tow ? undefined : phase !== 'lobby' && p.racing && p.rpet != null ? p.rpet : p.bot ? undefined : p.pet | 0);
 function massOf(p) { return phase === 'race' && p.racing && settings.bump && p.rkt != null ? Kart.typeOf(p.rkt).mass : undefined; }
 // 그 폰에게만 가는 내 정보: 내 카트 종류(kt)와 이 코스 내 최고 기록을 낸 카트(pbK)
 function mine(p) {
@@ -611,12 +611,13 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   goAt = now() + COUNT_MS; endAt = 0; results = [];
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
   T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
+  T.noEx = !settings.ex && !T.drill; // 익시드 끔: 봇의 게이지가 안 참 (사람 차는 폰이 이 설정을 보고 스스로. kart.js)
   sendAll({ t: 'banreset', off: settings.ban ? 0 : 1 });
   list.forEach(putOn);
   startItems(list);
   phase = 'race';
   const more = Brain.prepare(T, slots, settings.botLevel, true), at = goAt, step = () => { const f = more.shift(); if (!f || goAt !== at || phase !== 'race') return; f(); setTimeout(step, 30); }; step(); // 봇이 옆 길로 밀렸을 때 갈아탈 길은 카운트다운 동안 하나씩
-  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
+  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.tow ? '' : ' (견인 펫 끔)') + (settings.ex ? '' : ' (익시드 끔)') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
 
@@ -643,7 +644,7 @@ function putOn(p, k) {
   p.lapStart = goAt; p.lapTimes = []; p.best = null; p.finishT = null; p.place = null; p.bumpAt = new Map(); p.newPb = false; p.newRec = false; p.pbMs = null; p.lapExact = true; // lapExact: 이번 바퀴가 시작된 시각(lapStart)을 정확히 앎. 둘 다 출발선을 처음 넘을 때 다시 정해짐
   Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
   if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.rkt, p.rpet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, settings.botLevel); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-  send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, pet: p.rpet, item: itemRace() ? 1 : 0 });
+  send(p.ws, { t: 'grid', tm: Math.round(p.st.T), x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: settings.ban ? 0 : 1, kt: p.rkt, pet: settings.tow ? p.rpet : null, item: itemRace() ? 1 : 0 });
 }
 
 function endRace() {
@@ -769,7 +770,7 @@ function attach(ws, p) {
   if (old && old !== ws) { send(old, { t: 'error', code: 'replaced' }); old.player = null; try { old.close(); } catch {} }
   send(ws, { t: 'you', id: p.id, name: p.name, color: p.color });
   // 경기 도중 다시 들어온 경우: 마지막으로 알던 자리에서 이어서
-  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', tm: Math.round(now()), item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, pet: p.rpet | 0, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
+  if (phase === 'race' && p.racing) { send(ws, { t: 'grid', tm: Math.round(now()), item: IG ? 1 : 0, x: p.st.x, z: p.st.z, yaw: p.st.yaw, y: p.st.y, lap: p.ps.lap, next: p.ps.next, kt: p.rkt | 0, pet: settings.tow ? p.rpet | 0 : null, resume: true, gone: [...T.banGone].map((v, i) => (v ? i : -1)).filter((i) => i >= 0) }); p.itemEv = []; }
 }
 
 function onPlayerMessage(ws, m) {
