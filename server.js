@@ -22,6 +22,7 @@ const qrcode = require('qrcode-generator');
 const Track = require('./public/track.js');
 const Kart = require('./public/kart.js'); // 봇은 서버가 폰과 같은 계산으로 직접 몰아요
 const Items = require('./public/items.js'); // 아이템전 규칙
+const Team = require('./public/team.js'); // 팀전 규칙 (순위 점수 · 팀 부스터 · 팀 색)
 const Brain = require('./public/botbrain.js'); // 봇의 운전 (학습한 신경망. 불러 두면 Kart.autoDrive가 이걸로 봇을 몲)
 const MapView = require('./public/mapview.js'); // 코스 모양 그림 (맵 밴 후보에 씀)
 
@@ -127,7 +128,7 @@ let nextId = 1;
 let phase = 'lobby';       // lobby → (맵 밴이면 pick) → race → result → (모두 준비하면) pick · race …
 let trackId = Track.list()[0].id;
 let laps = Track.build(trackId).laps;
-const settings = { bump: true, inf: false, ban: true, tow: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). tow: 견인 (1등과 벌어지면 조금씩 빨라짐, 펫이 더 키워 줌. 끄면 펫은 모습만). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
+const settings = { bump: true, inf: false, ban: true, tow: true, veto: true, random: false, basic: BASIC_LOCK, lite: false, item: false, team: false, bots: 0, botLevel: 1 }; // item: 아이템전 (끄면 스피드전). team: 팀전 (빨강 · 파랑, 스피드전에서만. 규칙은 team.js). tow: 견인 (1등과 벌어지면 조금씩 빨라짐, 펫이 더 키워 줌. 끄면 펫은 모습만). ban: 바나나 껍질 (끄면 바나나 코스에서도 바나나가 없음)
 // basic: 기본 카트만 (켜면 모두 '기본' 카트로 달림. 폰에서 고른 카트 종류는 그대로 기억해 두었다가 끄면 다시 씀)
 // lite: 가벼운 그래픽 (모든 폰의 먼 배경 · 자잘한 장식을 줄임. 주행은 똑같음. 폰마다 따로 켤 수도 있음: play.html)
 // veto: 맵 밴 (후보 10개에서 하나씩 빼고 남은 맵에서 추첨) · random: 코스 랜덤 (시작할 때 서버가 고름). 둘 다 끄면 메인 화면에서 고른 코스 · bump: 차끼리 충돌, inf: 무한 부스터, bots: 봇 수, botLevel: 봇 실력 0 쉬움 · 1 보통 · 2 어려움 · 3 최강 · 4 지옥 · 5 신 · 6 초월 · 7 종말 (이름은 kart.js의 BOT.LEVELS)
@@ -135,6 +136,7 @@ let T = Track.build(trackId);
 let goAt = 0;              // 출발 시각 (서버 시계, ms)
 let endAt = 0;             // 경기를 끝낼 시각 (1등이 들어오면 정해짐)
 let results = [];
+let teamRes = null;        // 팀전 결과 { sum: [빨강, 파랑], win, tie } (개인전이면 null)
 let lastOrder = [];        // 지난 경기 순위 (다음 출발 순서를 뒤집는 데 씀)
 const now = () => performance.now();
 const loc = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }, loc2 = { i: 0, s: 0, d: 0, nx: 0, nz: 0 };
@@ -162,8 +164,12 @@ const racers = () => [...players.values()].filter((p) => p.racing);
 
 function publicPlayer(p) {
   const a = p.bot ? null : getAcc(p.acct), t = a ? tierOf(a.rp) : null;
-  return { id: p.id, name: p.name, color: p.color, skin: p.skin | 0, pet: petIdOf(p), m: massOf(p), bot: !!p.bot, ready: p.bot ? undefined : !!p.ready, veto: phase === 'pick' && p.veto != null ? p.veto : undefined, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
+  return { id: p.id, name: p.name, color: colorOf(p), team: teamOf(p), nt: phase === 'result' && teamOn() ? p.team : undefined, skin: p.skin | 0, pet: petIdOf(p), m: massOf(p), bot: !!p.bot, ready: p.bot ? undefined : !!p.ready, veto: phase === 'pick' && p.veto != null ? p.veto : undefined, tier: t ? t.name : null, tierC: t ? t.color : null, tierS: t ? t.short : null, tierFx: t ? t.fx : null, rp: a ? a.rp : null, connected: p.connected, racing: !!p.racing, lap: p.ps ? p.ps.lap : -1, best: p.best || null, pb: a && a.best && a.best[trackId] > 0 ? a.best[trackId] : null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null };
 }
+// 지금 보여 줄 팀: 달리는 중(결과 화면 포함)에는 그 판의 팀, 대기실 · 맵 밴에서는 다음 판의 팀 (nt: 결과 화면에서 바꾼 다음 판의 팀). 개인전이면 없음
+function teamOf(p) { return p.racing ? (TG ? p.rteam : undefined) : teamOn() ? p.team : undefined; }
+// 화면에 보이는 색: 팀전이면 팀 색(같은 팀 안에서는 밝기로 구별), 아니면 자기 색
+function colorOf(p) { const t = teamOf(p); return t == null ? p.color : Team.shade(t, p.racing ? p.rshade : p.shade); }
 // 상대 카트 종류는 숨김: 다른 사람(봇 포함)이 어떤 카트인지는 메인 화면에도, 다른 폰에도 보내지 않음.
 // 폰은 자기 카트 종류만 받음 (아래 mine). 차끼리 부딪힐 때 계산에 필요한 무게(m)만 경기 중 · 충돌 켬일 때 보냄 (화면에는 안 나옴)
 // 이 사람이 탈 카트 종류: 경기 중(결과 화면 포함)에는 그 판에 정해진 것, 대기실에서는 다음 판에 탈 것 (봇은 시작할 때 무작위로 정해서 대기실에서는 null)
@@ -191,6 +197,7 @@ function snapshot() {
     cand: waiting && settings.veto ? cand.list : undefined, pick: phase === 'pick' ? { at: Math.round(pick.at), endAt: Math.round(pick.endAt), win: pick.win, real: pick.win == null ? null : candTrack(pick.win), out: vetoed() } : undefined, // 맵 밴: 후보 · 고르는 중(out: 빠진 것) · 뽑힌 것(win: 몇째, real: 진짜 코스)
     laps, settings, basicLock: BASIC_LOCK, max: MAX_PLAYERS,
     goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()),
+    teamOn: teamOn(), teamRace: phase === 'race' || phase === 'result' ? !!TG : undefined, teamRes: phase === 'result' ? teamRes : undefined, // 팀전: 켜 두었는지(대기실의 팀 나누기) · 이번 판이 팀전인지 · 결과
     players: [...players.values()].map(publicPlayer), results, rank: ranking(), records: trackTop(trackId, 3), // records: 지금 코스의 기록 1~3등
     net: netMs(), // 폰이 내 차 상태를 보내는 간격(ms)
   };
@@ -276,7 +283,7 @@ function trackTop(id, n) { // 그 코스의 기록 순위
 function onRecord(p, ms) {
   const a = p.bot ? null : getAcc(p.acct);
   ms = Math.round(ms);
-  if (!a || IG || settings.inf || (!settings.ban && T.bananas.length) || !(ms > 3000)) return; // (바나나를 끈 바나나 코스는 더 쉬워서 기록으로 안 침. 아이템전도 운이 섞여서 안 침)
+  if (!a || IG || TG || settings.inf || (!settings.ban && T.bananas.length) || !(ms > 3000)) return; // (바나나를 끈 바나나 코스는 더 쉬워서 기록으로 안 침. 아이템전도 운이 섞여서, 팀전은 팀 부스터가 더 오래가서 안 침)
   if (!a.best || typeof a.best !== 'object') a.best = {};
   const prev = a.best[trackId] > 0 ? a.best[trackId] : null, top = trackTop(trackId, 1)[0];
   if (prev != null && ms >= prev) return;
@@ -375,7 +382,7 @@ function onAccountMessage(ws, m) {
 const BOT_RP = [0.3, 0.6, 1, 1.3, 1.6, 2, 2.5, 3];
 function rateRace(order) {
   const n = order.length, people = order.filter((p) => !p.bot).length, out = new Map();
-  if (n < 2 || IG) return out; // (아이템전은 운이 섞여서 티어 점수가 안 바뀜)
+  if (n < 2 || IG || TG) return out; // (아이템전은 운이 섞여서, 팀전은 팀을 돕느라 자기 순위를 내준 사람이 손해 보지 않게 티어 점수가 안 바뀜)
   order.forEach((p, k) => {
     const a = p.bot ? null : getAcc(p.acct); if (!a) return;
     let d = 25 - 40 * k / (n - 1);
@@ -394,10 +401,12 @@ function rateRace(order) {
 // ---------- 봇 ----------
 // 봇은 참가자 목록에 사람과 똑같이 들어가요 (연결만 없음). 사람이 들어와 자리가 모자라면 봇이 빠져요.
 function humans() { let n = 0; for (const p of players.values()) if (!p.bot) n++; return n; }
-function syncBots() {
+// 팀전이면 두 팀의 인원이 똑같아지게 봇을 더 넣고(혼자면 1대1), 적은 팀에 세움. 사람은 고른 팀에 그대로 있음
+function syncBots(start) { // start: 막 출발하려는 참 (잠깐 끊긴 사람은 이번 판에 못 달리므로 빼고 셈)
   if (phase === 'race') return;
-  const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot);
-  const want = Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans()));
+  const bots = [...players.values()].filter((p) => p.bot).sort((a, b) => a.slot - b.slot), on = teamOn();
+  let want = Math.max(0, Math.min(settings.bots, MAX_PLAYERS - humans())), h = null, half = 0;
+  if (on) { h = teamHumans(start); half = Team.side(h, want); want = Math.min(half * 2 - h[0] - h[1], MAX_PLAYERS - humans()); }
   while (bots.length > want) players.delete(bots.pop().key);
   for (let k = 0; bots.length < want && k < MAX_PLAYERS; k++) {
     const key = 'bot:' + k;
@@ -405,6 +414,48 @@ function syncBots() {
     const b = { id: nextId++, key, name: uniqueName('봇' + (k + 1), key), color: freeColor(), ws: null, connected: true, racing: false, st: null, ps: null, bot: true, slot: k, skin: (k * 5 + 1) % 7 };
     players.set(key, b); bots.push(b);
   }
+  if (!on) return;
+  const left = [half - h[0], half - h[1]], move = []; // 팀마다 봇이 채울 자리: 이미 그 팀에 있던 봇은 그대로, 남는 봇만 옮김
+  for (const b of bots) if (b.team != null && left[b.team] > 0) left[b.team]--; else move.push(b);
+  for (const b of move) { b.team = left[1] > left[0] ? 1 : 0; left[b.team]--; }
+  Team.paint([...players.values()].sort((a, b) => !!a.bot - !!b.bot));
+}
+
+// ---------- 팀전 ----------
+// 규칙(점수 · 팀 게이지 · 팀 부스터)은 team.js. 여기서는 누가 어느 팀인지와, 팀 게이지에 부스터를 세는 것만.
+// p.team · p.shade: 고른 팀과 그 안에서의 색 (대기실에서 바뀜), p.rteam · p.rshade: 이번 판의 것
+// TG: 이번 판이 팀전이면 팀 게이지, 아니면 null (결과 화면까지 그대로 둠)
+let TG = null;
+const teamOn = () => settings.team && !settings.item && !(T.drill && !settings.veto && !settings.random); // (아이템전 · 기술 연습장에서는 안 함)
+function teamHumans(start) { // 팀마다 사람 수. 아직 팀이 없는 사람은 적은 쪽에 넣음
+  const h = [0, 0], list = [...players.values()].filter((p) => !p.bot);
+  for (const p of list) if (p.team != null && h[p.team] < Team.SIZE) h[p.team]++; else p.team = null;
+  for (const p of list) if (p.team == null) { p.team = Team.smaller(h); h[p.team]++; }
+  if (start) for (const p of list) if (!p.connected) h[p.team]--;
+  return h;
+}
+function moveTeam(p) { // 반대 팀으로 (결과 화면에서 바꾸면 다음 판부터). 그 팀에 사람이 넷이면 못 감
+  if (phase === 'race' || !teamOn() || p.bot || p.team == null) return;
+  const h = teamHumans(); if (h[1 - p.team] >= Team.SIZE) return;
+  p.team = 1 - p.team; p.shade = null; syncBots(); broadcast();
+}
+function shuffleTeams() { // 사람을 마구 섞어 반씩 (홀수면 한 명 많은 팀도 그때그때)
+  if (phase === 'race' || !teamOn()) return;
+  const first = Math.random() < 0.5 ? 0 : 1; shuffle([...players.values()].filter((p) => !p.bot)).forEach((p, k) => { p.team = (k + first) & 1; p.shade = null; });
+  syncBots(); broadcast();
+}
+function countTeam() { // 지금 달리는 팀원 수 (팀 게이지가 가득 차는 데 드는 부스터 수를 정함)
+  TG.n = [0, 0]; for (const p of players.values()) if (p.racing && p.connected && p.finishT == null) TG.n[p.rteam]++;
+}
+function teamGain(p) { countTeam(); if (Team.gain(TG, p.rteam)) teamGo(p.rteam); } // p가 부스터를 하나 만듦
+function teamGo(team) { // 팀 게이지가 가득 참: 팀원마다 들고 있던 부스터 하나가 팀 부스터로 (사람은 폰이 스스로 바꿈)
+  for (const p of players.values()) if (p.bot && p.racing && p.rteam === team && p.finishT == null) Team.up(p.car);
+  sendAll({ t: 'tgo', team });
+}
+function onMade(p) { // 폰: 부스터를 하나 만들었음. 만들 수 있는 것보다 많이 알려 오면 안 셈
+  const t = now(); if (phase !== 'race' || !TG || settings.inf || !p.racing || p.finishT != null || t < goAt) return;
+  if (p.made >= 1 + (t - goAt) / Team.MAKE_MS) return;
+  p.made++; teamGain(p);
 }
 // 봇 실력 · 줄 · 설정은 kart.js의 Kart.BOT (혼자 연습 · 검사 도구와 같이 씀)
 const BOT_LEVELS = Kart.BOT.LEVELS, botConfig = Kart.BOT.config;
@@ -443,7 +494,7 @@ function runBots(t) {
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
       Kart.autoDrive(c, p.inp, T, cfg.drive); // 봇도 사람이 누르는 버튼만 누름. 차는 사람과 똑같음 (botbrain.js)
       T.now = t; // 빙빙 도는 지형지물의 자리
-      Kart.step(c, p.inp, T);
+      if (TG) { Team.step(c, p.inp, T); if (c.ev & 4 && go && !c.inf) teamGain(p); } else Kart.step(c, p.inp, T);
       if (c.ev & 64) banHit(c.ban, t);                       // 봇이 바나나를 밟음
       c.ev = 0;
     }
@@ -459,11 +510,11 @@ function runBots(t) {
       if (Math.hypot(c.x - p.stuckX, c.z - p.stuckZ) > 5 || p.inp.hold || c.flatT > 0 || c.fallT > 0) { p.stuckX = c.x; p.stuckZ = c.z; p.stuckAt = t; } // (건널목 · 셔터 앞에서 기다리는 중이거나 납작해진 동안은 끼인 게 아님) // (갈림길 위에서는 본 코스 기준 s가 한동안 안 변해서, 실제 움직인 거리로 봄)
       else if (t - p.stuckAt > 4000) {
         const g = Track.backAt(T, c.x, c.z, c.ly, c.s, c.d), n = Kart.create(g.x, g.z, g.yaw, c.kt, c.pet);
-        n.hi = c.hi; Kart.keepGauge(n, c); n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
+        n.hi = c.hi; Team.keep(Kart.keepGauge(n, c), c); n.ghostT = 1.5; p.car = n; p.stuckAt = t; // (hi: 겹친 길에서 달리던 층을 그대로)
       }
     }
     const k = p.car;
-    onCarState(p, { p: [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], f: Kart.flagsOf(k), ts: t - p.acc * 1000 }); // ts: 이 상태가 계산된 시각 (남은 acc만큼 뒤)
+    onCarState(p, { p: [k.x, k.z, k.yaw, k.vx, k.vz, k.w, k.y, k.vy], f: Kart.flagsOf(k, Team.flags(k)), ts: t - p.acc * 1000 }); // ts: 이 상태가 계산된 시각 (남은 acc만큼 뒤)
   }
 }
 
@@ -601,6 +652,7 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   }
   T = Track.build(trackId);
   recent = recent.filter((x) => x !== trackId).concat(trackId).slice(-PICK_SKIP); cand = null; pick = null; autoAt = 0; // 다음 판 후보는 새로 뽑음
+  TG = teamOn() && !T.drill ? Team.open() : null; if (TG) syncBots(true); // 팀전: 두 팀의 인원을 맞춤
   // 출발 순서: 지난 경기 꼴찌가 맨 앞 (처음이면 들어온 순서)
   const list = [...players.values()].filter((p) => p.connected && !(T.drill && p.bot)); // (연습장에는 봇이 안 나옴: 배우는 사람 앞을 막지 않게)
   list.sort((a, b) => { const ia = lastOrder.indexOf(a.id), ib = lastOrder.indexOf(b.id); return (ib < 0 ? -1 : ib) - (ia < 0 ? -1 : ia) || a.id - b.id; });
@@ -608,15 +660,15 @@ function startRace(id) { // id: 맵 밴에서 뽑힌 코스 (없으면 랜덤 �
   // 처음 쓸 때 계산하는 것들을 출발 시각을 정하기 전에 해 둠 (안 하면 카운트다운이나 경기 중에 서버가 멈칫해서 모두의 차가 끊겨 보임): 섬 사이 길 · 봇이 달릴 길 · 아이템 상자 자리
   const slots = list.filter((p) => p.bot).map((p) => p.slot); for (const f of Brain.prepare(T, slots, settings.botLevel)) f();
   if (itemRace()) Items.boxes(T);
-  goAt = now() + COUNT_MS; endAt = 0; results = [];
+  goAt = now() + COUNT_MS; endAt = 0; results = []; teamRes = null;
   T.t0 = goAt; // 경기 시계의 0초 = 출발 신호 (기차 · 셔터 · 화물차가 경기마다 같은 박자로 시작함)
   T.banGone.fill(settings.ban ? 0 : 1); banBack = [];
   sendAll({ t: 'banreset', off: settings.ban ? 0 : 1 });
-  list.forEach(putOn);
+  (TG ? Team.line(list, (p) => p.team) : list).forEach(putOn);
   startItems(list);
   phase = 'race';
   const more = Brain.prepare(T, slots, settings.botLevel, true), at = goAt, step = () => { const f = more.shift(); if (!f || goAt !== at || phase !== 'race') return; f(); setTimeout(step, 30); }; step(); // 봇이 옆 길로 밀렸을 때 갈아탈 길은 카운트다운 동안 하나씩
-  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
+  console.log(`경기 시작: ${T.name} ${laps}바퀴, ${list.length}명` + (IG ? ' (아이템전)' : TG ? ' (팀전 ' + [0, 1].map((t) => Team.TEAMS[t].name + ' ' + list.filter((p) => p.rteam === t).length).join(' : ') + ')' : '') + (settings.basic ? ' (기본 카트만)' : ' · ' + list.map((p) => p.name + ' ' + Kart.typeOf(p.rkt).name).join(', ')));
   broadcast();
 }
 
@@ -637,6 +689,7 @@ function putOn(p, k) {
   const g = Track.grid(T, k);
   p.racing = true; p.grid = k;
   p.rkt = settings.basic ? 0 : p.bot ? Math.floor(Math.random() * Kart.TYPES.length) : p.kt | 0; // 이번 판에 탈 카트 종류 (봇은 판마다 무작위, '기본 카트만'이면 모두 기본)
+  p.rteam = TG ? p.team : null; p.rshade = TG ? p.shade : null; p.made = 0; // 이번 판의 팀, 만들었다고 알려 온 부스터 수
   p.rpet = p.bot ? Math.floor(Math.random() * Kart.PETS.length) : p.pet | 0; p.towM = 0; // 이번 판에 데리고 나올 펫
   p.st = { x: g.x, z: g.z, yaw: g.yaw, vx: 0, vz: 0, w: 0, y: 0, vy: 0, f: 0, T: now() }; // (T: 이 자리가 만들어진 때. 이보다 먼저 만들어진 소식은 안 받으므로, 지난 판에서 늦게 온 것이 출발 자리를 못 건드림)
   p.hi = -1; p.ps = Track.newProgress(); p.s = 0; p.prev = null; p.cut = null; p.secAt = 0; p.ok = { x: g.x, z: g.z, t: goAt };
@@ -653,12 +706,13 @@ function endRace() {
   const rest = rs.filter((p) => p.finishT == null).sort((a, b) => Track.total(T, b.ps, b.s) - Track.total(T, a.ps, a.s));
   const order = done.concat(rest);
   const holder = trackTop(trackId, 1)[0]; // (같은 경기에서 뒤에 더 빠른 사람이 나왔으면 앞사람은 '코스 신기록'이 아니라 '개인 최고')
-  results = order.map((p, k) => ({ id: p.id, name: p.name, color: p.color, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
+  teamRes = TG ? Team.score(order.map((p) => p.rteam)) : null;
+  results = order.map((p, k) => ({ id: p.id, name: p.name, color: colorOf(p), team: TG ? p.rteam : undefined, pt: TG ? Team.points(k + 1) : undefined, place: k + 1, time: p.finishT == null ? null : Math.round(p.finishT), best: p.best ? Math.round(p.best) : null, laps: Math.max(0, p.ps.lap), connected: p.connected, pb: !!p.newPb, rec: !!p.newRec && !!holder && holder.id === p.acct, pbMs: p.newPb ? p.pbMs : null }));
   const rated = rateRace(order); // 로그인한 사람의 랭크 점수
   for (const r of results) { const x = rated.get(r.id); if (x) Object.assign(r, { rp: x.rp, rpd: x.d, tier: x.tier, tierC: x.tierC, tierUp: x.up, tierDown: x.down }); }
   lastOrder = order.map((p) => p.id);
   phase = 'result';
-  console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (리타이어)'}`).join(', '));
+  console.log('경기 끝: ' + results.map((r) => `${r.place}등 ${r.name}${r.time ? ' ' + (r.time / 1000).toFixed(2) + '초' : ' (리타이어)'}`).join(', ') + (teamRes ? ` → ${Team.TEAMS[teamRes.win].name} 팀 승리 (빨강 ${teamRes.sum[0]} : 파랑 ${teamRes.sum[1]})` : ''));
   broadcast();
 }
 
@@ -677,7 +731,7 @@ function onCarState(p, m) {
   st.x = Math.max(-2000, Math.min(2000, a[0])); st.z = Math.max(-2000, Math.min(2000, a[1]));
   st.yaw = a[2]; st.vx = Math.max(-200, Math.min(200, a[3])); st.vz = Math.max(-200, Math.min(200, a[4])); st.w = Math.max(-12, Math.min(12, a[5]));
   st.y = a.length > 7 ? Math.max(-10, Math.min(300, a[6])) : 0; st.vy = a.length > 7 ? Math.max(-90, Math.min(90, a[7])) : 0; // 높이 · 위아래 속도 (점프)
-  st.f = (Number(m.f) | 0) & 40927; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (40927: 깃발(끌기 4096까지 · 익시드 32768) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
+  st.f = (Number(m.f) | 0) & 106463; st.T = at; // T: 다른 폰에는 자르지 않은 진짜 시각을 알림 (자르면 끊긴 차의 옛 자리가 늘 0.4초 전 것처럼 보여서, 그 차가 모두의 화면에서 제자리에 떨다가 순간이동함). (106463: 깃발(끌기 4096까지 · 익시드 32768 · 팀 부스터 65536) 가운데 서버가 붙이는 '완주'(32)만 뺀 것)
   if (t < goAt || p.finishT != null) return;
 
   const prev = p.prev, near = !!prev && ts - prev.t <= 400; // near: 지난 소식에서 바로 이어짐. (사이가 비었으면 선을 넘은 순간을 어림할 수밖에 없어서 기록으로는 안 침)
@@ -777,6 +831,8 @@ function onPlayerMessage(ws, m) {
   if (m.t === 's') return onCarState(p || {}, m);
   if (m.t === 'ping') return fast(ws, JSON.stringify({ t: 'pong', c: Number(m.c) || 0 }));
   if (m.t === 'bump') { if (p) onBump(p, m); return; }
+  if (m.t === 'tb') { if (p) onMade(p); return; } // 팀전: 부스터를 하나 만듦
+  if (m.t === 'team') { if (p) moveTeam(p); return; } // 팀전: 반대 팀으로
   if (m.t === 'ban') { if (p) onBanana(p, m); return; }
   if (m.t === 'use') { if (p && IG && phase === 'race' && p.racing && p.finishT == null && now() >= goAt) Items.use(IG, p.id, m.i, m.k, m.u, now(), m.to); return; } // 아이템 쓰기
   if (m.t === 'items') { if (p && IG && phase === 'race' && p.racing) p.itemEv = Items.full(IG, p.id, now()); return; } // 주행 화면을 막 열었음: 지금 상자 · 바나나 · 내 칸을 통째로
@@ -824,19 +880,22 @@ function onHostMessage(m) {
   } else if (m.t === 'lobby') {
     toLobby();
   } else if (m.t === 'track') {
-    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; settings.random = settings.veto = false; broadcast(); } // 코스를 직접 고르면 맵 밴 · 랜덤은 꺼짐
+    if (phase === 'lobby' && typeof m.id === 'string' && Track.build(m.id)) { trackId = m.id; T = Track.build(trackId); laps = T.laps; settings.random = settings.veto = false; syncBots(); broadcast(); } // 코스를 직접 고르면 맵 밴 · 랜덤은 꺼짐
   } else if (m.t === 'laps') {
     if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 1 && m.n <= 9 && !T.p2p && !settings.random && !settings.veto) { laps = m.n; broadcast(); } // 편도 코스는 언제나 한 번, 맵 밴 · 랜덤일 때는 코스 기본값
   } else if (m.t === 'set') {
     if (m.k === 'basic' && BASIC_LOCK) return; // 서버 설정(BASIC_KART=1)으로 고정됨
     if (phase === 'lobby' && typeof m.k === 'string' && Object.prototype.hasOwnProperty.call(settings, m.k) && typeof settings[m.k] === 'boolean' && typeof m.v === 'boolean') {
       settings[m.k] = m.v; if (m.v && m.k === 'veto') settings.random = false; if (m.v && m.k === 'random') settings.veto = false; // 코스 정하는 방법은 하나만
+      syncBots(); // (팀전을 켜고 끄면 두 팀을 맞추는 봇이 들어오고 나감)
       broadcast();
     }
   } else if (m.t === 'bots') {
     if (phase === 'lobby' && Number.isInteger(m.n) && m.n >= 0 && m.n < MAX_PLAYERS) { settings.bots = m.n; syncBots(); broadcast(); }
   } else if (m.t === 'botlevel') {
     if (phase === 'lobby' && Number.isInteger(m.v) && m.v >= 0 && m.v < BOT_LEVELS.length) { settings.botLevel = m.v; broadcast(); }
+  } else if (m.t === 'shuffle') { shuffleTeams(); // 팀 섞기 (대기실 · 결과 화면)
+  } else if (m.t === 'move') { const p = findPlayer(m.id); if (p) moveTeam(p); // 메인 화면에서 이름을 눌러 팀을 옮김
   } else if (m.t === 'kick') {
     const p = findPlayer(m.id);
     if (p && p.bot) { if (phase === 'lobby') { settings.bots = Math.max(0, settings.bots - 1); players.delete(p.key); syncBots(); broadcast(); } }
@@ -864,7 +923,8 @@ function tick() {
     list.push([p.id, r(st.x), r(st.z), r3(st.yaw), r(st.vx), r(st.vz), r3(st.w),
       st.f | (done ? F_DONE : 0) | (p.connected ? 0 : F_GHOST) | (IG ? Items.flags(IG, p.id, t) : 0), tm - Math.round(st.T), p.ps.lap, p.ps.next, Math.round(p.s), r(st.y || 0), r(st.vy || 0)]);
   }
-  const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined }); // r: 날아가는 로켓
+  if (TG && t >= goAt) { countTeam(); for (let k = 0; k < 2; k++) if (Team.fire(TG, k)) teamGo(k); } // (누가 들어오거나 나가서 필요한 수가 줄었을 때)
+  const data = JSON.stringify({ t: 'w', tm, c: list, left: endAt ? Math.max(0, Math.ceil((endAt - t) / 1000)) : -1, r: IG ? Items.wire(IG) : undefined, tg: TG && !settings.inf ? Team.wire(TG) : undefined }); // r: 날아가는 로켓, tg: 팀 게이지가 찬 정도(%)
   for (const ws of hosts) if (ws.readyState === 1) ws.send(data);
   if (IG) sendItems(tm);
   // 폰에는 폰 수에 맞는 간격으로만 (틱은 그대로 초당 60번: 봇 · 바나나 · 끝 판정). 보낼 때를 미리 정해 두고 거기서 가장 가까운 틱에 보냄 → 틱이 조금 늦어도 1초에 보내는 수가 안 줄어듦

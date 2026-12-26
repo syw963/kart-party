@@ -33,6 +33,13 @@
   .chip i { width: 12px; height: 12px; border-radius: 50%; }
   .chip.me { outline: 2px solid #fff; }
   .chip.off { opacity: .45; }
+  /* 팀전: 참가자를 두 팀으로 나눠 보여 주고, 반대 팀으로 옮기는 버튼 */
+  #teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #teams > div { border-radius: 14px; border: 2px solid var(--t); padding: 8px 6px 10px; background: #1b1d27; }
+  #teams h4 { margin: 0 0 7px; font-size: 14px; font-weight: 900; color: var(--l); }
+  #teams .chip { margin: 3px 2px; padding: 6px 10px; font-size: 13px; }
+  #tmove { margin-top: 10px; width: 100%; color: #fff; font-size: 16px; }
+  #tnote { margin-top: 8px; font-size: 12px; color: #a9adbd; word-break: keep-all; }
   .keys { text-align: left; font-size: 13px; line-height: 1.7; color: #c9ccd8; }
   .chip small { font-size: 11px; font-weight: 900; }
   /* 카트 종류 (성능) 고르기: 다섯 단추 + 고른 카트의 능력치 막대 */
@@ -101,6 +108,7 @@
     <p>모두 준비를 누르면 저절로 시작돼요</p>
     <div class="card"><h3>이번 경기</h3><div id="info"></div><div id="cands" hidden></div><div id="candnote" style="word-break:keep-all;margin-top:8px;font-size:12px;color:#a9adbd" hidden>모두 준비하면 5초 동안 달리기 싫은 맵을 하나씩 빼고, 남은 맵 중에서 뽑아요</div><div id="recinfo" style="margin-top:6px;font-size:13px;opacity:.8"></div><canvas id="prevmap" style="width:100%;height:150px;display:block;margin-top:8px"></canvas><div id="previnfo" style="font-size:12px;opacity:.75;margin-top:4px"></div></div>
     <div class="card"><h3>참가자</h3><div id="list"></div>
+      <div id="teambox" hidden><div id="teams"></div><button id="tmove">팀 바꾸기</button><div id="tnote"></div></div>
       <div id="rename" style="margin-top:10px"><button class="ghost" id="renbtn">닉네임 바꾸기</button>
         <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:16px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
     <div class="card"><h3>내 카트 · 성능</h3><div id="kts"></div><div id="ktstat"></div><div id="ktdesc"></div><div id="ktnote" hidden></div></div>
@@ -139,6 +147,7 @@
 <script src="/track.js"></script>
 <script src="/kart.js"></script>
 <script src="/items.js"></script>
+<script src="/team.js"></script>
 <script src="/itemview.js"></script>
 <script src="/petview.js"></script>
 <script src="/sfx.js"></script>
@@ -243,7 +252,7 @@ window.__fs = (function () {
   function onMessage(ev) {
     var m;
     try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.t === 'w' || m.t === 'items' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb') { if (game && gameOn) game.onMessage(m); return; }
+    if (m.t === 'w' || m.t === 'items' || m.t === 'bump' || m.t === 'lap' || m.t === 'fin' || m.t === 'pong' || m.t === 'ban' || m.t === 'banreset' || m.t === 'pb' || m.t === 'tgo') { if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'grid') { lastGrid = m; if (game && gameOn) game.onMessage(m); return; }
     if (m.t === 'layout') { if (!acct && !authing) syncLayout('', m.v, m.at, m.by); return; }
     if (m.t === 'acct') { // 로그인 · 회원가입 · 로그아웃 결과
@@ -267,7 +276,7 @@ window.__fs = (function () {
       render(); return;
     }
     if (m.t === 'state') {
-      snap = m; snapAt = performance.now();
+      snap = m; snapAt = performance.now(); var mp = myself(); if (mp) me.color = mp.color; // (팀전이면 팀 색)
       var fixed = m.phase === 'race' ? m.track : m.phase === 'pick' && m.pick.win != null ? m.next : null; // 달릴 코스가 정해졌음 (경기 · 맵 밴에서 뽑힌 뒤)
       if (fixed && window.Campus && window.Campus.hush) { var cq = ((Track.DEFS[fixed] || {}).theme || {}).campus; window.Campus.hush(cq && cq.set); } // 이번 판에 안 쓰는 캠퍼스 묶음은 그만 받음
       render(); if (game && gameOn) game.onMessage(m); return; }
@@ -356,6 +365,7 @@ window.__fs = (function () {
     b.classList.toggle('on', on); b.textContent = on ? '준비 완료 ✓' : '준비'; if (on) { var sm = document.createElement('small'); sm.textContent = '누르면 취소'; b.appendChild(sm); }
   }
   setInterval(function () { if (snap && snap.autoAt) renderReady(); }, 200);
+  $('tmove').onclick = function () { if (window.Sfx) window.Sfx.play('click'); send({ t: 'team' }); }; // 팀전: 반대 팀으로
   $('ready').onclick = function () { var p = myself(); if (p) send({ t: 'ready', v: !p.ready }); };
   function myLite() { return store.get(LITE_NAME) === '1'; } // 이 폰만 가벼운 그래픽
   $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
@@ -463,13 +473,13 @@ window.__fs = (function () {
     $('waittitle').textContent = snap.phase === 'race' ? '경기 중이에요' : '곧 시작해요';
     var veto = !!snap.settings.veto && snap.phase !== 'race', rndOn = veto || (snap.settings.random && snap.phase !== 'race'), drill = snap.drill && !rndOn; // 맵 밴 · 코스 랜덤: 시작하면 정해짐
     $('cands').hidden = $('candnote').hidden = !veto; if (veto) candGrid.update(snap, me.id);
-    $('info').textContent = (veto ? '맵 밴 · 후보 10개' : rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.drill ? '순위 없이 기술 연습' : snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + (snap.settings.tow || drill ? '' : ' · 견인 끔') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item && !drill) $('info').textContent = '아이템전 · ' + $('info').textContent;
+    $('info').textContent = (veto ? '맵 밴 · 후보 10개' : rndOn ? '코스 랜덤 (시작하면 정해져요)' : snap.trackName + ' · ' + (snap.drill ? '순위 없이 기술 연습' : snap.p2p ? '편도' : snap.laps + '바퀴')) + ' · 차끼리 충돌 ' + (snap.settings.bump ? '켬' : '끔') + (snap.settings.inf ? ' · 무한 부스터' : '') + (snap.settings.basic ? ' · 기본 카트만' : '') + (snap.settings.tow || drill ? '' : ' · 견인 끔') + ((snap.hasBan || rndOn) && !snap.settings.ban ? ' · 바나나 끔' : ''); if (snap.settings.item && !drill) $('info').textContent = '아이템전 · ' + $('info').textContent; else if (snap.teamOn) $('info').textContent = '팀전 · ' + $('info').textContent;
     // 이 코스의 기록: 1등 기록과 내 최고 기록 (선에서 선까지 한 바퀴 시간, 편도 코스는 출발선에서 결승선까지)
     var top1 = (snap.records || [])[0], mineP = snap.players.filter(function (p) { return me && p.id === me.id; })[0], myInfo = snap.mine || {}; // mine: 서버가 이 폰에만 보내는 내 카트 종류 · 내 기록의 카트 (다른 사람 것은 안 옴)
     $('recinfo').style.display = rndOn || snap.drill ? 'none' : '';
     if (window.MapView) { var pv = $('prevmap'), pk = rndOn ? '?' : snap.track; pv.style.display = rndOn ? 'none' : 'block'; $('previnfo').style.display = rndOn ? 'none' : ''; if (!rndOn && pv.clientWidth && (pv.dataset.k !== pk || pv.dataset.w !== String(pv.clientWidth))) { pv.dataset.k = pk; pv.dataset.w = String(pv.clientWidth); var PT = Track.build(snap.track); MapView.draw(pv, PT); $('previnfo').textContent = MapView.info(PT); } } // 코스 모양 미리 보기
-    $('recinfo').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) + (ktTag(myInfo.pbK) ? ' (' + ktTag(myInfo.pbK) + ')' : '') : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.item ? ' (아이템전에서는 기록이 안 남아요)' : snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
-    var list = $('list'); list.textContent = '';
+    $('recinfo').textContent = (snap.p2p ? '완주 기록(출발선부터)' : '한 바퀴 기록') + ' · 1등 ' + (top1 ? fmtRec(top1.ms) + ' ' + top1.id : '아직 없음') + ' · ' + (acct ? '내 최고 ' + (mineP && mineP.pb ? fmtRec(mineP.pb) + (ktTag(myInfo.pbK) ? ' (' + ktTag(myInfo.pbK) + ')' : '') : '아직 없음') : '로그인하면 내 기록이 남아요') + (snap.settings.item ? ' (아이템전에서는 기록이 안 남아요)' : snap.teamOn ? ' (팀전에서는 기록이 안 남아요)' : snap.settings.inf ? ' (무한 부스터 모드에서는 기록이 안 남아요)' : '');
+    var list = $('list'), tb = snap.teamOn ? teamBoxes() : null; list.textContent = ''; list.hidden = !!tb; $('teambox').hidden = !tb;
     snap.players.forEach(function (p) {
       var c = document.createElement('span'); c.className = 'chip' + (p.id === me.id ? ' me' : '') + (p.connected ? '' : ' off');
       var d = document.createElement('i'); d.style.background = p.color;
@@ -477,8 +487,22 @@ window.__fs = (function () {
       if (p.ready) { c.classList.add('rdy'); var u = document.createElement('u'); u.textContent = '준비'; c.appendChild(u); }
       var K = p.id === me.id && !snap.settings.basic ? Kart.TYPES[myInfo.kt] : null;
       if (K && myInfo.kt !== 0) { var k = document.createElement('small'); k.textContent = K.short; k.style.color = K.color; c.appendChild(k); } // 내 카트 종류만 (기본이면 안 붙임. 다른 사람 · 봇의 카트는 숨김)
-      list.appendChild(c);
+      (tb && p.team != null ? tb[p.team] : list).appendChild(c);
     });
+  }
+  // 팀전: 빨강 · 파랑 두 칸과 '팀 바꾸기' 버튼. 참가자 이름을 넣을 두 칸을 돌려줌
+  function teamBoxes() {
+    var box = $('teams'), p = myself(), out; box.textContent = '';
+    out = Team.TEAMS.map(function (t, k) {
+      var d = document.createElement('div'), h = document.createElement('h4'); d.style.setProperty('--t', t.color); d.style.setProperty('--l', Team.shade(k, 1));
+      h.textContent = t.name + ' 팀 ' + snap.players.filter(function (q) { return q.team === k; }).length + '명'; d.appendChild(h); box.appendChild(d); return d;
+    });
+    if (p && p.team != null) {
+      var to = 1 - p.team, full = snap.players.filter(function (q) { return !q.bot && q.team === to; }).length >= Team.SIZE, b = $('tmove');
+      b.disabled = full; b.style.background = Team.TEAMS[to].dark; b.textContent = full ? Team.TEAMS[to].name + ' 팀은 꽉 찼어요' : Team.TEAMS[to].name + ' 팀으로 바꾸기';
+      $('tnote').textContent = '나는 ' + Team.TEAMS[p.team].name + ' 팀이에요. 1등 10점부터 8등 1점까지 팀끼리 더해서 높은 팀이 이겨요. 모자라는 자리는 봇이 채워요';
+    }
+    return out;
   }
 
   function join() {
