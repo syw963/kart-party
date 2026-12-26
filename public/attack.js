@@ -251,5 +251,9 @@
   const WEEK = 7 * 864e5, MON = 313200000; // 1970년 1월 5일(월) 0시 KST
   const weekOf = (ms) => Math.floor((ms - MON) / WEEK), weekStart = (w) => w * WEEK + MON;
 
-  return { GO, CK, MS, B, NONE, START_LATE, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
+  // 순위판 이름: 코스 + 기본 바퀴 수(바뀌면 새 순위판). 주행이 크게 달라져 옛 기록과 견줄 수 없으면 앞머리를 바꿔 새로 시작함(옛 기록은 저장소에 그대로 남음).
+  // d2 = 2026-12-27 카러플 녹화에 맞춘 드리프트부터. 저장소 규칙이 받는 글자는 영어 소문자와 숫자뿐(firestore.rules)
+  const SEASON = 'd2', board = (id) => { const m = Track.meta(id); return SEASON + id + '-' + (m.p2p ? 1 : m.laps); }, boardId = (k) => k.slice(SEASON.length).replace(/-\d+$/, ''); // boardId: 순위판 이름에서 코스 id
+
+  return { GO, CK, MS, B, NONE, START_LATE, board, boardId, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
 });

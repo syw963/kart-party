@@ -267,7 +267,7 @@ if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 if (!Kart.PETS[S.pet | 0]) S.pet = 0;
 if (!LEVELS[S.level]) S.level = 1;
-if (S.lapv !== 3) { const m = Track.meta(S.track); S.lapv = 3; if (!m.p2p) S.laps = m.laps; } // 코스의 기본 바퀴 수가 바뀌었을 때 한 번: 예전 기본값으로 저장돼 있던 것을 새 기본으로 (기본값을 또 바꾸면 번호를 올릴 것)
+if (S.lapv !== 4) { const m = Track.meta(S.track); S.lapv = 4; if (!m.p2p) S.laps = m.laps; } // 코스의 기본 바퀴 수가 바뀌었을 때 한 번: 예전 기본값으로 저장돼 있던 것을 새 기본으로 (기본값을 또 바꾸면 번호를 올릴 것)
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
 const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];
