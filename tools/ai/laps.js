@@ -1,9 +1,9 @@
 // 코스마다 가장 센 봇(종말)의 최고 기록을 재서, 80초가 넘는 가장 적은 바퀴 수를 알려 줌 (track.js DEFS의 laps를 정할 때)
 //   node tools/ai/laps.js [코스id...]      SEC=80  넘어야 하는 시간(초)   RUNS=10  바퀴 수마다 달리는 판 수 (카트 5종을 번갈아)   OUT=파일  결과를 JSON으로도
-//   편도 코스는 바퀴가 없어서 기록만 보여 줌. ▲ = 지금 바퀴 수로는 모자란 코스 (ONE: 조금 모자라도 한 바퀴로 두기로 정한 코스)
+//   편도 코스는 바퀴가 없어서 기록만 보여 줌. ▲ = 지금 바퀴 수로는 모자란 코스 (ONE: 조금 모자라도 그대로 두기로 정한 코스)
 'use strict';
 const os = require('os'), fs = require('fs'), path = require('path'), { Worker, isMainThread, parentPort } = require('worker_threads');
-const { Track, Kart, Brain } = require('./env.js'), { race } = require('./eval.js'), SEC = Number(process.env.SEC) || 80, RUNS = Number(process.env.RUNS) || 10, TOP = Kart.BOT.LEVELS.length - 1, ONE = ['tunnel', 'temple'];
+const { Track, Kart, Brain } = require('./env.js'), { race } = require('./eval.js'), SEC = Number(process.env.SEC) || 80, RUNS = Number(process.env.RUNS) || 10, TOP = Kart.BOT.LEVELS.length - 1, ONE = ['tunnel', 'temple', 'gorge'];
 if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 if (!isMainThread) {
   parentPort.on('message', (id) => {

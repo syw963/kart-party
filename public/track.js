@@ -192,7 +192,7 @@
     },
     // 바나나 정글: 길 곳곳에 바나나 껍질. 밟으면 뱅글 돌면서 느려짐 (밟힌 바나나는 잠깐 사라졌다가 다시 생김)
     banana: {
-      name: '바나나 정글', width: 24, road: 0.83, laps: 4, sectors: 4,
+      name: '바나나 정글', width: 24, road: 0.83, laps: 3, sectors: 4,
       wide: [[655, 830, 36.1]], narrow: [[905, 1055, 15.7]], // 넓은 곳 · 좁은 곳 (road를 곱하면 30 · 13m)
       theme: { sky: '#9fe3ff', ground: ['#58b24a', '#4fa843'], road: ['#7b6c58', '#857560'], kerb: ['#ffd23a', '#2f8a3a'], wall: ['#3f9a3a', '#ffe27a'], wallTop: ['#2f7a2c', '#e0c45a'], bank: ['#6f8a4c', '#7b9656'], dirt: ['#a98557', '#b59162'],
         tree: { leaf: '#2f9a4a', trunk: '#8a6a3c', r: 3.2, h: 5, seg: 7 } },
@@ -222,7 +222,7 @@
     },
     // 두 갈래 해변: 길이 둘로 갈라졌다가 다시 만나는 곳이 두 군데. 두 길의 길이는 같고 성격이 다름
     fork: {
-      name: '두 갈래 해변', width: 24, road: 0.83, laps: 4, sectors: 4,
+      name: '두 갈래 해변', width: 24, road: 0.83, laps: 3, sectors: 4,
       wide: [[280, 500, 36.1]], narrow: [[595, 700, 15.7], [1141, 1180, 15.7]], // 넓은 곳 · 좁은 곳 (road를 곱하면 30 · 13m)
       theme: { sky: '#8fd6ff', ground: ['#f0dca0', '#e8d294'], road: ['#5a6170', '#646b7a'], kerb: ['#ff6f61', '#ffffff'], wall: ['#19b5c9', '#ffffff'], wallTop: ['#1493a4', '#dfeef0'], bank: ['#cdb980', '#d8c48b'], dirt: ['#b89a6a', '#c4a676'],
         tree: { leaf: '#3fae5a', trunk: '#9a7a4c', r: 2.8, h: 3.6, seg: 6 } },
@@ -432,7 +432,7 @@
     //  → 컨베이어 갈림: ㄷ자로 돌아가는 길(ㄱ자 넷 = 드리프트로 게이지를 채우는 곳) / 바깥 줄로 곧장 가면 벽의 문으로 들어가는 자동 이동 레일(약 3초 빠름)
     //  → 뒤쪽 직선 → 오르막 굽이 → 6m 고가 위 U턴 둘 → 내리막 점프 → 마지막 ㄱ자
     toy: {
-      name: '태엽 장난감 공장', width: 24, road: 0.83, laps: 4, sectors: 4,
+      name: '태엽 장난감 공장', width: 24, road: 0.83, laps: 3, sectors: 4,
       narrow: [[1026, 1125, 15.7], [650, 745, 15.7]], // 좁은 곳 (road를 곱하면 13m. 넓은 곳은 아래 wide)
       theme: { sky: '#bfe6ff', ground: ['#f3d27a', '#eecb6f'], road: ['#5f6678', '#687083'], kerb: ['#ff5a5f', '#ffffff'], wall: ['#3fa7ff', '#ffd23a'], wallTop: ['#2f86d6', '#e0b51f'], bank: ['#d9b56f', '#e2c07c'], dirt: ['#b98a55', '#c79862'],
         tree: { shape: 'box', leaf: '#ff7b6b', trunk: null, r: 2.1, h: 4.2, seg: 4 } },
@@ -533,7 +533,7 @@
     //  시장 대로(위로 끊어진 다리) → 모래 언덕 셋 → 오아시스 광장(섬 다섯) → 수로 거리 | 지붕 길 → 계단으로 떨어지는 지하 저수지 → 궁전을 끼고 도는 오르막
     //  → 난간 길 → 끊어진 다리 점프존 → 성벽 · 낭떠러지 → 뛰어내려 갑자기 넓어지는 유적 | 수도교 → 구르는 항아리
     bazaar: {
-      name: '바람탑 장터', width: 24, road: 0.83, laps: 3, sectors: 5,
+      name: '바람탑 장터', width: 24, road: 0.83, laps: 2, sectors: 5,
       theme: { sky: '#f3dcae', ground: ['#e6c384', '#dfb978'], road: ['#80705f', '#8a7a68'], kerb: ['#18a8a0', '#fff1d6'], wall: ['#d98f4e', '#fff1d6'], wallTop: ['#18a8a0', '#f2dcae'], bank: ['#cfa06a', '#d8ac78'], dirt: ['#b98a55', '#c49763'],
         tree: { shape: 'palm', leaf: '#4f9f4e', trunk: null, r: 3.2, h: 8, max: 170 }, islandTop: ['#5a9a4e', '#64a656'], pillar: '#d6c9a4', pillarTop: '#3c8078',
         // 구역마다 다른 옷: floor = 바닥 그림(towndeco.js FLOORS), 나머지는 [번갈아 칠하는 두 색]
