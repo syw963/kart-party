@@ -25,10 +25,10 @@
     ACC_PAD: 50,         // 부스터 발판의 가속 (발판은 순식간에 붙음)
     OVER_DEC: 10.5, OVER_W: 2, // 부스터가 끝나 최고 속도를 넘어 있을 때 줄어드는 빠르기 (m/s²), 넘은 것이 이보다 작으면 덜 줄어듦 (m/s)
     BRAKE: 30,           // 브레이크 감속
-    STEER_IN: 18,        // 조향이 버튼을 따라가는 빠르기 (1초에 이만큼)
+    STEER_IN: 18,        // 조향이 버튼을 따라가는 빠르기 (1/초): 처음에 확 붙고 끝은 부드럽게, 0.1초 남짓에 다 따라감. 드리프트 숫자를 녹화에 맞춘 식과 같은 모양 (똑바른 줄로 0.055초에 다 붙이면 톡 친 드리프트가 녹화보다 크게 돎)
     TURN: 0.92,          // 평소 회전 속도 (rad/s, 화면의 200km/h에서. 1초에 53도) — 넓게 돌아서, ㄱ자 · U턴은 드리프트를 써야 함
     TURN_V: 31.25, TURN_VP: 0.6, // 빠를수록 덜 돌고 느릴수록 더 돎 (200km/h에서 1배, 280km/h면 0.8배, 100km/h면 1.5배)
-    TURN_IN: 4.6,        // 차 머리가 그 빠르기까지 붙는 정도 (1/초): 방향키를 눌러도 0.2초쯤 걸려 돌기 시작하고, 떼도 0.2초쯤 더 돎
+    TURN_IN: 5.3,        // 차 머리가 그 빠르기까지 붙는 정도 (1/초): 방향키를 눌러도 0.2초쯤 걸려 돌기 시작하고, 떼도 0.2초쯤 더 돎
     TURN_LOW_V: 8,       // 이 속도보다 느리면 회전도 느려짐 (제자리 회전 방지)
     GRIP: 3.02,          // 접지력: 차가 미끄러지지 않고 머리 방향으로 가려는 힘. 가는 방향이 차 머리를 0.3초쯤 늦게 따라감
     GRIP_BACK: 4.8,      // 미끄러짐이 끝난 뒤 접지력이 보통으로 돌아오는 빠르기 (1/초)
@@ -711,7 +711,7 @@
     const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = K.grip * (ice < 1 ? 1 / (1 / P.GRIP + (1 / ice - 1) * P.ICE_LAG) : P.GRIP * ice), icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; c.gk = Math.max(1, ice); // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
-    c.steer += clamp(st - c.steer, -P.STEER_IN * h, P.STEER_IN * h);
+    c.steer += (st - c.steer) * (1 - Math.exp(-P.STEER_IN * h));
     let sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
     let vf = c.vx * sy + c.vz * cy;
 
