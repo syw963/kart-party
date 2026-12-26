@@ -54,7 +54,7 @@ class Again {
   pick(id, R) { const L = this.c[id]; let v = R() * L.reduce((a, q) => a + q.r + 0.02, 0); for (const q of L) if ((v -= q.r + 0.02) <= 0) return q; return L[0]; }
 }
 // 지금 부스터를 누르면 정말 나가는지 (botbrain.js press와 같게. 반응이 늦은 봇은 누르는 때가 나중이라 모름)
-const canBoost = (q) => { const c = q.c, A = q.A; if ((A.noIb && c.ibT > 0) || c.rail || c.spinT > HOLD * H) return false; return c.ibT > 0 || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
+const canBoost = (q) => { const c = q.c, A = q.A; if (c.rail || c.spinT > HOLD * H) return false; return (c.ibT > 0 && !A.noIb && !c.air) || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
 const linkBits = (T) => { let m = 0; T.links.forEach((L, k) => { if (Brain.usable(L) && Brain.pathOf(T, 1 << k, 0).mask) m |= 1 << k; }); return m; }; // (본 코스에서 들어갈 수 있는 갈림길 모두)
 
 class Race {
@@ -111,7 +111,7 @@ class Race {
     for (let k = 0; k < n; k++) { const q = cars[k]; if (!q.save) continue; const p = q.A.P;
       if (q.save === 1) { if (q.no && p) { const e = p.lk[q.A.i]; if (e >= 0 && e === (this.spot ? this.spot.k : -1) && q.A.i - p.il[e][0] > 14) q.no = 0; else if (q.lost) q.no = 0; } } // 지름길에 42m 들어가면(또는 놓치면) 풀어 줌
       else if (this.t > q.no) { if (q.on) { q.on = 0; q.no = this.t + 4 + this.rnd() * 12; } else { q.on = 1; q.no = this.t + 1 + this.rnd() * 4; } }
-      if ((q.save === 1 ? q.no && p && this.spot && pmod(T.links[this.spot.k].sA - q.s1 + 60, T.len) < q.far + 60 : q.on) && canBoost(q) && !(q.c.ibT > 0)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) { act[k0 + k] = v - NACT; q.mod = 1; } } }
+      if ((q.save === 1 ? q.no && p && this.spot && pmod(T.links[this.spot.k].sA - q.s1 + 60, T.len) < q.far + 60 : q.on) && canBoost(q) && !(q.c.ibT > 0 && !q.A.noIb && !q.c.air)) { const v = act[k0 + k]; if (Math.floor(v / NACT) & 1) { act[k0 + k] = v - NACT; q.mod = 1; } } }
     // use: 1 배움, 2 학습장이 고친 행동, 4 · 8 부스터 · 익시드를 누르면 정말 나감
     for (let k = 0; k < n; k++) { const q = cars[k], I = q.inp; use[k0 + k] = q.c.flatT > 0 || q.c.fallT > 0 || q.c.rail > 1 || (q.c.rail && !(T.belt && T.belt[q.c.hi])) || q.A.tick % q.A.hold ? 0 : (q.mod ? 3 : 1) + (q.A.lag || canBoost(q) ? 4 : 0) + (q.A.lag || (!q.c.air && q.c.ex - q.c.exU >= P.EX_MIN) ? 8 : 0); q.mod = 0; Brain.sway(q.A); Brain.act(q.A, q.c, I, act[k0 + k]); if (!q.A.lag && (q.A.ovr || q.c.spinT > HOLD * H)) use[k0 + k] = 0; // (낀 차를 대신 빼 주는 동안 · 바나나를 밟고 도는 동안은 누른 것이 아무 일도 안 하니 안 배움)
       if (I.steer !== q.st) q.r -= REW.steer * Math.abs(I.steer - q.st); if (I.drift !== q.dr) q.r -= REW.btn; if (I.brake !== q.br) q.r -= REW.btn; q.st = I.steer; q.dr = I.drift; q.br = I.brake; if (q.c.hang > 1 && !(q.c.fallT > 0)) q.r -= REW.tip; }

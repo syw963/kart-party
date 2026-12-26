@@ -305,8 +305,8 @@
     out[o++] = Math.sin(e); out[o++] = Math.cos(e); out[o++] = clamp((hi + off * m) / 6, -1, 3); out[o++] = clamp((lo - off * m) / 6, -1, 3); out[o++] = Math.exp(-Math.max(0, hi + off * m - 0.8) / 1.5); out[o++] = Math.exp(-Math.max(0, lo - off * m - 0.8) / 1.5);
     out[o++] = c.drift * m; out[o++] = c.drift ? 1 : 0; out[o++] = c.driftT; out[o++] = (c.drift || c.dd) && c.sT >= P.SLIDE_T ? 1 : 0; out[o++] = c.driftLock;
     out[o++] = c.gauge; out[o++] = c.boosters > 0 || c.inf ? 1 : 0; out[o++] = c.boosters > 1 ? 1 : 0; out[o++] = c.inf ? 1 : 0; out[o++] = Math.max(0, Math.min(P.BOOST_T, c.boostT)) / 2; /* (팀 부스터는 더 길지만, 배운 적 있는 만큼까지만 봄) */ out[o++] = c.boostT > 0 ? 1 : 0; out[o++] = Math.max(0, c.miniT); out[o++] = Math.max(0, c.padT); out[o++] = Math.max(0, c.ibs) * 2;
-    out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) * 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2.5, c.ddT) : 0;
-    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = c.drift || c.dd ? Math.min(1.5, c.mt) : 0; out[o++] = Math.max(0, c.al) * 3; out[o++] = A.care / 10; out[o++] = 0; out[o++] = c.pst * m; // (mt: 드리프트 버튼을 누른 뒤 지난 시간. al: 드리프트가 풀린 뒤 접지력이 돌아오는 중 남은 시간. care: 굽이 앞에서 저절로 브레이크를 밟는 정도. 0: 예전 톡톡이의 것. 자리만 남김)
+    out[o++] = c.ibT > 0 ? 1 : 0; out[o++] = Math.max(0, c.ibT) / 2; out[o++] = c.ibArm; out[o++] = c.dd * m; out[o++] = c.dd ? Math.min(2.5, c.ddT) : 0;
+    out[o++] = c.drag; out[o++] = c.dragT; out[o++] = c.dragL; out[o++] = c.drift || c.dd ? Math.min(1.5, c.mt) : 0; out[o++] = Math.max(0, c.al) * 3; out[o++] = A.care / 10; out[o++] = c.op; out[o++] = c.pst * m; // (mt: 드리프트 버튼을 누른 뒤 지난 시간. al: 드리프트가 풀린 뒤 접지력이 돌아오는 중 남은 시간. care: 굽이 앞에서 저절로 브레이크를 밟는 정도. op: 드리프트 버튼을 놓은 뒤 반대 방향키를 눌러서 끊는 중)
     out[o++] = c.air ? 1 : 0; out[o++] = clamp((c.y - c.ly) / 4, -2, 3); out[o++] = clamp(c.vy / 10, -3, 3); out[o++] = Math.max(0, c.slipT); out[o++] = c.slipC; out[o++] = c.icy ? 1 - c.icy : 0; out[o++] = c.ct > 0 ? 1 : 0;
     out[o++] = c.spinT > 0 ? 1 : 0; out[o++] = Math.min(2, Math.max(0, c.banT)); out[o++] = c.ghostT > 0 ? 1 : 0; out[o++] = c.rail ? 1 : 0; out[o++] = T.item ? 1 : 0;
     out[o++] = (K.v - 1) * 30; out[o++] = (K.acc - 1) * 2; out[o++] = (K.turn - 1) * 5; out[o++] = (K.gauge - 1) * 5; out[o++] = (K.mass - 1); out[o++] = (c.tow || 0) / 2; out[o++] = (c.towA || 0);
@@ -314,7 +314,7 @@
     out[o++] = slow(A) / 3; out[o++] = (keep(A) - 1) / 2; out[o++] = A.sloppy; out[o++] = A.noDrag; out[o++] = A.noIb; out[o++] = A.noSnake;
     for (let k = 0; k < 3; k++) { const h = k === 0 ? A.h1 : k === 1 ? A.h2 : A.h3; out[o++] = h % 3 - 1; out[o++] = Math.floor(h / 3) % 2; out[o++] = h >= 6 ? 1 : 0; } // 방금 누른 것들
     out[o++] = Math.min(A.rest, 6.5) / 10; out[o++] = c.drift || A.tt ? 0 : clamp(A.rest - A.tr / 15, 0, 6.5) / 10; out[o++] = Math.min(A.save, 9) / 10; out[o++] = c.boosters > 0 ? clamp(A.save - A.tb / 15, 0, 9) / 10 : 0; // (배울 때 겪은 만큼까지만)
-    out[o++] = c.exU || 0;
+    out[o++] = c.exU || 0; out[o++] = c.ibW; // (ibW: 켜 둔 부스터가 꺼지면 켜질 순간 부스터가 있음)
     while (o < start + NOLD) out[o++] = 0;
     // 먼 앞길 (위의 140m에서 이어서)
     for (let k = 0; k < FAR.length; k++) {
@@ -370,13 +370,12 @@
   // 정한 행동을 버튼으로. 기술을 못 쓰는 봇은 그 기술이 될 누름을 뺌
   function press(A, c, inp, v) {
     const a = v % NACT, x = Math.floor(v / NACT); let st = (a % 3 - 1) * A.mir, dr = Math.floor(a / 3) % 2 === 1, br = a >= 6, boost = x & 1;
-    if (A.noIb && c.ibT > 0) boost = 0;
     if (A.noSnake && dr && !c.drift && !bentAhead(A, c) && !(A.toBend && st && st === bendSide(A))) dr = false;
     A.tr = c.drift ? 0 : A.tr + 1; if (dr && !c.drift && A.tr < A.rest * 15 && !A.tt) dr = false;
     if (A.noDrag && c.drag && !dr && st * c.dd > 0.5) st = 0; // (끌기를 못 하는 봇: 저절로 이어지는 것을 같은 쪽 방향키로 더 끌지 못함. 위에서 드리프트를 뺀 뒤에 봐야 함)
     if (A.care && !c.drift && !c.air && !A.tt && tooFast(A, c)) br = true;
     if (br && !dr && !c.drift && !c.air && Math.hypot(c.vx, c.vz) < 12 && !A.T.timed) br = false; // 느린데 또 브레이크를 밟아서 제자리에서 앞뒤로만 왔다 갔다 하지 않게 (앞으로 돌고 뒤로 도로 돎)
-    A.tb = c.boosters > 0 || c.inf ? A.tb + 1 : 0; if (!(c.ibT > 0) && (!(c.boosters > 0 || c.inf) || c.boostT > 0.12 || A.tb < A.save * 15)) boost = 0; // 쓸 것이 있을 때만, 쓰는 중이 아닐 때만 누름 (순간 부스터는 언제나)
+    A.tb = c.boosters > 0 || c.inf ? A.tb + 1 : 0; if (!(c.ibT > 0 && !A.noIb && !c.air) && (!(c.boosters > 0 || c.inf) || c.boostT > 0.12 || A.tb < A.save * 15)) boost = 0; // 쓸 것이 있을 때만, 쓰는 중이 아닐 때만 누름 (순간 부스터는 언제나. 순간 부스터를 못 쓰는 봇은 큰 부스터 버튼(stock)으로 모아 둔 것만)
     // 길에서 멀리 벗어났거나(넓은 광장) 벽에 코를 박고 거의 못 움직이면 신경망 대신: 길 쪽으로 몰고, 막혔으면 잠깐(2초쯤, 또 막히면 더 길게. 1초 뒤부터는 갈 곳을 바라보면 그만) 뒤로 빼면서 돌림
     A.ovr = false; const v2 = c.vx * c.vx + c.vz * c.vz, off = Math.max(A.d - A.hi, A.lo - A.d); A.slo = (v2 < 16 || (v2 < 144 && Math.abs(wrap(c.yaw - A.P.yaw[A.i])) > 1.9)) && !c.air && !c.rail ? A.slo + 1 : Math.min(A.slo, 0); if (v2 > 200) A.jam = 0;
     if (A.back > 0 || A.rec > 0 || A.slo > 9 || (off > OFF && !c.air && !c.rail)) {
@@ -385,7 +384,7 @@
       if (A.back > 0) { A.back = Math.abs(e) < 0.2 && A.slo <= 0 && A.b0 - A.back >= 14 ? 0 : A.back - 1; if (!A.back) { A.slo = -8; A.rec = 22; } st = Math.sign(e); dr = false; br = true; boost = 0; }
       else if (off > OFF || A.rec > 0) { A.rec = off < -1 && Math.abs(e) < 0.12 && A.rec < 10 ? 0 : Math.max(0, A.rec - 1); st = Math.abs(e) < 0.08 ? 0 : -Math.sign(e); dr = false; br = Math.abs(e) > (A.rec > 0 ? 0.7 : 1.2) && v2 > (A.rec > 0 ? 80 : 200); boost = 0; } // (뺀 뒤 1.5초도)
     }
-    inp.steer = st; inp.drift = dr; inp.brake = br; inp.hold = false; if (boost) inp.boost = true; if (x & 2) inp.exceed = true;
+    inp.steer = st; inp.drift = dr; inp.brake = br; inp.hold = false; if (boost) { inp.boost = true; inp.stock = !!A.noIb; } if (x & 2) inp.exceed = true;
   }
   // 행동 하나를 정한 뒤 (1초에 15번): 손이 느린 봇(hold)은 몇 번에 한 번만 새로 정하고, 반응이 늦은 봇(lag)은 줄에 세웠다가 lag번 뒤에 누름
   function act(A, c, inp, v) {

@@ -155,11 +155,12 @@
       <div class="card"><h3>경기 방식</h3><button class="opt" id="mspeed" title="드리프트로 부스터를 모아서 달려요">스피드전</button><button class="opt" id="mitem" title="선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 티어 점수와 코스 기록은 안 바뀌어요">아이템전</button>
         <span id="teamwrap" class="pair"><button class="opt" id="team" title="빨강과 파랑 두 팀으로 달려요. 순위 점수(1등 10점 ~ 8등 1점)를 더해서 높은 팀이 이겨요. 모자라는 자리는 봇이 채워요. 티어 점수와 코스 기록은 안 바뀌어요">팀전 끔</button><button class="opt" id="tshuf" title="사람을 마구 섞어 두 팀으로 나눠요. 이름을 누르면 한 사람만 반대 팀으로 옮겨요">섞기</button></span>
         <span class="pair"><h3 class="in" style="margin-left:0">바퀴 수</h3><div class="step"><button id="lapm">−</button><span id="laps">3</span><button id="lapp">+</button></div></span>
+        <i style="flex-basis:100%;height:0"></i><h3>견인 펫</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
+        <h3 class="in">익시드</h3><button class="opt" id="exceed" title="달리면 저절로 차는 버튼이에요. 누르면 잠깐 더 빨라져요. 기술 연습장에서는 늘 켜져 있어요">켬</button><span class="note">끄면 모든 폰과 봇에서 한 번에 빠져요</span>
         <i style="flex-basis:100%;height:0"></i><h3 style="width:auto">차끼리 충돌</h3><button class="opt" id="bump">켬</button>
-        <h3 class="in">견인</h3><button class="opt" id="tow" title="1등과 멀어질수록 조금씩 빨라지고, 폰에서 고른 플라잉펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요">켬</button>
-        <span id="infwrap" style="display:contents"><h3 class="in">무한 부스터</h3><button class="opt" id="inf">끔</button></span>
-        <h3 class="in">기본 카트만</h3><button class="opt" id="basic">끔</button>
-        <span id="banwrap" class="pair"><h3 class="in">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
+        <span id="infwrap" class="pair"><h3 class="in" style="margin-left:calc(1.2 * var(--u))">무한 부스터</h3><button class="opt" id="inf">끔</button></span>
+        <h3 class="in" style="margin-left:calc(1.2 * var(--u))">기본 카트만</h3><button class="opt" id="basic">끔</button>
+        <span id="banwrap" class="pair"><h3 class="in" style="margin-left:calc(1.2 * var(--u))">바나나</h3><button class="opt" id="banopt">켬</button></span></div>
       <div class="card"><h3 title="봇은 빈 자리에 들어가고, 사람이 오면 자리를 비켜요">봇</h3><div class="step"><button id="botm">−</button><span id="bots">0</span><button id="botp">+</button></div>
         <h3 class="in">봇 실력</h3><button class="opt" id="botlv">보통</button>
         <h3 class="in" title="폰이 버벅이면 켜세요. 모든 폰의 먼 배경과 자잘한 장식을 줄여요">가벼운 그래픽</h3><button class="opt" id="lite">끔</button></div>
@@ -298,16 +299,17 @@
     });
     $('laps').textContent = rnd ? '코스 기본' : snap.drill ? '계속' : snap.p2p ? '편도' : snap.laps; $('lapm').hidden = $('lapp').hidden = !!snap.p2p || !!snap.drill || rnd; // 편도 코스는 바퀴 수가 없음. 랜덤이면 뽑힌 코스의 기본 바퀴 수
     $('bump').textContent = snap.settings.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', !!snap.settings.bump);
-    $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'contents'; // (무한 부스터는 스피드전에서만)
+    $('mspeed').classList.toggle('sel', !snap.settings.item); $('mitem').classList.toggle('sel', !!snap.settings.item); $('infwrap').style.display = snap.settings.item ? 'none' : 'flex'; // (무한 부스터는 스피드전에서만)
     $('teamwrap').style.display = snap.settings.item ? 'none' : 'flex'; $('team').textContent = '팀전 ' + (snap.settings.team ? '켬' : '끔'); $('team').classList.toggle('sel', !!snap.settings.team); $('tshuf').hidden = !snap.teamOn; // (팀전은 스피드전에서만)
-    $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫은 모습만
+    $('tow').textContent = snap.settings.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!snap.settings.tow); // 끄면 펫도 안 나옴
+    $('exceed').textContent = snap.settings.ex ? '켬' : '끔'; $('exceed').classList.toggle('sel', !!snap.settings.ex);
     $('inf').textContent = snap.settings.inf ? '켬' : '끔'; $('inf').classList.toggle('sel', !!snap.settings.inf);
     $('banopt').textContent = snap.settings.ban ? '켬' : '끔'; $('banopt').classList.toggle('sel', !!snap.settings.ban);
     $('basic').textContent = (snap.settings.basic ? '켬' : '끔') + (snap.basicLock ? ' (서버 설정)' : ''); $('basic').classList.toggle('sel', !!snap.settings.basic); $('basic').disabled = !!snap.basicLock; // 켜면 폰에서 고른 카트 종류와 상관없이 모두 기본 카트
     $('basic').title = snap.basicLock ? '서버를 BASIC_KART=1로 띄워서 끌 수 없어요' : '켜면 모두 기본 카트로 달려요 (폰에서 고른 카트는 기억해 둬요)';
     $('lite').textContent = snap.settings.lite ? '켬' : '끔'; $('lite').classList.toggle('sel', !!snap.settings.lite); // 켜면 모든 폰의 먼 배경 · 자잘한 장식이 줄어듦 (주행은 똑같음)
     $('banwrap').style.display = snap.hasBan || rnd ? 'flex' : 'none'; // 바나나가 있는 코스(또는 코스 랜덤)에서만 보임
-    $('bots').textContent = snap.teamOn ? nBot : snap.settings.bots; $('botm').disabled = snap.teamOn ? nBot <= fill : !snap.settings.bots; $('botp').disabled = snap.teamOn ? snap.players.length >= snap.max : snap.settings.bots >= snap.max - 1; // (팀전이면 진짜로 들어와 있는 수) $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name;
+    $('bots').textContent = snap.teamOn ? nBot : snap.settings.bots; $('botm').disabled = snap.teamOn ? nBot <= fill : !snap.settings.bots; $('botp').disabled = snap.teamOn ? snap.players.length >= snap.max : snap.settings.bots >= snap.max - 1; $('botlv').textContent = (Kart.BOT.LEVELS[snap.settings.botLevel] || Kart.BOT.LEVELS[1]).name; // (팀전이면 진짜로 들어와 있는 수)
     renderStart();
 
     $('rtrack').textContent = snap.trackName; $('rlaps').textContent = snap.drill ? '순위 없이 연습' : snap.p2p ? '편도' : snap.laps + '바퀴';
@@ -356,6 +358,7 @@
   $('bump').onclick = function () { if (snap) send({ t: 'set', k: 'bump', v: !snap.settings.bump }); };
   $('banopt').onclick = function () { if (snap) send({ t: 'set', k: 'ban', v: !snap.settings.ban }); };
   $('tow').onclick = function () { if (snap) send({ t: 'set', k: 'tow', v: !snap.settings.tow }); };
+  $('exceed').onclick = function () { if (snap) send({ t: 'set', k: 'ex', v: !snap.settings.ex }); };
   $('inf').onclick = function () { if (snap) send({ t: 'set', k: 'inf', v: !snap.settings.inf }); };
   $('mspeed').onclick = function () { send({ t: 'set', k: 'item', v: false }); };
   $('mitem').onclick = function () { send({ t: 'set', k: 'item', v: true }); };

@@ -34,7 +34,7 @@
   .trk.sel { background: #ff3d8b; }
   .trk.sel span { color: #ffe3ef; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .row + .row { margin-top: 10px; }
+  .row + .row, #petdesc + .row { margin-top: 10px; }
   .row label { width: 76px; font-size: 14px; color: #a9adbd; flex: none; }
   .step { display: flex; align-items: center; gap: 10px; }
   .step button, .opt { background: #282b38; border-radius: 999px; min-width: 40px; height: 40px; padding: 0 14px; font-weight: 800; font-size: 15px; }
@@ -132,9 +132,10 @@
     <div class="row"><label>카트 성능</label><div id="kts"></div></div>
     <div id="ktstat"></div><div id="ktdesc"></div>
     <div class="row nota"><label>기본 카트만</label><button class="opt" id="basic">끔</button><span style="font-size:12px;color:#8b90a3">켜면 나도 봇도 모두 기본 카트 (끄면 봇은 판마다 무작위)</span></div>
-    <div class="row"><label>플라잉펫</label><div id="pets"></div></div>
+    <div class="row"><label>견인 펫</label><button class="opt" id="tow">켬</button><span id="towinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
+    <div class="row" id="petrow"><label>플라잉펫</label><div id="pets"></div></div>
     <div id="petdesc"></div>
-    <div class="row nota"><label>견인</label><button class="opt" id="tow">켬</button><span style="font-size:12px;color:#8b90a3">1등과 멀어질수록 조금씩 빨라지고, 펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요</span></div>
+    <div class="row nota"><label>익시드</label><button class="opt" id="exceed">켬</button><span id="exinfo" style="font-size:12px;color:#8b90a3;flex:1 1 220px"></span></div>
     <div class="row"><label>카트 모양</label><button class="opt" id="skin">기본</button>
       <label class="nota" style="width:auto;margin-left:8px">차끼리 충돌</label><button class="opt nota" id="bump">켬</button>
       <span id="banwrap" class="row nota" style="margin:0" hidden><label style="width:auto;margin-left:8px">바나나</label><button class="opt" id="ban">켬</button></span></div>
@@ -264,7 +265,7 @@ const botConfig = Kart.BOT.config; // 봇 실력 · 줄 (server.js와 같은 kar
 // ---------- 설정 (이 기기에 기억) ----------
 const store = { get(k, d) { try { const v = localStorage.getItem('kp-practice-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('kp-practice-' + k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 진행 */ } } };
 const list = Track.list();
-const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, pet: 0, tow: true, basic: false, bump: true, ban: true, lite: false, item: false, team: false, ta: false }, store.get('set', {}));
+const S = Object.assign({ track: 'blue', laps: 3, bots: 3, level: 1, skin: 0, kt: 0, pet: 0, tow: true, ex: true, basic: false, bump: true, ban: true, lite: false, item: false, team: false, ta: false }, store.get('set', {}));
 if (!list.some((x) => x.id === S.track)) S.track = list[0].id;
 if (!Kart.TYPES[S.kt | 0]) S.kt = 0;
 if (!Kart.PETS[S.pet | 0]) S.pet = 0;
@@ -291,7 +292,7 @@ function renderLobby() {
   $('lv').textContent = LEVELS[S.level]; $('skin').textContent = SKINS[S.skin];
   renderKts(); renderPets();
   const tim = taOn(), item = S.item && !T0.drill && !tim; ta.lobby(tim); $('mta').classList.toggle('sel', tim); $('mta').disabled = T0.drill; $('mspeed').classList.toggle('sel', !item && !tim); $('mitem').classList.toggle('sel', !!item); $('mspeed').disabled = $('mitem').disabled = T0.drill;
-  $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : tim ? '혼자 달려서 시간을 겨뤄요. 여기서 낸 기록만 트랙 레코드가 돼요' : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
+  $('modeinfo').textContent = T0.drill ? '연습장에는 아이템이 없어요. 드리프트로 부스터를 모아요' : tim ? '혼자 달려서 시간을 겨뤄요. 여기서 낸 기록만 트랙 레코드가 돼요' + (S.ex ? '' : '. 모두 같은 조건이라 익시드는 켜진 채로 달려요') : S.item ? '선물 상자에서 나온 부스터 · 방패 · 바나나 · 로켓을 써요. 드리프트로는 부스터가 안 모이고, 코스 기록에 안 남아요' : '드리프트로 부스터를 모아요';
   const tm = teamOn(); $('team').textContent = tm ? '켬' : '끔'; $('team').classList.toggle('sel', tm); $('team').disabled = T0.drill || !!item;
   $('teaminfo').textContent = item ? '스피드전에서만 할 수 있어요' : tm ? '나는 빨강 팀이에요. 순위 점수(1등 10점 ~ 8등 1점)를 더해서 높은 팀이 이겨요. 부스터를 만들면 팀 게이지가 차고, 가득 차면 들고 있던 부스터가 더 오래가는 팀 부스터로 바뀌어요. 코스 기록에는 안 남아요' : '봇과 두 팀으로 나눠서 달려요';
   $('bump').textContent = S.bump ? '켬' : '끔'; $('bump').classList.toggle('sel', S.bump);
@@ -363,8 +364,11 @@ function renderPets() { // 플라잉펫 (kart.js PETS)
   const box = $('pets'), Q = Kart.petOf(S.pet);
   if (!box.firstChild) Kart.PETS.forEach((q, k) => { const b = document.createElement('button'); b.className = 'opt'; b.textContent = q.icon + ' ' + q.name; b.onclick = () => { S.pet = k; save(); }; box.appendChild(b); });
   [...box.children].forEach((b, i) => { const on = i === (S.pet | 0); b.style.borderColor = on ? Q.color : 'transparent'; b.style.color = on ? Q.color : ''; });
-  $('petdesc').textContent = Q.name + ': ' + Q.desc + (S.tow ? '' : ' (견인을 꺼서 지금은 모습만 달라요)');
+  $('petdesc').textContent = Q.name + ': ' + Q.desc; $('petrow').hidden = $('petdesc').hidden = !S.tow;
   $('tow').textContent = S.tow ? '켬' : '끔'; $('tow').classList.toggle('sel', !!S.tow);
+  $('towinfo').textContent = !S.tow ? '나도 봇도 견인과 펫 없이 달려요 (고른 펫은 기억해 둬요)' : taOn() ? '타임어택에는 견인이 없어서 펫은 모습만 나와요' : '1등과 멀어질수록 조금씩 빨라지고, 펫이 더 끌어 줘요. 견인을 받은 바퀴는 코스 기록에 안 남아요';
+  $('exceed').textContent = S.ex ? '켬' : '끔'; $('exceed').classList.toggle('sel', !!S.ex);
+  $('exinfo').textContent = Track.meta(S.track).drill ? '연습장에는 익시드 구역이 있어서 늘 켜져 있어요' : S.ex ? '달리면 저절로 차는 버튼. 누르면 잠깐 더 빨라져요' : '익시드 버튼이 사라지고 봇도 안 써요';
 }
 function save() { store.set('set', S); renderLobby(); }
 $('lapm').onclick = () => { S.laps = Math.max(1, S.laps - 1); save(); }; $('lapp').onclick = () => { S.laps = Math.min(9, S.laps + 1); save(); };
@@ -374,7 +378,7 @@ $('lv').onclick = () => { S.level = (S.level + 1) % LEVELS.length; save(); };
 $('skin').onclick = () => { S.skin = (S.skin + 1) % SKINS.length; save(); };
 $('mspeed').onclick = () => { S.item = S.ta = false; save(); }; $('mitem').onclick = () => { S.item = true; S.ta = false; save(); }; $('mta').onclick = () => { S.ta = true; save(); };
 $('basic').onclick = () => { S.basic = !S.basic; save(); };
-$('tow').onclick = () => { S.tow = !S.tow; save(); };
+$('tow').onclick = () => { S.tow = !S.tow; save(); }; $('exceed').onclick = () => { S.ex = !S.ex; save(); };
 $('bump').onclick = () => { S.bump = !S.bump; save(); }; $('ban').onclick = () => { S.ban = !S.ban; save(); };
 $('lite').onclick = () => { S.lite = !S.lite; save(); };
 
@@ -386,8 +390,8 @@ const now = () => performance.now(), loc = {}, loc2 = {};
 let watch = false, watchTimer = 0; // 구경: 내 차도 봇이 운전
 let T = null, laps = 3, phase = 'lobby', goAt = 0, endAt = 0, results = [], players = [], me = null, lastGrid = null, timer = 0, banBack = [], on = false, IG = null, itemEv = []; // IG: 아이템전이면 이번 판의 아이템 상태 (items.js), itemEv: 주행 화면에 아직 안 알려 준 아이템 소식
 let TG = null, teamRes = null; // 팀전이면 이번 판의 팀 게이지 (team.js, 아니면 null) · 결과
-const pub = (p) => ({ id: p.id, name: p.name, color: p.color, team: TG ? p.team : undefined, skin: p.skin | 0, pet: p.pet | 0, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
-const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, drill: T.drill, laps, settings: { bump: S.bump, inf: false, ban: S.ban, tow: S.tow, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), teamRace: !!TG, teamRes: phase === 'result' && teamRes ? teamRes : undefined, players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
+const pub = (p) => ({ id: p.id, name: p.name, color: p.color, team: TG ? p.team : undefined, skin: p.skin | 0, pet: S.tow ? p.pet | 0 : null, m: S.bump ? Kart.typeOf(p.kt).mass : undefined, bot: !!p.bot, connected: true, racing: true, lap: p.ps.lap, best: p.best || null, fin: p.finishT == null ? null : Math.round(p.finishT), place: p.place || null });
+const snapshot = () => ({ t: 'state', note: '아래에서 다시 달리거나 코스를 고르세요', phase, track: S.track, trackName: T.name, p2p: T.p2p, drill: T.drill, laps, settings: { bump: S.bump, inf: false, ban: S.ban, tow: S.tow, ex: S.ex, basic: S.basic, item: S.item }, goAt: Math.round(goAt), endAt: endAt ? Math.round(endAt) : 0, now: Math.round(now()), teamRace: !!TG, teamRes: phase === 'result' && teamRes ? teamRes : undefined, players: players.map(pub), results, mine: { kt: me ? me.kt | 0 : 0 } }); // 봇 카트 종류는 숨김 (서버와 같이: 무게만, 내 종류는 mine)
 let zone = null, came = null; // zone: 기술집에서 '연습하기'로 고른 연습장 구역 (drill.js의 key), came: 그때 보던 기술 · 고른 코스 (나가면 그리로 돌아감)
 const api = { drillAt: () => zone, snap: snapshot, me: () => ({ id: 1, name: '나', color: me ? me.color : COLORS[0] }), grid: () => lastGrid, send: onClient, lite: () => !!S.lite, line: lineOn };
 const tell = (m) => { if (on) game.onMessage(m); };
@@ -414,7 +418,7 @@ function startRace() {
     p.ps = Track.newProgress(); p.prev = null; p.secAt = 0; p.lapStart = goAt; p.best = null; p.finishT = null; p.place = null; p.towM = 0;
     Track.locate(T, g.x, g.z, null, 0, loc); p.hi = loc.i; p.s = loc.s;
     if (p.bot) { p.car = Kart.create(g.x, g.z, g.yaw, p.kt, p.pet); p.inp = Kart.newInput(); p.acc = 0; p.botT = now(); p.cfg = botConfig(p.slot, S.level); p.started = false; p.stuckX = g.x; p.stuckZ = g.z; p.stuckAt = goAt; }
-    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt, pet: p.pet, item: IG ? 1 : 0 };
+    else lastGrid = { t: 'grid', x: g.x, z: g.z, yaw: g.yaw, lap: -1, next: 0, nb: S.ban ? 0 : 1, kt: p.kt, pet: S.tow ? p.pet : null, item: IG ? 1 : 0 };
   });
   phase = 'race';
   $('lobby').hidden = true; $('bar').hidden = true; $('quit').hidden = false; $('quit').classList.toggle('drill', T.drill && !watch); $('quit').textContent = watch ? '구경 끝내기' : '나가기';
@@ -479,8 +483,8 @@ function runBots(t) {
       p.inp.go = go;
       if (go && !p.started) { p.started = true; if (cfg.start) Kart.startBoost(c, cfg.start); }
       Kart.autoDrive(c, p.inp, T, cfg.drive);
-      T.now = t;
-      if (TG) { Team.step(c, p.inp, T); if (c.ev & 4 && go) teamGain(p); } else Kart.step(c, p.inp, T);
+      T.now = t; T.noEx = !S.ex && !T.drill; // (noEx: 익시드 끔)
+      if (TG) { Team.step(c, p.inp, T); if (c.ev & 4 && go) teamGain(p); } else Kart.step(c, p.inp, T); T.noEx = false; // (T는 타임어택의 기록 확인도 같이 쓰는 것이라 바로 되돌림)
       if (c.ev & 64) banHit(c.ban, t);
       c.ev = 0;
     }
