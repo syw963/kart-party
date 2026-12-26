@@ -1,6 +1,6 @@
 // 봇이 달리는 모습을 폰으로 모는 화면 그대로 영상으로 찍음 (헤드리스 크로미움, 가짜 시계). ffmpeg 필요
 //   node tools/ai/film.js 일감.json 결과폴더      일감 = [{ n: 이름, id: 코스, s: 찍기 시작할 본 코스 거리(m, null이면 출발선부터), lap: 0 첫 바퀴 · 1 둘째 바퀴, sec: 길이(초), mask: 탈 지름길들 }, …]
-//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (첫 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지]) 를 남김
+//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (첫 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지, 불꽃(순간 부스터)]) 를 남김
 //   NET=신경망 파일     PAR=2  한꺼번에 찍는 수     CRF=25  화질 (작을수록 좋고 큼)
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), B = require('../browser.js'), FPS = 30;
@@ -21,8 +21,8 @@ async function film(J, dir, net, chk) {
     window.__light = () => {
       const d = G.debug(), m = d.me, I = d.inp || {}, t = window.__vt(); if (!m) return null;
       if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if (m.ibs > 0 && !(lit.i0 > 0)) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.3) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
-      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t || lit.i > t, exceed: lit.e > t }, on = Object.assign({}, k, { boost: lit.b > t, inst: lit.i > t }); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', on[n]); } // (화면은 누른 버튼을, 적는 것(k)은 부스터 한 줄로)
-      return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2)] };
+      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }, inst = lit.i > t, on = Object.assign({ inst }, k); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) e.classList.toggle('on', on[n]); }
+      return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2), +inst] };
     };
   }, chk && chk.look);
   let q = null; for (let n = 0; n < 8000 && !(q && q.ok); n++) q = await page.evaluate(([s, lap]) => { let r; for (let i = 0; i < 4; i++) { window.__adv(1000 / 60); r = window.__light(); if (r && r.go && (s == null || (r.lap >= lap && r.s >= s && r.s < s + 20))) return Object.assign(r, { ok: 1 }); } return r; }, [J.s, J.lap || 0]);

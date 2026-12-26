@@ -35,8 +35,8 @@
   @media (max-height: 440px) and (max-width: 620px) { #book .bkone { grid-template-columns: minmax(0, 1fr); } }`;
   const E = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'), V = () => window.__kpV || '', sec = (x, n = 1) => x.toFixed(n) + '초';
   const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // 버튼 줄: 영상 1초에 30칸. 한 칸은 글자 하나 (48 + 왼 1 · 오 2 · 드리프트 4 · 브레이크 8 · 부스터 16 · 익시드 32)
-  const ROWS = [['방향', (k) => k & 3, ['', '#dfe3ee', '#9fa7bd', '#dfe3ee']], ['드리프트', (k) => k & 4, '#ffc21a'], ['부스터', (k) => k & 16, '#27b9f2'], ['익시드', (k) => k & 32, '#f05bd6'], ['브레이크', (k) => k & 8, '#ff6b4a']];
+  // 버튼 줄: 영상 1초에 30칸. 한 칸은 글자 하나 (48 + 왼 1 · 오 2 · 드리프트 4 · 브레이크 8 · 부스터 16 · 익시드 32 · 불꽃 256)
+  const ROWS = [['방향', (k) => k & 3, ['', '#dfe3ee', '#9fa7bd', '#dfe3ee']], ['드리프트', (k) => k & 4, '#ffc21a'], ['부스터', (k) => k & 16, '#27b9f2'], ['불꽃', (k) => k & 256, '#8fe3ff'], ['익시드', (k) => k & 32, '#f05bd6'], ['브레이크', (k) => k & 8, '#ff6b4a']];
   function strip(svg, video, keys) {
     const K = Array.from(keys, (c) => c.charCodeAt(0) - 48), n = K.length, rows = ROWS.filter((r, i) => i < 3 || K.some(r[1])), h = rows.length * 20 + 2, x0 = 58; let head = null, w = 0;
     svg.style.height = h + 'px';
