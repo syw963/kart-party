@@ -39,7 +39,7 @@ const CSS = `
 
 function make(K) {
   const { THREE, merge, mat4, scene, root, els, others, BANANA } = K, Items = window.Items, Kart = window.Kart, Track = window.Track, F = Kart.F;
-  const Z = Kart.P.SIZE, MAX_BOX = 48, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
+  const Z = Kart.P.SIZE, MAX_BOX = 72, SEE = 230; // 한 번에 그리는 상자 수 · 보이는 거리 (m)
   const NAME = Items.KINDS, KINDS = Object.keys(NAME), mix = (a, b, k) => a + (b - a) * k;
   let on = false, boxes = [], gone = [], drops = [], rockets = new Map(), slots = [], seq = 0, shUntil = 0, safeUntil = 0, pend = false, aim = null, threat = null, beepAt = 0, shown = '', autoAt = 0, booms = [];
 

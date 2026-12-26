@@ -36,14 +36,15 @@ async function inPage() {
   faces.forEach((f, i) => { const n = Math.max(2, Math.ceil(Math.hypot(f[2] - f[0], f[3] - f[1]) / 2)); for (let q = 0; q <= n; q++) { const x = f[0] + (f[2] - f[0]) * q / n, z = f[1] + (f[3] - f[1]) * q / n; { const k = key(x, z); if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(i); } } });
   const nearFace = (x, z, y) => { let best = 1e9; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const s = grid.get(key(x + dx * CELL, z + dz * CELL)); if (!s) continue; for (const i of s) { const f = faces[i]; if (y < f[4] - 2.5 || y > f[5] + 1.5) continue; const ex = f[2] - f[0], ez = f[3] - f[1], l2 = ex * ex + ez * ez, t = Math.max(0, Math.min(1, ((x - f[0]) * ex + (z - f[1]) * ez) / l2)); best = Math.min(best, Math.hypot(x - f[0] - ex * t, z - f[1] - ez * t)); } } return best; };
   const inp = Kart.newInput();
+  const R = Kart.P.R, IN = R * 0.625, PUSH = R - IN; // 차 반지름, 벽에서 차를 놓는 자리까지, 진짜 벽이면 밀려날 거리
   const pushed = (x, z, yaw, y, hint) => { // 그 자리에 가만히 둔 차가 벽에 밀려나는지 (밀린 거리). hint: 그 차가 달리던 구간(네거리 근처에서만 줌)
     const c = Kart.create(x, z, yaw); c.y = c.ly = y; c.snap = 0; if (hint != null) c.hi = hint; else { Track.locate(T, x, z, null, 0, c.loc || (c.loc = {}), y); c.hi = c.loc.i; } inp.go = false; T.now = 0;
     Kart.step(c, inp, T); return Math.hypot(c.x - x, c.z - z);
   };
   const out = { faces: walls, fences, real: real.length, bareOpen, invisible: [], fake: [], checked: 0 };
-  // 1) 안 보이는 벽: 길 가장자리 선마다, 벽에서 0.5m 안쪽에 둔 차가 밀려나면 '진짜 벽' → 그 선 근처(0.9m 안)에 그려진 판이 있어야 함
+  // 1) 안 보이는 벽: 길 가장자리 선마다, 벽에서 차 반지름보다 조금 안쪽에 둔 차가 밀려나면 '진짜 벽' → 그 선 근처(0.9m 안)에 그려진 판이 있어야 함
   const edge = (x, z, nx, nz, tx, tz, y, tag, hint) => { // (x, z): 가장자리 선 위, (nx, nz): 길 안쪽을 향함
-    const p = pushed(x + nx * 0.5, z + nz * 0.5, Math.atan2(tx, tz), y, hint); if (p < 0.15 || p > 0.45) return; // 0.3m 밀려야 그 벽이 막는 것 (다른 벽이 미는 경우는 뺌)
+    const p = pushed(x + nx * IN, z + nz * IN, Math.atan2(tx, tz), y, hint); if (p < PUSH * 0.5 || p > PUSH * 1.5) return; // PUSH만큼 밀려야 그 벽이 막는 것 (다른 벽이 미는 경우는 뺌)
     out.checked++; const d = nearFace(x, z, y); if (d > 0.9) out.invisible.push({ tag, x: +x.toFixed(1), z: +z.toFixed(1), y: +y.toFixed(1), gap: +d.toFixed(2) });
   };
   const o = {}, rolled = (x, z, y) => { if (!T.hasRoll) return false; Track.locate(T, x, z, null, 0, o, y); for (let k = -3; k <= 3; k++) if (T.wp[((o.i + k) % T.N + T.N) % T.N] && Math.abs(o.d) < T.hw[o.i] + 30) return true; return false; }; // 말린 길은 그림만 말아 놓은 것이라 자리가 다름 → 뺌
@@ -56,10 +57,10 @@ async function inPage() {
     for (let u = l > 2 ? 0.9 : l / 2; u < l; u += 0.7) edge(p[0] + tx * u, p[1] + tz * u, tz * sg, -tx * sg, tx, tz, A.C ? Track.stripY(A, p[0], p[1]) : A.y, tag); } };
   (T.areas || []).forEach((A, k) => ring(A, true, (A.C ? '폭 바뀜 s=' + Math.round(A.s0) : '각진 광장' + k)));
   (T.islands || []).forEach((A, k) => ring(A, false, '섬' + k));
-  // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면(차 반지름 0.8m) 반드시 밀려나야 함
+  // 2) 가짜 벽: 그려진 판 한가운데에 차를 놓으면 반드시 밀려나야 함
   for (const f of faces.slice(0, walls)) { const mx = (f[0] + f[2]) / 2, mz = (f[1] + f[3]) / 2; if (rolled(mx, mz, f[4])) continue;
-    const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * 0.5, pz = ex / l * 0.5; // 판의 양쪽 0.5m 자리 (차 반지름 0.8m → 진짜 벽이면 길 쪽에 둔 차가 0.3m 밀림. 광장과 길이 살짝 겹친 띠의 얇은 칸막이는 한가운데에 둔 차만 밀림)
-    if (pushed(mx + px, mz + pz, yaw, f[4]) < 0.1 && pushed(mx - px, mz - pz, yaw, f[4]) < 0.1 && pushed(mx, mz, yaw, f[4]) < 0.04) out.fake.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +f[4].toFixed(1) }); }
+    const ex = f[2] - f[0], ez = f[3] - f[1], l = Math.hypot(ex, ez), yaw = Math.atan2(ex, ez), px = -ez / l * IN, pz = ex / l * IN; // 판의 양쪽 IN 자리 (진짜 벽이면 길 쪽에 둔 차가 PUSH만큼 밀림. 광장과 길이 살짝 겹친 띠의 얇은 칸막이는 한가운데에 둔 차만 밀림)
+    if (pushed(mx + px, mz + pz, yaw, f[4]) < PUSH / 3 && pushed(mx - px, mz - pz, yaw, f[4]) < PUSH / 3 && pushed(mx, mz, yaw, f[4]) < PUSH / 8) out.fake.push({ x: +mx.toFixed(1), z: +mz.toFixed(1), y: +f[4].toFixed(1) }); }
   return out;
 }
 (async () => {

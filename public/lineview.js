@@ -24,7 +24,8 @@
   const ROWS = 2;            // 누르는 자리부터 화살표 몇 개를 그 색으로 칠할지 (옆에 화살표를 더 놓으면 여러 바퀴의 라인이 겹친 것처럼 보여서, 언제나 한 줄만 그림)
   const SIGN_D = 4.6, SIGN_W = 1.5, SIGN_Y = 0.7, SIGN_K = 2; // 누르는 자리 옆에 세운 글자판: 라인에서 옆으로 · 반폭(높이도 이만큼) · 바닥에서 띄운 높이 (m), 몇 번째 화살표부터 (코앞에서는 화면을 가리니 안 그림)
   const ALPHA = 0.7, EDGE = 0.45; // 화살표 색 · 검은 테두리의 진하기 (0 안 보임 ~ 1 안 비침). 너무 낮추면 밝은 길에서 색을 가리기 어려움
-  const LIFT = 0.27;         // 화살표를 땅에서 띄우는 높이 (m). 그려진 바닥이 계산한 땅보다 0.2m 남짓 높은 곳이 있어서, 더 낮추면 거기서 화살표가 묻힘
+  const LIFT = 0.12;         // 화살표를 땅에서 띄우는 높이 (m). 차가 작아서(바퀴 지름 0.27m) 더 높이면 차가 화살표에 잠겨 보임. 그려진 바닥이 더 높은 자리는 game.js의 liftAt만큼 더 올림
+  const SCALE = 0.6;         // 화살표 크기 (1이면 폭 3.4m · 길이 4.6m)
   const LEGEND_MS = 9000;    // 출발하고 이만큼 지나면 색 설명을 접음 (단추만 남음)
 
   // ---------- 적는 모양 (lines.json) ----------
@@ -84,7 +85,7 @@
 `;
   // 화살표 모양: 앞이 +z, 왼쪽이 +x. 흰 속(색은 화살표마다 곱함)과 그 둘레의 검은 테두리. 속이 비쳐도 색이 탁해지지 않게 테두리는 속과 겹치지 않는 고리로
   function arrowGeo(THREE) {
-    const pos = [], col = [], half = (w, tip, back, notch) => [[0, tip], [w, tip - (tip - notch) * 0.95], [w, back], [0, notch]]; // [반폭, 코, 꼬리 끝, 안쪽 패임] → 왼쪽 반의 네 꼭짓점
+    const pos = [], col = [], half = (w, tip, back, notch) => [[0, tip], [w, tip - (tip - notch) * 0.95], [w, back], [0, notch]].map((q) => [q[0] * SCALE, q[1] * SCALE]); // [반폭, 코, 꼬리 끝, 안쪽 패임] → 왼쪽 반의 네 꼭짓점
     const out = half(1.72, 2.3, -2.3, -0.75), inn = half(1.4, 1.84, -1.8, -0.3);
     for (const s of [1, -1]) { const tri = (a, b, d, c, al) => { for (const [x, z] of s > 0 ? [a, b, d] : [a, d, b]) { pos.push(s * x, 0, z); col.push(c, c, c, al); } };
       for (let i = 0; i < 3; i++) { tri(out[i], out[i + 1], inn[i + 1], 0.02, EDGE); tri(out[i], inn[i + 1], inn[i], 0.02, EDGE); }
@@ -98,7 +99,7 @@
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
 
-  // K(game.js가 넘겨 줌): { THREE, scene, camera, root, Track, layer }. layer: 뒤를 비추는 작은 화면에는 안 나오게 앞 화면 카메라만 보는 층
+  // K(game.js가 넘겨 줌): { THREE, scene, camera, root, Track, layer, liftAt }. liftAt(x, y, z): 그려진 바닥이 계산한 땅보다 얼마나 높은지. layer: 뒤를 비추는 작은 화면에는 안 나오게 앞 화면 카메라만 보는 층
   function make(K) {
     const { THREE, Track } = K, st = win.document.createElement('style'); st.textContent = CSS; win.document.head.appendChild(st);
     const box = win.document.createElement('div'); box.className = 'line'; box.hidden = true;
@@ -139,7 +140,7 @@
       } else if (y - g > 0.35) { Z.y = (L.y[b] - L.y[a]) / (Math.hypot(L.x[b] - L.x[a], L.z[b] - L.z[a]) || 1); Z.normalize(); Y.set(0, 1, 0); O.y += 0.25; } // 공중: 날아간 길을 따라 떠 있음
       else { // 땅: 앞뒤 · 좌우의 높이를 재서 비탈과 기울어진 굽이에 맞춰 눕힘 (높이가 뚝 끊긴 가장자리는 평평한 것으로)
         const e = 1.8, slope = (u, v) => { const k = (u - v) / (2 * e); return Math.abs(k) > 0.8 || Math.abs(u - g) > 1.2 || Math.abs(v - g) > 1.2 ? 0 : k; }, kf = slope(hgt(e, 0), hgt(-e, 0)), kd = slope(hgt(0, e), hgt(0, -e));
-        O.y = Math.abs(y - g) < 1.2 ? g : y; X.set(Z.z, kd, -Z.x); Z.set(Z.x, kf, Z.z).normalize(); Y.crossVectors(Z, X).normalize();
+        O.y = Math.abs(y - g) < 1.2 ? g : y; if (K.liftAt) O.y += Math.max(0, K.liftAt(x, O.y, z)); X.set(Z.z, kd, -Z.x); Z.set(Z.x, kf, Z.z).normalize(); Y.crossVectors(Z, X).normalize();
       }
       X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X); O.addScaledVector(Y, LIFT);
       X.toArray(frames, o); Y.toArray(frames, o + 3); Z.toArray(frames, o + 6); O.toArray(frames, o + 9); return o;

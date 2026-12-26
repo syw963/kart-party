@@ -1,6 +1,7 @@
 // 보이는 바닥과 계산의 길 높이가 어긋난 자리 찾기: 갈림길 어귀 · 광장처럼 바닥 두 장이 겹친 곳에서는 차가 바닥에 파묻히거나(+) 떠(−) 보임
 //   node tools/lift.js [코스id...]   (안 적으면 모든 코스, 코스 하나에 5~20초)
 // 나온 줄을 public/game.js의 LIFT에 그대로 붙이면 그 자리에서 차 그림만 그만큼 올리거나 내림 (달리는 계산은 그대로). 코스의 길 높이 · 광장 · 갈림길을 고쳤으면 다시 뽑을 것
+//   ("ground"는 길 밖의 풀밭이라 빼고, 민사고 맵의 진짜 바닥인 "campus-ground"는 넣음)
 //   이미 LIFT에 든 것은 빼고 보여 주지 않음: 늘 처음부터 다시 잼
 const B = require('./browser.js'), Track = require('../public/track.js');
 (async () => {
@@ -10,7 +11,7 @@ const B = require('./browser.js'), Track = require('../public/track.js');
     await page.evaluate((id) => { const S = window.__practice.S; S.track = id; S.laps = 1; S.bots = 0; window.__practice.watch(false); window.__practice.start(); }, id); await B.settle(page);
     const segs = await page.evaluate(async () => {
       for (let k = 0; k < 10; k++) window.__adv(16.7);
-      const T3 = await import('/vendor/three.module.min.js'), d = window.__game.debug(), T = d.T, ray = new T3.Raycaster(), down = new T3.Vector3(0, -1, 0), L = [], skip = /skid|samples|shaft|sky|cliff|train|press|mover|obstacles|bananas|shutter|props|rail|ground|walls|land/; d.scene.updateMatrixWorld();
+      const T3 = await import('/vendor/three.module.min.js'), d = window.__game.debug(), T = d.T, ray = new T3.Raycaster(), down = new T3.Vector3(0, -1, 0), L = [], skip = /skid|samples|shaft|sky|cliff|train|press|mover|obstacles|bananas|shutter|props|rail|walls|land|^ground/; d.scene.updateMatrixWorld();
       d.scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position) return; for (let q = o; q; q = q.parent) if (q === d.myKart.group || q === d.camera || (q.name && skip.test(q.name))) return; const m = [].concat(o.material)[0]; if ((m.transparent && m.opacity < 0.9) || m.colorWrite === false) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); L.push(o); });
       const at = (C, i, f) => { const w = f > 0 ? C.hl[i] : C.hr[i], x = C.xs[i] + C.nx[i] * f * w, z = C.zs[i] + C.nz[i] * f * w, y = window.Track.groundAt(T, x, z, null, {}, C.ys[i]); ray.set(new T3.Vector3(x, y + 0.9, z), down); ray.near = 0; ray.far = 1.8; const h = []; for (const o of L) o.raycast(ray, h); h.sort((a, b) => a.distance - b.distance); return { x, y, z, v: h.length ? 0.9 - h[0].distance : 0 }; };
       const out = [], r2 = (v) => Math.round(v * 100) / 100;
