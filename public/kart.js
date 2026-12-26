@@ -296,7 +296,7 @@
     if (c.hi < 0 || c.air || c.rail || c.fallT > 0 || c.flatT > 0) return;
     if (Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[c.hi] + 0.5 && Track.sameLevel(T, c.s, c.ly)) { if (!(T.belt && T.belt[c.hi]) && !(T.rail && T.rail[c.hi])) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; } return; }
     const k = T.links.length ? Track.linkAt(T, c.x, c.z, cb, 0, c.ly) : -1; if (k >= 0) { if (!T.links[k].dead) { m.k = k; m.s = cb.s; m.d = 0; m.hi = c.hi; } return; }
-    const room = Track.roomAt(T, c.x, c.z, c.ly); if (room <= 0 && T.links.length && Track.linkAt(T, c.x, c.z, cb, 0.3, c.ly) >= 0) return; // (지름길 끝을 막 넘어 기우는 중: 달리던 지름길 그대로)
+    const room = Track.roomAt(T, c.x, c.z, c.ly); if (room <= 0 && T.links.length && Track.linkAt(T, c.x, c.z, cb, 0.5, c.ly) >= 0) return; // (지름길 끝을 막 넘어 기우는 중: 달리던 지름길 그대로)
     if (room > -0.5 && Track.sameLevel(T, c.s, c.ly)) { // 길 옆의 넓은 마당 (그 끝에 걸쳐 있어도): 가장 가까운 본 코스 자리로 (마당을 가로질러 앞쪽이나 엉뚱한 길에 가까워졌으면 안 적음)
       const go = c.s - mainS(T, m.k, m.s), a = go - T.len * Math.round(go / T.len); if (m.s < 0 || (a < 30 && a > -60)) { m.k = -1; m.s = c.s; m.d = c.d; m.hi = c.hi; }
     }
