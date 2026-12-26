@@ -1,5 +1,5 @@
 // 후방 카메라(뒷거울) 검사 (헤드리스 크로미움, 가짜 시계. 20초쯤): node tools/rear-check.js [사진 폴더]
-//  폰 크기 · 노치 · 옮겨 둔 버튼마다: 화면 맨 위에 붙은 얇은 띠인지, 순위 · 시간 · 버튼 · 지도 · 알림 줄과 안 겹치는지, 3D가 그려지는 자리가 테두리와 똑같은지
+//  폰 크기 · 노치 · 옮겨 둔 버튼마다: 화면 맨 위에 붙은 얇은 띠인지, 순위 · 시간 · 버튼 · 지도 · 알림 줄과 안 겹치는지, 3D가 그려지는 자리가 테두리와 똑같은지. 비탈에서도 뒤차가 보이는지
 'use strict';
 const B = require('./browser.js'), path = require('path'), DIR = process.argv[2] || '';
 let bad = 0; const ok = (name, c, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + name + (c || x == null ? '' : ' — ' + JSON.stringify(x))); };
@@ -32,10 +32,19 @@ async function check([name, w, h, o]) {
   say('알림 줄 · 리타이어 줄은 뒷거울 밑에 차례로', h2.toast[0] >= h2.rear[1] && h2.hurry[0] >= h2.rear[1] && h2.toast2[0] >= h2.hurry[1], h2);
   const err = page.errors.filter((e) => !/GPU stall|Automatic fallback/.test(e)); say('오류 없음', !err.length, err.slice(0, 3)); await page.context().close();
 }
+// 비탈(얼음 바다)에서 40초 동안 구경하며: 바로 뒤(2~22m)에 차가 있는데 띠 안에는 하나도 안 보이는 장면이 있는지
+async function hill() {
+  const p = await B.open({ w: 844, h: 390 }); await p.evaluate(() => { Object.assign(window.__practice.S, { track: 'icesea', bots: 7, laps: 1, level: 2, ta: false }); window.__practice.watch(true); window.__practice.start();
+    const R = window.__game.debug().renderer; window.__hill = { on: 0, miss: 0 }; R.render = (s, c) => { const d = window.__game.debug(), m = d.me; if (c === d.camera || !m || !d.rearOn) return; c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert(); const v = d.camera.position.clone(), sy = Math.sin(m.yaw), cy = Math.cos(m.yaw); let near = 0, seen = 0;
+      for (const { p: q } of d.others.values()) { const x = q.dx - m.x, z = q.dz - m.z, back = -(x * sy + z * cy), side = x * cy - z * sy; if (q.t < 0 || back < 2 || back > 22 || Math.abs(side) > back || Math.abs(q.y - m.y) > 6) continue; near++; if ([0.05, 0.25, 0.5].some((h) => Math.abs(v.set(q.dx, q.y + h, q.dz).project(c).y) < 1)) seen++; }
+      if (near) { window.__hill.on++; if (!seen) window.__hill.miss++; } }; });
+  for (let k = 0; k < 44; k++) await p.evaluate(() => { for (let j = 0; j < 60; j++) window.__adv(1000 / 60); });
+  const r = await p.evaluate(() => window.__hill); ok('비탈에서도 뒤차가 띠 안에 보임', r.on > 300 && r.miss <= r.on * 0.02, r); await p.context().close();
+}
 (async () => {
-  await B.open({ w: 100, h: 100 }).then((q) => q.context().close()); const left = CASES.slice(); await Promise.all([0, 1, 2, 3].map(async () => { while (left.length) await check(left.shift()); })); // (네 화면씩 같이)
+  await B.open({ w: 100, h: 100 }).then((q) => q.context().close()); const left = CASES.slice(); await Promise.all([hill(), ...[0, 1, 2].map(async () => { while (left.length) await check(left.shift()); })]); // (네 화면씩 같이)
   // 타임어택에는 뒷거울이 없고 시간은 가운데 그대로
-  const p = await B.open({ w: 844, h: 390 }); await p.evaluate(() => { Object.assign(window.__practice.S, { track: 'blue', bots: 0, ta: true }); window.__practice.start(); window.__game.debug().renderer.render = () => {}; for (let k = 0; k < 400; k++) window.__adv(1000 / 60); });
-  const a = await p.evaluate(() => { const r = document.querySelector('#game .time').getBoundingClientRect(); return { mid: (r.left + r.right) / 2, atk: document.getElementById('game').className, on: window.__game.debug().rearOn }; }); ok('타임어택: 시간은 가운데', Math.abs(a.mid - 422) < 1 && !a.on, a);
+  const p = await B.open({ w: 844, h: 390 }); await p.evaluate(() => { Object.assign(window.__practice.S, { track: 'blue', bots: 0, ta: false }); window.__practice.start(); document.querySelector('#game .time').classList.add('hurry'); window.__practice.lobby(); Object.assign(window.__practice.S, { ta: true }); window.__practice.start(); window.__game.debug().renderer.render = () => {}; for (let k = 0; k < 400; k++) window.__adv(1000 / 60); });
+  const a = await p.evaluate(() => { const r = document.querySelector('#game .time').getBoundingClientRect(); return { mid: (r.left + r.right) / 2, atk: document.getElementById('game').className, on: window.__game.debug().rearOn, red: document.querySelector('#game .time').classList.contains('hurry') }; }); ok('타임어택: 시간은 가운데', Math.abs(a.mid - 422) < 1 && !a.on && !a.red, a); // (red: 앞 판에서 '리타이어까지'가 나온 채 나와도 안 남음)
   await B.close(); console.log(bad ? '틀림 ' + bad : '모두 맞음'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

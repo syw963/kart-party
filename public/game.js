@@ -190,7 +190,7 @@ const CSS = `
 @media (max-width: 1260px) { #game.replay .keys { font-size: 0; } #game.replay .keys kbd { font-size: 12px; } } /* (좁은 창: 글자를 빼고 키만. 안 그러면 줄이 ▶ 버튼 밑으로 들어감) */
 @media (max-width: 900px) { #game.replay .keys { display: none; } }
 #game .time.hurry { left: 50%; top: calc(max(48px, var(--rh) + 6px) + var(--st)); transform: translateX(-50%); font-size: 23px; background: rgba(255,61,60,.92); } /* 1등이 들어온 뒤: 이 안에 못 들어오면 리타이어 (뒷거울 바로 밑 가운데에 크게, 알림 줄은 그 아래로) */
-#game .time.hurry ~ .toast { top: calc(max(48px, var(--rh) + 6px) + 42px + var(--st)); }
+#game .time.hurry ~ .toast { top: calc(max(48px, var(--rh) + 6px) + 42px + var(--st)); } #game .time.hurry ~ .warn { top: max(24%, calc(max(48px, var(--rh) + 6px) + 74px + var(--st))); }
 /* 중계 · 다시 보기 · 결과가 나오는 동안에는 주행 화면의 버튼과 계기를 치움 */
 #game.watch .ui:not(.result), #game.res .ui:not(.result) { display: none !important; }
 #game.watch .btn, #game.res .btn { visibility: hidden !important; } /* (display: none으로 치우면 크기가 0으로 재져서, 그동안 applyLayout이 불릴 때 옮겨 둔 버튼이 기본 자리로 돌아감) */
@@ -2100,7 +2100,7 @@ function updateSpeedFx(sp, boostK, dt) {
 // 화면에서 왼쪽에 보이는 차는 실제로도 내 왼쪽 뒤에 있음.
 // 따로 그려 두었다가 옮기지 않고 본 화면 위에 바로 그림 (그리는 판을 바꾸면 폰이 느려지고, three가 재료마다 셰이더를 매번 다시 고름).
 // 좌우는 카메라의 투영을 뒤집어서 바꿈. 그러면 세모의 앞뒤도 뒤집히므로, 그리는 동안만 '앞면'의 방향을 반대로 알려 줌 (mirror)
-let rear = null, rearOn = false, rearUntil = 0, rearAt = null; // rearAt: 뒷거울의 자리 { x, y, w, h } (null이면 다음에 켜질 때 다시 잼)
+let rear = null, rearOn = false, rearUntil = 0, rearAt = null, rearTilt = 0, rearT = 0; // rearAt: 뒷거울의 자리 { x, y, w, h } (null이면 다음에 켜질 때 다시 잼), rearTilt: 위아래로 기울인 정도 (뒤차 쪽 비탈)
 const rearH = () => Math.round(Kart.clamp(gh * 0.1, 34, 64)), REAR_WIDE = 1.2; // 높이는 화면의 10%. REAR_WIDE: 옆으로 보이는 폭 (띠 끝의 tan, 1.2 = 좌우 50°씩)
 // 화면 맨 위에 붙는 얇은 띠: 순위 · 시간 · 버튼 · 지도를 가리지 않는 빈자리 가운데 가장 넓은 곳에, 되도록 화면 한가운데로 (버튼을 옮겨 둔 폰도)
 function rearBox() {
@@ -2114,7 +2114,7 @@ function rearBox() {
     if (a > end) { const w = Math.min(want, a - end), x = Kart.clamp((gw - w) / 2, end, a - w), v = w - Math.abs(x + w / 2 - gw / 2) * 0.5; if (!best || v > best.v) best = { x, w, v }; }
     end = Math.max(end, b);
   }
-  const w = Math.round(Math.max(best ? best.w : 0, 100)), x = best ? best.x + best.w / 2 : gw / 2, wide = Math.min(REAR_WIDE, w / 170); // (자리가 좁으면 100까지만 줄이고, 뒤차가 너무 작아지지 않게 옆을 덜 비춤)
+  const w = Math.round(Math.max(best ? best.w : 0, 72)), x = best ? best.x + best.w / 2 : gw / 2, wide = Math.min(REAR_WIDE, w / 170); // (자리가 좁으면 72까지만 줄이고, 뒤차가 너무 작아지지 않게 옆을 덜 비춤)
   rearAt = { x: Math.round(x - w / 2), y, w, h }; Object.assign(els.rear.style, { left: rearAt.x + 'px', width: w + 'px' });
   rear.cam.aspect = w / h; rear.cam.fov = 2 * Math.atan(wide * h / w) * 180 / Math.PI;
 }
@@ -2142,25 +2142,26 @@ function makeRear() {
 }
 function drawRear(x, y, z, yaw, t) {
   // 뒤 2~24m, 옆 13m 안에 달리는 차가 있는지
-  let near = false;
+  let near = false, best = 1e9, tilt = 0;
   if (inp.go && !finished) {
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
     for (const o of others.values()) {
       if (o.p.t < 0 || (o.p.flags & F.DONE)) continue;
       const rx = o.p.dx - x, rz = o.p.dz - z, back = -(rx * sy + rz * cy), side = rx * cy - rz * sy;
-      if (back > 2 * CAR && back < 24 && Math.abs(side) < 13 && Math.abs(o.p.y - y) < 6) { near = true; break; }
+      if (back > 2 * CAR && back < 24 && Math.abs(side) < 13 && Math.abs(o.p.y - y) < 6) { near = true; const v = back + 2 * Math.abs(o.p.y - y); if (v < best) { best = v; tilt = Kart.clamp((o.p.y - y) / Math.max(back, 2.5), -0.6, 0.6); } } // (가장 가까운 차. 위아래로 겹친 다른 층의 차는 뒤로 미룸)
     }
   }
   if (itemOn() && items.threat) near = true; // 뒤에서 로켓이 옴
   if (near) rearUntil = t + 900; // 잠깐 떨어져도 0.9초는 유지 (깜빡임 방지)
   const on = t < rearUntil && !!me && !attack; // (타임어택: 반투명 상대는 안 부딪히니 뒤를 볼 까닭이 없음)
+  if (on && !rearOn) rearTilt = tilt; else if (best < 1e9) rearTilt += (tilt - rearTilt) * (1 - Math.exp(-Math.min(0.1, (t - rearT) / 1000) * 9)); rearT = t; // 띠가 얇아서 오르막 · 내리막에서는 뒤차가 위아래로 벗어남 → 그쪽으로 부드럽게 기울임
   if (on !== rearOn) { rearOn = on; els.rear.classList.toggle('on', on); }
   if (!on) return;
   if (!rear) makeRear();
   if (!rearAt) rearBox();
   const { x: vx, y: vy, w, h } = rearAt, fog = scene.fog, n0 = fog.near, n1 = fog.far, cam = rear.cam;
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
-  cam.position.set(x - sy * 0.6 * CAR, y + 1.7 * CAR, z - cy * 0.6 * CAR); cam.lookAt(x - sy * 12 * CAR, y + 0.9 * CAR, z - cy * 12 * CAR);
+  cam.position.set(x - sy * 0.6 * CAR, y + 1.7 * CAR, z - cy * 0.6 * CAR); cam.lookAt(x - sy * 12 * CAR, y + (0.9 + 12 * rearTilt) * CAR, z - cy * 12 * CAR);
   [fog.near, fog.far] = (lite ? SEE.lite : SEE.full).rear; cam.far = fog.far + 5; if (campus) { [fog.near, fog.far] = [n0, n1]; cam.far = lite ? 260 : 520; } cam.updateProjectionMatrix();
   cam.projectionMatrix.elements[0] *= -1; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); // 거울처럼
   const kv = myKart.group.visible, sf = speedFx.obj.visible; myKart.group.visible = false; speedFx.obj.visible = false; fleetCount(fleet.back); // (내 차는 빼고)
@@ -2874,7 +2875,7 @@ function applyGrid(m) {
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나
   if (drill) { drill.close(); drill = null; } drillGo = 0; if (T.drill && window.Drill && !castEl && !api.auto) drill = window.Drill.open({ T, root, inp, me: () => me, put: putCar, release: releaseAll, sfx, first: api.drillAt && api.drillAt(), count: drillCount, counting: () => drillGo > srvNow(), late: () => srvNow() - goNow() > 1000 }); // (구경 중에는 봇이 몰아서 카드가 없음)
-  root.classList.toggle('mid', !!attack || !!T.drill); rearAt = null;
+  root.classList.toggle('mid', !!attack || !!T.drill); els.time.classList.remove('hurry'); rearAt = null; // (hurry: 앞 판에서 '리타이어까지'가 나온 채 나갔으면 남아 있음)
   T.item = m.item ? 1 : 0; if (items) items.start(m.item); if (m.item) api.send({ t: 'items' }); // (T.item: 드리프트로 부스터가 안 모임. items: 지금 상자 · 바나나 · 내 칸을 달라고 함. 경기 중에 다시 들어왔을 때 필요)
   if (line) line.start(T, !!(api.line && api.line()) && !m.item && !T.drill, lite);
   resultOn(false);
