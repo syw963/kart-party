@@ -148,9 +148,9 @@ const CSS = `
 #game .bBoost.ib { background: rgba(255,255,255,.8); border-color: #fff; color: #10222b; text-shadow: none; box-shadow: 0 0 0 4px rgba(63,208,255,.75), 0 0 26px 8px rgba(63,208,255,.85); } /* 순간 부스터를 누를 때 */
 #game .bBoost.ib::after { content: '순간!'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #3fd0ff, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bBoost.ib::after { content: none; }
-#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기가 얇아져서 곧 끊김: 드리프트 쪽 방향키를 톡 */
+#game .bL.tap, #game .bR.tap { border-color: #ffc21a; } /* 끌기 중 다 돌았음: 반대쪽 방향키를 눌러 차를 폄 */
 #game .bL.tap::before, #game .bR.tap::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,194,26,.9), 0 0 22px 6px rgba(255,194,26,.75); animation: kpTap .16s linear infinite alternate; pointer-events: none; } /* (그림자를 매 화면 새로 그리지 않게, 다 그려 둔 빛의 진하기만 바꿈) */
-#game .bL.tap::after, #game .bR.tap::after { content: '톡'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
+#game .bL.tap::after, #game .bR.tap::after { content: '펴기'; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #ffc21a, 0 1px 2px #000; white-space: nowrap; }
 #game.edit .bL.tap::after, #game.edit .bR.tap::after { content: none; }
 @keyframes kpTap { from { opacity: .4; } to { opacity: 1; } }
 /* 익시드: 버튼이 곧 게이지 (아래에서부터 차오름. 한 개가 다 차면 그 위로 둘째 것이 노랗게 차오르고, 아래 점 두 개가 모인 개수). 부스터 버튼 위. '순간!' 글자와 아이템전의 둘째 칸을 피한 자리 */
