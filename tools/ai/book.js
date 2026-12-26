@@ -1,6 +1,7 @@
 // 카트 기술집(public/book/)을 지금 봇과 지금 주행으로 다시 만듦. 봇을 다시 가르치거나 차 숫자 · 코스를 고친 뒤에 돌리면 됨 (CPU 4개로 15분쯤, 영상에 ffmpeg 필요)
 //   node tools/ai/book.js 작업폴더               재기 → 영상 → 쓰기를 차례로
 //   node tools/ai/book.js 작업폴더 measure       기술마다 몇 초 빨라지는지(balance.js skills) · 코스마다 시간을 버는 자리 · 기술이 잘 보이는 자리를 재서 작업폴더에 적음
+//   node tools/ai/book.js 작업폴더 courses       위에서 코스와 자리만 다시 (1분쯤. 기술마다 잰 초는 그대로)
 //   node tools/ai/book.js 작업폴더 film          잘 보이는 자리마다 영상을 찍음. 마음에 안 드는 자리는 작업폴더/jobs.json을 고치고 ONLY=drag,flip으로 그 기술만 다시
 //   node tools/ai/book.js 작업폴더 write         public/book/book.json과 영상을 씀. WEB=폴더를 주면 웹페이지 기술집에 쓰는 tech.json · courses.json · clips도 적음
 //   NET=신경망 파일     RUNS=8  기술마다 달려 보는 판 수     LINKS=links.json  갈 지름길을 신경망 파일 대신 여기서
@@ -18,7 +19,7 @@ const f1 = (x) => x.toFixed(1), TECH = [
   { id: 'stack', name: '발판과 부스터 겹치기', zone: 'stack', k: '겹치기(효과만)', steps: ['바닥의 부스터 발판을 밟으러 가요.', '밟기 직전이나 밟은 바로 뒤에 부스터를 켜요.', `${f1(P.PAD_T)}초 동안 가장 빠른 속도가 나와요.`], why: `부스터만 켜면 ${kmh(P.VBOOST)}km/h, 발판과 겹치면 ${kmh(P.VSTACK)}km/h까지 올라가요. 익시드까지 겹치면 더 빨라요.` },
   { id: 'ex', name: '익시드', zone: 'exceed', k: '익시드', steps: ['익시드 버튼이 다 차면 곧은 길을 기다려요.', '부스터를 켜고 바로 이어서 익시드를 눌러요.', '두 개가 모였으면 이어서 한 번 더 눌러요.'], why: `${f1(P.EX_T)}초 동안 최고 속도가 ${kmh(P.EX_V)}km/h 올라가요. 두 개가 다 찬 채로 두면 더 안 모여요.` },
   { id: 'use', name: '부스터 묵히지 않기', zone: 'use', k: '부스터 바로 쓰기(3초 더 묵힘)', steps: ['게이지가 가득 차면 드리프트를 놓아요. 드리프트가 풀리는 순간 부스터가 생겨요.', '생기자마자 바로 눌러요. 굽이 안이어도 괜찮아요.', '버튼이 순간!으로 반짝일 때 누르면 순간 부스터가 먼저 나가요. 한 번 더 눌러야 부스터가 켜져요.'], why: '부스터를 켠 동안에 드리프트하면 다음 게이지가 더 빨리 차요. 3초씩 아껴 두었다가 쓰는 봇과 견준 값이에요.' },
-  { id: 'ib', name: '순간 부스터', zone: 'corner', k: '순간 부스터', steps: [`굽이에서 ${f1(P.SLIDE_T)}초보다 길게 드리프트하고 드리프트 버튼을 놓아요.`, '반대쪽 방향키를 0.5초쯤 눌러 드리프트를 풀어요.', `드리프트가 풀리면 부스터 버튼이 순간!으로 반짝여요. ${P.IB_WIN}초 안에 눌러요.`], why: '드리프트로 잃은 속도를 바로 되찾아요. 모아 둔 부스터는 줄지 않아요. 부스터가 켜져 있는 동안에는 안 나와요.' },
+  { id: 'ib', name: '순간 부스터', zone: 'corner', k: '순간 부스터', steps: [`굽이에서 ${f1(P.SLIDE_T)}초보다 길게 드리프트하고 드리프트 버튼을 놓아요.`, '반대쪽 방향키를 0.4초쯤 눌러 드리프트를 풀어요.', `드리프트가 풀리면 부스터 버튼이 순간!으로 반짝여요. ${P.IB_WIN}초 안에 눌러요.`], why: '드리프트로 잃은 속도를 바로 되찾아요. 모아 둔 부스터는 줄지 않아요. 부스터가 켜져 있는 동안에는 안 나와요.' },
   { id: 'flip', name: '드리프트 뒤집기', zone: 'flip', k: '드리프트 뒤집기', steps: ['첫 굽이를 드리프트로 돌아요.', '드리프트를 놓지 말고 방향키만 반대로 눌러요.', '차가 다음 굽이 쪽으로 넘어가면서 드리프트가 이어져요.'], why: '드리프트가 풀린 뒤에 다시 누르면 처음부터 다시 눕혀야 해요. 뒤집으면 미끄러짐과 게이지가 끊기지 않아요.' },
   { id: 'drag', name: '끌기', zone: 'drag', k: '', steps: ['방향키와 드리프트를 0.4초쯤 눌러 차를 깊게 눕혀요.', '두 손을 다 떼요. 누운 채로 1초 남짓 쭉 미끄러져요.', '더 일찍 끝내려면 반대쪽 방향키를 눌러서 풀어요.'], why: '누르고 있을 때보다 덜 느려지고, 미끄러지는 동안 게이지가 계속 차요. 0.4초쯤 누르고 떼서 그대로 두면 150도쯤 돌아요. 긴 굽이와 U턴에 좋아요.' },
   { id: 'zig', name: '부스터 켜고 좌우 드리프트', zone: 'zig', k: '직선 드리프트', steps: ['곧은 길에서 부스터를 켜요.', '부스터가 켜져 있는 동안 드리프트를 좌우로 짧게 이어요.', '게이지가 차면 드리프트를 풀고 바로 다음 부스터를 켜요.'], why: '부스터 없이 곧은 길에서 흔들면 느려지기만 해요. 부스터가 켜져 있을 때만 게이지가 제대로 차요.' },
@@ -99,16 +100,16 @@ const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼
   use: [6, (q) => { let n = 0; q.forEach((r, i) => { if (r.got && q.slice(i, i + 15).some((x) => x.use)) n++; }); return n ? n + sec(q, (r) => r.b && r.dr) / 3 : null; }],
   ib: [4, (q) => { const h = first(q, (r) => r.ib, 1.6, 2.6); return h < 0 ? null : turn(q.slice(0, h))[0] - sec(q.slice(0, h + 20), (r) => r.b || r.pad) * 4; }], // (다른 부스터가 안 켜진 자리)
   drag: [5, (q) => { const h = first(q, (r) => r.free, 0.8, 2), t = longest(q, (r) => r.free); return h < 0 || t < 0.3 || cross(q, 0.3) ? null : t * 3 + turn(q)[0] / 3; }],
-  zig: [6, (q) => { const k = cross(q, 0.2), on = sec(q, (r) => (r.b || r.pad) && r.dr), no = sec(q, (r) => !(r.b || r.pad) && r.dr); return k < 3 || on < (on + no) * (0.8 - slack / 2) || q.some((r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) ? null : on - no * 2 - Math.abs(k - 6) * 0.2; }], // (따라 할 수 있는 빠르기인 곳으로)
+  zig: [6, (q) => { const k = cross(q, 0.2), on = sec(q, (r) => (r.b || r.pad) && r.dr), no = sec(q, (r) => !(r.b || r.pad) && r.dr); return k < 3 || on < (on + no) * (0.8 - slack / 2) || sec(q, (r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) > 0.2 ? null : on - no * 2 - Math.abs(k - 6) * 0.2; }], // (따라 할 수 있는 빠르기인 곳으로. 길 방향은 이음매에서 한두 장면 튈 수 있어 0.2초까지는 봐줌)
   brake: [5, (q) => { const [n] = turn(q), t = longest(q, (r) => r.br); return n < 1.2 || t < 0.3 || t > 0.9 ? null : Math.min(0.6, t) * 2 + n * 0.3 - Math.max(0, sec(q, (r) => r.br) - t) * 2; }],
-  cut: [7, (q) => (first(q, (r) => r.link, 1.2, 2.2) < 0 ? null : sec(q, (r) => r.link))],
+  cut: [7, (q) => (first(q, (r) => r.link, 1.2, 2.2) < 0 ? null : Math.min(4, sec(q, (r) => r.link)) + (q[q.length - 1].link ? 0 : 1))], // (들어갔다가 나오는 것까지 보이는 곳으로)
   hero: [9, (q) => sec(q, (r) => r.b) / 3 + turn(q)[1] / 3 + sec(q, (r) => r.ex) / 2 + cross(q, 0.3) / 4 + q.filter((r) => r.ib).length / 2],
 };
-const fine = (n, q) => !(q.some((r) => r.off) || q[q.length - 1].hit > q[0].hit + 2 || (n !== 'stack' && n !== 'hero' && q.some((r) => r.air || r.ice)));
-function spots(id, mask) { // 기술마다 이 코스에서 가장 잘 보이는 자리
+const fine = (n, q) => !(q.some((r, i) => r.off || (i && Math.hypot(r.x - q[i - 1].x, r.z - q[i - 1].z) > 8)) || q[q.length - 1].hit > q[0].hit + 2 || (n !== 'stack' && n !== 'hero' && q.some((r) => (r.air && n !== 'cut') || r.ice))); // (문으로 순간 이동하는 자리도 뺌)
+function spots(id, mask, link) { // 기술마다 이 코스에서 가장 잘 보이는 자리
   const R = [], out = []; if (id === 'tunnel' || id === 'sketch') return out; // (어두워서 잘 안 보임)
   for (const q of run(id, mask, {}, 3)) { if (Math.floor(q.t * FPS) < R.length) continue; const p = q.A.P, i = q.A.i, j = (i + 1) % p.N; R.push(Object.assign(look(q.c, q.I), { s: q.s, lap: q.lap, road: Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]), link: p.lk[i] >= 0 && !!((q.A.mask >>> p.lk[i]) & 1) })); } // (영상 속의 봇처럼 temp 0)
-  marks(R); for (const n in SHOW) { const [len, f] = SHOW[n], w = W(len); let b = null; for (let i = 0; i + w < R.length; i += 5) { const q = R.slice(i, i + w); if (!fine(n, q)) continue; const v = f(q); if (v !== null && (!b || v > b.score)) b = { n, id, s: Math.round(q[0].s), lap: q[0].lap, sec: len, mask, score: +v.toFixed(2) }; } if (b) out.push(b); }
+  marks(R); for (const n in SHOW) { if (n === 'cut' && !/타는 게 빨라요/.test(link)) continue; const [len, f] = SHOW[n], w = W(len); let b = null; for (let i = 0; i + w < R.length; i += 5) { const q = R.slice(i, i + w); if (!fine(n, q)) continue; const v = f(q); if (v !== null && (!b || v > b.score)) b = { n, id, s: Math.round(q[0].s), lap: q[0].lap, sec: len, mask, score: +v.toFixed(2) }; } if (b) out.push(b); }
   out.push({ n: 'start', id, s: null, lap: 0, sec: 5, mask, score: +(R[Math.min(R.length - 1, W(3))].v / 100).toFixed(2) }); return out;
 }
 function shown(J, R) { // 찍은 영상에 그 기술이 정말 나오는지 (화면 속 장애물은 시계가 달라서 시뮬레이션과 다르게 달릴 수 있음)
@@ -116,13 +117,15 @@ function shown(J, R) { // 찍은 영상에 그 기술이 정말 나오는지 (�
   for (const r of R) { let b = 1e9, i = 0; for (let k = 0; k < p.N; k++) { const d = (p.x[k] - r.x) ** 2 + (p.z[k] - r.z) ** 2 + ((p.y[k] - r.y) * 3) ** 2; if (d < b) { b = d; i = k; } } const j = (i + 1) % p.N; r.road = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]); r.link = p.lk[i] >= 0; }
   slack = 0.3; const v = fine(J.n, marks(R)) ? SHOW[J.n][1](R) : null; slack = 0; return v !== null && v >= Math.min(J.score * 0.5, J.score - 0.5);
 }
-if (!isMainThread) { if (workerData === 'book') { parentPort.on('message', (id) => { if (!id) process.exit(0); const c = course(id); parentPort.postMessage({ c, s: c.bad ? [] : spots(id, c.mask) }); }); } return; }
-const [, , DIR, only] = process.argv; if (!DIR) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l, i, a) => i < 8 && a[i].startsWith('//')).join('\n')); process.exit(1); }
+if (!isMainThread) { if (workerData === 'book') { parentPort.on('message', (id) => { if (!id) process.exit(0); const c = course(id); parentPort.postMessage({ c, s: c.bad ? [] : spots(id, c.mask, c.link) }); }); } return; }
+const [, , DIR, only] = process.argv; if (!DIR) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l, i, a) => i < 9 && a[i].startsWith('//')).join('\n')); process.exit(1); }
 const at = (f) => path.join(DIR, f), put = (f, d) => fs.writeFileSync(at(f), JSON.stringify(d)), get = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8')); fs.mkdirSync(DIR, { recursive: true });
-async function measure() {
+function skillsNow() {
   const N = Number(process.env.RUNS) || 8, all = []; let txt = ''; // 손이 느린 봇은 판마다 많이 달라서 두 배로 달림
   for (const [lv, n] of [['0', N], ['2', N * 2]]) { const r = spawnSync(process.execPath, [path.join(__dirname, 'balance.js'), 'skills'], { env: Object.assign({}, process.env, { LV: lv, LAPS: '1', RUNS: String(n), OUT: at('skills.json') }), stdio: ['ignore', 'pipe', 'inherit'] }); if (r.status) throw new Error('balance.js가 멈춤'); txt += r.stdout; all.push(...get('skills.json')); }
   put('skills.json', all); fs.writeFileSync(at('skills.txt'), txt);
+}
+async function coursesNow() {
   const todo = IDS.slice().sort((a, b) => Track.build(b).len - Track.build(a).len), C = [], S = [];
   await Promise.all(Array.from({ length: Math.min(os.cpus().length, todo.length) }, () => new Promise((res, rej) => { const w = new Worker(__filename, { workerData: 'book', env: process.env }), next = () => w.postMessage(todo.shift() || null); w.on('message', (m) => { C.push(m.c); S.push(...m.s); next(); }); w.on('error', rej); w.on('exit', res); next(); })));
   const bad = C.filter((c) => c.bad); if (bad.length) throw new Error('못 달린 코스: ' + bad.map((c) => c.id)); C.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id)); put('courses.json', C); put('spots.json', S.sort((a, b) => b.score - a.score));
@@ -154,7 +157,7 @@ function write() {
   fs.writeFileSync(path.join(web, 'tech.json'), JSON.stringify({ hero: 'hero', heroName: '가장 빠른 봇의 달리기', how: D.how, none: D.none, tech: D.tech.map((t) => Object.assign({}, t, { clip: t.id, gainText: t.gain ? '−' + /([\d.]+초)/.exec(t.big)[1] : '', hard: '난이도 ' + t.hard })) })); fs.writeFileSync(path.join(web, 'courses.json'), JSON.stringify({ a: names.a, b: names.b, note, list: C }));
 }
 (async () => {
-  if (!only || only === 'measure') await measure();
+  if (!only || only === 'measure') skillsNow(); if (!only || only === 'measure' || only === 'courses') await coursesNow();
   if (!only || only === 'film') { const pick = process.env.ONLY && process.env.ONLY.split(','); await require('./film.js').run(get('jobs.json').filter((j) => !pick || pick.includes(j.n)), at('clips'), { look: `(c, I) => { const KMH = ${KMH}; return (${look})(c, I); }`, shown }); }
   if (!only || only === 'write') write();
   process.exit();
