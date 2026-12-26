@@ -50,7 +50,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   const btn = (cls, text, f) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = f; return b; };
   document.head.appendChild(el('style', '', CSS));
   S.gh = Object.assign({ week: true, all: false, mine: false, bot: false }, S.gh);
-  const lapsOf = (id) => { const m = Track.meta(id); return m.p2p ? 1 : m.laps; }, keyOf = (id) => id + '-' + lapsOf(id); // 순위판 이름: 기본 바퀴 수가 바뀌면 새 순위판
+  const lapsOf = (id) => { const m = Track.meta(id); return m.p2p ? 1 : m.laps; }, keyOf = Attack.board; // 순위판 이름 (attack.js)
   const list = Track.list().filter((t) => !t.drill), nameOf = (id) => (list.find((t) => t.id === id) || {}).name || id, lapText = (id) => (Track.meta(id).p2p ? '편도' : lapsOf(id) + '바퀴');
   const weekNow = () => Attack.weekOf(Rec.now()), sec = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(2), kst = (ms) => new Date(ms + 324e5), day = (ms) => { const d = kst(ms); return d.getUTCMonth() + 1 + '월 ' + d.getUTCDate() + '일'; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +69,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   const quick = new Map(), best = (tid) => { const k = keyOf(tid); if (!quick.has(k)) { const r = mine(k); quick.set(k, r ? r.ms : 0); } return quick.get(k); }; // 코스 단추에 보여 줄 내 최고 (매번 저장본을 다 읽지 않게)
 
   // ---------- 순위판에서 받은 것 ----------
-  const bad = new Set(store.get('ta-bad', [])), tagOf = (e, k) => Attack.phys(k.replace(/-\d+$/, '')) + '/' + e.uid + '/' + e.ms; // 다시 달려 보니 가짜였던 기록: 이 기기에서 안 보여 줌 (주행 계산이 바뀌면 다시 봄)
+  const bad = new Set(store.get('ta-bad', [])), tagOf = (e, k) => Attack.phys(Attack.boardId(k)) + '/' + e.uid + '/' + e.ms; // 다시 달려 보니 가짜였던 기록: 이 기기에서 안 보여 줌 (주행 계산이 바뀌면 다시 봄)
   const good = (L, k) => L.filter((e) => !bad.has(tagOf(e, k)) && e.ms > 0 && Kart.TYPES[e.kt]);
   const badIn = (k) => { const h = tagOf({ uid: '', ms: '' }, k).slice(0, -1); return [...bad].filter((b) => b.startsWith(h)).length; }, raw = (wk, k) => Rec.top(wk, k, 15 + Math.min(85, badIn(k))); // raw: 거른 것까지 그대로 (거른 만큼 더 받아서, 가짜가 많아도 진짜가 안 밀려나게)
   const top = async (wk, k) => good(await raw(wk, k), k).slice(0, 10);
