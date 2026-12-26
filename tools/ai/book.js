@@ -90,7 +90,7 @@ function tipOf(z) {
 const FPS = 30, W = (s) => Math.round(s * FPS), sec = (q, f) => q.filter(f).length / FPS, longest = (q, f) => { let n = 0, m = 0; for (const r of q) { n = f(r) ? n + 1 : 0; if (n > m) m = n; } return m / FPS; };
 const look = (c, I) => ({ x: c.x, y: c.y, z: c.z, s: c.s, yaw: c.yaw, v: Math.hypot(c.vx, c.vz) * KMH, dr: c.drift || c.dd, sl: c.slip, held: !!I.drift, st: I.steer, br: !!I.brake && !!(c.drift || c.dd), b: c.boostT > 0, bT: c.boostT, bo: c.boosters, ibs: c.ibs, ex: !!c.exOn, pad: c.padT > 0, ice: c.icy > 0, air: !!c.air, off: c.fallT > 0 || c.flatT > 0 || c.spinT > 0, hit: c.hit }); // (film.js가 화면 안에서도 부르므로 바깥 것은 KMH만 씀)
 const marks = (R) => { R.forEach((r, i) => { const p = R[i - 1] || r; r.ib = r.ibs > p.ibs + 0.05; r.got = r.bo > p.bo; r.use = r.bT > p.bT + 0.5; r.free = r.dr && !r.held && Math.abs(r.st) < 0.1 && Math.abs(r.sl) > 0.35; }); return R; };
-const turn = (q) => { let s = 0, a = 0; for (let i = 1; i < q.length; i++) { const d = wrap(q[i].yaw - q[i - 1].yaw); s += d; a += Math.abs(d); } return [Math.abs(s), a]; }, first = (q, f, a, b) => { const h = q.findIndex(f); return h < W(a) || h > W(b) ? -1 : h; };
+const turn = (q) => { let s = 0, a = 0; for (let i = 1; i < q.length; i++) { const d = wrap(q[i].yaw - q[i - 1].yaw); s += d; a += Math.abs(d); } return [Math.abs(s), a]; }, first = (q, f, a, b) => { const h = q.findIndex(f); return h < W(a - slack) || h > W(b + slack) ? -1 : h; }; let slack = 0; // (slack: 영상은 0.1초쯤 늦게 시작하므로 찍은 뒤에 볼 때는 조금 봐줌)
 const cross = (q, th) => { let n = 0, last = 0, at = 0; q.forEach((r, i) => { if (!r.dr || Math.abs(r.sl) < th) return; const g = Math.sign(r.sl); if (last && g !== last && i - at < W(0.5)) n++; last = g; at = i; }); return n; }; // 0.5초 안에 반대쪽으로 넘어가 누운 횟수
 const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼마나 잘 보여 주는지 (안 보이면 null)]
   flip: [5, (q) => { const [n, a] = turn(q), k = cross(q, 0.3); return k < 1 || k > 3 || a < 1.8 ? null : a - n - Math.abs(k - 2) * 0.3; }],
@@ -99,7 +99,7 @@ const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼
   use: [6, (q) => { let n = 0; q.forEach((r, i) => { if (r.got && q.slice(i, i + 15).some((x) => x.use)) n++; }); return n ? n + sec(q, (r) => r.b && r.dr) / 3 : null; }],
   ib: [4, (q) => { const h = first(q, (r) => r.ib, 1.6, 2.6); return h < 0 ? null : turn(q.slice(0, h))[0] - sec(q.slice(0, h + 20), (r) => r.b || r.pad) * 4; }], // (다른 부스터가 안 켜진 자리)
   drag: [5, (q) => { const h = first(q, (r) => r.free, 0.8, 2), t = longest(q, (r) => r.free); return h < 0 || t < 0.3 || cross(q, 0.3) ? null : t * 3 + turn(q)[0] / 3; }],
-  zig: [6, (q) => { const k = cross(q, 0.2), on = sec(q, (r) => (r.b || r.pad) && r.dr), no = sec(q, (r) => !(r.b || r.pad) && r.dr); return k < 3 || on < (on + no) * 0.8 || q.some((r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) ? null : on - no * 2 - Math.abs(k - 6) * 0.2; }], // (따라 할 수 있는 빠르기인 곳으로)
+  zig: [6, (q) => { const k = cross(q, 0.2), on = sec(q, (r) => (r.b || r.pad) && r.dr), no = sec(q, (r) => !(r.b || r.pad) && r.dr); return k < 3 || on < (on + no) * (0.8 - slack / 2) || q.some((r) => Math.abs(wrap(r.road - q[0].road)) > 0.3) ? null : on - no * 2 - Math.abs(k - 6) * 0.2; }], // (따라 할 수 있는 빠르기인 곳으로)
   brake: [5, (q) => { const [n] = turn(q), t = longest(q, (r) => r.br); return n < 1.2 || t < 0.3 || t > 0.9 ? null : Math.min(0.6, t) * 2 + n * 0.3 - Math.max(0, sec(q, (r) => r.br) - t) * 2; }],
   cut: [7, (q) => (first(q, (r) => r.link, 1.2, 2.2) < 0 ? null : sec(q, (r) => r.link))],
   hero: [9, (q) => sec(q, (r) => r.b) / 3 + turn(q)[1] / 3 + sec(q, (r) => r.ex) / 2 + cross(q, 0.3) / 4 + q.filter((r) => r.ib).length / 2],
@@ -114,7 +114,7 @@ function spots(id, mask) { // 기술마다 이 코스에서 가장 잘 보이는
 function shown(J, R) { // 찍은 영상에 그 기술이 정말 나오는지 (화면 속 장애물은 시계가 달라서 시뮬레이션과 다르게 달릴 수 있음)
   if (!SHOW[J.n]) return true; const T = Track.build(J.id), p = Brain.pathOf(T, J.mask || 0, 0);
   for (const r of R) { let b = 1e9, i = 0; for (let k = 0; k < p.N; k++) { const d = (p.x[k] - r.x) ** 2 + (p.z[k] - r.z) ** 2 + ((p.y[k] - r.y) * 3) ** 2; if (d < b) { b = d; i = k; } } const j = (i + 1) % p.N; r.road = Math.atan2(p.x[j] - p.x[i], p.z[j] - p.z[i]); r.link = p.lk[i] >= 0; }
-  const v = fine(J.n, marks(R)) ? SHOW[J.n][1](R) : null; return v !== null && v >= Math.min(J.score * 0.5, J.score - 0.5);
+  slack = 0.3; const v = fine(J.n, marks(R)) ? SHOW[J.n][1](R) : null; slack = 0; return v !== null && v >= Math.min(J.score * 0.5, J.score - 0.5);
 }
 if (!isMainThread) { if (workerData === 'book') { parentPort.on('message', (id) => { if (!id) process.exit(0); const c = course(id); parentPort.postMessage({ c, s: c.bad ? [] : spots(id, c.mask) }); }); } return; }
 const [, , DIR, only] = process.argv; if (!DIR) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l, i, a) => i < 8 && a[i].startsWith('//')).join('\n')); process.exit(1); }
