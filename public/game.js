@@ -53,8 +53,8 @@ const hitRes = { hit: false, jx: 0, jz: 0 }, lastHit = new Map(), gTmp = {}, hel
 let clockOff = Infinity, lateRun = 0, goAt = 0, lapsTotal = 3, phase = 'lobby', bumpOn = true, infOn = false, startTap = 0, startLevel = 0, finished = false, myPlace = 0, endLeft = -1;
 let lastTm = -Infinity, sendAt = 0; // lastTm: 마지막으로 받은 위치 소식의 서버 시각, sendAt: 내 위치를 다음에 보낼 때
 // 달리는 화면의 카메라: 서 있을 때(0)와 최고 속도일 때 더해지는 만큼(1), 부스터일 때 더해지는 만큼(B). FOV: 위아래로 보이는 각(도), D: 차 뒤 거리(m), H: 높이(m), P: 내려다보는 기울기
-const CAM = { FOV0: 56, FOV1: 4, FOVB: 11, D0: 6 * CAR, D1: 2.7 * CAR, DB: 0.4 * CAR, H0: 2.2 * CAR, H1: 1.3 * CAR, P0: 0.16, P1: 0.075 };
-let snapT = 0, snapK = 0; // 반대 방향키로 드리프트를 끊는 중(1)이면 화면이 차 머리를 빨리 따라잡고, 차도 가는 쪽으로 조금 더 돌려 그림
+const CAMR = 2, CAM = { FOV0: 56, FOV1: 4, FOVB: 20, D0: 6 * CAR, D1: 2.7 * CAR, DB: -1.2 * CAR, H0: 2.2 * CAR, H1: 1.3 * CAR, P0: 0.16, P1: 0.075 };
+let snapT = 0, snapK = 0, camR = 0; // snapK: 드리프트가 풀리는 중(1)이면 화면이 차 머리를 조금 더 빨리 따라잡고, 차도 가는 쪽으로 조금 더 돌려 그림. camR: 화면이 도는 빠르기 (라디안/초)
 let acc = 0, lastT = 0, px = 0, py = 0, pz = 0, pyaw = 0, camYaw = 0, camK = 9, camFov = 72, camY = 0, camBoost = 0, camV = 0, camRoll = 0, rearA = 0, fxT = 0, shake = 0, wrongT = 0, resetAt = 0, fallCam = null, fallFrom = null, fallAt = 0; // fallCam: 낭떠러지에서 떨어지는 동안 멈춰 둔 카메라 자리
 let gw = 0, gh = 0, rotated = false, quality = 1, bufW = 0, bufH = 0;
 // 선명도 자동 조절의 상태. n · sum: 재는 중인 1초, skip: 이때까지는 재지 않음, slow · ok: 느림 / 여유가 이어진 횟수(초), wait: 올려 보기까지 기다릴 초,
@@ -2408,7 +2408,7 @@ function doReset() {
 }
 // 연습장: 내 차를 c로 바꿔서 그 자리로 옮김 (카메라도 바로 따라감)
 function putCar(c) {
-  c.inf = me.inf; me = c; me.y = Track.groundAt(T, c.x, c.z, null, gTmp, null); px = me.x; py = me.y; pz = me.z; pyaw = camYaw = me.yaw; camY = me.y; camBoost = 0; camRoll = 0; wrongT = 0;
+  c.inf = me.inf; me = c; me.y = Track.groundAt(T, c.x, c.z, null, gTmp, null); px = me.x; py = me.y; pz = me.z; pyaw = camYaw = me.yaw; camR = 0; camY = me.y; camBoost = 0; camRoll = 0; wrongT = 0;
 }
 
 // ---------- 시계 ----------
@@ -2574,14 +2574,14 @@ function frame(v) {
   if (me.hit > 6 && me.hit * 0.02 > shake) shake = Math.min(0.4, me.hit * 0.02);
   if (me.hit > 5) sfx('wall');
   if (me.ev) { // 부스터 · 점프 · 착지 · 발판: 소리가 나고 화면이 한 번 흔들림
-    if (me.ev & 256) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; shake = Math.max(shake, 0.25); sfx('pad'); setText(els.toast, '웜홀!'); lapToastUntil = t + 1100; } // 웜홀: 화면도 바로 옮김
+    if (me.ev & 256) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camR = 0; camY = me.y; shake = Math.max(shake, 0.25); sfx('pad'); setText(els.toast, '웜홀!'); lapToastUntil = t + 1100; } // 웜홀: 화면도 바로 옮김
     if (me.ev & 512) { shake = Math.max(shake, 0.5); sfx('squash'); setText(els.toast, '납작!'); lapToastUntil = t + 1300; } // 기차 · 셔터에 깔림
     if (me.ev & 2048) { // 낭떠러지에서 떨어짐: 카메라가 떨어진 자리 바로 위로 올라가 골짜기로 떨어지는 차를 내려다봄
       const sp = Math.hypot(me.vx, me.vz), dx = sp > 2 ? me.vx / sp : Math.sin(me.yaw), dz = sp > 2 ? me.vz / sp : Math.cos(me.yaw);
       fallFrom = camera.position.clone(); const fx = me.x - dx * 2, fz = me.z - dz * 2; fallCam = new THREE.Vector3(fx, me.y + Math.min(5, roadAbove(fx, me.y, fz) - 1), fz); fallAt = t;
       shake = Math.max(shake, 0.2); sfx('fall'); setText(els.toast, me.ffl > -1e8 && !T.ledge && !(T.gap && me.hi >= 0 && T.gap[me.hi]) ? '코스 밖!' : '추락!'); lapToastUntil = t + 1500;
     }
-    if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
+    if (me.ev & 1024) { px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = me.yaw; camR = 0; camY = me.y; fallCam = null; sfx('mini'); } // 조금 뒤쪽에서 다시 출발: 화면도 바로 옮김
     if (me.ev & 1) { shake = Math.max(shake, 0.22); sfx('boost'); }
     if (me.ev & 65536) { exAt = performance.now(); shake = Math.max(shake, 0.16); sfx('exceed'); }
     if (me.ev & (131072 | 262144)) sfx('exready'); // 이제 쓸 수 있음 · 한 개가 다 참
@@ -2620,8 +2620,8 @@ function frame(v) {
   const al = acc / P.H, x = px + (me.x - px) * al, y = py + (me.y - py) * al, z = pz + (me.z - pz) * al, yaw = pyaw + Kart.wrap(me.yaw - pyaw) * al;
   const sp = Math.hypot(me.vx, me.vz), velAng = sp > 4 ? Math.atan2(me.vx, me.vz) : yaw, sliding = me.drift || me.dd;
   let slipV = Kart.wrap(velAng - yaw); if (Math.abs(slipV) > 1.6) slipV = 0;
-  const snap = (me.dd && !me.drift && me.steer * me.slip < -0.1) || me.al > 0 ? 1 : 0; snapT = Math.max(0, Math.min(1, snapT + (snap ? dt / 0.12 : -dt / 0.3))); snapK = snapT * snapT * (3 - 2 * snapT); // 부드럽게 시작하고 부드럽게 끝남 (화면이 툭 튀지 않게)
-  const yawV = yaw + slipV * 0.25 * snapK;
+  const snap = (me.dd && !me.drift && me.steer * me.slip < -0.1) || me.al > 0 ? 1 : 0; snapT = Math.max(0, Math.min(1, snapT + (snap ? dt / 0.25 : -dt / 0.3))); snapK = snapT * snapT * (3 - 2 * snapT); // 부드럽게 시작하고 부드럽게 끝남 (화면이 툭 튀지 않게)
+  const yawV = yaw + slipV * 0.2 * snapK;
   fxLeft = phase === 'race' ? goAt - srvNow() : NaN;
   showKart(myKart, x, y, z, yawV, Kart.flagsOf(me) & (drill && !inp.go ? ~F.GHOST : -1), me.steer, t, me.air ? y - me.ly : 0, dt); // (me.ly: 내가 달리던 층의 땅 높이)
   warpedNow = warpKart(myKart.group, x, z, me.hi, yawV, me.air ? y - me.ly : 0, wS);
@@ -2637,8 +2637,12 @@ function frame(v) {
 
   // --- 카메라: 차 뒤에서 조금 높이 떠서 길을 넓게 내려다봄. 차 머리 방향을 따라 돌고, 드리프트 중에는 미끄러지는 쪽을 조금 더 봄
   //     (카러플 녹화를 재서 맞춤: 달릴 때 지평선은 화면 위에서 30%, 차 바퀴는 66% 자리, 차의 폭은 화면 높이의 16%. 서 있으면 가까이, 부스터면 시야가 넓어져 차가 작아짐. 차에 견준 거리라서 차 크기(CAR)를 곱함: 카메라가 낮고 가까울수록 바닥이 빨리 흘러 빨라 보임)
-  camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 반대 방향키로 끊거나 드리프트가 끝나면 0.3초 만에 따라잡아서 차가 똑바로 보임 (녹화 넷에서 잰 것)
-  camYaw += Kart.wrap(yaw + slipV * 0.3 * (1 - snapK) - camYaw) * (1 - Math.exp(-dt * (camK + (18 - camK) * snapK)));
+  camK += ((sliding ? 3.2 : 9) - camK) * (1 - Math.exp(-dt * (sliding ? 12 : 4))); // 미끄러지는 동안 화면은 차 머리를 천천히 따라 돎 (카러플처럼): 차가 먼저 눕고 화면이 뒤따라서, 얼마나 누웠는지 보임. 반대 방향키로 끊거나 드리프트가 끝나면 0.2 ~ 0.3초 만에 차가 거의 똑바로 보임
+  // 화면이 도는 빠르기(camR)가 갑자기 바뀌지 않게 0.06초에 걸쳐 따라가게 하고, 풀리는 동안에는 1초에 115도쯤을 넘지 않게 함 (녹화에서도 화면은 가장 빨라야 1초에 130도쯤이고, 풀릴 때 툭 따라잡지 않고 천천히 멈춤)
+  for (let left = dt; left > 1e-6; left -= 1 / 120) {
+    const h = Math.min(left, 1 / 120), e = Kart.wrap(yaw + slipV * 0.3 * (1 - snapK) - camYaw) * (camK + (5 - camK) * snapK), want = e + (CAMR * Math.tanh(e / CAMR) - e) * snapK;
+    camR += (want - camR) * (1 - Math.exp(-h * 16)); camYaw += camR * h;
+  }
   const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
@@ -2842,7 +2846,7 @@ function applyGrid(m) {
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
-  px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
+  px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camR = 0; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
   { const K = Kart.typeOf(myKt); setText(els.ktag, myKt ? K.name : ''); els.ktag.style.color = K.color; }
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
