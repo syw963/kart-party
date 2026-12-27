@@ -1,5 +1,5 @@
 // 카트 기술집: 봇이 찾아낸 기술(영상 · 누르는 버튼 · 따라 하는 차례)과 코스별 공략을 혼자 연습 화면 위에 띄움. '연습하기'를 누르면 기술 연습장(drill.js)의 그 구역으로 감
-//  내용은 book/book.json (tech: 기술, courses: 코스 공략. 지도의 점은 [-x, z]라 그대로 그리면 주행 중 미니맵과 같은 쪽. 누를 때 받음), 영상 · 첫 장면은 book/<기술>.mp4 · .jpg
+//  내용은 book/book.json (tech: 기술, courses: 코스 공략. 지도의 점은 [-x, z]라 그대로 그리면 주행 중 미니맵과 같은 쪽. 누를 때 받음), 영상 · 대표 사진은 book/<기술>.mp4 · .jpg
 //  SkillBook.create(host) → { open(id), close(), isOpen(), at() }   id: 기술 이름이면 그 기술, 'courses'면 코스 공략, 없으면 목록
 //  host = { track(): 고른 코스 id, name(id): 코스 이름, drill(key): 그 구역 연습 시작, pick(id): 코스 고르기, line(id): 라인을 보며 달리기, ready(): 연습장을 미리 지어 둠, closed(): 닫힘 }
 (function () {
@@ -84,7 +84,7 @@
       if (tab === 'courses') return courses(box, foot);
       if (one) return detail(one, box, foot);
       const own = new Set(D.tech.map((t) => t.zone)), rest = zones().filter((z) => !own.has(z.key));
-      box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.${D.tech.some((t) => t.demo) ? ' 봇이 이득을 거의 못 본 기술은 뒤에 연습장 시범으로 넣었어요.' : ''}</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
+      box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.${D.tech.some((t) => t.demo) ? ' 봇의 손이 너무 빨라 보고 따라 하기 어려운 기술은 연습장 시범으로 찍었어요.' : ''}</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
         (rest.length ? `<h3>기본기 연습</h3><p class="soft">영상은 없지만 연습장에서 시범을 볼 수 있어요. 누르면 바로 그 구역으로 가요.</p><div class="bkbase" style="margin-top:10px">${rest.map((z) => `<button data-b="drill" data-v="${z.key}"><b>${E(z.name)}</b><small>${E(won(z.key) || z.goal || '마음껏 달리기')}</small></button>`).join('')}</div>` : '') +
         (D.tips && D.tips.length ? `<h3>드리프트 요령</h3><p class="soft">기본 카트로 200km/h에서 버튼을 넣어 재 본 요령이에요. 영상은 없어요.</p><dl class="bktips">${D.tips.map((t) => `<dt>${E(t[0])}</dt><dd>${E(t[1])}</dd>`).join('')}</dl>` : '') +
         `<p class="soft" style="margin-top:20px">${E(D.how)}</p>${D.none ? `<p class="soft" style="margin-top:8px">${E(D.none)}</p>` : ''}`;

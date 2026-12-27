@@ -3,7 +3,7 @@
 //   편도 코스는 바퀴가 없어서 기록만 보여 줌. ▲ = 지금 바퀴 수로는 모자란 코스 (ONE: 조금 모자라도 그대로 두기로 정한 코스)
 'use strict';
 const os = require('os'), fs = require('fs'), path = require('path'), { Worker, isMainThread, parentPort } = require('worker_threads');
-const { Track, Kart, Brain } = require('./env.js'), { race } = require('./eval.js'), SEC = Number(process.env.SEC) || 80, RUNS = Number(process.env.RUNS) || 10, TOP = Kart.BOT.LEVELS.length - 1, ONE = ['tunnel', 'temple', 'gorge'];
+const { Track, Kart, Brain } = require('./env.js'), { race } = require('./eval.js'), SEC = Number(process.env.SEC) || 80, RUNS = Number(process.env.RUNS) || 10, TOP = Kart.BOT.LEVELS.length - 1, ONE = ['tunnel', 'temple', 'gorge', 'bazaar'];
 if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 if (!isMainThread) {
   parentPort.on('message', (id) => {

@@ -1,7 +1,7 @@
 // 봇이 달리는 모습을 폰으로 모는 화면 그대로 영상으로 찍음 (헤드리스 크로미움, 가짜 시계). ffmpeg 필요
-//   node tools/ai/film.js 일감.json 결과폴더      일감 = [{ n: 이름, id: 코스, s: 찍기 시작할 본 코스 거리(m, null이면 출발선부터), lap: 0 첫 바퀴 · 1 둘째 바퀴, sec: 길이(초), mask: 탈 지름길들 }, …]
+//   node tools/ai/film.js 일감.json 결과폴더      일감 = [{ n: 이름, id: 코스, s: 찍기 시작할 본 코스 거리(m, null이면 출발선에서 GO가 뜨기 1초 전부터), lap: 0 첫 바퀴 · 1 둘째 바퀴, sec: 길이(초), mask: 탈 지름길들 }, …]
 //     기술 연습장의 시범은 { n, drill: 구역 이름(drill.js의 key), s: 찍기 시작할 자리(m), sec }
-//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (첫 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지, 불꽃(순간 부스터)]) 를 남김
+//   이름.mp4 (1280×720, 1초에 30장) · 이름.jpg (영상의 40% 자리, 출발은 GO가 뜬 장면) · 이름.json (장면마다 [왼쪽, 오른쪽, 드리프트, 브레이크, 부스터, 익시드, 속도, 게이지, 불꽃(순간 부스터)]) 를 남김
 //   NET=신경망 파일     PAR=2  한꺼번에 찍는 수     CRF=25  화질 (작을수록 좋고 큼)
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process'), B = require('../browser.js'), FPS = 30;
@@ -22,19 +22,19 @@ async function film(J, dir, net, chk) {
     window.__light = () => {
       const d = G.debug(), m = d.me, I = d.inp || {}, t = window.__vt(); if (!m) return null;
       if (m.boostT > (lit.b0 || 0) + 0.5 || (m.boostT > 0 && !(lit.b0 > 0))) lit.b = t + 260; if ((m.ibs || 0) > (lit.i0 || 0) + 0.3) lit.i = t + 260; if ((m.exU || 0) > (lit.e0 || 0) + 0.05) lit.e = t + 260; lit.b0 = m.boostT; lit.i0 = m.ibs; lit.e0 = m.exU || 0;
-      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }, inst = lit.i > t, on = Object.assign({ inst }, k); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) { e.classList.toggle('on', on[n]); e.classList.remove('show'); } }
+      const v = Math.round(Math.hypot(m.vx, m.vz) * 6.4), k = { L: I.steer < -0.1, R: I.steer > 0.1, drift: !!I.drift, brake: !!I.brake, boost: lit.b > t, exceed: lit.e > t }, inst = lit.i > t, on = Object.assign({ inst }, k); for (const n in on) { const e = document.querySelector('#game .btn[data-k="' + n + '"]'); if (e) { e.classList.toggle(drill ? 'show' : 'on', on[n]); e.classList.remove(drill ? 'on' : 'show'); } }
       return { go: I.go, x: window.__look ? window.__look(m, I) : null, lap: d.ps && d.ps.lap, s: Math.round(m.s), k: [...Object.values(k).map(Number), v, +(m.gauge + m.boosters).toFixed(2), +inst] };
     };
   }, [chk && chk.look, J.drill]);
   if (J.drill) await page.evaluate(async (key) => { // 연습장: 출발 신호가 지나면 그 구역의 시범을 틀어 둠
-    const go = () => { const d = window.__game.debug(); return d.running && d.inp.go && d.drill; }; for (let i = 0; i < 1200 && !go(); i++) window.__adv(1000 / 60); window.__game.debug().drill.go(key); window.__adv(1000 / 60); document.querySelector('#game .drill [data-d=show]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const go = () => { const d = window.__game.debug(); return d.running && d.inp.go && d.drill; }; for (let i = 0; i < 1200 && !go(); i++) window.__adv(1000 / 60); window.__game.debug().drill.go(key); window.__adv(1000 / 60); document.querySelector('#game .drill [data-d=show]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); window.__game.debug().me.ghostT = 0; // (막 옮겨 온 차는 0.5초쯤 깜박이므로)
   }, J.drill);
-  let q = null; for (let n = 0; n < 8000 && !(q && q.ok); n++) q = await page.evaluate(([s, lap]) => { let r; for (let i = 0; i < 4; i++) { window.__adv(1000 / 60); r = window.__light(); if (r && r.go && (s == null || ((r.lap || 0) >= lap && r.s >= s && r.s < s + 20))) return Object.assign(r, { ok: 1 }); } return r; }, [J.s, J.drill ? -9 : J.lap || 0]);
+  let q = null; for (let n = 0; n < 8000 && !(q && q.ok); n++) q = await page.evaluate(([s, lap]) => { let r; for (let i = 0; i < 4; i++) { window.__adv(1000 / 60); r = window.__light(); if (s == null) { const D = window.__game.debug(); if (r && D.goAt && D.goAt - D.srvNow() < 1000) return Object.assign(r, { ok: 1 }); continue; } if (r && r.go && ((r.lap || 0) >= lap && r.s >= s && r.s < s + 20)) return Object.assign(r, { ok: 1 }); } return r; }, [J.s, J.drill ? -9 : J.lap || 0]);
   if (!q || !q.ok) { console.log(J.n, '그 자리에 못 감', JSON.stringify(q)); await page.context().close(); return false; }
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', process.env.CRF || '25', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] }), log = [], seen = [], n = Math.round(J.sec * FPS);
   for (let i = 0; i < n; i++) {
     const r = await page.evaluate(() => { window.__draw = false; window.__adv(1000 / 60); window.__light(); window.__draw = true; window.__adv(1000 / 60); return window.__light(); }), b = await page.screenshot({ type: 'jpeg', quality: 92 });
-    if (!ff.stdin.write(b)) await new Promise((r) => ff.stdin.once('drain', r)); log.push(r.k); seen.push(r.x); if (i === Math.round(0.4 * n)) fs.writeFileSync(path.join(dir, J.n + '.jpg'), b);
+    if (!ff.stdin.write(b)) await new Promise((r) => ff.stdin.once('drain', r)); log.push(r.k); seen.push(r.x); if (i === (J.s == null ? 33 : Math.round(0.4 * n))) fs.writeFileSync(path.join(dir, J.n + '.jpg'), b);
   }
   ff.stdin.end(); await new Promise((r) => ff.on('close', r)); fs.writeFileSync(path.join(dir, J.n + '.json'), JSON.stringify(log));
   console.log(J.n.padEnd(8), J.id.padEnd(11), 's', J.s, 'lap', J.lap || 0, (fs.statSync(out).size / 1024 | 0) + 'KB', page.errors.filter((x) => !/GPU stall/.test(x)).slice(0, 1).join('').slice(0, 200)); await page.context().close(); return !chk || chk.shown(J, seen);
