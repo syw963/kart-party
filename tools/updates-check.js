@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), FILE = 'public/updates.js', KEY = 'kp-practice-ver'; let bad = 0;
 const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m + (c || x == null ? '' : ' — ' + JSON.stringify(x))); };
-const LINE = /^ {2}\['(\d{4}-\d\d-\d\d)', (?:'(큰|중간|작은)', )?'.+'\],$/;
+const LINE = /^ {2}\['(\d{4}-\d\d-\d\d)', (?:'(큰|중간|작은)', )?(?!'(?:큰|중간|작은)'\])'.+'\],$/;
 const read = (src) => { const w = {}; vm.runInNewContext(src, { window: w }, { filename: FILE }); return w; };
 const src = fs.readFileSync(path.join(ROOT, FILE), 'utf8'), rows = src.split('\n'), from = rows.findIndex((l) => l.startsWith('window.KartUpdates = [')), to = rows.indexOf('];');
 const day = (s) => { const d = new Date(s); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }, today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // (한국 시간)
@@ -30,7 +30,7 @@ function text() {
     const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), base = git('merge-base', 'origin/main', 'HEAD').trim();
     const files = git('diff', '--name-only', base, '--', 'public', 'server.js').split('\n').filter((f) => f && f !== FILE); let was = [], had = null; try { const w = read(git('show', base + ':' + FILE)); was = w.KartUpdates; had = w.KartVers; } catch { /* 그때는 이 파일이 없었음 */ }
     ok(N >= was.length, '예전 소식을 지우지 않음', { 전: was.length, 지금: N });
-    if (had && N >= was.length) { const off = was.map((u, i) => [u[1], had[i], V[N - was.length + i]]).filter((x) => x[1] !== x[2]); ok(!off.length, '이미 나간 번호가 그대로임 (예전 줄의 크기를 안 바꿈)', off.slice(0, 3)); }
+    if (had && N >= was.length) { const off = was.map((u, i) => [u[1], had[i], V[N - was.length + i]]).filter((x) => x[1] !== x[2]); ok(!off.length, '이미 나간 번호가 그대로임 (예전 줄을 지우거나 크기를 바꾸면 그 위의 번호가 모두 밀려요)', off.slice(0, 3)); }
     if (files.length && N <= was.length) console.log('! 게임 파일이 ' + files.length + '개 바뀌었는데 새 소식이 없어요. 하는 사람이 느낄 변화면 ' + FILE + ' 맨 위에 한 줄 더해 주세요.');
     const old = new Set(was.map((u) => u[0] + ' ' + u[1])), low = names.findIndex((x) => old.has(x)), under = low < 0 ? [] : names.slice(low).filter((x) => !old.has(x));
     if (N > was.length) ok(!under.length, '새 줄이 맨 위에 있음 (아래에 있으면 이미 본 것으로 쳐서 안 떠요)', under);
