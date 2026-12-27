@@ -1,12 +1,12 @@
-// 실력마다 빠른 길이 다른 코스 찾기: 봇의 실력(보통 ~ 종말)마다 코스의 기본 바퀴 수를 그대로 일곱 대가 길을 나눠 달려 보고, links.json이 고른 길보다 뚜렷하게 빠른 길이 있으면 links-level.json에 적음 (export.py가 public/botnet.js에 같이 담음)
+// 실력마다 빠른 길이 다른 코스 찾기: 봇의 실력(쉬움 ~ 종말)마다 코스의 기본 바퀴 수를 그대로 일곱 대가 길을 나눠 달려 보고, links.json이 고른 길보다 뚜렷하게 빠른 길이 있으면 links-level.json에 적음 (export.py가 public/botnet.js에 같이 담음)
 //  지름길 안에서는 드리프트로 게이지를 못 모아서, 드리프트를 잘하는 봇은 본길이 더 빠르고 느린 봇은 지름길이 더 빠른 코스가 있음 (태엽 장난감 공장 · 화산 갈림길). 기차처럼 때를 타는 코스는 바퀴 수도 맞춰서 재야 함
 //  혼자 달려서 재면 틀림: 종말 봇이 혼자 달리면 장난감 공장은 두 길이 비슷한데, 진짜 경기에서는 좁은 지름길에서 서로 부딪혀 본길이 1.5초 빠름. 설산은 거꾸로 나옴
 //  섞여 달려서 이긴 길은 일곱 대가 모두 그 길로 달려서 한 번 더 확인함(게임에서는 같은 실력의 봇이 거의 다 같은 길로 가므로). 둘 다 빨라야 적음
-//   node tools/ai/links-level.js [코스id...]     links.js 다음에 돌릴 것 (모든 코스 40분쯤)     RUNS=24  한 길마다 달리는 차 수 (비슷하게 나온 코스는 80으로 다시)     LV=1,2,3,4,5,6,7
+//   node tools/ai/links-level.js [코스id...]     links.js 다음에 돌릴 것 (모든 코스 40분쯤)     RUNS=24  한 길마다 달리는 차 수 (비슷하게 나온 코스는 80으로 다시)     LV=0,1,2,3,4,5,6,7
 //   고른 길이 0.4% 넘게, 오차의 두 배 넘게 빠를 때만 적음. 모양: { 코스: { 실력: 갈림길 비트 } }
 'use strict';
 const os = require('os'), fs = require('fs'), path = require('path'), { Worker, isMainThread, parentPort } = require('worker_threads');
-const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), RUNS = Number(process.env.RUNS) || 24, LV = (process.env.LV || '1,2,3,4,5,6,7').split(',').map(Number);
+const { Track, Kart, Brain, rng } = require('./env.js'), { race } = require('./eval.js'), RUNS = Number(process.env.RUNS) || 24, LV = (process.env.LV || '0,1,2,3,4,5,6,7').split(',').map(Number);
 if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 function heat({ id, lv, ms, r }) { // 진짜 경기처럼 일곱 대가 길을 나눠 섞여 달림. 판마다 출발 자리와 카트를 바꿔 가며 (종말 봇은 흔들림이 없어서, 카트를 무작위로 안 바꾸면 똑같은 판이 되풀이됨)
   const kt = rng(9 + r * 977), b = Kart.BOT.LEVELS[lv], own = (k) => (k + r) % ms.length, d = Array.from({ length: 7 }, (_, k) => ({ t: 'x', name: 'net', opt: Object.assign({ mask: ms[own(k)], start: b.start }, b.ai) }));
