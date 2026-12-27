@@ -222,9 +222,11 @@
     }
     if (p && c.rail > 1 && (A.mask >> (c.rail - 2)) & 1) return; // 레일에 실려 가는 중 (끌려가며 조금 벗어난 것)
     // 처음이거나 길에서 벗어남: 실제로 있는 길을 찾음
-    const k = Track.linkAt(T, c.x, c.z, loc, 1), on = k >= 0 && Math.abs(Track.yAt(T.links[k], loc.s) - y) < Track.LAYER ? k : -1, ls = loc.s;
+    const k = Track.linkAt(T, c.x, c.z, loc, 1); let on = k >= 0 && Math.abs(Track.yAt(T.links[k], loc.s) - y) < Track.LAYER ? k : -1, ls = loc.s;
     let hi = c.hi, s = c.s; if (!(hi >= 0)) { Track.locate(T, c.x, c.z, null, 0, loc, y); hi = loc.i; s = loc.s; }
     const inMain = Math.abs(c.d) <= (c.d > 0 ? T.hl : T.hr)[hi] + 1.5 && Track.sameLevel(T, s, y);
+    if (on < 0 && !inMain) { let near = Math.abs(c.d) - (c.d > 0 ? T.hl : T.hr)[hi]; if (near > 25) T.links.forEach((L, q) => { // 어느 길 위도 아님 (벽 없는 맨땅으로 벗어남): 본 코스가 25m 넘게 떨어져 있으면 가장 가까운 갈림길로(가까우면 본 코스로 돌아가는 편이 빠름). 안 그러면 100m 넘게 떨어진 본 코스를 보고 벽에 대고 달리며 영영 못 나옴 (토우 성곽길의 발굴장)
+      if (!usable(L)) return; Track.locate(L, c.x, c.z, null, 0, loc, y); const e = Math.abs(loc.d) - (loc.d > 0 ? L.hl : L.hr)[loc.i]; if (!loc.end && e < near && Math.abs(Track.yAt(L, loc.s) - y) < Track.LAYER) { near = e; on = q; ls = loc.s; } }); }
     let m = p ? A.mask : A.want;
     if (on >= 0 && usable(T.links[on]) && !(inMain && ls < 12)) { const L = T.links[on]; m |= 1 << on; for (let q = 0; q < T.links.length; q++) if (q !== on && (m >> q) & 1) { const O = T.links[q], a = pmod(O.sA - L.sA, T.len), w = pmod(L.sB - L.sA, T.len), v = pmod(L.sA - O.sA, T.len), w2 = pmod(O.sB - O.sA, T.len); if (a < w || v < w2) m &= ~(1 << q); } }
     else for (let q = 0; q < T.links.length; q++) if ((m >> q) & 1) { const L = T.links[q], e = pmod(s - L.sA, T.len); if (e > 3 && e < pmod(L.sB - L.sA, T.len) - 3 && on !== q) m &= ~(1 << q); }
