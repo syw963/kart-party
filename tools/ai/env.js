@@ -86,7 +86,7 @@ class Race {
     const A = Brain.agent({ mask, iv: at || R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < 0.5 ? 1 : -1, rnd: R, wait: 0,
       lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0,
       rest: clean || R() < 0.45 ? 0 : 0.5 + R() * 6, save: clean || R() < 0.45 ? 0 : R() * 9 });
-    if (!clean && R() < (this.opt.weak || 0)) Object.assign(A, { noDrag: 1, noIb: R() < 0.7 ? 1 : 0, noSnake: 1, rest: 5 + R() * 15, save: 9 + R() * 20, care: R() < 0.2 ? 0 : R() * 10, lag: 1 + Math.floor(R() * 3) }); // 쉬운 봇처럼: 드리프트를 거의 안 하고 굽이 앞에서 브레이크를 밟음. 벽에 덜 박는 쪽으로 배움(아래 벌이 더 큼)
+    if (!clean && R() < ((this.re && this.opt.reWeak) || this.opt.weak || 0)) Object.assign(A, { noDrag: 1, noIb: R() < 0.7 ? 1 : 0, noSnake: 1, rest: 5 + R() * 15, save: 9 + R() * 20, care: R() < 0.2 ? 0 : R() * 10, lag: 1 + Math.floor(R() * 3) }); // 쉬운 봇처럼: 드리프트를 거의 안 하고 굽이 앞에서 브레이크를 밟음. 벽에 덜 박는 쪽으로 배움(아래 벌이 더 큼)
     const kt = R() < 0.35 ? 0 : Math.floor(R() * Kart.TYPES.length), pet = Math.floor(R() * 4), p = Brain.pathOf(T, mask, A.iv); let x, z, y, yaw, v = 0;
     if (grid) { const g = Track.grid(T, k); x = g.x; z = g.z; yaw = g.yaw; y = T.ys[Math.round((T.len - 10) / T.ds) % T.N]; }
     else {
