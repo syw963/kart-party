@@ -6,25 +6,31 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), FILE = 'public/updates.js', KEY = 'kp-practice-ver'; let bad = 0;
 const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m + (c || x == null ? '' : ' — ' + JSON.stringify(x))); };
-const LINE = /^ {2}\['(\d{4}-\d\d-\d\d)', '.+'\],$/;
-const read = (src) => { const w = {}; vm.runInNewContext(src, { window: w }, { filename: FILE }); return w.KartUpdates; };
+const LINE = /^ {2}\['(\d{4}-\d\d-\d\d)', (?:'(큰|중간|작은)', )?(?!'(?:큰|중간|작은)'\])'.+'\],$/;
+const read = (src) => { const w = {}; vm.runInNewContext(src, { window: w }, { filename: FILE }); return w; };
 const src = fs.readFileSync(path.join(ROOT, FILE), 'utf8'), rows = src.split('\n'), from = rows.findIndex((l) => l.startsWith('window.KartUpdates = [')), to = rows.indexOf('];');
 const day = (s) => { const d = new Date(s); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }, today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // (한국 시간)
-let L = [], N = 0; const ver = (i) => 'ver 1.' + (N - i);
+let L = [], V = [], N = 0; const ver = (i) => 'ver ' + V[i];
 
 function text() {
   const odd = rows.map((l, k) => [k + 1, l]).filter(([k, l]) => { const m = LINE.exec(l); return k - 1 > from && k - 1 < to && !(m && day(m[1]) && m[1] <= today); });
-  ok(from >= 0 && to > from && !odd.length, "한 소식이 한 줄씩: ['날짜', '제목', '설명'], (작은따옴표, 맞는 날짜, 끝에 쉼표)"); for (const [k, l] of odd) console.log('    ' + FILE + ':' + k + '  ' + l.trim().slice(0, 90));
-  try { L = read(src); } catch (e) { ok(false, '파일을 읽을 수 있음', e.message + ' ' + (String(e.stack).split('\n')[0])); }
+  ok(from >= 0 && to > from && !odd.length, "한 소식이 한 줄씩: ['날짜', '크기', '제목', '설명'], (작은따옴표, 맞는 날짜, 끝에 쉼표)"); for (const [k, l] of odd) console.log('    ' + FILE + ':' + k + '  ' + l.trim().slice(0, 90));
+  try { const w = read(src); L = w.KartUpdates; V = w.KartVers; } catch (e) { ok(false, '파일을 읽을 수 있음', e.message + ' ' + (String(e.stack).split('\n')[0])); }
   if (bad) return false;
   N = L.length; ok(L.every((u) => u.length >= 2 && u.length <= 5 && u.every((x) => typeof x === 'string' && x.trim())), '제목과 설명 0~3개 (' + N + '줄, ' + ver(0) + ')', L.filter((u) => u.length < 2 || u.length > 5));
   const long = L.filter((u) => u[1].length > 30 || u.slice(2).some((x) => x.length > 45)); ok(!long.length, '짧게 적음 (제목 30자, 설명 45자까지)', long);
   const names = L.map((u) => u[0] + ' ' + u[1]), twice = names.filter((x, i) => names.indexOf(x) !== i); ok(!twice.length, '같은 소식이 두 번 없음 (고친 줄이 합치면서 둘로 남았으면 옛 줄을 지워 주세요)', twice);
+  const other = L.filter((u) => /카러플|카트\s*라이더/.test(u.join(' '))); ok(!other.length, '다른 게임 이름(카러플)을 안 적음 (합치면서 옛 줄이 되살아났으면 그 줄을 지워 주세요)', other);
+  const list = rows.slice(from + 1, to), first = list.map((l) => !!LINE.exec(l)[2]).lastIndexOf(true), bare = list.slice(0, Math.max(0, first)).filter((l) => !LINE.exec(l)[2]); // first: 처음으로 크기를 적은 줄 (2.0.0)
+  ok(first >= 0 && !bare.length, "크기를 적음: 날짜 뒤에 '큰' · '중간' · '작은' 중 하나", bare.map((l) => l.trim().slice(0, 60)));
+  const mock = (...s) => read([...rows.slice(0, from + 1), ...s.map((x, i) => "  ['2026-01-01', " + (x && "'" + x + "', ") + "'" + i + "'],"), ...rows.slice(to)].join('\n')), m = mock('작은', '큰', '작은', '중간', '작은', '작은', '큰', '', '');
+  ok(m.KartVers.join() === '3.0.1,3.0.0,2.1.1,2.1.0,2.0.2,2.0.1,2.0.0,1.2,1.1' && m.KartUpdates.every((u, i) => u.join() === '2026-01-01,' + i), '번호 매기기: 큰 것은 앞, 중간은 가운데, 작은 것은 뒤 숫자가 올라감', m.KartVers);
   ok(/'updates\.js'/.test(fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8')), '홈 화면 앱(sw.js)도 저장해 둠');
   try { // main과 견줌: 소식을 빠뜨렸거나 새 줄이 맨 위가 아니면 알려 줌
     const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), base = git('merge-base', 'origin/main', 'HEAD').trim();
-    const files = git('diff', '--name-only', base, '--', 'public', 'server.js').split('\n').filter((f) => f && f !== FILE); let was = []; try { was = read(git('show', base + ':' + FILE)); } catch { /* 그때는 이 파일이 없었음 */ }
+    const files = git('diff', '--name-only', base, '--', 'public', 'server.js').split('\n').filter((f) => f && f !== FILE); let was = [], had = null; try { const w = read(git('show', base + ':' + FILE)); was = w.KartUpdates; had = w.KartVers; } catch { /* 그때는 이 파일이 없었음 */ }
     ok(N >= was.length, '예전 소식을 지우지 않음', { 전: was.length, 지금: N });
+    if (had && N >= was.length) { const off = was.map((u, i) => [u[1], had[i], V[N - was.length + i]]).filter((x) => x[1] !== x[2]); ok(!off.length, '이미 나간 번호가 그대로임 (예전 줄을 지우거나 크기를 바꾸면 그 위의 번호가 모두 밀려요)', off.slice(0, 3)); }
     if (files.length && N <= was.length) console.log('! 게임 파일이 ' + files.length + '개 바뀌었는데 새 소식이 없어요. 하는 사람이 느낄 변화면 ' + FILE + ' 맨 위에 한 줄 더해 주세요.');
     const old = new Set(was.map((u) => u[0] + ' ' + u[1])), low = names.findIndex((x) => old.has(x)), under = low < 0 ? [] : names.slice(low).filter((x) => !old.has(x));
     if (N > was.length) ok(!under.length, '새 줄이 맨 위에 있음 (아래에 있으면 이미 본 것으로 쳐서 안 떠요)', under);
