@@ -54,7 +54,7 @@ export function open({ game, S, store, fmt, LEVELS, COLORS, toLobby, redraw }) {
   const list = Track.list().filter((t) => !t.drill), nameOf = (id) => (list.find((t) => t.id === id) || {}).name || id, lapText = (id) => (Track.meta(id).p2p ? '편도' : lapsOf(id) + '바퀴');
   const weekNow = () => Attack.weekOf(Rec.now()), sec = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(2), kst = (ms) => new Date(ms + 324e5), day = (ms) => { const d = kst(ms); return d.getUTCMonth() + 1 + '월 ' + d.getUTCDate() + '일'; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const ver = () => (window.KartVer && Array.isArray(window.KartUpdates) ? window.KartVer(window.KartUpdates.length) : ''), verOf = (v) => (window.KartVer && /^1\.\d+$/.test(v) ? window.KartVer(+v.slice(2)) : v); // (번호 매기는 법이 바뀌기 전에 1.83으로 저장된 기록은 2.0.0으로 보여 줌)
+  const ver = () => (window.KartVers || [])[0] || '', verOf = (v) => { const V = window.KartVers || [], m = /^1\.(\d+)$/.exec(v); return (m && V[V.length - m[1]]) || v; }; // (번호 매기는 법이 바뀌기 전에는 1.줄 수로 저장했음: 1.83은 2.0.0으로 보여 줌)
 
   // 여러 화면에 나눠서 계산 (한 번에 6ms)
   async function slow(it) { for (;;) { const busy = on && phase === 'race', until = performance.now() + (busy ? 2 : 6); do { const r = it.next(); if (r.done) return r.value; } while (performance.now() < until); await wait(busy ? 30 : 0); } } // (달리는 중에는 아주 조금씩)
