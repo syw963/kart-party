@@ -3,6 +3,7 @@
 //   RUNS=48  코스마다 달리는 판 수 (긴 코스는 절반)    NET=파일  다른 신경망     OUT=파일  적을 곳     EACH=1  판마다 보기
 //   KART_PUB=폴더  봇과 주행 계산을 가져올 public 폴더 (다른 브랜치의 봇으로 뽑아 볼 때)
 // 고르는 법: 바퀴 시간에, 벽에 박은 세기만큼(살짝 스치면 0.5초쯤, 세게 박으면 5초 넘게) · 바나나나 추락 4초 · 모아 둔 부스터를 쓴 만큼을 더해서 가장 작은 것. 거의 같으면(0.3% 안) 덜 박고 버튼을 덜 누른 쪽
+//  갈 길: 라인은 혼자 달릴 때 보는 것이라, 혼자 달릴 때 빠른 길(links.json)과 경기에서 빠른 길(links-level.json)이 다르면 둘 다 달려 보고 빠른 쪽을 적음 (태엽 장난감 공장은 여럿이면 지름길, 혼자면 본길이 빠름)
 //  봇이 늘 바나나를 밟는 코스는 바나나를 치우고 달리게 한 뒤, 라인을 바나나 옆으로 비켜 놓음 (dodge)
 'use strict';
 const os = require('os'), fs = require('fs'), path = require('path'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
@@ -14,10 +15,11 @@ if (process.env.NET) Brain.setNet(require(path.resolve(process.env.NET)));
 // 한 판: 1/120초마다 자리와 누른 것을 적음. 바퀴마다 [처음 칸, 끝 칸]과 그동안 박은 횟수
 const ROW = 6; // x · y · z · 누른 것(비트) · 게이지 · 시간
 const DR_L = 1, DR_R = 2, BRAKE = 4, OFF = 8, BOOST = 16, IB = 32, EX = 64, ON = 128; // OFF: 레일 · 기다림 · 떨어짐처럼 길을 안 그릴 곳
-function ride(T, seed, laps, clear) { // clear: 바나나를 치우고
+function ride(T, seed, laps, clear, mask) { // clear: 바나나를 치우고, mask: 갈 길 (안 적으면 봇이 고르는 대로)
   const g = Track.grid(T, 0), c = Kart.create(g.x, g.z, g.yaw, 0), I = Kart.newInput(), ps = Track.newProgress(), rnd = rng(seed * 7919 + 17), rec = [], out = Object.assign([], { rec }), maxT = T.len * laps / 12 + 60;
   T.banGone.fill(clear ? 1 : 0); T.t0 = 0; T.item = 0; T.drops = null; Kart.startBoost(c, 2); c.y = Track.groundAt(T, g.x, g.z, null, {}, null);
   const A = Brain.agent({ slot: seed % 6, cut: true, level: 7, mir: seed % 2 ? -1 : 1, temp: [0, 0.3, 0.7, 0.15, 1][seed % 5], sloppy: seed % 4 === 3 ? 0.3 : 0, rnd }); // (판마다 조금씩 다르게 달리게)
+  if (mask !== undefined) { A.want = mask; A.iv = A.slot % 3; A.slot = -1; }
   I.go = true;
   let from = 0, bad = 0, slip = 0, s0 = null, sx = c.x, sz = c.z, sAt = 0; const stock = () => c.boosters + c.gauge + Math.max(0, c.boostT) * 0.4 + (c.ex || 0) * 0.35;
   for (let i = 0; i * H < maxT; i++) {
@@ -84,14 +86,16 @@ function dodge(T, out) {
 }
 
 // ---------- 코스 하나 ----------
+const SOLO = JSON.parse(fs.readFileSync(path.join(__dirname, 'links.json'))); // links.js가 혼자 달려 보고 고른 길
+const routes = (T) => [...new Set([...[0, 1, 2, 3, 4, 5].map((k) => Brain.choose(T, k, true, 7)), ...(SOLO[T.id] || [])].map((m) => Brain.pathOf(T, m, 0).mask))];
 function course(id) {
-  const T = Track.build(id), laps = T.p2p ? 1 : T.len > 3000 ? 2 : 3, all = [];
-  const most = T.len > 3000 ? RUNS / 2 : RUNS; let n = 0; const go = (end, clear) => { for (; n < end; n++) { const q = ride(T, n, laps, clear); for (const l of q) all.push({ l, rec: q.rec, r: n }); all.sort((x, y) => worth(x.l) - worth(y.l)); if (all.length > 24) all.length = 24; } };
+  const T = Track.build(id), laps = T.p2p ? 1 : T.len > 3000 ? 2 : 3, all = [], ways = routes(T);
+  const most = T.len > 3000 ? RUNS / 2 : RUNS; let n = 0; const go = (end, clear) => { for (; n < end; n++) { for (const m of ways) { const q = ride(T, n, laps, clear, m); for (const l of q) all.push({ l, rec: q.rec, r: n, m }); } all.sort((x, y) => worth(x.l) - worth(y.l)); if (all.length > 24) all.length = 24; } };
   go(most); if (!all.length || all[0].l.bad > 2) go(most * 2); if (!all.length || all[0].l.slip) go(most * 3, true); // (깨끗한 판이 없으면 더 달리고, 그래도 바나나를 못 피하면 치우고)
   if (!all.length) return { id, name: T.name, miss: true };
   const press = (q) => { let n = 0, last = -1; for (let i = q.l.a; i <= q.l.b; i++) { const k = kindOf(q.rec[i * ROW + 3]); if (k !== last) n++; last = k; } return n; };
   const near = all.filter((q) => worth(q.l) < worth(all[0].l) * 1.003).map((q) => ({ q, n: press(q) })).sort((x, y) => (Math.abs(x.q.l.bad - y.q.l.bad) > 0.2 ? x.q.l.bad - y.q.l.bad : x.n - y.n)), best = near[0].q, list = arrows(T, best.rec, best.l);
-  return { id, name: T.name, p2p: !!T.p2p, t: best.l.t, bad: best.l.bad, lack: best.l.lack, slip: best.l.slip, clear: best.r >= most * 2, run: best.r, runs: n, n: list.length, press: near[0].n, fast: Math.min(...all.map((q) => q.l.t)), line: { k: LV.sign(T, Track.DEFS[id]), ms: Math.round(best.l.t * 1000), n: list.length, d: LV.pack(list) }, kinds: [0, 1, 2, 3, 4].map((k) => list.filter((q) => (k < 3 ? !q.brake && q.dir === k : k === 3 ? q.brake : q.mark)).length) };
+  return { id, name: T.name, p2p: !!T.p2p, t: best.l.t, bad: best.l.bad, lack: best.l.lack, slip: best.l.slip, clear: best.r >= most * 2, run: best.r, runs: n * ways.length, way: ways.length > 1 ? `길 ${best.m.toString(2)} (${ways.map((m) => m.toString(2)).join(' · ')} 가운데)` : '', n: list.length, press: near[0].n, fast: Math.min(...all.map((q) => q.l.t)), line: { k: LV.sign(T, Track.DEFS[id]), ms: Math.round(best.l.t * 1000), n: list.length, d: LV.pack(list) }, kinds: [0, 1, 2, 3, 4].map((k) => list.filter((q) => (k < 3 ? !q.brake && q.dir === k : k === 3 ? q.brake : q.mark)).length) };
 }
 const worth = (l) => l.t + Math.min(1.5, Math.max(0, l.lack) * 0.8) + l.bad;
 
@@ -106,7 +110,7 @@ for (let j = 0; j < Math.min(Number(process.env.JOBS) || os.cpus().length, ids.l
 function end() {
   let old = {}; try { old = JSON.parse(fs.readFileSync(file, 'utf8')).lines || {}; } catch (e) { /* 처음 */ }
   const lines = {}; for (const x of Track.list()) { const m = got[x.id]; if (m && !m.miss) lines[x.id] = m.line; else if (old[x.id] && !(m && m.miss)) lines[x.id] = old[x.id]; }
-  for (const id of ids) { const m = got[id]; console.log(m.miss ? `▲ ${id.padEnd(11)} 끝까지 달린 판이 없어서 라인을 못 만듦` : `${m.slip || m.bad > 2 ? '▲' : ' '} ${id.padEnd(11)}${m.t.toFixed(2).padStart(7)}초 (가장 빠른 바퀴 ${m.fast.toFixed(2)}) | 화살표 ${String(m.n).padStart(4)}: 그냥 ${m.kinds[0]} · 왼쪽 ${m.kinds[1]} · 오른쪽 ${m.kinds[2]} · 감속 ${m.kinds[3]} · 부스터 등 ${m.kinds[4]} | 버튼 ${m.press}번${m.bad ? ' | 벽 ' + m.bad.toFixed(1) : ''}${m.slip ? ' · 바나나나 추락 ' + m.slip + '번!' : ''}${m.clear ? ' | 바나나를 치우고 달림' : ''} | ${m.runs}판`); }
+  for (const id of ids) { const m = got[id]; console.log(m.miss ? `▲ ${id.padEnd(11)} 끝까지 달린 판이 없어서 라인을 못 만듦` : `${m.slip || m.bad > 2 ? '▲' : ' '} ${id.padEnd(11)}${m.t.toFixed(2).padStart(7)}초 (가장 빠른 바퀴 ${m.fast.toFixed(2)}) | 화살표 ${String(m.n).padStart(4)}: 그냥 ${m.kinds[0]} · 왼쪽 ${m.kinds[1]} · 오른쪽 ${m.kinds[2]} · 감속 ${m.kinds[3]} · 부스터 등 ${m.kinds[4]} | 버튼 ${m.press}번${m.way ? ' | ' + m.way : ''}${m.bad ? ' | 벽 ' + m.bad.toFixed(1) : ''}${m.slip ? ' · 바나나나 추락 ' + m.slip + '번!' : ''}${m.clear ? ' | 바나나를 치우고 달림' : ''} | ${m.runs}판`); }
   const text = '{\n "v": 1,\n "lines": {\n' + Object.keys(lines).map((k) => `  ${JSON.stringify(k)}: ${JSON.stringify(lines[k])}`).join(',\n') + '\n }\n}\n'; fs.writeFileSync(file, text);
   console.log(`${file}: 코스 ${Object.keys(lines).length}개, ${(text.length / 1024).toFixed(0)}KB, ${((Date.now() - t0) / 1000).toFixed(0)}초 걸림`);
 }
