@@ -26,12 +26,12 @@
     OVER_DEC: 10.5, OVER_W: 7, // 부스터가 끝나 최고 속도를 넘어 있을 때 줄어드는 빠르기 (m/s²), 넘은 것이 이보다 작으면 덜 줄어듦 (m/s): 245km/h까지는 곧게 줄고 그 뒤로 부드럽게 200에 닿음. 감속 지대 · 풀밭은 2
     BRAKE: 30,           // 브레이크 감속
     STEER_IN: 18,        // 조향이 버튼을 따라가는 빠르기 (1/초): 처음에 확 붙고 끝은 부드럽게, 0.1초 남짓에 다 따라감. 드리프트 숫자를 녹화에 맞춘 식과 같은 모양 (똑바른 줄로 0.055초에 다 붙이면 톡 친 드리프트가 녹화보다 크게 돎)
-    TURN: 0.92,          // 평소 회전 속도 (rad/s, 화면의 200km/h에서. 1초에 53도) — 넓게 돌아서, ㄱ자 · U턴은 드리프트를 써야 함
+    TURN: 0.97,          // 평소 회전 속도 (rad/s, 화면의 200km/h에서. 1초에 56도) — 넓게 돌아서, ㄱ자 · U턴은 드리프트를 써야 함
     TURN_V: 31.25, TURN_VP: 0.6, // 빠를수록 덜 돌고 느릴수록 더 돎 (200km/h에서 1배, 280km/h면 0.8배, 100km/h면 1.5배)
-    TURN_IN: 5.3,        // 차 머리가 그 빠르기까지 붙는 정도 (1/초): 방향키를 눌러도 0.2초쯤 걸려 돌기 시작하고, 떼도 0.2초쯤 더 돎
+    TURN_IN: 4.7,        // 차 머리가 그 빠르기까지 붙는 정도 (1/초): 방향키를 눌러도 0.2초쯤 걸려 돌기 시작하고, 떼도 0.2초쯤 더 돎
     TURN_LOW_V: 8,       // 이 속도보다 느리면 회전도 느려짐 (제자리 회전 방지)
-    GRIP: 3.02,          // 접지력: 차가 미끄러지지 않고 머리 방향으로 가려는 힘. 가는 방향이 차 머리를 0.3초쯤 늦게 따라감
-    GRIP_BACK: 4.8,      // 미끄러짐이 끝난 뒤 접지력이 보통으로 돌아오는 빠르기 (1/초)
+    GRIP: 7,             // 접지력: 차가 미끄러지지 않고 머리 방향으로 가려는 힘. 가는 방향이 차 머리를 0.14초쯤 늦게 따라감 (3.02 → 7: 2026-12-27 정우 "일반도로"에서 "너무 잘미끄러지는 느낌". 녹화의 차가 옆으로 밀린 각을 재서 맞춤: 방향키만으로 꺾을 때 8~14도 밀리던 것이 3~8도로)
+    GRIP_BACK: 3.1,      // 미끄러짐이 끝난 뒤 접지력이 보통으로 돌아오는 빠르기 (1/초)
     DRIFT_MIN_V: 10,     // 드리프트를 시작할 수 있는 최저 속도
     // 드리프트 = 미끄러짐 하나 (2026-12-26 정우가 녹화한 카러플 화면 넷에 맞춤. 같은 버튼을 넣으면 누운 각이 대부분 3~7도 차이로 따라감)
     //   누운 각 = 차 머리와 가는 방향이 벌어진 각 (rad). 차 머리에는 '방향키가 돌리는 힘 - 도는 것을 말리는 힘 - 제자리로 서려는 힘(누운 각에 비례)'이 걸리고, 가는 방향은 누운 만큼 돎.
@@ -48,11 +48,11 @@
     SLIDE_ON: 0.878, SLIDE_W: 0.05,     // 놓은 뒤 이보다 많이 누워 있으면(약 50도) 잘 안 서고 오래 미끄러짐 (rad)
     SLIDE_END: 0.78,     // 버튼을 놓은 뒤(또는 방향키 없이) 차가 서기 시작해 이 각(약 45도) 아래이면 그 자리에서 드리프트가 끝남 (rad). 차가 다 설 때까지 기다리지 않음. 녹화 다섯에 맞춤
     SLIDE_END_OPP: 0.797, // 반대 방향키를 누르고 있으면 이 각(약 46도) 아래이면 끝남: 누른 지 0.2초쯤 (rad)
-    END_T: 0.3, END_GRIP: 1.06, END_BACK: 4.07, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아옴
-    END_IN: 8.27, END_IN_OPP: 2.9, // 끝난 뒤 차 머리가 돌던 것이 멈추는 빠르기 (1/초): 손을 떼고 있으면 바로 멈추고 가는 방향만 따라옴. 반대 방향키를 누르고 있으면 천천히 그쪽으로 돎
+    END_T: 0.3, END_GRIP: 0.79, END_BACK: 1.65, // 끝난 뒤 이만큼(초)은 가는 방향이 차 머리를 부드럽게 따라붙음: 접지력이 END_GRIP에서 END_BACK의 빠르기로 돌아옴
+    END_IN: 7.85, END_IN_OPP: 2.83, // 끝난 뒤 차 머리가 돌던 것이 멈추는 빠르기 (1/초): 손을 떼고 있으면 바로 멈추고 가는 방향만 따라옴. 반대 방향키를 누르고 있으면 천천히 그쪽으로 돎
     SLIDE_MIN_T: 0.38,   // 미끄러짐은 적어도 이만큼 이어짐 (초)
     SHORT_T: 0.497, SHORT_ON: 0.523, // 짧은 드리프트: 버튼을 누른 지 이만큼(초) 지났을 때 버튼은 놓았고 아직 이만큼도(rad, 약 30도) 못 누웠으면, 더 눕지 않고 그 자리에서 끝남
-    SHORT_EXTRA: 0.3, SHORT_GRIP: 0.515, SHORT_BACK: 4.45, SHORT_IN: 3.27, // 그렇게 끝나면 END_T보다 이만큼(초) 더 길게, 그리고 더 부드럽게 따라붙음 (END_GRIP · END_BACK · END_IN 대신). 그래서 누른 시간만큼 매끄럽게 더 돎: 0.1초 톡 치면 25도쯤, 0.2초면 47도쯤, 0.3초부터는 끌기로 이어져 100도 남짓
+    SHORT_EXTRA: 0.3, SHORT_GRIP: 0.446, SHORT_BACK: 3.5, SHORT_IN: 5, // 그렇게 끝나면 END_T보다 이만큼(초) 더 길게, 그리고 더 부드럽게 따라붙음 (END_GRIP · END_BACK · END_IN 대신). 그래서 누른 시간만큼 매끄럽게 더 돎: 0.1초 톡 치면 22도쯤, 0.2초면 41도쯤, 0.3초부터는 끌기로 이어져 100도 남짓
     SLIDE_T: 0.4, SLIDE_PK: 0.35,     // 이만큼 이어졌고(초) 이만큼 누웠으면(rad, 약 20도) 제대로 된 드리프트 (기술 연습장의 판정)
     LEAN_MAX: 1.5,
     PATH_1: 1.01, PATH_2: 1.51,       // 누르고 있을 때 가는 방향이 도는 빠르기 = 누운 각 × PATH_1 × (1 + PATH_2 × 누운 각²)
@@ -196,6 +196,7 @@
     GRASS_DEC: 14,       // 풀밭에서 그보다 빠르면 줄어드는 빠르기 (m/s²)
     ICE_GRIP: 0.17,      // 빙판 지대(zones 'ice')의 접지력 배율 (0.3 → 0.12: 2026-12-22 정우 "얼음 있는 맵들 미끄러움 훨씬 심하게" → 0.17: 12-26 정우 "조금은 덜미끄러지게". 가던 쪽으로 밀리는 시간이 보통 길보다 0.5초 길던 것이 0.34초로). 작을수록 가던 쪽으로 오래 밀려 감
     // 미끄러운 길(빙판 · 눈길: 접지력 배율이 1보다 작은 곳)에서 함께 약해지는 것들. 접지력이 0일 때 남는 비율이고, 배율이 1이면 그대로
+    ICE_BASE: 3.02, ICE_BACK: 2.5, // 미끄러운 곳의 접지력은 보통 길(GRIP)이 아니라 이 값에서 셈 · 드리프트가 끝난 뒤 돌아오는 빠르기는 보통 길의 이만큼 배 (2026-12-27에 보통 길만 덜 미끄럽게 바꾸면서 미끄러운 곳은 느낌을 그대로 두려고 나눔)
     ICE_LAG: 0.07,       // 미끄러운 곳에서는 가는 방향이 차 머리를 따라잡는 데 이 시간 × (1/접지력 배율 - 1)만큼 더 걸림 (초)
     ICE_IN: 12,          // 미끄러운 곳에 올라선 뒤 접지력이 빠지는 빠르기 (1/초). 예전에는 GRIP_BACK을 같이 써서 0.5초쯤은 보통 길처럼 잡혔고, 짧은 빙판은 다 지나갈 때까지 안 미끄러웠음
     ICE_DRIFT: 0.65,     // 드리프트 · 끌기 중 접지력 (얼음에서는 드리프트로도 확 꺾이지 않고 크게 밀리며 돎)
@@ -733,7 +734,7 @@
     const zk = T.hasZone && !c.air ? zoneOf(c, T) : 0; // 지대 (가속 · 감속 · 빙판 · 풀밭)
     if (zk === 1 && go) { if (c.zk !== 1) c.ev |= 32; c.padT = Math.max(c.padT, 0.25); } // 가속 지대: 밟고 있는 동안 발판 부스터
     c.zk = zk;
-    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = K.grip * (ice < 1 ? 1 / (1 / P.GRIP + (1 / ice - 1) * P.ICE_LAG) : P.GRIP * ice), icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; c.gk = Math.max(1, ice); // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
+    const ice = (T.grip || 1) * (T.gp && c.hi >= 0 ? T.gp[c.hi] : 1) * (zk === 3 ? T.iceGrip || P.ICE_GRIP : 1), gripN = K.grip * (ice < 1 ? 1 / (1 / P.ICE_BASE + (1 / ice - 1) * P.ICE_LAG) : P.GRIP * ice), icy = (k) => ice < 1 ? k + (1 - k) * ice : 1, slide = ice < 1 ? icy(P.ICE_DRIFT) : 0.5 + 0.5 * ice; c.icy = ice < 1 ? ice : 0; c.gk = Math.max(1, ice); // (기울어진 굽이 · 통 구간은 접지력이 더 좋음) // 미끄러운 코스(눈길)는 접지력이 낮음
     // --- 조향: 버튼(-1/0/1)을 부드럽게 따라감
     const st = go ? clamp(inp.steer, -1, 1) : 0;
     c.steer += (st - c.steer) * (1 - Math.exp(-P.STEER_IN * h));
@@ -786,7 +787,7 @@
       c.dragL = c.dd ? ab : 0; c.ibArm = c.sT >= P.SLIDE_T && c.pk >= P.IB_PK ? 1 : 0;
       if (end) {
         if (c.drift && !air && go && !wall) cutOff(c, b * c.drift); // (방향키를 먼저 떼서 버튼을 놓기 전에 차가 다 선 때)
-        const long = c.ibArm && !air && go, cut = c.op, iw = !air && go ? c.ibW : 0, id = c.ibD, ip = c.ibP, it = go ? c.ibT : 0; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); c.ibT = it; if (slack) { c.sh = slack - 1; c.grip = gripN * (c.sh ? P.SHORT_GRIP : P.END_GRIP) / P.GRIP; c.al = P.END_T + (c.sh ? P.SHORT_EXTRA : 0); }
+        const long = c.ibArm && !air && go, cut = c.op, iw = !air && go ? c.ibW : 0, id = c.ibD, ip = c.ibP, it = go ? c.ibT : 0; c.driftLock = c.dh && !air && !wall && vf >= 0 && sv >= P.DRIFT_MIN_V * 0.6 ? 1 : 0; c.drift = 0; c.driftT = 0; afterDriftOff(c); c.ibT = it; if (slack) { c.sh = slack - 1; c.grip = gripN * (c.sh ? P.SHORT_GRIP : P.END_GRIP) / (ice < 1 ? P.ICE_BASE : P.GRIP); c.al = P.END_T + (c.sh ? P.SHORT_EXTRA : 0); }
         if (iw) { c.ibW = 1; c.ibD = id; c.ibP = ip; } else if (long && c.pay && cut) { c.ibP = c.pay; c.ibW = 1; if (!(c.boostT > 0)) c.ev |= 1048576; }
       }
     } else if (c.ibT > 0) c.ibT -= h;
@@ -821,7 +822,7 @@
     // --- 접지: 속도의 '방향'을 차 머리 방향으로 돌려 줌 (크기는 거의 유지).
     // 드리프트 중에는 접지력이 낮아서 미끄러지고, 놓은 뒤에도 접지력이 천천히 돌아와서 잠깐 더 미끄러짐
     if (side) c.grip = gripN;
-    else c.grip += (gripN - c.grip) * (1 - Math.exp(-(ice < 1 && c.grip > gripN ? P.ICE_IN : (c.al > 0 ? (c.sh ? P.SHORT_BACK : P.END_BACK) : P.GRIP_BACK) * (0.4 + 0.6 * ice)) * h));
+    else c.grip += (gripN - c.grip) * (1 - Math.exp(-(ice < 1 && c.grip > gripN ? P.ICE_IN : (c.al > 0 ? (c.sh ? P.SHORT_BACK : P.END_BACK) : P.GRIP_BACK) * (ice < 1 ? P.ICE_BACK * (0.4 + 0.6 * ice) : 0.4 + 0.6 * ice)) * h));
     let sp = speed;
     if (sp > 0.3 && !air) {
       const fwd = c.vx * sy + c.vz * cy >= 0;
