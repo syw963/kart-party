@@ -26,9 +26,9 @@
 ```
 pip install jax optax numpy
 python3 tools/ai/train.py /tmp/run1 --init tools/ai/model.npz --steps 20e6 --lr 1.5e-4   # 이어서 약 10분
-python3 tools/ai/export.py /tmp/run1/last.npz                                            # public/botnet.js로
-node tools/ai/links.js && python3 tools/ai/export.py /tmp/run1/last.npz                  # 지름길 다시 재서 같이 담기
-node tools/ai/links-level.js && python3 tools/ai/export.py /tmp/run1/last.npz            # 실력마다 빠른 길이 다른 코스 (40분쯤. 기본 바퀴 수로 달리므로 바퀴 수를 바꿨으면 다시)
+python3 tools/ai/export.py /tmp/run1/avg.npz                                             # public/botnet.js로
+node tools/ai/links.js && python3 tools/ai/export.py /tmp/run1/avg.npz                   # 지름길 다시 재서 같이 담기
+node tools/ai/links-level.js && python3 tools/ai/export.py /tmp/run1/avg.npz             # 실력마다 빠른 길이 다른 코스 (40분쯤. 기본 바퀴 수로 달리므로 바퀴 수를 바꿨으면 다시)
 DRV=lv1,lv4,lv7 EACH=1 node tools/ai/eval.js                                             # 난이도마다 완주 시간
 node tools/ai/laps.js                                                                    # 기본 바퀴 수가 모자란 코스(▲) 찾기
 node tools/ai/book.js /tmp/book                                                          # 기술집의 초 · 공략 · 영상을 새 봇으로 (15분쯤, ffmpeg 필요)
@@ -53,7 +53,8 @@ tools/ai/night.sh /root/run1 /남길/폴더 --init tools/ai/model.npz --steps 5e
 - **주행을 바꾼 뒤 이어 배우면 드문 자리부터 잊어요.** 한 바퀴 기록은 멀쩡한데 떨어진 자리에서 또 떨어지기를 되풀이할 수 있으니, `node tools/fall-check.js skybell clayfort`로 '또 떨어짐'을 보고 늘었으면 `re`를 0.5쯤으로 올려 한 시간 더 배우게 해요.
 - `--opt`의 `re`는 벽 없는 길에서 떨어졌다가 선 채로 다시 출발하는 짧은 연습의 비율, `weak`는 쉬운 봇처럼(드리프트를 거의 안 하고 굽이 앞에서 브레이크를 밟으며) 달리는 차의 비율이에요. `weak` 없이 배우면 쉬운 봇이 벽에 자주 박아요(쉬움이 1분에 8번쯤, 0.25로 45분 배우니 2.6번). 12-26에 돌린 것은 `{"focus":0.45,"re":0.3,"weak":0.25,...}`.
 - **벽에 덜 박고 덜 떨어지게 다듬을 때**(12-28): `real`(게임에 나오는 봇의 성격 그대로인 차), `slow`(쉬움 ~ 초월 봇이 자주 틀리는 자리를 따로 모아 그 앞에서 출발), `wedge`(벽 · 모서리 · 분수대에 끼인 채 선 채로 출발), `rew`의 `lag`(반응이 늦은 봇의 벽 벌)를 같이 써요. 떨어진 뒤 다시 출발하는 연습은 익시드가 빈 채로도 해야 해요: 익시드가 있을 때만 잘 넘는 자리가 있어서, 두 번째에 또 떨어져요.
-- 남은 것(12-26): 쉬움 봇은 지름길을 안 타서(`cut: 0`) 하늘 종탑의 본길을 달리는데, 바닥 구멍 셋 가운데 마지막(s 1361)에 가끔 빠져요(대여섯 판에 한 번). `weak` 차가 본길을 달리는 일이 드물어서예요(`env.js`의 `mask`). 다음에 배울 때는 `weak` 차의 절반쯤을 본길로 보내 보세요.
+- **마지막에는 게임과 똑같은 조건으로 배우게 하세요**(12-28): 게임의 봇은 늘 좌우를 뒤집지 않은 눈으로 달리는데(`mir: 1`), 학습은 절반을 뒤집어 달려서 재 보면 멀쩡한데 게임에서만 떨어지는 자리가 남았어요(토우 성곽길 s 123에서 다시 출발: 학습 13%, 게임 43 ~ 72%). `--opt`에 `"mir":0.9`(안 뒤집는 차의 비율)와 `"empty":0.8`(다시 출발할 때 익시드가 거의 빈 비율)을 넣고 세 시간 배우니 0 ~ 8%가 됐어요. `spotW`(`slow`에서 더 자주 고를 코스)와 `rew`의 `fallLag`(쉬움 ~ 초월 봇의 떨어진 벌)로 하늘 종탑 바닥 구멍(s 1321 ~ 1383)에 빠지는 쉬움 · 보통 봇도 크게 줄었어요.
+- **게임에 넣을 것은 `avg.npz`, 이어서 배울 것은 `last.npz`**: `avg.npz`는 마지막 10분쯤의 신경망을 평균 낸 것이라, 배우는 중의 흔들림이 빠져서 벽 박기와 떨어짐이 늘 더 적었어요.
 - 배우는 도중에 자유도를 올려 보려면 `/root/run1/knob.json`에 `{"at":지금 분,"len":40,"ent":2,"lr":2}`를 적어요. 그 시간 동안만 곱하고, 지나면 저절로 돌아와요.
 - **오래 돌려도 안 배우는 곳**이 있으면 먼저 볼 것: (1) 그 결정을 할 자리에서 앞일이 보이는지(`FAR`), (2) 실패했을 때 정말 벌을 받는지, 성공했을 때의 상이 더 큰지 직접 세어 보기, (3) 성공을 겪어 볼 수 있는지. 눈꽃 고개 지름길은 셋 다 문제였어요(140m까지만 보임, 벽에 박고 튕겨 나온 것은 벌이 없었음, 부스터가 있으면 바로 쓰는 버릇이 굳어서 아낀 적이 없음 → `env.js`의 `no`가 가끔 억지로 아끼게 함). (4) 그 자리에서 출발해 볼 일이 있는지: 떨어졌다가 선 채로 다시 출발하는 것은 드물어서, 벽 없는 지름길에서는 다시 출발하자마자 또 떨어졌어요(→ `spawn`이 가끔 선 채로 출발시킴).
 - 지금보다 더 빨라질 수 있는지는 `python3 tools/ai/export.py last.npz n.js v.json` 뒤 `NET=n.js V=v.json N=200 M=8 STICK=0.015 node tools/ai/search.js forest 0`으로 봐요.

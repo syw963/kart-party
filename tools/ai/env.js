@@ -16,6 +16,7 @@ const REW = {
   wall: 0.024,    // 벽 · 지형지물에 박은 세기(m/s)마다 (게임에서 벽에 스쳐 잃는 속도가 작아서, 벽에 기대 달리는 버릇이 이득이 되지 않게)
   weak: 2.5,      // 쉬운 봇(rest 5초 이상)은 벽 벌을 이만큼 곱함: 조금 느려도 벽에 덜 박게
   lag: 1,         // 반응이 늦은 봇(lag 1 이상, 쉬운 봇 말고)은 벽 벌을 이만큼 곱함
+  fallLag: 1,     // 쉬움 ~ 초월 봇(반응이 늦거나 쉬는 봇)은 떨어진 벌을 이만큼 곱함
   fall: 0.5,      // 낭떠러지에서 떨어짐 (1.5초를 잃는 것 말고 더. 떨어지는 동안 나아간 것으로 치는 거리도 여기서 갚음)
   flat: 1.2,      // 기차 · 셔터 · 프레스에 깔림
   ban: 0.2,       // 바나나를 밟음
@@ -44,6 +45,7 @@ class Spots {
   }
 }
 // 떨어졌다가 선 채로 다시 출발하는 연습: 벽 없는 길 앞의 자리(15m마다)를 모아 두고, 자주 떨어지는 자리일수록 더 자주 고름. 드문 일이라 그냥 달려서는 거의 못 겪고, 못 배우면 떨어진 자리에서 또 떨어지기를 되풀이함
+const AW = (q) => q.r * q.r * 3 + 0.01; // (잘 떨어지는 자리에 훨씬 더 몰아 줌)
 class Again {
   constructor(ids) {
     this.ids = []; this.c = {};
@@ -53,8 +55,8 @@ class Again {
       for (const m of ms) { const p = Brain.pathOf(T, m, 0); [T, ...T.links].forEach((C, i) => { const k = i - 1; if ((m === 0) !== (k < 0) || (k >= 0 && (C.gate || C.rail || C.nobot))) return; for (const g of C.gaps || []) { const to = k < 0 ? g.back : C.sA + pmod(C.sB - C.sA, T.len) * g.back / C.len; let n = -1, e = 3; for (let q = 0; q < p.N; q++) if (p.lk[q] === k) { const w = p.pr[q] - to, u = Math.abs(w - T.len * Math.round(w / T.len)); if (u < e) { e = u; n = q; } } if (n >= 0) L.push({ m, n, r: 0.3 }); } }); }
       if (L.length) { this.ids.push(id); this.c[id] = L; } }
   }
-  course(R) { const w = this.ids.map((id) => this.c[id].reduce((a, q) => a + q.r + 0.01, 0)); let v = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return this.ids[i]; return this.ids[0]; }
-  pick(id, R) { const L = this.c[id]; let v = R() * L.reduce((a, q) => a + q.r + 0.01, 0); for (const q of L) if ((v -= q.r + 0.01) <= 0) return q; return L[0]; }
+  course(R) { const w = this.ids.map((id) => this.c[id].reduce((a, q) => a + AW(q), 0)); let v = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((v -= w[i]) <= 0) return this.ids[i]; return this.ids[0]; }
+  pick(id, R) { const L = this.c[id]; let v = R() * L.reduce((a, q) => a + AW(q), 0); for (const q of L) if ((v -= AW(q)) <= 0) return q; return L[0]; }
 }
 // 지금 부스터를 누르면 정말 나가는지 (botbrain.js press와 같게. 반응이 늦은 봇은 누르는 때가 나중이라 모름)
 const canBoost = (q) => { const c = q.c, A = q.A; if (c.rail || c.spinT > HOLD * H) return false; return (c.ibT > 0 && !A.noIb && !c.air) || ((c.boosters > 0 || !!c.inf) && !(c.boostT > 0.12) && A.tb + 1 >= A.save * 15); };
@@ -89,12 +91,13 @@ class Race {
     const ent = this.spot && this.spot.ent, held = ent && this.opt.hold && (this.opt.hold[T.id] || []).includes(this.spot.k), save = ent && R() < (held ? 0.5 : 0.12) ? 1 : R() < 0.1 ? 2 : 0;
     if (this.spot && this.spot.k >= 0) { const b = 1 << this.spot.k; mask = (mask | b) >>> 0; if (!(Brain.pathOf(T, mask, 0).mask & b)) mask = b; } // (그 갈림길로 가는 봇만)
     if (at) mask = at.m;
-    const A = Brain.agent({ mask, iv: at || R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < 0.5 ? 1 : -1, rnd: R, wait: 0,
+    const A = Brain.agent({ mask, iv: at || R() < 0.6 ? 0 : Math.floor(R() * 3), mir: R() < (this.opt.mir || 0.5) ? 1 : -1, rnd: R, wait: 0,
       lag: clean || R() < 0.3 ? 0 : 1 + Math.floor(R() * 4), hold: clean || R() < 0.5 ? 1 : 2 + Math.floor(R() * 2), sloppy: clean || R() < 0.4 ? 0 : R() * 1.6, noDrag: !clean && R() < 0.5 ? 1 : 0, noIb: !clean && R() < 0.5 ? 1 : 0, noSnake: !clean && R() < 0.5 ? 1 : 0,
       rest: clean || R() < 0.45 ? 0 : 0.5 + R() * 6, save: clean || R() < 0.45 ? 0 : R() * 9 });
     if (!clean && R() < ((this.re && this.opt.reWeak) || this.opt.weak || 0)) Object.assign(A, { noDrag: 1, noIb: R() < 0.7 ? 1 : 0, noSnake: 1, rest: 5 + R() * 15, save: 9 + R() * 20, care: R() < 0.2 ? 0 : R() * 10, lag: 1 + Math.floor(R() * 3) }); // 쉬운 봇처럼: 드리프트를 거의 안 하고 굽이 앞에서 브레이크를 밟음. 벽에 덜 박는 쪽으로 배움(아래 벌이 더 큼)
     if (!clean && R() < (this.slow ? 1 : this.opt.real || 0)) { // 게임에 나오는 봇(쉬움 ~ 초월)의 성격 그대로, 숫자만 조금씩 흔들어서
       real = Math.floor(R() * 7); const a = Kart.BOT.LEVELS[real].ai, f = () => 0.75 + R() * 0.5; Object.assign(A, { lag: a.lag || 0, hold: a.hold || 1, sloppy: (a.sloppy || 0) * f(), rest: (a.rest || 0) * f(), save: (a.save || 0) * f(), care: (a.care || 0) * f(), noDrag: a.noDrag || 0, noIb: a.noIb || 0, noSnake: a.noSnake || 0 });
+      if (!at && !(this.spot && this.spot.k >= 0) && R() < 0.7) { const o = Math.floor(R() * 7); A.want = A.mask = mask = Brain.choose(T, o, Kart.BOT.cutOf(o, real), real) >>> 0; } // 갈 길도 게임에서 그 실력이 고르는 길로
     }
     const kt = R() < 0.35 ? 0 : Math.floor(R() * Kart.TYPES.length), pet = Math.floor(R() * 4), p = Brain.pathOf(T, mask, A.iv); let x, z, y, yaw, v = 0;
     if (grid) { const g = Track.grid(T, k); x = g.x; z = g.z; yaw = g.yaw; y = T.ys[Math.round((T.len - 10) / T.ds) % T.N]; }
@@ -111,7 +114,7 @@ class Race {
       }
     }
     const c = Kart.create(x, z, yaw, kt, pet); c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.y = c.ly = y; if (T.layered) c.snap = 0; const lo = { i: 0, s: 0, d: 0, nx: 0, nz: 0 }; Track.locate(T, x, z, null, 0, lo, y); c.hi = lo.i; c.s = lo.s; c.d = lo.d;
-    if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; if (at && R() < 0.5) { c.ex = R() * 0.3; if (R() < 0.7) c.boosters = 0; } if (v > 36 && save !== 1) c.boostT = R() * P.BOOST_T; if (save === 1 && !c.boosters && R() < 0.7) c.boosters = 1; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
+    if (!grid) { c.gauge = R(); c.ex = R() * P.EX_MAX; c.boosters = this.inf ? 0 : R() < 0.4 ? 1 : R() < 0.2 ? 2 : 0; c.ghostT = 0.6; if (at && R() < (this.opt.empty || 0.5)) { c.ex = R() * 0.3; if (R() < 0.7) c.boosters = 0; } if (v > 36 && save !== 1) c.boostT = R() * P.BOOST_T; if (save === 1 && !c.boosters && R() < 0.7) c.boosters = 1; } else if (R() < 0.6) Kart.startBoost(c, R() < 0.5 ? 2 : 1);
     A.tick = Math.floor(R() * A.hold); A.nz = A.sloppy * (R() - 0.5);
     const q = { c, A, inp: Kart.newInput(), sx: x, sz: z, sAt: this.t, tot: 0, real, run: this.cars.length ? this.cars.reduce((a, q) => a + q.run, 0) / this.cars.length : 0, pr: null, s1: 0, u: 0, pp: null, st: 0, dr: false, br: false, box: this.t + R() * 8, rk: this.t + 5 + R() * 40, hit: 0, mk: 0, save, far: 180 + R() * 60, at, fell: 0, no: save === 1 ? 1e9 : save ? this.t + R() * 3 : 0, on: 0 };
     Brain.follow(A, c, T); q.mk = A.mask; q.s1 = Brain.progress(A); q.inp.go = true;
@@ -135,7 +138,7 @@ class Race {
       for (const q of cars) {
         const c = q.c; c.inf = this.inf; const h0 = c.hit; Kart.step(c, q.inp, T);
         if (c.hit > h0 && c.hit > 1.5) { q.r -= REW.wall * (q.A.rest >= 5 && q.A.noSnake ? REW.weak : q.A.lag ? REW.lag : 1) * Math.min(20, c.hit - h0 * 0.9); stat.wall++; }
-        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall; q.fell = 1; q.drop = 1; if (!q.at) stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2097152) stat.rev++; if (c.ev & 65536) stat.ex++;
+        if (c.ev & 64) { this.gone[c.ban] = 1; this.back.push([this.t + 6, c.ban]); q.r -= REW.ban; stat.ban++; } if (c.ev & 2048) { q.r -= REW.fall * (q.A.lag || q.A.rest ? REW.fallLag : 1); q.fell = 1; q.drop = 1; if (!q.at) stat.fall++; } if (c.ev & 512) { q.r -= REW.flat; stat.flat++; } if (c.ev & 1024) q.fb = 1; if (c.ev & 4) stat.gain++; if (c.ev & 4096) stat.ib++; if (c.ev & 16384) stat.drag++; if (c.ev & 2097152) stat.rev++; if (c.ev & 65536) stat.ex++;
         c.ev = 0;
       }
       if (this.bump && s % 2 === 1) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { Kart.collideCars(cars[a].c, cars[b].c, hit); if (hit.hit) { const j = Math.min(12, Math.hypot(hit.jx, hit.jz)); cars[a].r -= REW.bump * j; cars[b].r -= REW.bump * j; stat.bump++; } }
@@ -179,10 +182,10 @@ class Race {
 }
 const hit = {};
 class Fleet {
-  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주, focus: 자주 틀리는 자리 앞에서 출발하는 판의 비율, re: 벽 없는 길에서 선 채로 다시 출발하는 짧은 판의 비율, table: { 코스: [갈림길 비트...] } links.json 대신 배울 때 탈 길, spot: { 코스: 배 } focus 가운데 그 코스를 더 자주, hold: { 코스: [갈림길] } 부스터를 아끼고 들어가야 하는 입구, pay: { 코스: 배 } 입구를 놓친 벌을 더 크게, skip: { 코스: [갈림길] } 들어가도 느려서 안 배울 갈림길, weak · reWeak: 쉬운 봇의 비율(보통 판 · 다시 출발하는 판), real: 게임에 나오는 봇의 성격 그대로인 차의 비율, clean: 종말 봇처럼 달리는 차의 비율, slow: 쉬움 ~ 초월 봇이 자주 틀리는 자리를 따로 연습하는 판의 비율, wedge: 다시 출발하는 짧은 판 가운데 벽에 끼인 채 출발하는 것의 비율, rew: { 이름: 값 } 상과 벌(REW)을 바꿈
+  // layout: 판마다 차 몇 대인지 [8, 8, 4, 1 ...]. course: 정하면 그 코스만. hard: { 코스: 배 } 어려워하는 코스를 더 자주, focus: 자주 틀리는 자리 앞에서 출발하는 판의 비율, re: 벽 없는 길에서 선 채로 다시 출발하는 짧은 판의 비율, table: { 코스: [갈림길 비트...] } links.json 대신 배울 때 탈 길, spot: { 코스: 배 } focus 가운데 그 코스를 더 자주, hold: { 코스: [갈림길] } 부스터를 아끼고 들어가야 하는 입구, pay: { 코스: 배 } 입구를 놓친 벌을 더 크게, skip: { 코스: [갈림길] } 들어가도 느려서 안 배울 갈림길, weak · reWeak: 쉬운 봇의 비율(보통 판 · 다시 출발하는 판), real: 게임에 나오는 봇의 성격 그대로인 차의 비율, clean: 종말 봇처럼 달리는 차의 비율, slow: 쉬움 ~ 초월 봇이 자주 틀리는 자리를 따로 연습하는 판의 비율(spotW: { 코스: 배 } 그 가운데 그 코스를 더 자주), wedge: 다시 출발하는 짧은 판 가운데 벽에 끼인 채 출발하는 것의 비율, rew: { 이름: 값 } 상과 벌(REW)을 바꿈, mir: 좌우를 뒤집지 않고 달리는 봇의 비율(게임의 봇은 늘 안 뒤집으니, 다 배운 뒤 마무리로 배울 때 0.9쯤으로), empty: 다시 출발하는 판 가운데 익시드가 거의 빈 채로 출발하는 비율
   constructor(layout, seed, opt) {
     if (opt && opt.rew) Object.assign(REW, opt.rew);
-    const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt); if (this.opt.course) { const only = this.opt.course.split(','); this.opt.ids = only; this.opt.w = only.map(() => 1); } if (this.opt.focus) { this.opt.spots = new Spots(this.opt.ids, this.opt.w, this.opt.spot, this.opt.skip); this.opt.spotsW = this.opt.slow ? new Spots(this.opt.ids, this.opt.w, null, this.opt.skip) : null; } if (this.opt.re) this.opt.again = new Again(this.opt.ids);
+    const ids = Track.list().filter((x) => !x.drill).map((x) => x.id), hard = (opt && opt.hard) || {}, w = ids.map((id) => Math.sqrt(Track.build(id).len) * (hard[id] || 1)); this.opt = Object.assign({ ids, w }, opt); if (this.opt.course) { const only = this.opt.course.split(','); this.opt.ids = only; this.opt.w = only.map(() => 1); } if (this.opt.focus) { this.opt.spots = new Spots(this.opt.ids, this.opt.w, this.opt.spot, this.opt.skip); this.opt.spotsW = this.opt.slow ? new Spots(this.opt.ids, this.opt.w, this.opt.spotW, this.opt.skip) : null; } if (this.opt.re) this.opt.again = new Again(this.opt.ids);
     this.races = layout.map((n, i) => new Race(n, rng(seed * 1009 + i * 7919 + 1), this.opt)); this.N = layout.reduce((a, b) => a + b, 0); this.stat = {}; this.clear();
   }
   clear() { for (const k of ['wall', 'ban', 'fall', 'flat', 'gain', 'ib', 'drag', 'rev', 'ex', 'bump', 'stuck', 'miss', 'dist', 'n']) this.stat[k] = 0; }
