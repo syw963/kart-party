@@ -35,6 +35,7 @@ function drive() {
   };
   const a = one(1, 2, (t, i) => { i.steer = t < 0.6 ? 1 : 0; i.drift = t < 0.6; }), hold = one(1, 1.5, (t, i) => { i.steer = 1; i.drift = true; }), tap = one(1, 1, (t, i) => { i.steer = t < 0.2 ? 1 : 0; i.drift = t < 0.2; });
   ok('ㄱ자: 0.6초 누르고 놓으면 80 ~ 95도 돎', a.turn > 80 && a.turn < 95, a.turn); ok('놓으면 0.4초 안에 저절로 펴짐', a.up !== null && a.up < 0.4, a.up); ok('놓으면 순간 가속 (최고 속도의 1.1 ~ 1.25배)', a.top > P.VMAX * 1.1 && a.top < P.VMAX * 1.25 && a.ev & 2, a.top / P.VMAX);
+  { const v = [0, 1].map((nov) => { const c = one(nov, 6, () => {}).c; return Math.hypot(c.vx, c.vz) * 6.4; }); ok('평소 최고 속도: 보통 200 · 초보모드 185km/h', Math.abs(v[0] - 200) < 2 && Math.abs(v[1] - 185) < 2, v); }
   ok('짧게 톡 치면 순간 가속 없음', !(tap.ev & 2) && tap.top < P.VMAX * 1.02, tap.top / P.VMAX); ok('계속 눌러도 1.15초에 저절로 풀림', hold.off > 1.1 && hold.off < 1.2, hold.off);
   ok('어려운 기술(끌기 · 순간 부스터 · 역방향 게이지)은 안 나옴', !((a.ev | hold.ev | tap.ev) & (16384 | 8192 | 4096 | 32768 | 2097152 | 1048576)));
 
@@ -56,7 +57,7 @@ function drive() {
 // ---------- 혼자 연습 ----------
 async function solo() {
   const B = require('./browser.js');
-  for (const [name, w, h, touch] of [['폰 가로', 844, 390, 1], ['폰 세로', 390, 844, 1], ['컴퓨터', 1280, 720, 0]]) {
+  await Promise.all([['폰 가로', 844, 390, 1], ['폰 세로', 390, 844, 1], ['컴퓨터', 1280, 720, 0]].map(async ([name, w, h, touch]) => {
     const page = await B.open({ w, h, touch, dsf: DIR ? 2 : 1 }), run = (f, a) => page.evaluate(f, a), say = (m, c, x) => ok(name + ': ' + m, c, x), pic = (n) => DIR && page.screenshot({ path: path.join(DIR, `nov-${w}-${n}.png`) });
     await run(() => {
       const P = window.__practice, g = window.__game, q = (s) => document.querySelector(s);
@@ -74,7 +75,7 @@ async function solo() {
     r = await run(() => { window.__set({ track: 'drill' }); return window.__go(false); }); say('기술 연습장은 보통', r.nov === 0 && r.inst === 'visible', r);
     r = await run(() => { window.__set({}); document.getElementById('mta').click(); return window.__lob(); }); say('타임어택에서는 단추가 안 보임', !r.show, r);
     const errs = page.errors.filter((e) => !/GPU stall/.test(e)); say('오류 없음', !errs.length, errs.slice(0, 3)); await page.context().close();
-  }
+  }));
   await B.close();
 }
 
