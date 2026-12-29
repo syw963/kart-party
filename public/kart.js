@@ -260,15 +260,12 @@
   // 지금 상태(부스터 · 발판 · 순간 부스터)에서의 최고 속도 (슬립스트림 · 견인은 뺌). 검사 도구가 씀
   function topSpeed(c) { const K = c.K || TYPES[0]; return (c.boostT > 0 && c.padT > 0 ? P.VSTACK : c.boostT > 0 || c.padT > 0 ? P.VBOOST : miniV(c)) * K.v; }
   // 부스터 없이 달릴 때의 최고 속도 (순간 부스터가 켜져 있으면 실제로 돈 만큼 c.is 올라감)
-  function miniV(c) {
-    if (c.nov) return c.ibs > 0 ? NOV.MINI_V : NOV.V; // @초보
-    return P.VMAX + (c.ibs > 0 ? (P.IB_V - P.VMAX) * c.is : 0);
-  }
+  function miniV(c) { return P.VMAX + (c.ibs > 0 ? (P.IB_V - P.VMAX) * c.is : 0); }
 
   // ---------- 초보모드 @초보< ----------
   // 사람마다 고르는 쉬운 드리프트 (c.nov = 1. 2026-12-29 정우 "그냥 완전히 처음으로 돌린다고 생각하면 될듯"). 드리프트만 맨 처음 것(2026-11-29 ~ 12-22)으로 되돌림:
   // 누르고 있으면 정해진 빠르기로 돌고, 놓으면 차가 저절로 펴지면서 잠깐 빨라짐. 끌기 · 순간 부스터 · 역방향 게이지 같은 기술은 없음.
-  // 평소 최고 속도만 조금 낮고(V), 부스터 · 방향키로만 도는 것 · 벽 · 길은 보통 모드와 똑같음. 봇 · 타임어택 · 기술 연습장은 언제나 보통 드리프트.
+  // 최고 속도만 조금 낮고(TOP), 부스터 · 방향키로만 도는 것 · 벽 · 길은 보통 모드와 똑같음. 봇 · 타임어택 · 기술 연습장은 언제나 보통 드리프트.
   // 이 토막(여는 표시 < 부터 닫는 표시 > 까지)과 아래에서 줄 끝에 '@초보'가 붙은 줄은 c.nov가 없으면 아무 일도 안 함 → 타임어택이 주행 계산의 판을 가릴 때(attack.js의 phys) 빼고 셈: 초보모드만 고치면 순위의 기록이 그대로 남음. (tools/novice-check.js가 확인)
   const NOV = {
     W0: 1.75, W1: 1.75, TURN_IN: 14, // 누르고 있을 때 차 머리가 도는 빠르기 (rad/s): 처음, DRIFT_DEEP_T초 뒤까지 더해지는 것 · 그 빠르기로 붙는 정도 (1/초)
@@ -281,7 +278,7 @@
     LOSS: 0.85,          // 미끄러지는 동안 잃는 속도 (1초에 이 비율 × sin(누운 각))
     ACC: 15, ENG: 0.5,   // 미끄러지는 동안의 엔진 (m/s²) · 누르고 있을 때는 이만큼만
     GAUGE: 0.8,          // 미끄러지는 동안 게이지가 차는 빠르기 (1초에)
-    V: 28.9,             // 평소 최고 속도 (m/s, 화면의 185km/h. 보통은 200): 쉬운 만큼 조금 느리게 해서, 잘하는 사람은 보통 드리프트가 더 빠름. 부스터 · 순간 가속 중의 최고 속도는 안 줄어듦
+    TOP: 0.94,           // 최고 속도 (보통의 몇 배): 평소 200 → 188km/h, 부스터 272 → 256km/h. 쉬운 만큼 조금 느리게 해서, 서툰 사람은 초보모드가 · 잘하는 사람은 보통 드리프트가 더 빠르게 맞춘 값
     MINI_MIN: 0.35, MINI_T: 0.8, MINI_V: 37.5, MINI_ACC: 35, // 순간 가속: 이만큼(초) 넘게 누르고 놓으면, 이만큼(초) 동안 최고 속도가 이만큼(m/s)이 되고 이 가속으로 확 붙음
   };
   function novPop(c, t) { c.ibs = c.miniT = Math.max(c.ibs, t); c.is = c.mk = (NOV.MINI_V - P.VMAX) / (P.IB_V - P.VMAX); c.ev |= 2; } // t초 동안 순간 가속 (약한 순간 부스터로 셈: miniV)
@@ -933,7 +930,9 @@
     vf = c.vx * sy + c.vz * cy;
     const stacked = c.boostT > 0 && c.padT > 0, boosting = c.boostT > 0 || c.padT > 0, ib = c.ibs > 0; // 부스터와 발판이 겹치면 더 빠름. ib: 순간 부스터
     const helpA = K.acc * (c.slipT > 0 ? P.SLIP_ACC : 1) * (1 + c.towA) * (c.exOn ? P.EX_ACC : 1); // 부스터 없이 붙는 가속을 키우는 것들 (카트 종류 · 슬립스트림 · 견인 · 익시드)
-    const slip = c.slipT > 0, vmax = ((stacked ? P.VSTACK : boosting ? P.VBOOST : miniV(c)) * K.v + (slip ? P.SLIP_V : 0) + c.tow + (c.exOn ? P.EX_V : 0)) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림 · 견인 · 익시드: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
+    const slip = c.slipT > 0, vmax =
+      (c.nov ? NOV.TOP : 1) * // @초보
+      ((stacked ? P.VSTACK : boosting ? P.VBOOST : miniV(c)) * K.v + (slip ? P.SLIP_V : 0) + c.tow + (c.exOn ? P.EX_V : 0)) * (zk === 2 ? P.SLOW_V : zk === 4 ? P.GRASS_V : 1); // 슬립스트림 · 견인 · 익시드: 최고 속도가 올라감. 감속 지대 · 풀밭은 낮아짐
     const vref = vf > 0 ? Math.max(vf, sp) : vf; // 미끄러지는 중에도 '전체 속도'가 한계를 넘지 않게
     let a, stop = false, eng = P.DRIFT_ACC; // stop: 네 바퀴로 서는 중 (드리프트 버튼을 뗀 브레이크는 가는 쪽 속도를 통째로 줄임. 차 머리 쪽만 줄이면 옆으로 누운 차가 옆으로 계속 미끄러짐)
     if (!go) { // 출발 전 · 결승 후: 서서히 멈춤
