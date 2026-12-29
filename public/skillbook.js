@@ -1,7 +1,7 @@
 // 카트 기술집: 봇이 찾아낸 기술(영상 · 누르는 버튼 · 따라 하는 차례)과 코스별 공략을 혼자 연습 화면 위에 띄움. '연습하기'를 누르면 기술 연습장(drill.js)의 그 구역으로 감
 //  내용은 book/book.json (tech: 기술, courses: 코스 공략. 지도의 점은 [-x, z]라 그대로 그리면 주행 중 미니맵과 같은 쪽. 누를 때 받음), 영상 · 대표 사진은 book/<기술>.mp4 · .jpg
 //  SkillBook.create(host) → { open(id), close(), isOpen(), at() }   id: 기술 이름이면 그 기술, 'courses'면 코스 공략, 없으면 목록
-//  host = { track(): 고른 코스 id, name(id): 코스 이름, drill(key): 그 구역 연습 시작, pick(id): 코스 고르기, line(id): 라인을 보며 달리기, ready(): 연습장을 미리 지어 둠, closed(): 닫힘 }
+//  host = { track(): 고른 코스 id, name(id): 코스 이름, drill(key): 그 구역 연습 시작, pick(id): 코스 고르기, line(id): 라인을 보며 달리기, nov(): 초보모드를 켰는지, ready(): 연습장을 미리 지어 둠, closed(): 닫힘 }
 (function () {
   const CSS = `
   #book { position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; background: #14151c; outline: 0; word-break: keep-all; overflow-wrap: anywhere; }
@@ -60,6 +60,7 @@
     const $ = (s) => root.querySelector(s), wins = () => { try { return JSON.parse(localStorage.getItem('kart-drill')) || {}; } catch (e) { return {}; } }; // 연습장에서 성공한 횟수 (drill.js가 적음)
     const won = (key) => { const r = wins()[key]; return r && r.n ? '연습 성공 ' + r.n + '번' + (r.t ? ' · 최고 ' + sec(r.t, 2) : '') : ''; };
     const zones = () => (window.Drill ? window.Drill.LIST : []);
+    const nov = (t) => (!host.nov || !host.nov() || (t && !['ib', 'drag', 'brake'].includes(t)) ? '' : `<p class="bknote">${t ? '초보모드에는 없는 기술이에요. 설정에서 초보모드를 끄면 쓸 수 있어요. 연습은 지금도 할 수 있어요.' : '초보모드가 켜져 있어요. 여기 적힌 것은 보통 드리프트로 달린 것이라, 초보모드에서는 드리프트가 다르게 움직여요. 끌기 · 순간 부스터 · 브레이크 드리프트는 초보모드에 없어요.'}</p>`); // 초보모드를 켠 사람에게만 보이는 안내. t: 보고 있는 기술
     function build() {
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       root = document.createElement('div'); root.id = 'book'; root.tabIndex = -1; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '카트 기술집');
@@ -84,7 +85,7 @@
       if (tab === 'courses') return courses(box, foot);
       if (one) return detail(one, box, foot);
       const own = new Set(D.tech.map((t) => t.zone)), rest = zones().filter((z) => !own.has(z.key));
-      box.innerHTML = `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.${D.tech.some((t) => t.demo) ? ' 봇의 손이 너무 빨라 보고 따라 하기 어려운 기술은 연습장 시범으로 찍었어요.' : ''}</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
+      box.innerHTML = nov() + `<p>AI 봇이 혼자 달려 보며 찾아낸 기술이에요. 봇의 차와 버튼은 사람과 똑같아서 모두 따라 할 수 있어요. 많이 빨라지는 것부터 있어요.${D.tech.some((t) => t.demo) ? ' 봇의 손이 너무 빨라 보고 따라 하기 어려운 기술은 연습장 시범으로 찍었어요.' : ''}</p><div class="bklist">${D.tech.map((t) => `<button class="bkrow" data-b="one" data-v="${t.id}"><img src="book/${t.id}.jpg" alt="" loading="lazy"><span><b>${E(t.name)}</b><em>${E(t.big)}</em><small>난이도 ${E(t.hard)}${won(t.zone) ? ' · ' + E(won(t.zone)) : ''}</small></span></button>`).join('')}</div>` +
         (rest.length ? `<h3>기본기 연습</h3><p class="soft">영상은 없지만 연습장에서 시범을 볼 수 있어요. 누르면 바로 그 구역으로 가요.</p><div class="bkbase" style="margin-top:10px">${rest.map((z) => `<button data-b="drill" data-v="${z.key}"><b>${E(z.name)}</b><small>${E(won(z.key) || z.goal || '마음껏 달리기')}</small></button>`).join('')}</div>` : '') +
         (D.tips && D.tips.length ? `<h3>드리프트 요령</h3><p class="soft">기본 카트로 200km/h에서 버튼을 넣어 재 본 요령이에요. 영상은 없어요.</p><dl class="bktips">${D.tips.map((t) => `<dt>${E(t[0])}</dt><dd>${E(t[1])}</dd>`).join('')}</dl>` : '') +
         `<p class="soft" style="margin-top:20px">${E(D.how)}</p>${D.none ? `<p class="soft" style="margin-top:8px">${E(D.none)}</p>` : ''}`;
@@ -92,7 +93,7 @@
     function detail(t, box, foot) {
       const z = zones().find((q) => q.key === t.zone);
       box.innerHTML = `<div class="bkone"><div><div class="bkfilm"><video muted loop playsinline preload="auto" poster="book/${t.id}.jpg" src="book/${t.id}.mp4" aria-label="${E(t.name)} 영상"></video></div><div class="bkkeys"><svg role="img" aria-label="봇이 누른 버튼"></svg><div class="bkctl"><button class="play">재생</button><button class="slow" aria-pressed="false">느리게</button></div></div></div>
-        <div><p class="bkgain">${E(t.big)}</p><p class="soft">${E(t.meas)}</p><ol>${t.steps.map((s) => `<li>${E(s)}</li>`).join('')}</ol><p>${E(t.why)}</p><p class="bkhard"><b>난이도 ${E(t.hard)}</b><span class="soft">${E(t.hardWhy)}</span></p>${z && won(z.key) ? `<p class="bkhard">${E(won(z.key))}</p>` : ''}</div></div>`;
+        <div><p class="bkgain">${E(t.big)}</p><p class="soft">${E(t.meas)}</p>${nov(t.id)}<ol>${t.steps.map((s) => `<li>${E(s)}</li>`).join('')}</ol><p>${E(t.why)}</p><p class="bkhard"><b>난이도 ${E(t.hard)}</b><span class="soft">${E(t.hardWhy)}</span></p>${z && won(z.key) ? `<p class="bkhard">${E(won(z.key))}</p>` : ''}</div></div>`;
       const v = box.querySelector('video'), p = box.querySelector('.play'), s = box.querySelector('.slow'), go = () => { const q = v.play(); if (q && q.catch) q.catch(() => { /* 저절로 재생이 막힌 폰: 단추를 누르면 됨 */ }); };
       v.onplay = () => { p.textContent = '멈춤'; }; v.onpause = () => { p.textContent = '재생'; }; p.onclick = v.onclick = () => { if (v.paused) go(); else v.pause(); };
       s.onclick = () => { const on = s.getAttribute('aria-pressed') !== 'true'; s.setAttribute('aria-pressed', on); v.playbackRate = on ? 0.4 : 1; if (v.paused) go(); };
@@ -107,7 +108,7 @@
       const px = (q) => [+X(q[0]), +Y(q[1])], put = [], free = (x, y) => Math.hypot(x - px(c.p[0])[0], y - px(c.p[0])[1]) > 18 && put.every((p) => Math.hypot(x - p[0], y - p[1]) > 23) && x > 12 && y > 12 && x < W - 12 && y < H - 12;
       const spot = (a) => { const m = a.length >> 1, L = []; for (let i = 0; i <= m; i++) for (const j of [m + i, m - i]) if (a[j]) L.push(px(a[j])); for (let k = 0; k < 12; k++) L.push([L[0][0] + 24 * Math.cos(k * 0.524), L[0][1] + 24 * Math.sin(k * 0.524)]); const r = L.find((q) => free(...q)) || L[0]; put.push(r); return r; }; // 번호는 구간 가운데에. 출발선의 흰 점이나 먼저 놓은 번호를 덮으면 길을 따라, 그래도 덮으면 길 옆으로 비킴
       const line = (a, color) => `<polyline points="${L(a)}" fill="none" stroke="${color}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`;
-      box.innerHTML = `<select id="bkcourse" aria-label="코스 고르기">${D.courses.map((q) => `<option value="${q.id}"${q === c ? ' selected' : ''}>${E(host.name(q.id))}</option>`).join('')}</select><div class="bkone" style="margin-top:12px"><svg class="bkmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(host.name(c.id))} 지도">${line(c.p, '#4a5060')}${c.z.map((z) => line(z.p, '#ff3d8b')).join('')}<circle cx="${X(c.p[0][0])}" cy="${Y(c.p[0][1])}" r="5" fill="#fff"/>${c.z.map((z, i) => { const [x, y] = spot(z.p); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="#ff3d8b" stroke="#1d1f29" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 4.5).toFixed(1)}">${i + 1}</text>`; }).join('')}</svg>
+      box.innerHTML = `<select id="bkcourse" aria-label="코스 고르기">${D.courses.map((q) => `<option value="${q.id}"${q === c ? ' selected' : ''}>${E(host.name(q.id))}</option>`).join('')}</select>${nov() && `<div style="margin-top:10px">${nov()}</div>`}<div class="bkone" style="margin-top:12px"><svg class="bkmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(host.name(c.id))} 지도">${line(c.p, '#4a5060')}${c.z.map((z) => line(z.p, '#ff3d8b')).join('')}<circle cx="${X(c.p[0][0])}" cy="${Y(c.p[0][1])}" r="5" fill="#fff"/>${c.z.map((z, i) => { const [x, y] = spot(z.p); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="#ff3d8b" stroke="#1d1f29" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 4.5).toFixed(1)}">${i + 1}</text>`; }).join('')}</svg>
         <div><p class="bktime"><span>${E(D.a)} <b>${sec(c.best)}</b></span><span>${E(D.b)} <b>${sec(c.base)}</b></span></p>${c.link ? `<p class="bknote">${E(c.link)}</p>` : ''}${c.z.map((z, i) => `<div class="bkspot"><i>${i + 1}</i><span>${E(z.name)}<small>${E(z.tip)}</small></span><b>−${sec(z.gain)}</b></div>`).join('')}</div></div>
         <p class="soft" style="margin-top:14px">번호는 봇이 시간을 많이 버는 자리예요. 흰 점은 출발선이에요. ${E(D.note)}</p>`;
       foot.hidden = false; foot.innerHTML = `<button data-b="pick" data-v="${c.id}">이 코스 고르기</button><button class="go" data-b="line" data-v="${c.id}">봇의 길을 보며 달리기</button>`;

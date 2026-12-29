@@ -599,7 +599,7 @@ function onClient(m) {
 // 버튼 배치: 게임 화면의 버튼만 띄워 놓고 옮기거나 크기를 바꿈 (이 기기에 저장, 원래 게임과 같은 편집 화면)
 // 카트 기술집 (skillbook.js): 대기실 위에 뜸. '연습하기'는 고른 코스를 그대로 두고 연습장의 그 구역으로 바로 출발하고, 나가면 보던 기술로 돌아옴
 const book = window.SkillBook ? window.SkillBook.create({
-  track: () => S.track, name: (id) => (list.find((t) => t.id === id) || { name: id }).name,
+  track: () => S.track, nov: () => !!S.nov, name: (id) => (list.find((t) => t.id === id) || { name: id }).name,
   ready: () => { if (phase === 'lobby' && game.prepare) game.prepare('drill', S.lite); }, closed: () => { if (phase === 'lobby') prep(); },
   drill: (key) => { if (Sfx) Sfx.unlock(); came = { id: book.at().id, track: S.track }; zone = key; watch = false; S.track = 'drill'; startRace(); },
   pick: (id) => { S.track = id; const q = Track.meta(id); if (!q.p2p) S.laps = q.laps; save(); $('map').scrollIntoView({ block: 'center' }); },

@@ -159,7 +159,7 @@ const flips = (q) => { let b = 0; for (let i = W(0.8 - slack); i < q.length - W(
 const SHOW = { // 기술 → [영상 길이(초), 그 장면들이 기술을 얼마나 잘 보여 주는지 (안 보이면 null)]
   flip: [5, (q) => { const [n, a] = turn(q), k = flips(q); return !k || a < 1.2 || sec(q, (r) => r.br) > 0.2 ? null : k * 2 + Math.min(1.5, a - n); }],
   stack: [5, (q) => { let b = null; for (let i = W(1 - slack); i < W(2 + slack); i++) { if (!(q[i].padT > 1.1 && q[i - 1].padT <= 1.1) || !q.slice(Math.max(1, i - W(0.6)), i + W(0.4)).some((r) => r.use)) continue; const v = (Math.min(360, Math.max(...q.slice(i, i + W(1.5)).map((r) => r.v))) - 250) / 30; if (b === null || v > b) b = v; } return b; }], // 바닥의 발판(가속 지대 말고)을 밟는 순간 앞뒤로 부스터를 켠 곳. 발사 장치는 360까지만 쳐 줌
-  ex: [5, (q) => { const h = first(q, (r) => r.ex, 0.7, 1.4); return h < 0 ? null : (q[q.length - 30].v - q[h].v) / 30 + sec(q, (r) => r.ex && r.b); }],
+  ex: [5, (q) => { const h = first(q, (r) => r.ex, 0.7, 1.4); return h < 0 || q[h].v < Math.max(...q.slice(0, h + 1).map((r) => r.v)) - 25 || !q.slice(Math.max(0, h - 3), h + W(0.5)).some((r) => r.b || r.pad) ? null : (q[q.length - 30].v - q[h].v) / 30 + sec(q, (r) => r.ex && r.b); }], // (글대로 빠를 때 부스터나 발판과 겹쳐 쓴 곳. 기차를 기다리며 느려진 자리 같은 데는 뺌)
   use: [6, (q) => { let n = 0; q.forEach((r, i) => { if (r.got && q.slice(i, i + 15).some((x) => x.use)) n++; }); return n ? n + sec(q, (r) => r.b && r.dr) / 3 : null; }],
   ib: [4, (q) => { const h = first(q, (r) => r.ib, 1.6, 2.6); return h < 0 ? null : turn(q.slice(0, h))[0] - sec(q.slice(0, h + 20), (r) => r.b || r.pad) * 4; }], // (다른 부스터가 안 켜진 자리)
   drag: [5, (q) => { let b = null; for (let i = Math.max(1, W(0.8 - slack)); i < W(2.2 + slack); i++) { if (!q[i].free || q[i - 1].free) continue; let e = i, h = i, m = 0; while (e < q.length && q[e].free) m = Math.max(m, Math.abs(q[e++].sl)); while (h && q[h - 1].held && q[h - 1].dr) h--; const v = (e - i) / FPS * m * 5; if (e - i >= W(0.4) - 1 && i - h >= W(0.25) && i - h <= W(0.75) && (b === null || v > b)) b = v; } return b; }], // 0.25초 넘게 눌러 누인 뒤 손을 다 떼고 0.4초 넘게, 많이 누운 채 미끄러지는 곳
@@ -197,8 +197,8 @@ async function coursesNow() {
 }
 function gains() { // 기술마다 이득(초). 코스마다 가운데 기록(어쩌다 벽에 크게 박은 판에 안 흔들리게)으로 견준 27개 코스 평균, se = 코스마다 다른 정도로 어림한 오차
   const R = get('skills.json'), ids = [...new Set(R.map((r) => r.id))], mid = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n < 5 ? mean(b) : n % 2 ? b[n >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2; }, avg = (lv, id, k) => mid(R.filter((r) => r.lv === lv && r.id === id && r.k === k).map((r) => r.t)), all = '다 씀';
-  const of = (lv, k) => { const d = ids.map((id) => avg(lv, id, k) - avg(lv, id, all)), m = mean(d); return { sec: m, se: Math.sqrt(mean(d.map((x) => (x - m) ** 2)) / (d.length - 1)) }; }, slide = (C) => C.reduce((s, c) => s + c.slides, 0) / C.reduce((s, c) => s + c.best, 0) * 60;
-  return { ids, avg, all, of, slide, bot: (t, C) => { if (!t.k) return slide(C) > 2; const a = of(0, t.k); return a.sec > 0.05 && a.sec > 2 * a.se; } }; // bot: 봇이 정말 이득을 보는(끌기는 정말 쓰는) 기술인지
+  const of = (lv, k) => { const d = ids.map((id) => avg(lv, id, k) - avg(lv, id, all)), m = mean(d), top = d.slice().sort((x, y) => y - x); return { sec: m, se: Math.sqrt(mean(d.map((x) => (x - m) ** 2)) / (d.length - 1)), two: (top[0] + top[1]) / (m * d.length) }; }, slide = (C) => C.reduce((s, c) => s + c.slides, 0) / C.reduce((s, c) => s + c.best, 0) * 60;
+  return { ids, avg, all, of, slide, bot: (t, C) => { if (!t.k) return slide(C) > 2; const a = of(0, t.k); return a.sec > 0.05 && a.sec > 2 * a.se && !(t.demo && t.hard && a.two > 0.5); } }; // bot: 봇이 정말 이득을 보는(끌기는 정말 쓰는) 기술인지. 두 코스가 이득의 절반을 넘으면(two) 평균이 다른 코스에서는 틀린 말이 되니 초 대신 그 코스 이름을 적음
 }
 function skills() { // 기술 카드: 봇이 이득을 보는 기술은 초와 함께, 나머지는 연습장 시범으로
   const { ids, avg, all, of, slide, bot } = gains(), C = get('courses.json'), sec = (g) => (g < 0.995 ? g.toFixed(2) : f1(g)), out = [], last = [];
