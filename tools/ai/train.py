@@ -46,7 +46,9 @@ def save(path, steps):
     d = {f'{k}{i}{q}': np.asarray(l[q]) for k in ('pi', 'v') for i, l in enumerate(params[k]) for q in 'wb'}
     if path.endswith('last.npz'): d.update({f'o{i}': np.asarray(l) for i, l in enumerate(jax.tree_util.tree_leaves(ost))}, done=steps, mins=(time.time() - t0) / 60, kf=kf) # (멈춘 곳부터 이어 갈 수 있게 최적화 상태도)
     np.savez(path + '.tmp.npz', base=base, steps=steps + base, **{'n_' + k: v for k, v in norm.items()}, **d); os.replace(path + '.tmp.npz', path)
-fresh = np.arange(0)
+    if avg is not None and path.endswith('last.npz'): # 최근 100번쯤(10분)의 운전 신경망을 평균 낸 것. 배우는 중의 흔들림이 빠져서 드문 자리의 실수가 들쭉날쭉하지 않음
+        e = path.replace('last.npz', 'avg.npz'); d = {**d, **{f'pi{i}{q}': np.asarray(l[q]) for i, l in enumerate(avg) for q in 'wb'}}; np.savez(e + '.tmp.npz', base=base, steps=steps + base, **{'n_' + k: v for k, v in norm.items()}, **{k: v for k, v in d.items() if not (k[0] == 'o' and k[1:].isdigit())}); os.replace(e + '.tmp.npz', e)
+fresh = np.arange(0); avg = None
 if a.init:
     z = np.load(a.init)
     # 저장본보다 입력이나 층이 크면: 지금 실력은 그대로 두고 넓힘 (새 입력 → 안 쓰는 것(0)에서, 새 칸 → 아무 데도 안 이어진 채로 시작)
@@ -86,6 +88,7 @@ def epoch(p, ost, data, perm, ent):
     def one(c, ix):
         p, ost = c; g, aux = jax.grad(loss, has_aux=True)(p, *[d[ix] for d in data], ent); u, ost = tx.update(g, ost, p); return (optax.apply_updates(p, u), ost), jnp.stack(aux)
     (p, ost), aux = jax.lax.scan(one, (p, ost), perm); return p, ost, aux.mean(0)
+mix = jax.jit(lambda e, p: jax.tree_util.tree_map(lambda x, y: x * 0.99 + y * 0.01, e, p))
 @jax.jit
 def gae(rew, val, cut, last, gamma): # cut: 이 걸음 뒤에 다른 판으로 넘어감 → 그 걸음은 배우지 않고 앞 걸음은 여기까지의 어림으로 이어 줌
     def f(c, x):
@@ -102,6 +105,7 @@ def look(t):
 cur = np.zeros((N, NOBS), np.float32); tr = tl = 0.0
 if res: # 멈춘 곳부터
     ost = jax.tree_util.tree_unflatten(jax.tree_util.tree_structure(ost), [jnp.asarray(z[f'o{i}']) for i in range(len(jax.tree_util.tree_leaves(ost)))]); steps = int(z['done']); it = steps // (N * T); t0 -= float(z['mins']) * 60; kf = float(z['kf']); fresh = fresh[:0]; print('이어서', steps, flush=True)
+if res and os.path.exists(a.out + '/avg.npz'): e = np.load(a.out + '/avg.npz'); avg = [{q: jnp.asarray(e[f'pi{i}{q}']) for q in 'wb'} for i in range(len(params['pi']))]
 signal.signal(signal.SIGTERM, lambda *q: sys.exit(1)) # 멈추라고 하면 저장하고 멈춤
 try:
     while steps < total and time.time() - t0 < a.minutes * 60:
@@ -123,6 +127,7 @@ try:
         for e in range(a.epochs):
             params, ost, aux = epoch(params, ost, data, jnp.asarray(rs.permutation(N * T)[:M * a.mb].reshape(M, a.mb)), ent); aux = np.asarray(aux)
             if aux[2] > 0.03: break
+        avg = params['pi'] if avg is None else mix(avg, params['pi'])
         if a.kl: kf = min(1.0, max(0.25, kf * (1.05 if aux[2] < a.kl * 0.7 else 0.95 if aux[2] > a.kl * 1.4 else 1)))
         steps += N * T; it += 1; r0 = 0.05 if it > 5 else 0.5; norm['rm'] += r0 * (float(ret.mean()) - norm['rm']); norm['rs'] += r0 * (float(ret.std()) + 1e-3 - norm['rs'])
         l = params['v'][-1]; params['v'][-1] = {'w': l['w'] * (rsd / norm['rs']), 'b': (l['b'] * rsd + rm - norm['rm']) / norm['rs']} # (눈금을 바꾼 만큼 가치 신경망의 끝도 고쳐서 어림이 그대로이게)
