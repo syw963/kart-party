@@ -274,7 +274,7 @@ if (!LEVELS[S.level]) S.level = 1;
 if (S.lapv !== 4) { const m = Track.meta(S.track); S.lapv = 4; if (!m.p2p) S.laps = m.laps; } // 코스의 기본 바퀴 수가 바뀌었을 때 한 번: 예전 기본값으로 저장돼 있던 것을 새 기본으로 (기본값을 또 바꾸면 번호를 올릴 것)
 const best = store.get('best', {}); // 코스 → 가장 빠른 한 바퀴 (선에서 선까지. 편도 코스는 출발선에서 결승선까지), ms
 const bestK = store.get('bestK', {}); // 코스 → 그 기록을 낸 카트 종류 (예전 기록은 없음)
-const NOV_INFO = '드리프트가 쉬워져요. 누르고 있으면 저절로 돌고, 놓으면 저절로 펴지면서 잠깐 빨라져요. 끌기 · 순간 부스터 같은 어려운 기술은 없어요. 최고 속도는 조금 낮아요 (200 대신 188km/h). 나만 바뀌고 봇은 그대로예요';
+const NOV_INFO = '드리프트가 쉬워져요. 누르고 있으면 저절로 돌고, 놓으면 저절로 펴지면서 잠깐 빨라져요. 끌기 · 순간 부스터 같은 어려운 기술은 없어요. 최고 속도는 조금 낮아요 (200 대신 184km/h). 나만 바뀌고 봇은 그대로예요';
 const STAT_NAMES = ['최고 속도', '가속', '코너링', '무게'];
 const taOn = () => !!S.ta && !Track.meta(S.track).drill; // 타임어택을 골랐는지 (연습장에는 없음)
 const myKt = () => (S.basic && !taOn() ? 0 : S.kt | 0); // 이번 판에 내가 탈 카트 종류

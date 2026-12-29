@@ -35,7 +35,7 @@ function drive() {
   };
   const a = one(1, 2, (t, i) => { i.steer = t < 0.6 ? 1 : 0; i.drift = t < 0.6; }), hold = one(1, 1.5, (t, i) => { i.steer = 1; i.drift = true; }), tap = one(1, 1, (t, i) => { i.steer = t < 0.2 ? 1 : 0; i.drift = t < 0.2; });
   ok('ㄱ자: 0.6초 누르고 놓으면 80 ~ 95도 돎', a.turn > 80 && a.turn < 95, a.turn); ok('놓으면 0.4초 안에 저절로 펴짐', a.up !== null && a.up < 0.4, a.up); ok('놓으면 순간 가속 (보통 최고 속도의 1.05 ~ 1.2배)', a.top > P.VMAX * 1.05 && a.top < P.VMAX * 1.2 && a.ev & 2, a.top / P.VMAX);
-  { const v = [0, 1].map((nov) => { const c = one(nov, 6, () => {}).c; return Math.hypot(c.vx, c.vz) * 6.4; }); ok('평소 최고 속도: 보통 200 · 초보모드 188km/h', Math.abs(v[0] - 200) < 2 && Math.abs(v[1] - 188) < 2, v); }
+  { const v = [0, 1].map((nov) => { const c = one(nov, 6, () => {}).c; return Math.hypot(c.vx, c.vz) * 6.4; }); ok('평소 최고 속도: 보통 200 · 초보모드 184km/h', Math.abs(v[0] - 200) < 2 && Math.abs(v[1] - 184) < 2, v); }
   ok('짧게 톡 치면 순간 가속 없음', !(tap.ev & 2) && tap.top < P.VMAX * 1.02, tap.top / P.VMAX); ok('계속 눌러도 1.15초에 저절로 풀림', hold.off > 1.1 && hold.off < 1.2, hold.off);
   ok('어려운 기술(끌기 · 순간 부스터 · 역방향 게이지)은 안 나옴', !((a.ev | hold.ev | tap.ev) & (16384 | 8192 | 4096 | 32768 | 2097152 | 1048576)));
 

@@ -381,7 +381,7 @@ window.__fs = (function () {
     var box = $('novs'), cur = myNov() ? 1 : 0;
     if (!box.firstChild) ['보통', '초보모드'].forEach(function (t, k) { var b = document.createElement('button'); b.className = 'ghost'; b.textContent = t; b.onclick = function () { store.set(NOV_NAME, String(k)); renderNov(); }; box.appendChild(b); });
     for (var i = 0; i < 2; i++) { box.children[i].style.borderColor = i === cur ? '#ff3d8b' : ''; box.children[i].style.color = i === cur ? '#fff' : ''; }
-    $('novdesc').textContent = (cur ? '누르고 있으면 저절로 돌고, 놓으면 저절로 펴지면서 잠깐 빨라져요. 끌기 · 순간 부스터 같은 어려운 기술은 없고, 최고 속도가 조금 낮아요 (200 대신 188km/h)' : '끌기 · 순간 부스터 같은 기술까지 다 쓸 수 있어요. 어려우면 초보모드로 달려 보세요') + (snap && snap.phase !== 'lobby' ? '. 지금 바꾸면 다음 판부터 적용돼요' : '');
+    $('novdesc').textContent = (cur ? '누르고 있으면 저절로 돌고, 놓으면 저절로 펴지면서 잠깐 빨라져요. 끌기 · 순간 부스터 같은 어려운 기술은 없고, 최고 속도가 조금 낮아요 (200 대신 184km/h)' : '끌기 · 순간 부스터 같은 기술까지 다 쓸 수 있어요. 어려우면 초보모드로 달려 보세요') + (snap && snap.phase !== 'lobby' ? '. 지금 바꾸면 다음 판부터 적용돼요' : '');
     $('novkeys').hidden = !cur; $('stdkeys').hidden = !!cur; $('brkeys').hidden = !!cur;
   }
   $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
