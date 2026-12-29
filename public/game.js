@@ -217,6 +217,7 @@ const CSS = `
 #game .bExceed.full { box-shadow: 0 0 12px 3px rgba(255,94,219,.8); }
 #game .bExceed.max { border-color: #ffe14d; box-shadow: 0 0 16px 5px rgba(255,200,60,.9); }
 #game .bExceed.use { border-color: #fff; box-shadow: 0 0 0 4px rgba(255,94,219,.7), 0 0 22px 7px rgba(190,80,255,.8); }
+#game.nov:not(.edit) .bInst { visibility: hidden !important; } /* 초보모드: 순간 부스터가 없음 */
 #game.noex:not(.edit) .bExceed { visibility: hidden !important; } /* 익시드를 끈 판. (display: none이 아닌 까닭은 아래 중계 쪽 설명) */
 #game .bBrake { width: 64px; height: 64px; right: calc(246px + var(--sr)); bottom: calc(20px + var(--sb)); font-size: 12px; border-radius: 50%; }
 #game .bFull { width: 58px; height: 34px; right: calc(218px + var(--sr)); top: calc(12px + var(--st)); font-size: 12px; border-width: 2px; border-radius: 12px; }
@@ -2557,7 +2558,7 @@ function doReset() {
   if (!me || !inp.go || now - resetAt < 3000 || me.fallT > 0) return; // (떨어지는 중에는 곧 저절로 다시 출발함)
   resetAt = keyAt[3] = now;
   if (drill && drill.yard()) { drill.key('Minus'); return; } // (자유 연습 마당: 담 너머 길이 아니라 마당 처음 자리로)
-  { const c = me; me = Kart.comeback(c, T); if (teamOn) window.Team.keep(me, c); }
+  { const c = me; me = Kart.comeback(c, T); me.nov = c.nov; if (teamOn) window.Team.keep(me, c); }
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw;
   if (drill) drill.lost();
 }
@@ -2750,7 +2751,7 @@ function frame(v) {
     if (me.ev & 32) { shake = Math.max(shake, 0.18); sfx('pad'); if (me.rail && me.railOn !== me.rail) { setText(els.toast, '자동 이동!'); lapToastUntil = t + 1100; } }
     me.railOn = me.rail; // (컨베이어 위의 발판을 밟을 때는 다시 안 알림)
     if (me.ev & 128) { sfx('mini'); setText(els.toast, '슬립스트림!'); lapToastUntil = t + 1100; } // 앞차 뒤에 붙어서 가속이 걸림
-    if (me.ev & 2) sfx('mini'); // (적어 둔 기록을 다시 볼 때만: 순간 부스터 · 예전 주행의 순간 가속)
+    if (me.ev & 2) sfx('mini'); // 초보모드의 순간 가속 (드리프트를 놓음). 그리고 적어 둔 기록을 다시 볼 때 (순간 부스터 · 예전 주행의 순간 가속)
     if (me.ev & 16384) sfx('drag'); // 끌기가 걸림
     if (me.ev & 8192) sfx('ibcue'); // 차가 펴짐: 지금 불꽃 버튼을 누르면 순간 부스터 (버튼이 파랗게 켜짐)
     if (me.ev & 4096) { shake = Math.max(shake, 0.2); sfx('ib'); flash(0.6); setText(els.toast, '순간 부스터!'); lapToastUntil = t + 900; }
@@ -2800,7 +2801,7 @@ function frame(v) {
   // 화면이 차를 따라 도는 식은 이것 하나뿐: 차 머리에서 가는 방향 쪽으로 1/3쯤 옮긴 곳을 0.1초쯤 늦게 따라감. 누를 때 · 놓을 때 · 반대 방향키 · 풀릴 때 모두 같음
   // (카러플 녹화 둘에서 차 머리 · 누운 각 · 화면이 도는 각을 따로 재 보니 이 식 하나로 0.985까지 맞았음. 전에는 때마다 다른 식이라 카러플보다 0.12 ~ 0.17초 늦게 돌았고, 그래서 차가 더 눕고 더 도는 것처럼 보였음)
   camYaw += Kart.wrap(yaw + slipV * CAM.SLIP - camYaw) * (1 - Math.exp(-dt * CAM.TURN));
-  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? 0.75 : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
+  const boostK = me.boostT > 0 && me.padT > 0 ? 1.35 : me.boostT > 0 || me.padT > 0 ? 1 : me.ibs > 0 ? (me.nov ? 0.45 : 0.75) : Math.max(me.miniT > 0 ? 0.45 * me.mk : 0, me.exOn ? 0.6 : 0), vk = Math.min(1, sp / P.VMAX); // 부스터 + 발판이 겹치면 더 세게
   camBoost += (boostK - camBoost) * (1 - Math.exp(-dt * (boostK > camBoost ? 10 : 2.5))); // 부스터: 시야가 확 넓어지고 차가 앞으로 튀어 나감
   const fly = myKart.wing > 0.3 ? 1 : 0; // 글라이더: 빠를수록 더 넓게 보이고, 도는 쪽으로 화면이 기움
   camWide += (boostK - camWide) * (1 - Math.exp(-dt * (boostK > camWide ? CAM.WIDE : CAM.WIDE_OFF)));
@@ -2934,7 +2935,7 @@ function hud(t, now, sp) {
     if (setText(els.time, hurry ? '리타이어까지 ' + endLeft + '초' : fmt(Math.max(0, now - goAt))) && hurry && endLeft <= 5) sfx('count');
   } else els.time.classList.remove('hurry');
   if (attack && attack.watch) els.toast.classList.toggle('on', t < lapToastUntil);
-  else if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요'); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
+  else if (left >= 2600 && !startTap && t >= lapToastUntil) { setText(els.toast, (basicOn ? '기본 카트만 켜져 있어요 · ' : '') + Kart.typeOf(myKt).name + ' 카트로 달려요' + (me.nov ? ' · 초보모드' : '')); els.toast.classList.add('on'); } // 출발 전: 이번 판에 탄 카트 종류
   else if (left > 0 && left < 2600 && !startTap && t >= lapToastUntil && (!drill || drill.starts())) { setText(els.toast, api.auto ? '분홍색으로 켜지는 버튼이 봇이 누르는 버튼이에요' : 'GO에 맞춰 ' + (itemOn() ? '아이템 버튼을' : '부스터를') + ' 누르면 출발 부스터!'); els.toast.classList.add('on'); }
   else els.toast.classList.toggle('on', t < lapToastUntil);
   // 반대 방향 경고
@@ -3035,11 +3036,12 @@ function syncMine(mine) {
 function applyGrid(m) {
   setWatch(false); skidClear(); teamPct = [0, 0];
   me = Kart.create(m.x, m.z, m.yaw, m.kt, m.pet); if (myKart) { myKart.pet = m.pet == null ? null : me.pet; /* (null: 견인을 꺼서 펫이 안 나오는 판) */ myKart.pull = myKart.tug = 0; } towTold = false; ps = { lap: m.lap, next: m.next }; for (const o of others.values()) o.run = null; myKt = me.kt; // 이번 판의 내 카트 종류 (create가 범위를 확인)
+  me.nov = api.nov && api.nov() && !attack && !api.auto && !T.drill ? 1 : 0; root.classList.toggle('nov', !!me.nov); // 초보모드: 이 폰의 내 차만 쉬운 드리프트로 (kart.js NOV). 타임어택 · 봇 구경 · 기술 연습장은 언제나 보통 드리프트
   me.y = Track.groundAt(T, m.x, m.z, null, gTmp, m.resume && Number.isFinite(m.y) ? m.y : null);
   if (m.tm > lastTm) lastTm = m.tm; // (지난 판의 위치 소식이 이제야 와도 버림)
   if (m.resume && T.selfX && Number.isFinite(m.y)) { me.hi = gTmp.i; me.ly = me.y; me.snap = 0; } // 겹친 길: 다시 들어와도 달리던 층 그대로
   px = me.x; py = me.y; pz = me.z; pyaw = me.yaw; camYaw = m.yaw; camY = me.y; camBoost = 0; camRoll = 0; acc = 0; finished = false; myPlace = 0; endLeft = -1; wrongT = 0; lastHit.clear();
-  { const K = Kart.typeOf(myKt); setText(els.ktag, myKt ? K.name : ''); els.ktag.style.color = K.color; }
+  { const K = Kart.typeOf(myKt); setText(els.ktag, (myKt ? K.name : '') + (me.nov ? (myKt ? ' · ' : '') + '초보모드' : '')); els.ktag.style.color = K.color; }
   if (!m.resume) { for (const o of others.values()) o.p = newProxy(o.m); startTap = 0; startLevel = 0; bestLap = null; }
   T.banGone.fill(m.nb ? 1 : 0); // nb: 바나나 끔
   if (Array.isArray(m.gone)) for (const i of m.gone) if (Number.isInteger(i) && i >= 0 && i < T.banGone.length) T.banGone[i] = 1; // 다시 들어왔을 때: 지금 사라져 있는 바나나

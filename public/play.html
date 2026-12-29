@@ -46,6 +46,8 @@
   #kts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   #kts button { width: auto; min-width: 0; flex: 1 1 54px; padding: 9px 2px; font-size: 13px; white-space: nowrap; letter-spacing: -.03em; }
   #kts.lock button { opacity: .35; }
+  #novs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #novs button { width: auto; min-width: 0; padding: 9px 2px; font-size: 14px; }
   #ktstat { margin-top: 10px; display: grid; grid-template-columns: auto 1fr auto; gap: 5px 8px; align-items: center; font-size: 12px; text-align: left; }
   #ktstat .bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
   #ktstat .bar i { height: 9px; border-radius: 3px; background: #2c2f3c; }
@@ -55,7 +57,7 @@
   #pets button i { display: block; font-style: normal; font-size: 24px; line-height: 1.25; }
   #pets.off { opacity: .4; }
   #petnote { margin-top: 5px; font-size: 12px; color: #a9adbd; word-break: keep-all; }
-  #ktdesc, #petdesc { margin-top: 8px; font-size: 13px; font-weight: 700; color: #e4e6ee; word-break: keep-all; }
+  #ktdesc, #petdesc, #novdesc { margin-top: 8px; font-size: 13px; font-weight: 700; color: #e4e6ee; word-break: keep-all; }
   #ktnote { margin-top: 6px; font-size: 12px; color: #ffd23a; }
   .keys b { color: #fff; }
   .chip.rdy { background: #1f4a2b; }
@@ -112,17 +114,21 @@
       <div id="teambox" hidden><div id="teams"></div><button id="tmove">팀 바꾸기</button><div id="tnote"></div></div>
       <div id="rename" style="margin-top:10px"><button class="ghost" id="renbtn">닉네임 바꾸기</button>
         <span id="renform" hidden><input id="newname" maxlength="12" autocomplete="off" style="width:150px;padding:9px 10px;border-radius:10px;border:2px solid #2c2f3c;background:#1b1d27;color:#fff;font-size:16px;font-weight:700"> <button class="ghost" id="renok" style="min-width:64px">확인</button></span></div></div>
+    <div class="card"><h3>내 드리프트 (나만 바뀌어요)</h3><div id="novs"></div><div id="novdesc"></div></div>
     <div class="card"><h3>내 카트 · 성능</h3><div id="kts"></div><div id="ktstat"></div><div id="ktdesc"></div><div id="ktnote" hidden></div></div>
     <div class="card"><h3>플라잉펫</h3><div id="pets"></div><div id="petdesc"></div><div id="petnote"></div></div>
     <div class="card"><h3>내 카트 · 모양 (모양만 달라요)</h3><div id="skins" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px"></div></div>
     <div class="card keys">
-      <b>◀ ▶</b> 방향 · <b>드리프트</b>는 방향을 꺾은 채 누르고, <b>길게 누를수록 많이 누워요</b><br>
+      <span id="novkeys" hidden><b>◀ ▶</b> 방향 · 굽이에서 방향을 꺾은 채 <b>드리프트</b>를 누르고 있으면 차가 크게 돌아요<br>
+      길 쪽을 보면 <b>손을 놓으세요</b>. 차가 저절로 펴지면서 잠깐 빨라져요<br>
+      미끄러지는 동안 게이지가 차고, 가득 차면 <b>부스터</b>가 1개 생겨요<br></span>
+      <span id="stdkeys"><b>◀ ▶</b> 방향 · <b>드리프트</b>는 방향을 꺾은 채 누르고, <b>길게 누를수록 많이 누워요</b><br>
       미끄러지는 동안 게이지가 많이 차고, <b>그냥 달려도</b> 조금씩 차요. 가득 찬 채 <b>차가 펴지면 부스터</b>가 1개 생겨요<br>
       차가 많이 누웠을 때 <b>두 손을 다 떼면</b> 누운 채 쭉 미끄러져요(<b>끌기</b>). <b>반대쪽 방향키</b>를 누르면 차가 틀어진 채로 바로 풀려요<br>
       곧은 길에서 좌우로 드리프트하는 것은 <b>부스터가 켜져 있을 때만</b> 게이지가 잘 차요<br>
-      많이 누운 드리프트를 <b>반대쪽 방향키</b>로 끊으면 드리프트 버튼 옆의 <b>작은 불꽃</b>이 파랗게 켜져요. 그때 눌러요: <b>순간 부스터</b> (부스터 개수는 그대로. 아이템전은 큰 버튼이 <b>순간!</b>으로 반짝일 때)<br>
+      많이 누운 드리프트를 <b>반대쪽 방향키</b>로 끊으면 드리프트 버튼 옆의 <b>작은 불꽃</b>이 파랗게 켜져요. 그때 눌러요: <b>순간 부스터</b> (부스터 개수는 그대로. 아이템전은 큰 버튼이 <b>순간!</b>으로 반짝일 때)<br></span>
       <span id="exhelp">달리는 동안 <b>익시드</b> 버튼이 아래에서부터 차올라요. 30% 넘게 차면 눌러서 잠깐 더 빨라져요. <b>두 개까지</b> 모이고 누를 때마다 한 개씩 써요 (쓰는 중에 또 누르면 이어지고, 부스터와 같이 써도 돼요)<br></span>
-      급한 굽이는 드리프트 중 <b>브레이크</b>를 같이 누르면 더 작게 돌아요<br>
+      <span id="brkeys">급한 굽이는 드리프트 중 <b>브레이크</b>를 같이 누르면 더 작게 돌아요<br></span>
       출발 신호 <b>GO</b>에 맞춰 부스터를 누르면 <b>출발 부스터</b><br>
       벽에 끼면 <b>복귀</b> · 폰은 가로로 드는 게 편해요
     </div>
@@ -198,7 +204,7 @@ window.__fs = (function () {
     return 'd' + (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
   }
   var DEV = devName(navigator.userAgent.replace(/(\/|OS |Android |rv:)[\w.]*\d[\w.]*/g, '$1')), DEV0 = devName(navigator.userAgent); // DEV0: 버전 숫자를 빼기 전에 쓰던 이름 (그때 계정에 저장한 배치를 찾을 때만 씀)
-  var LAYOUT_NAME = 'kp_layout', LAYOUT_AT = 'kp_layout_at', LAYOUT_BY = 'kp_layout_by', LAYOUT_WHO = 'kp_layout_who', LITE_NAME = 'kp_lite'; // 버튼 배치 · 바꾼 때 · 바꾼 계정(로그인 안 했으면 '') · 바꾼 닉네임
+  var LAYOUT_NAME = 'kp_layout', LAYOUT_AT = 'kp_layout_at', LAYOUT_BY = 'kp_layout_by', LAYOUT_WHO = 'kp_layout_who', LITE_NAME = 'kp_lite', NOV_NAME = 'kp_nov'; // 버튼 배치 · 바꾼 때 · 바꾼 계정(로그인 안 했으면 '') · 바꾼 닉네임
   var key = store.get(KEY_NAME);
   if (!key || key.length < 8) {
     key = '';
@@ -216,6 +222,7 @@ window.__fs = (function () {
   function fast(m) { if (!ws || ws.readyState !== 1) return; var s = JSON.stringify(m); if (ws.fast) ws.fast(s); else if (ws.bufferedAmount <= 2048) ws.send(s); }
   var api = {
     lite: function () { return myLite(); }, // 이 폰에서 켠 '가벼운 그래픽'
+    nov: function () { return myNov(); }, // 이 폰에서 켠 '초보모드'
     send: send, fast: fast,
     me: function () { return me; },
     snap: function () { return snap; },
@@ -369,6 +376,14 @@ window.__fs = (function () {
   $('tmove').onclick = function () { if (window.Sfx) window.Sfx.play('click'); send({ t: 'team' }); }; // 팀전: 반대 팀으로
   $('ready').onclick = function () { var p = myself(); if (p) send({ t: 'ready', v: !p.ready }); if (p && !p.ready && 'ontouchstart' in window && window.__fs) window.__fs.enter(); }; // (폰: 전체화면은 달리기 전에 켬. 달리는 중에 켜면 누르고 있던 버튼이 풀림)
   function myLite() { return store.get(LITE_NAME) === '1'; } // 이 폰만 가벼운 그래픽
+  function myNov() { return store.get(NOV_NAME) === '1'; } // 이 폰만 초보모드 (쉬운 드리프트: kart.js NOV. 서버는 몰라도 됨: 내 차는 이 폰이 계산함)
+  function renderNov() {
+    var box = $('novs'), cur = myNov() ? 1 : 0;
+    if (!box.firstChild) ['보통', '초보모드'].forEach(function (t, k) { var b = document.createElement('button'); b.className = 'ghost'; b.textContent = t; b.onclick = function () { store.set(NOV_NAME, String(k)); renderNov(); }; box.appendChild(b); });
+    for (var i = 0; i < 2; i++) { box.children[i].style.borderColor = i === cur ? '#ff3d8b' : ''; box.children[i].style.color = i === cur ? '#fff' : ''; }
+    $('novdesc').textContent = (cur ? '누르고 있으면 저절로 돌고, 놓으면 저절로 펴지면서 잠깐 빨라져요. 끌기 · 순간 부스터 같은 어려운 기술은 없어요' : '끌기 · 순간 부스터 같은 기술까지 다 쓸 수 있어요. 어려우면 초보모드로 달려 보세요') + (snap && snap.phase !== 'lobby' ? '. 지금 바꾸면 다음 판부터 적용돼요' : '');
+    $('novkeys').hidden = !cur; $('stdkeys').hidden = !!cur; $('brkeys').hidden = !!cur;
+  }
   $('lite').onclick = function () { store.set(LITE_NAME, myLite() ? '0' : '1'); render(); };
   function show(id) { var pk = !!(me && snap && snap.phase === 'pick' && !stopped); $('scr-pick').classList.toggle('on', pk); pickScreen.update(pk ? snap : null); ['scr-join', 'scr-wait', 'scr-stop'].forEach(function (s) { $(s).classList.toggle('on', s === id); }); }
   (function () { // 소리: 화면을 한 번 눌러야 브라우저가 소리를 허락함 → 아무 데나 누를 때마다 풀어 줌
@@ -457,7 +472,7 @@ window.__fs = (function () {
   function render() {
     syncGame();
     if (gameOn && snap.phase === 'race' && !stopped) { joinMsg = ''; return show('scr-wait'); } // 달리는 중: 주행 화면이 다 덮고 있으니 대기 화면은 고치지 않음 (누가 선을 지날 때마다 고치면 멈칫함). 경기가 끝나면 그 소식으로 한 번에 다 고침
-    renderAcct(); renderSkins(); renderKts(); renderPets();
+    renderAcct(); renderSkins(); renderKts(); renderPets(); renderNov();
     if (stopped) return show('scr-stop');
     if (!me) {
       var busy = snap && snap.phase === 'race' && !snap.drill; // (기술 연습장은 달리는 중에도 바로 들어감)

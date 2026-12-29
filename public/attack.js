@@ -240,10 +240,12 @@
   // 주행 계산이 같은 판인지 알아보는 표시: kart.js와 (다른 코스를 뺀) track.js, 이 파일의 달리는 부분의 글에서 설명 · 빈칸을 빼고 셈. 설명만 고친 것은 같은 판으로 봄
   //  파일을 새로 받지 않고 지금 돌고 있는 함수의 글을 읽음 (화면을 열어 둔 사이에 새 판이 올라와도 틀린 표시를 안 붙이게)
   const bare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, '');
+  // 초보모드에만 걸리는 줄(kart.js의 '@초보')을 뺀 글: 타임어택은 언제나 보통 드리프트라서, 초보모드만 고친 것은 같은 판임
+  const ordinary = (s) => s.replace(/^.*@초보<[\s\S]*?@초보>.*$/gm, '').replace(/^.*@초보\s*$/gm, '');
   function hash(s, h = 0x811c9dc5) { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
   let base = 0; const marks = new Map();
   function phys(id) {
-    if (!base) { const t = Track.text(), a = t.indexOf('const DEFS = {'), b = t.indexOf('\n  };', a); base = hash(bare(Kart.text()) + bare(a < 0 || b < 0 ? t : t.slice(0, a) + t.slice(b)) + bare([startCar, open, step, ahead, live, canReset, judge].join('\n')) + [GO, BAN_BACK, RESET_GAP, ROAD, START_LATE, SECTOR_MIN]) || 1; }
+    if (!base) { const t = Track.text(), a = t.indexOf('const DEFS = {'), b = t.indexOf('\n  };', a); base = hash(bare(ordinary(Kart.text())) + bare(a < 0 || b < 0 ? t : t.slice(0, a) + t.slice(b)) + bare([startCar, open, step, ahead, live, canReset, judge].join('\n')) + [GO, BAN_BACK, RESET_GAP, ROAD, START_LATE, SECTOR_MIN]) || 1; }
     if (!marks.has(id)) marks.set(id, hash(JSON.stringify(Track.DEFS[id]), base).toString(36)); return marks.get(id);
   }
 
@@ -255,5 +257,5 @@
   // d2 = 2026-12-27 카러플 녹화에 맞춘 드리프트부터. 저장소 규칙이 받는 글자는 영어 소문자와 숫자뿐(firestore.rules)
   const SEASON = 'd3', board = (id) => { const m = Track.meta(id); return SEASON + id + '-' + (m.p2p ? 1 : m.laps); }, boardId = (k) => k.slice(SEASON.length).replace(/-\d+$/, ''); // boardId: 순위판 이름에서 코스 id
 
-  return { GO, CK, MS, B, NONE, START_LATE, board, boardId, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, weekOf, weekStart };
+  return { GO, CK, MS, B, NONE, START_LATE, board, boardId, open, step, live, judge, canReset, recorder, follow, check, verify, encode, decode, phys, ordinary, weekOf, weekStart };
 });
