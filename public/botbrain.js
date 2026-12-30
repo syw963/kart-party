@@ -113,8 +113,36 @@
     p.pr[N] = p.pr[0] + T.len;
     for (let n = 0; n < N; n++) { const m = (n + 1) % N; p.cs[n + 1] = p.cs[n] + (n === p.brk ? 4 : Math.hypot(p.x[m] - p.x[n], p.z[m] - p.z[n])); p.yaw[n] = Math.atan2(-p.nz[n], p.nx[n]); }
     p.len = p.cs[N];
-    line(p, quick ? LINE.quick : LINE.iter); extras(p);
+    steep(p); line(p, quick ? LINE.quick : LINE.iter); evenPad(p); extras(p);
     return p;
+  }
+  // 가파르게(HOP.g 넘게) 오르면서 급하게(반지름 1/HOP.k m 안쪽) 도는 굽이: 안쪽으로 붙으면 오르막이 갑자기 줄어 차가 떠서 벽을 넘어감(민사고 다이브 s 850). p.hop: 안쪽이 오른쪽이면 1, 왼쪽이면 -1 → 선이 가운데보다 안쪽으로 안 들어가게
+  const HOP = { g: 0.3, k: 1 / 25, back: 5, fwd: 4 }; // back · fwd: 앞뒤로 몇 점(3m)까지 더
+  function steep(p) {
+    const N = p.N, R = new Int8Array(N); p.hop = new Int8Array(N);
+    for (let n = 0; n < N; n++) {
+      const a = pmod(n - 1, N), b = (n + 1) % N; if (n === p.brk || a === p.brk || p.gj[n]) continue;
+      const l = p.cs[n + 1] - p.cs[n] + p.cs[a + 1] - p.cs[a]; if ((p.y[b] - p.y[a]) / l >= HOP.g && Math.abs(wrap(p.yaw[b] - p.yaw[a])) / l >= HOP.k) R[n] = Math.sin(p.yaw[b]) * p.nx[a] + Math.cos(p.yaw[b]) * p.nz[a] > 0 ? 1 : -1;
+    }
+    for (let n = 0; n < N; n++) if (R[n]) for (let e = -HOP.back; e <= HOP.fwd; e++) p.hop[pmod(n + e, N)] = R[n];
+  }
+  // 갈림길의 점프대 바로 앞에서 길 한쪽 바닥이 낮으면(본 길과 섞이는 곳. 케이블카 벼랑 지름길) 그쪽으로 밀린 차가 턱에 걸려 떠서 점프대를 못 밟음 → 점프대 앞뒤로 선을 고른 쪽으로 PADS.d m 옮김
+  const PADS = { d: 2.5, lead: 14, ramp: 8, step: 0.4 }; // lead: 점프대 몇 m 앞부터 · ramp: 몇 m에 걸쳐 · step: 턱이 이만큼(m) 넘게 차이 날 때만
+  function evenPad(p) {
+    const T = p.T, o = {};
+    for (const J of T.launch || []) {
+      if (J.k < 0 || !((p.mask >> J.k) & 1)) continue; const L = J.C, h = [0, 0];
+      for (const q of [0, 1]) for (let s = J.s0 - 7; s <= J.s0 - 1; s++) {
+        const i = Math.max(0, Math.round(s / L.ds)), d = (q ? 1 : -1) * Math.min(3, L.half - 1.5), x = L.xs[i] + L.nx[i] * d, z = L.zs[i] + L.nz[i] * d;
+        Track.locate(T, x, z, null, 0, o, L.ys[i]); const e = Math.abs(Track.groundAt(T, x, z, o.i, {}, L.ys[i]) - L.ys[i]); if (e < 3) h[q] = Math.max(h[q], e);
+      }
+      const side = h[0] - h[1] > PADS.step ? 1 : h[1] - h[0] > PADS.step ? -1 : 0; if (!side) continue;
+      for (let n = 0; n < p.N; n++) {
+        if (p.lk[n] !== J.k) continue; const u = J.s0 - pmod(p.pr[n] - L.sA, T.len) / pmod(L.sB - L.sA, T.len) * L.len; if (u > PADS.lead + PADS.ramp || u < -10) continue;
+        const w = u > PADS.lead ? 1 - (u - PADS.lead) / PADS.ramp : u < -2 ? 1 + (u + 2) / 8 : 1, v = clamp(p.d[n] + side * PADS.d * w, p.lo[n] + 0.8, p.hi[n] - 0.8);
+        p.d[n] = v; p.lx[n] = p.x[n] + p.nx[n] * v; p.lz[n] = p.z[n] + p.nz[n] * v;
+      }
+    }
   }
   // 3) 레이싱 라인: 6m마다의 점을 옆으로만 옮기며 덜 꺾이고 짧게 (이어 붙인 길 전체에). 길 위의 바나나 · 지형지물 · 감속 지대는 빈 틈으로, 발판은 꼭 밟게
   function line(p, iter) {
@@ -127,6 +155,7 @@
       near(k, 2, (q) => { a = Math.max(a, p.lo[q]); b = Math.min(b, p.hi[q]); if (p.cl[q] & 2) mL = LINE.cliff; if (p.cl[q] & 1) mR = LINE.cliff; });
       near(k, 11, (q) => { if (p.gj[q]) jm = LINE.jump; });
       const E = Math.min(LINE.edge, 0.42 * (b - a)); mL = Math.max(mL, jm); mR = Math.max(mR, jm); a += E + mL; b -= E + mR; if (a > b) a = b = (a + b) / 2;
+      if (p.hop[k] > 0) b = Math.max(a, Math.min(b, 0)); else if (p.hop[k] < 0) a = Math.min(b, Math.max(a, 0));
       lo[i] = a; hi[i] = b;
     }
     // 이 길 위의 자리로 옮겨서: 막힌 자리 [cs, 앞뒤 반길이, 가운데 d, 반폭] · 꼭 밟을 자리
@@ -354,9 +383,9 @@
   // ---------- 누르는 것 ----------
   // 행동 번호 v = a + 12 × (부스터 + 2 × 익시드). a = 방향(3) × 드리프트(2) × 브레이크(2) = 12가지, a % 3 - 1 = 방향(+ 오른쪽)
   const NACT = 12, OFF = 6; // OFF: 길 가장자리에서 이만큼(m) 넘게 벗어나면 길로 돌아가기부터 함
-  const bentAhead = (A, c) => { // 곧 굽이가 있거나 차가 길에서 많이 돌아가 있는지 (noSnake: 곧은 길에서는 드리프트를 안 함)
-    const p = A.P, y0 = p.yaw[A.i]; if (Math.abs(wrap(c.yaw - y0)) > 0.35) return true;
-    for (let k = 1; k <= 13; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
+  const bentAhead = (A, c) => { // 곧 굽이가 있거나 차가 길에서 많이 돌아가 있는지 (noSnake: 곧은 길에서는 드리프트를 안 함). 39m 안에 점프나 끊긴 길이 있으면 90m까지 봄: 내려앉자마자 굽이인 곳(하늘 종탑 발코니)은 뛰기 전에 미리 돌려 놓아야 함
+    const p = A.P, y0 = p.yaw[A.i]; if (Math.abs(wrap(c.yaw - y0)) > 0.35) return true; let M = 13; for (let k = 0; k <= 13; k++) if (p.gj[(A.i + k) % p.N]) { M = 30; break; }
+    for (let k = 1; k <= M; k++) { if (Math.abs(wrap(p.yaw[(A.i + k) % p.N] - y0)) > 0.4) return true; } return false;
   };
   const bendSide = (A) => { const p = A.P, y0 = p.yaw[A.i]; for (let k = 1; k <= 22; k++) { const e = wrap(p.yaw[(A.i + k) % p.N] - y0); if (Math.abs(e) > 0.4) return e > 0 ? -1 : 1; } return 0; }; // 66m 안에 있는 다음 굽이의 쪽 (+ 오른쪽). toBend: noSnake여도 그 쪽으로는 미리 드리프트해도 됨 (balance.js가 기술의 이득을 잴 때만 씀)
   // 조심스러운 봇(care): 30m 앞까지 길이 꺾이는 만큼 미리 브레이크를 밟아 속도를 줄임 (90도 굽이 앞에서 care 1마다 약 7km/h씩 더)
